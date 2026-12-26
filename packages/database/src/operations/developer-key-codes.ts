@@ -21,7 +21,8 @@ import { BANK_CHANGE_HOLD_MS } from './payout-destinations.js';
 // A stolen session could otherwise move the address, have the code sent to itself and make a live
 // secret key that outlives the owner's recovery. Revoking needs no code and is never held.
 
-async function verifiedEmail(
+/** The account's own proven address, or null. A code sent there proves that inbox, nothing else. */
+export async function verifiedEmail(
   db: Pick<Database, 'select'>,
   userId: string,
 ): Promise<string | null> {

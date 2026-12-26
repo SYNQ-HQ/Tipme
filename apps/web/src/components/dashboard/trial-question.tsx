@@ -56,7 +56,7 @@ const LOOKS: Record<
 /**
  * The dashboard trial's card on Home (approved on the review board, 25 Dec 2026): how easy the
  * dashboard is, or which of the two is easier. Only for someone in the trial, on the day the API says.
- * It never opens by itself, and waits while something about money or a bank is on Home (`waits`).
+ * It never opens by itself, and waits while something about money is on Home (`waits`).
  */
 export function TrialQuestion({
   look,

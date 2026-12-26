@@ -1,9 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { BusinessDetail } from '@tipme/contracts';
-import { HandleClaim } from '@/components/account/handle-claim';
 import { useOwnPageOffer } from '@/components/business/own-page-card';
 import { businessHref } from '@/lib/business/pro-api';
 import { longDateOf } from '@/lib/lagos-time';
@@ -11,7 +9,7 @@ import { freeNotice } from '@/lib/redesign-business';
 import { apiFetch } from '@/lib/session-client';
 import type { PlanModel } from './business-plan';
 import { Steps } from './parts';
-import { SetSheet } from './settings-parts';
+import { OwnPageSheet } from './own-page-sheet';
 
 export const printHref = (businessId: string) =>
   `/dashboard/business/codes/print?${new URLSearchParams({ business: businessId })}`;
@@ -195,7 +193,6 @@ function Slip({
 
 /** A login with only a business is offered a page of its own; "Not now" hides it for 90 days. */
 export function OwnPageOffer() {
-  const router = useRouter();
   const { hidden, notNow } = useOwnPageOffer();
   const [claiming, setClaiming] = useState(false);
   if (hidden) return null;
@@ -215,15 +212,7 @@ export function OwnPageOffer() {
           Not now
         </button>
       </div>
-      {claiming && (
-        <SetSheet title="Your own page" onClose={() => setClaiming(false)}>
-          <div className="dr-biz__claim">
-            <HandleClaim
-              onClaimed={() => router.replace('/dashboard/welcome')}
-            />
-          </div>
-        </SetSheet>
-      )}
+      {claiming && <OwnPageSheet onClose={() => setClaiming(false)} />}
     </section>
   );
 }

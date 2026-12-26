@@ -171,6 +171,7 @@ test('accepting re-checks: the 4th accept is refused and the invitation stays op
   await refused(
     acceptBusinessInvitation(
       database.db,
+      sealing,
       joiner.userId,
       { code: codeOf(created.link) },
       new Date(),
@@ -193,6 +194,7 @@ test('accepting is fine while the business is below its limit', async (t) => {
   const joiner = await person(database);
   const accepted = await acceptBusinessInvitation(
     database.db,
+    sealing,
     joiner.userId,
     { code: codeOf(created.link) },
     new Date(),

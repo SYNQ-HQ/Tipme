@@ -179,4 +179,6 @@ export const PREVIOUS_SAMPLES = {
   withdrawal_pin_code: MAIL_TYPES.withdrawal_pin_code.sample,
   withdrawal_pin_changed: MAIL_TYPES.withdrawal_pin_changed.sample,
   withdrawal_pin_locked: MAIL_TYPES.withdrawal_pin_locked.sample,
+  // The code for inviting an owner (25 Dec 2026): a new type.
+  business_owner_invite_code: MAIL_TYPES.business_owner_invite_code.sample,
 };

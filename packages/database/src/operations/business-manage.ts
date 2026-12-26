@@ -22,6 +22,7 @@ import {
 import { recordAudit } from './audit.js';
 import { managerOf } from './business-access.js';
 import { mailOwnerChange } from './business-owner-mail.js';
+import { cancelOwnerInvitationsBy } from './business-owner-seat.js';
 import { assertCanAddLocation } from './business-limits.js';
 import { guarded, OperationError, sqlStateOf } from './errors.js';
 import { newId } from './ids.js';
@@ -342,7 +343,7 @@ export function listManagers(
  * be easy to take over a business"). That attempt is refused with OWNER_REMOVAL_NEEDS_TIPME and
  * audited; TipMe staff remove owners (`business.owner_remove`) until the removal procedure (plan
  * #204, Phase E) ships. Every owner is emailed about a refused attempt and about an owner stepping
- * down, the one asking or leaving included.
+ * down, the one asking or leaving included. The owner invitations they sent are cancelled with it.
  */
 export function removeManager(
   db: Database,
@@ -411,7 +412,12 @@ export function removeManager(
         .set({ removedAt: now })
         .where(eq(businessManagers.id, managerId));
       // Only an owner's own seat gets here: they stepped down.
-      if (target.role === 'owner')
+      if (target.role === 'owner') {
+        await cancelOwnerInvitationsBy(tx, {
+          businessId,
+          userId: target.userId,
+          now,
+        });
         await mailOwnerChange(tx, sealing, {
           businessId,
           change: 'stepped_down',
@@ -419,6 +425,7 @@ export function removeManager(
           eventId: managerId,
           now,
         });
+      }
       return 'removed' as const;
     });
     if (outcome === 'blocked')

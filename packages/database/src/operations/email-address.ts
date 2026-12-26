@@ -10,6 +10,17 @@ export const maskEmail = (email: string) => {
   return `${local.slice(0, 1)}•••@${domain}`;
 };
 
+/** Of a long domain, its end is shown: it says whose it is, and fits a line on a phone. */
+const DOMAIN_SHOWN = 32;
+
+/** `maskEmail` for a sentence in an email, where a domain can be too long to show whole. */
+export const maskEmailInWords = (email: string) => {
+  const [name = '', domain = ''] = maskEmail(email).split('@');
+  return domain.length > DOMAIN_SHOWN
+    ? `${name}@…${domain.slice(-DOMAIN_SHOWN)}`
+    : `${name}@${domain}`;
+};
+
 export const normaliseEmail = (raw: string): string | null => {
   const email = raw.trim().toLowerCase();
   return email.length <= 254 && EMAIL.test(email) ? email : null;

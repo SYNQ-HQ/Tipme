@@ -16,6 +16,7 @@ import {
   useRecoveryEmail,
 } from '@/app/dashboard/settings/sections/use-security';
 import { useThanks } from '@/app/dashboard/settings/sections/use-thanks';
+import { useAccount } from '@/components/account/account-context';
 import {
   RecipientContext,
   useRecipient,
@@ -27,6 +28,7 @@ import { useStudioOn } from '@/components/dashboard-poster/lower/use-studio-on';
 import { useLiveEvents } from '@/components/live/live-provider';
 import { LOOK_LABEL } from '@/lib/dashboard-redesign';
 import { dateOf } from '@/lib/lagos-time';
+import { accountOnlyEmailPrefKeys } from '@/lib/notification-prefs';
 import {
   placeOf,
   SETTINGS,
@@ -35,7 +37,8 @@ import {
   type SettingsSheet,
 } from '@/lib/redesign-settings';
 import { whenAt } from '@/lib/redesign-withdraw';
-import { SettingsAlerts, useAlerts } from './settings-alerts';
+import { OwnPageSheet } from './own-page-sheet';
+import { EmailsPanel, SettingsAlerts, useAlerts } from './settings-alerts';
 import { SettingsBank } from './settings-bank';
 import { SettingsData } from './settings-data';
 import { SettingsDevice } from './settings-device';
@@ -66,28 +69,21 @@ function onHash(tell: () => void) {
  * part. Small jobs open in a sheet. Every read, rule and request is today's own, shared as hooks
  * (settings/sections/use-*.ts).
  */
-export function SettingsRedesign({
-  today,
-}: {
-  /** What a login with no page (only a business) keeps. */
-  today: ReactNode;
-}) {
+export function SettingsRedesign() {
   const hasPage = useContext(RecipientContext) !== null;
   // Next keeps a page you left hidden in the document: draw nothing behind another screen.
   const here = usePathname() === PATH;
-  return !hasPage ? today : here ? <Settings /> : null;
+  return !here ? null : hasPage ? <Settings /> : <PagelessSettings />;
 }
 
-function Settings() {
+/** The part and the sheet the address asks for, and the sheet that is open. */
+function usePlace() {
   const hash = useSyncExternalStore(
     onHash,
     () => location.hash,
     () => '',
   );
-  const wide = useWide();
   const place = placeOf(hash);
-  const part = place.part ?? (wide ? 'page' : null);
-  const { text, say } = useToast();
   const [sheet, setSheet] = useState<SettingsSheet | null>(place.sheet);
   // A new address opens its own sheet, or none: a sheet never stays over another part.
   const [seen, setSeen] = useState(hash);
@@ -95,6 +91,81 @@ function Settings() {
     setSeen(hash);
     setSheet(place.sheet);
   }
+  return { hash, part: place.part, sheet, setSheet };
+}
+
+/**
+ * A login with a business and no page (approved 25 Dec 2026): what belongs to the login, on one
+ * screen, and the offer of a page. Its email choices are TipMe's updates and, while referrals are on,
+ * the daily summary.
+ */
+function PagelessSettings() {
+  const { hash, sheet, setSheet } = usePlace();
+  const { text, say } = useToast();
+  const recovery = useRecoveryEmail();
+  const alerts = useAlerts(say, accountOnlyEmailPrefKeys);
+  // Someone who left their business, or works at one, isn't told they run it.
+  const runs = (useAccount().roles?.manages.length ?? 0) > 0;
+  const [starting, setStarting] = useState(false);
+  const own = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (hash === '#own-page') own.current?.focus();
+  }, [hash]);
+  return (
+    <>
+      <div className="dr-title">
+        <h1>Settings</h1>
+      </div>
+      <Moves />
+      <div
+        ref={own}
+        id="own-page"
+        tabIndex={-1}
+        role="group"
+        aria-labelledby="own-page-title"
+        className="dr-notice dr-notice--own"
+      >
+        <span>
+          <b id="own-page-title">Your own page</b>
+          {runs
+            ? 'You run a business here. You can have a page of your own too, with your own link.'
+            : 'You can have a page of your own, with your own link.'}
+        </span>
+        <button
+          type="button"
+          className="dr-btn dr-btn--black dr-btn--small"
+          onClick={() => setStarting(true)}
+        >
+          Start my page
+        </button>
+      </div>
+      <div className="dr-setpart">
+        <SettingsSecurity
+          sheet={sheet}
+          open={setSheet}
+          say={say}
+          recovery={recovery}
+        />
+        {alerts.keys.length > 0 && (
+          <div className="dr-setbelow">
+            <EmailsPanel alerts={alerts}>
+              Sign-in codes, security and changes to your account are always
+              emailed.
+            </EmailsPanel>
+          </div>
+        )}
+      </div>
+      {starting && <OwnPageSheet onClose={() => setStarting(false)} />}
+      <Toast text={text} />
+    </>
+  );
+}
+
+function Settings() {
+  const wide = useWide();
+  const { sheet, setSheet, ...place } = usePlace();
+  const part = place.part ?? (wide ? 'page' : null);
+  const { text, say } = useToast();
   // Kept here, not in the part, so a half-written thank-you survives a look at another part.
   const thanks = useThanks();
   const plan = useProPlan();

@@ -413,17 +413,26 @@ export async function revokeAllApiKeys(pool) {
  * Removes every OAuth app and all that points at one (grants, codes, tokens, their checkouts). Since
  * step 9 (0177) that reaches the append-only ledger and the quotes (an app's App earnings and its fee
  * on a quote), so it opts in as `reset()` does: test files only.
+ *
+ * It locks all those tables one after another while the stack's worker may be reading them in another
+ * order, so Postgres now and then ends it as a deadlock (40P01). The transaction is rolled back whole,
+ * so it simply goes again; any other error is thrown at once.
  */
-export async function truncateOAuthApps(pool) {
+export async function truncateOAuthApps(pool, attempts = 5) {
   const client = await pool.connect();
   try {
-    await client.query('BEGIN');
-    await client.query(`SET LOCAL tipme.allow_truncate = 'on'`);
-    await client.query('TRUNCATE oauth_apps CASCADE');
-    await client.query('COMMIT');
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await client.query('BEGIN');
+        await client.query(`SET LOCAL tipme.allow_truncate = 'on'`);
+        await client.query('TRUNCATE oauth_apps CASCADE');
+        await client.query('COMMIT');
+        return;
+      } catch (error) {
+        await client.query('ROLLBACK');
+        if (error.code !== '40P01' || attempt >= attempts) throw error;
+      }
+    }
   } finally {
     client.release();
   }

@@ -27,6 +27,7 @@ import { newId } from './ids.js';
 import { resolveIssue } from './issues.js';
 import { businessUsage } from './business-limits.js';
 import { mailOwnerChange } from './business-owner-mail.js';
+import { cancelOwnerInvitationsBy } from './business-owner-seat.js';
 import type { MailSealing } from './mail-queue.js';
 import { queueReferralCheck } from './referral-check.js';
 
@@ -564,6 +565,11 @@ export async function removeBusinessOwner(
     .update(businessManagers)
     .set({ removedAt: input.now })
     .where(eq(businessManagers.id, input.managerId));
+  await cancelOwnerInvitationsBy(tx, {
+    businessId: input.businessId,
+    userId: seat.userId,
+    now: input.now,
+  });
   await recordAudit(tx, {
     staffUserId: input.staffUserId,
     action: 'business.owner_removed',

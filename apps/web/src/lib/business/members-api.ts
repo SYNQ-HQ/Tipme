@@ -11,6 +11,7 @@ import type {
   MemberRow,
   MyInvitations,
   MyMembership,
+  OwnerInviteCodeSent,
 } from '@tipme/contracts';
 import { apiFetch } from '@/lib/session-client';
 
@@ -33,6 +34,15 @@ export const invite = (businessId: string, body: InvitationRequest) =>
     method: 'POST',
     body,
   });
+/** Emails the signed-in owner the code that inviting this person as an owner needs. */
+export const requestOwnerCode = (
+  businessId: string,
+  target: InvitationRequest['target'],
+) =>
+  apiFetch<OwnerInviteCodeSent>(
+    `${business(businessId)}/invitations/owner-code`,
+    { method: 'POST', body: { target } },
+  );
 export const revokeInvitation = (businessId: string, invitationId: string) =>
   apiFetch<null>(
     `${business(businessId)}/invitations/${encodeURIComponent(invitationId)}/revoke`,

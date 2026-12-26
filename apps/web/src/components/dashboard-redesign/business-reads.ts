@@ -15,7 +15,10 @@ import { apiFetch } from '@/lib/session-client';
 
 // Small reads the redesigned Business needs beside the shared ones (use-business-poster.ts).
 
-/** The open invitations; undefined while they load, null when they didn't. */
+/**
+ * The open invitations; undefined while they load, null when they didn't. `cancelled`: the owners' ones
+ * the release that brought in codes cancelled, until each is sent again.
+ */
 export function useInvitations(businessId: string) {
   const [rows, setRows] = useState<InvitationRow[] | null | undefined>();
   const reload = useCallback(() => {
@@ -26,7 +29,11 @@ export function useInvitations(businessId: string) {
   }, [businessId]);
   useEffect(reload, [reload]);
   useBusinessLive(reload);
-  return { rows: rows?.filter((row) => row.state === 'open') ?? rows, reload };
+  return {
+    rows: rows?.filter((row) => row.state === 'open') ?? rows,
+    cancelled: rows?.filter((row) => row.needsCode) ?? [],
+    reload,
+  };
 }
 export type Invitations = ReturnType<typeof useInvitations>;
 
