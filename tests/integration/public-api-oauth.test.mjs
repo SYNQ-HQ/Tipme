@@ -535,12 +535,18 @@ test('the request log shows the app, never a token', async () => {
   assert.ok(mine);
   assert.equal(mine.key, null);
   assert.equal(mine.app.name, 'Example Books');
-  // The grant was marked used.
-  const { rows: grants } = await database.pool.query(
-    'SELECT last_used_at FROM oauth_grants g JOIN oauth_apps a ON a.id = g.app_id WHERE a.client_id = $1',
-    [app.clientId],
-  );
-  assert.ok(grants[0].last_used_at);
+  // The grant was marked used: saved beside the log row, not before it.
+  let lastUsedAt = null;
+  for (let i = 0; i < 50 && !lastUsedAt; i++) {
+    lastUsedAt = (
+      await database.pool.query(
+        'SELECT last_used_at FROM oauth_grants g JOIN oauth_apps a ON a.id = g.app_id WHERE a.client_id = $1',
+        [app.clientId],
+      )
+    ).rows[0].last_used_at;
+    if (!lastUsedAt) await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.ok(lastUsedAt);
 });
 
 test("an app's calls have their own window: 60 a minute unreviewed, not the account's", async () => {

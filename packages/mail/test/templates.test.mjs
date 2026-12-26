@@ -971,7 +971,7 @@ test('the weekly report names the week’s days, across a year end too', () => {
   const out = week('2026-W43');
   assert.ok(
     out.text.includes(
-      '₦12,500 you received\n4 tips\n\nSee the whole week: https://usetipme.xyz/dashboard/reports?ml=open_report',
+      '₦12,500 you received\n4 tips\n\nSee the whole week: https://usetipme.xyz/dashboard/reports/2026-W43?ml=open_report',
     ),
     out.text,
   );
