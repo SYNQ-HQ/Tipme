@@ -120,6 +120,8 @@ export const PREVIOUS_SAMPLES = {
   // Staff announcements: a new type.
   announcement: MAIL_TYPES.announcement.sample,
   service_notice: MAIL_TYPES.service_notice.sample,
+  // The email maker, part 1: a new type.
+  member_update: MAIL_TYPES.member_update.sample,
   // You collect (plan Task 9): a new type.
   dispute_hold: MAIL_TYPES.dispute_hold.sample,
   // TipMe Giving (plan 2026-11-26, Task 4): a new type.

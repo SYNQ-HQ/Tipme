@@ -476,5 +476,9 @@
   "business_owner_invite_code#sample@settings": "202a13b31b043a43b89ba3969f6363fe506af0089b847349d96a28940cc6e8f3",
   "business_owner_invite_code#sample@plain": "7f69513312b2b77e6374a8e17a0e237f842ff4b29679451eab279f4430238ca5",
   "business_owner_invite_code#previous@settings": "202a13b31b043a43b89ba3969f6363fe506af0089b847349d96a28940cc6e8f3",
-  "business_owner_invite_code#previous@plain": "7f69513312b2b77e6374a8e17a0e237f842ff4b29679451eab279f4430238ca5"
+  "business_owner_invite_code#previous@plain": "7f69513312b2b77e6374a8e17a0e237f842ff4b29679451eab279f4430238ca5",
+  "member_update#sample@settings": "8f8dbc4915691a09d1a8e9988dd9167b42c1c5d698955563bf3e4cd89706ed3a",
+  "member_update#sample@plain": "1dac96ab4f6895913506c3d1e075a39900a7ede44be5831b8bcbd6e6d41db996",
+  "member_update#previous@settings": "8f8dbc4915691a09d1a8e9988dd9167b42c1c5d698955563bf3e4cd89706ed3a",
+  "member_update#previous@plain": "1dac96ab4f6895913506c3d1e075a39900a7ede44be5831b8bcbd6e6d41db996"
 }

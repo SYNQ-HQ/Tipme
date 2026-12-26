@@ -1,5 +1,5 @@
 {
-  "id": "7732d4e9-cc6b-48a7-8b39-7a616f23c8c8",
+  "id": "9f5ec94c-ecec-44e0-a6f0-7fdddb5a1595",
   "prevId": "286d27b3-13c6-4dca-843d-087988126d66",
   "version": "7",
   "dialect": "postgresql",
@@ -429,6 +429,26 @@
           "notNull": true,
           "default": "'news'"
         },
+        "template": {
+          "name": "template",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'plain'"
+        },
+        "picture": {
+          "name": "picture",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'none'"
+        },
+        "heading": {
+          "name": "heading",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "text",
@@ -600,7 +620,19 @@
         },
         "announcements_kind": {
           "name": "announcements_kind",
-          "value": "kind IN ('news', 'service')"
+          "value": "kind IN ('news', 'service', 'update')"
+        },
+        "announcements_template": {
+          "name": "announcements_template",
+          "value": "template IN ('plain', 'greeting', 'tips')"
+        },
+        "announcements_picture": {
+          "name": "announcements_picture",
+          "value": "picture IN ('none', 'heart-present', 'home-present')"
+        },
+        "announcements_plain": {
+          "name": "announcements_plain",
+          "value": "(template = 'plain') = (heading IS NULL) AND (template <> 'plain' OR picture = 'none')"
         },
         "announcements_service_everyone": {
           "name": "announcements_service_everyone",
@@ -2606,19 +2638,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "owner_code_id": {
-          "name": "owner_code_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_for_code": {
-          "name": "revoked_for_code",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
       "indexes": {
@@ -2729,19 +2748,10 @@
           "name": "business_invitations_code_sha256_unique",
           "nullsNotDistinct": false,
           "columns": ["code_sha256"]
-        },
-        "business_invitations_owner_code_id_unique": {
-          "name": "business_invitations_owner_code_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["owner_code_id"]
         }
       },
       "policies": {},
       "checkConstraints": {
-        "business_invitations_owner_code": {
-          "name": "business_invitations_owner_code",
-          "value": "manager_role IS DISTINCT FROM 'owner' OR owner_code_id IS NOT NULL OR accepted_at IS NOT NULL OR declined_at IS NOT NULL OR revoked_at IS NOT NULL"
-        },
         "business_invitations_kind": {
           "name": "business_invitations_kind",
           "value": "kind IN ('staff', 'manager')"
@@ -7226,7 +7236,7 @@
       "checkConstraints": {
         "email_code_purpose_lockouts_purpose": {
           "name": "email_code_purpose_lockouts_purpose",
-          "value": "purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite')"
+          "value": "purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin')"
         }
       },
       "isRLSEnabled": false
@@ -7335,7 +7345,7 @@
       "checkConstraints": {
         "email_codes_purpose": {
           "name": "email_codes_purpose",
-          "value": "purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite')"
+          "value": "purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin')"
         }
       },
       "isRLSEnabled": false
@@ -12834,6 +12844,13 @@
         },
         "referral_summary": {
           "name": "referral_summary",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "updates": {
+          "name": "updates",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

@@ -13367,6 +13367,9 @@
                   },
                   "referralSummaryEmails": {
                     "type": "boolean"
+                  },
+                  "updateEmails": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -19331,7 +19334,39 @@
                     "type": "string",
                     "enum": [
                       "news",
-                      "service"
+                      "service",
+                      "update"
+                    ]
+                  },
+                  "template": {
+                    "default": "plain",
+                    "type": "string",
+                    "enum": [
+                      "plain",
+                      "greeting",
+                      "tips"
+                    ]
+                  },
+                  "picture": {
+                    "default": "none",
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "heart-present",
+                      "home-present"
+                    ]
+                  },
+                  "heading": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   }
                 },
@@ -19446,7 +19481,39 @@
                     "type": "string",
                     "enum": [
                       "news",
-                      "service"
+                      "service",
+                      "update"
+                    ]
+                  },
+                  "template": {
+                    "default": "plain",
+                    "type": "string",
+                    "enum": [
+                      "plain",
+                      "greeting",
+                      "tips"
+                    ]
+                  },
+                  "picture": {
+                    "default": "none",
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "heart-present",
+                      "home-present"
+                    ]
+                  },
+                  "heading": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   }
                 },
@@ -19617,7 +19684,36 @@
                     "type": "string",
                     "enum": [
                       "news",
-                      "service"
+                      "service",
+                      "update"
+                    ]
+                  },
+                  "template": {
+                    "type": "string",
+                    "enum": [
+                      "plain",
+                      "greeting",
+                      "tips"
+                    ]
+                  },
+                  "picture": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "heart-present",
+                      "home-present"
+                    ]
+                  },
+                  "heading": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "revision": {

@@ -232,7 +232,7 @@ export async function seedBusinessLogo(
   return path;
 }
 
-/** An owner's invitation as migration 0187 leaves one that was open: cancelled, and marked. */
+/** An owner's invitation as migration 0188 leaves one that was open: cancelled, and marked. */
 export async function seedCancelledOwnerInvite(
   businessId: string,
   email: string,
