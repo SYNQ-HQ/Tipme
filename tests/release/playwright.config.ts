@@ -26,6 +26,10 @@ export default defineConfig({
   ],
   use: {
     baseURL: web,
+    // Without these, one missing button uses up the whole test's time and the report doesn't name it
+    // (26 Dec 2026: five minutes on staging). They hold for every visitor the check opens.
+    actionTimeout: 30_000,
+    navigationTimeout: 60_000,
     trace: 'retain-on-failure',
     ignoreHTTPSErrors: process.env.RELEASE_INSECURE === '1',
     ...devices['Pixel 7'],

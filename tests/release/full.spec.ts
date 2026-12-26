@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { makePageLive } from '../shared/make-live';
 import { startTip, tipFromProfile } from '../shared/tip-flow';
 import { apiCall, env, newVisitor, signIn } from './client';
 
@@ -103,9 +104,7 @@ test('the whole story works together, and leaves nothing visible behind', async 
       { 'x-tipme-rehearsal': runId },
     );
     expect(claim.status()).toBe(201);
-    await recipient.goto('/dashboard/settings');
-    await recipient.getByRole('button', { name: 'Make my page live' }).click();
-    await expect(recipient.getByText('Your page is live')).toBeVisible();
+    await makePageLive(recipient);
 
     if (env.paymentProvider === 'bachs-sandbox') {
       // With You collect on (ADR-0016), a new page takes tips at once: TipMe collects and the
