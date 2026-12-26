@@ -92,6 +92,15 @@ export const BUSINESS_PRO_NOTICES = {
     title: 'Business Pro has ended',
     body: `${businessName} is on Free now. Nobody is removed, and your staff and places keep taking tips.`,
   }),
+  // With the business_free_limits switch on, for a business over Business Free's limits.
+  endedOverFree: (businessName: string, startsOn: string | null) => ({
+    title: 'Business Pro has ended',
+    body: `${businessName} is on Free now. Nobody is removed. ${startsOn ? `From ${startsOn}, not everyone can take tips there. Choose who can.` : 'Not everyone can take tips there now. See who can.'}`,
+  }),
+  freeLimitStarting: (businessName: string, startsOn: string) => ({
+    title: 'Choose who takes tips',
+    body: `${businessName} is on Free. From ${startsOn}, not everyone can take tips there. Choose who can.`,
+  }),
 } as const;
 
 /** A number the business may see, or "fewer than 3". Never a raw count below MIN_GROUP. */
@@ -196,6 +205,23 @@ export type BusinessUpdate = z.infer<typeof businessUpdateSchema>;
 
 export const locationUpdateSchema = locationInputSchema.partial().strict();
 export type LocationUpdate = z.infer<typeof locationUpdateSchema>;
+
+/**
+ * Who keeps taking tips once Business Pro has ended (the business_free_limits switch): one open
+ * location and staff there, at most Business Free's limit (checked on the server, not here).
+ */
+export const freeLimitChoiceSchema = z
+  .object({
+    locationId: z.uuid(),
+    memberIds: z
+      .array(z.uuid())
+      .max(25)
+      .refine((ids) => new Set(ids).size === ids.length, {
+        message: 'Choose each person once.',
+      }),
+  })
+  .strict();
+export type FreeLimitChoiceInput = z.infer<typeof freeLimitChoiceSchema>;
 
 const invitationTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('email'), email: emailSchema }).strict(),
@@ -335,12 +361,19 @@ export interface StaffCard {
   avatarPath?: string;
   onShift: boolean;
 }
+/**
+ * Why a place, or a person there, takes no tips right now though the code is good: nothing more is
+ * told to the public.
+ */
+export type NotTakingTips = 'paused_here';
 export interface PublicLocation {
   /** `logoPath`: the uploaded logo (`/v1/business-logos/…`); without one, the tile shows the initial. */
   business: { slug: string; name: string; verified: true; logoPath?: string };
   location: { slug: string; name: string };
   /** On shift first (by started_at), then everyone else (by shownName). */
   people: StaffCard[];
+  /** Nobody can be tipped at this place right now: `people` is empty. */
+  notTakingTips?: NotTakingTips;
 }
 /**
  * Public: the business page (`/b/<business>`, BusinessProfile board Variant A). A verified, not
@@ -356,6 +389,11 @@ export interface PublicStaffTipPage {
   person: StaffCard;
   /** Release 2 (R2-C2): the split agreed with the business, told before paying. */
   share?: ShareDisclosure;
+  /**
+   * They can't be tipped here right now, whatever their own page says: `profile.acceptingTips` is
+   * false and `share` is left out.
+   */
+  notTakingTips?: NotTakingTips;
   /** Exactly what the person's own page gives the tip form, its "opens soon" state included. */
   profile: Pick<
     PublicProfile,
@@ -466,9 +504,44 @@ export interface BusinessDetail {
   usage?: BusinessUsage;
   /** When Business Pro last ended; absent while it runs or never ran. */
   proLapsedAt?: string;
+  /**
+   * Only with the business_free_limits and business_pro switches on, for a business that has or had
+   * Business Pro.
+   */
+  freeLimits?: BusinessFreeLimits;
 }
 /** Business Free or Business Pro. */
 export type BusinessPlanName = 'free' | 'pro';
+/**
+ * Business Free's limits after Business Pro (24 Dec 2026), for owners and managers. A location manager
+ * gets only their own location's people in the lists.
+ */
+export interface BusinessFreeLimits {
+  /** The limit is in force now: `pausedMemberIds` and `pausedLocationIds` can't take tips. */
+  applies: boolean;
+  /**
+   * When it starts, or started (ISO 8601). Null while no date is set: Business Pro is on with no end
+   * near, or the owners haven't been told yet. A paid month clears it.
+   */
+  startsAt: string | null;
+  /** More staff or open locations than Business Free covers. If false nobody is, or would be, paused. */
+  overLimit: boolean;
+  staffLimit: number;
+  locationLimit: number;
+  /** The owners' saved choice decides; false: the oldest location with staff, its earliest members. */
+  chosen: boolean;
+  /** Who keeps taking tips. Owners on the team at that location do too, and take no seat. */
+  locationId: string | null;
+  memberIds: string[];
+  /** Seats an owner can fill now without using the change. */
+  emptySeats: number;
+  /** Paused now if `applies`; otherwise who would be when it starts. */
+  pausedLocationIds: string[];
+  pausedMemberIds: string[];
+  /** Whether an owner can move people now, and if not, from when (ISO 8601). */
+  canChange: boolean;
+  canChangeFrom: string | null;
+}
 /**
  * What a business uses of its plan's limits (Business Pro, owner 14 Nov 2026). Staff are distinct
  * people at any of its locations plus open staff invitations, never its open owners. `used` may be
@@ -539,6 +612,11 @@ export interface MyMembership {
   shiftStartedAt?: string;
   /** `/b/<business>/<location>/<handle>` (M2). */
   staffCodePath: string;
+  /**
+   * Tips to them at this location are paused for now (the business_free_limits switch): no tip and no
+   * shift there. Their own page is untouched. Never says why.
+   */
+  tipsPaused?: true;
 }
 export interface MemberWeek {
   /** Absent for people who left: they count in the location total only (M6). */

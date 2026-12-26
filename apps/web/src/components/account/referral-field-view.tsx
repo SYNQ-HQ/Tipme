@@ -13,6 +13,7 @@ export function ReferralFieldView({
   onBlur,
   error,
   loading = false,
+  label = 'Referral code',
 }: {
   id: string;
   locked: boolean;
@@ -22,11 +23,12 @@ export function ReferralFieldView({
   error?: string | undefined;
   /** The config or the pending code is still on its way: the same frame, read-only and empty. */
   loading?: boolean;
+  label?: string | undefined;
 }) {
   return (
     <InputField
       id={id}
-      label="Referral code"
+      label={label}
       hint={
         loading
           ? 'Checking for a referral link…'

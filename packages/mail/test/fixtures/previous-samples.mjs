@@ -120,6 +120,8 @@ export const PREVIOUS_SAMPLES = {
   // Staff announcements: a new type.
   announcement: MAIL_TYPES.announcement.sample,
   service_notice: MAIL_TYPES.service_notice.sample,
+  // The email maker, part 1: a new type.
+  member_update: MAIL_TYPES.member_update.sample,
   // You collect (plan Task 9): a new type.
   dispute_hold: MAIL_TYPES.dispute_hold.sample,
   // TipMe Giving (plan 2026-11-26, Task 4): a new type.
@@ -167,4 +169,14 @@ export const PREVIOUS_SAMPLES = {
   business_pro_renewal_failed: MAIL_TYPES.business_pro_renewal_failed.sample,
   business_pro_ended: MAIL_TYPES.business_pro_ended.sample,
   business_pro_price_notice: MAIL_TYPES.business_pro_price_notice.sample,
+  // Business Free's limits after Business Pro (24 Dec 2026): new types.
+  business_free_limit_starting: MAIL_TYPES.business_free_limit_starting.sample,
+  business_tips_paused: MAIL_TYPES.business_tips_paused.sample,
+  business_tips_resumed: MAIL_TYPES.business_tips_resumed.sample,
+  business_tips_pausing: MAIL_TYPES.business_tips_pausing.sample,
+  business_tips_not_pausing: MAIL_TYPES.business_tips_not_pausing.sample,
+  // The withdrawal PIN (ADR-0017): new types.
+  withdrawal_pin_code: MAIL_TYPES.withdrawal_pin_code.sample,
+  withdrawal_pin_changed: MAIL_TYPES.withdrawal_pin_changed.sample,
+  withdrawal_pin_locked: MAIL_TYPES.withdrawal_pin_locked.sample,
 };

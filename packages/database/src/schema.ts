@@ -10,7 +10,9 @@ import {
   ISSUE_OUTCOMES,
   ANNOUNCEMENT_AUDIENCES,
   ANNOUNCEMENT_KINDS,
+  ANNOUNCEMENT_PICTURES,
   ANNOUNCEMENT_STATUSES,
+  ANNOUNCEMENT_TEMPLATES,
   OPS_PERMISSIONS,
   REFERRAL_BASES,
   REFERRAL_NOTIFICATION_KINDS,
@@ -32,7 +34,15 @@ import {
   TIP_STATUSES,
 } from '@tipme/domain';
 import { MAIL_CATEGORIES } from '@tipme/mail';
-import type { SocialLink } from '@tipme/contracts';
+import type {
+  DashboardTrialGroup,
+  SocialLink,
+  TrialCard,
+  TrialDashboard,
+  TrialEase,
+  TrialEasier,
+  TrialHard,
+} from '@tipme/contracts';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -218,7 +228,7 @@ export const emailCodes = pgTable(
   (table) => [
     check(
       'email_codes_purpose',
-      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key')`,
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin')`,
     ),
     index('email_codes_email_created').on(table.email, table.createdAt),
     index('email_codes_inbox_created').on(table.inbox, table.createdAt),
@@ -254,7 +264,39 @@ export const emailCodeLockouts = pgTable(
     primaryKey({ columns: [table.email, table.purpose] }),
     check(
       'email_code_purpose_lockouts_purpose',
-      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key')`,
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin')`,
+    ),
+  ],
+);
+
+/**
+ * Each person's withdrawal PIN (owner, 24 Dec 2026; ADR-0017), one row once they have set one. Only
+ * a salted scrypt hash of the PIN keyed with a server secret, never the PIN. `version` changes with
+ * every new PIN, so a request checked against the old one can't go on under the new one. Kept by an
+ * account reset; deleteAccount removes the row.
+ */
+export const withdrawalPins = pgTable(
+  'withdrawal_pins',
+  {
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => users.id),
+    pinHash: text('pin_hash').notNull(),
+    version: uuid('version').notNull(),
+    /** Wrong tries in a row since the last right one; the fifth locks. */
+    failures: integer('failures').notNull().default(0),
+    /** Five wrong tries: withdrawals stay refused until a new PIN is set. */
+    lockedAt: timestamp('locked_at', { withTimezone: true }),
+    /** After a new PIN replaced one: no withdrawal before this. */
+    waitUntil: timestamp('wait_until', { withTimezone: true }),
+    setAt: timestamp('set_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  () => [
+    check('withdrawal_pins_hash', sql`pin_hash LIKE 'scrypt$%'`),
+    check(
+      'withdrawal_pins_failures',
+      sql`failures BETWEEN 0 AND 5 AND (failures = 5) = (locked_at IS NOT NULL)`,
     ),
   ],
 );
@@ -498,6 +540,8 @@ export const mailPreferences = pgTable('mail_preferences', {
   marketing: boolean('marketing').notNull().default(false),
   // The daily referral summary (spec 2026-12-10): on by default, a referrer can switch it off.
   referralSummary: boolean('referral_summary').notNull().default(true),
+  // Greetings, tips and updates from TipMe (owner, 25 Dec 2026): everyone, until they turn it off.
+  updates: boolean('updates').notNull().default(true),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -659,6 +703,119 @@ export const dashboardPreviewChoices = pgTable('dashboard_preview_choices', {
   useNew: boolean('use_new').notNull(),
   changedAt: timestamp('changed_at', { withTimezone: true }).notNull(),
 });
+
+/**
+ * The side-by-side trial of the redesigned dashboard (25 Dec 2026): staff put a verified account email
+ * in the `new` or the `old` group on the dashboard_redesign switch. Stored in lower case, one live
+ * entry per address. A move closes the entry and writes another, so who was in which group, and when,
+ * stays readable; a removed one keeps its row. `use_new` is a `new` person's own choice (they may go
+ * back to the old dashboard and return) and decides nothing for `old`. Never the poster's preview list.
+ */
+export const dashboardTrialPeople = pgTable(
+  'dashboard_trial_people',
+  {
+    id: uuid('id').primaryKey(),
+    email: text('email').notNull(),
+    // Not `group`: a reserved word in SQL.
+    groupName: text('group_name').$type<DashboardTrialGroup>().notNull(),
+    useNew: boolean('use_new').notNull().default(true),
+    choiceAt: timestamp('choice_at', { withTimezone: true }),
+    // The account it was first matched to (removed with it, even after its email changes); null till then.
+    userId: uuid('user_id').references(() => users.id),
+    // Their first load of this entry's dashboard: nobody is asked about it before the next day.
+    firstUsedAt: timestamp('first_used_at', { withTimezone: true }),
+    reason: text('reason').notNull(),
+    addedBy: uuid('added_by')
+      .notNull()
+      .references(() => users.id),
+    addedAt: timestamp('added_at', { withTimezone: true }).notNull(),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    removedBy: uuid('removed_by').references(() => users.id),
+    removeReason: text('remove_reason'),
+  },
+  (table) => [
+    uniqueIndex('dashboard_trial_people_listed')
+      .on(table.email)
+      .where(sql`removed_at IS NULL`),
+    check(
+      'dashboard_trial_people_group',
+      sql`${table.groupName} IN ('new', 'old')`,
+    ),
+    check(
+      'dashboard_trial_people_lower',
+      sql`${table.email} = lower(${table.email})`,
+    ),
+    check(
+      'dashboard_trial_people_reason',
+      sql`char_length(${table.reason}) > 0`,
+    ),
+    check(
+      'dashboard_trial_people_removed',
+      sql`${table.removedAt} IS NULL OR (${table.removedBy} IS NOT NULL AND ${table.removeReason} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/**
+ * One of the trial's two cards for one person (owner, 25 Dec 2026): `asked` once it was on their Home,
+ * `put_away` for "Not now", `answered` with what they said. One row per person per card. `comment` is their
+ * own words, may hold personal details, and is never logged; the row goes with the account
+ * (eraseTrialPerson).
+ */
+export const dashboardTrialAnswers = pgTable(
+  'dashboard_trial_answers',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    card: text('card').$type<TrialCard>().notNull(),
+    entryId: uuid('entry_id')
+      .notNull()
+      .references(() => dashboardTrialPeople.id),
+    // As they were when they answered: the group can change after, and so can the choice.
+    groupName: text('group_name').$type<DashboardTrialGroup>().notNull(),
+    state: text('state').$type<'asked' | 'put_away' | 'answered'>().notNull(),
+    dashboard: text('dashboard').$type<TrialDashboard>(),
+    ease: text('ease').$type<TrialEase>(),
+    hard: text('hard')
+      .array()
+      .$type<TrialHard[]>()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    easier: text('easier').$type<TrialEasier>(),
+    comment: text('comment'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('dashboard_trial_answers_once').on(table.userId, table.card),
+    check(
+      'dashboard_trial_answers_card',
+      sql`${table.card} IN ('three', 'easier')`,
+    ),
+    check(
+      'dashboard_trial_answers_group',
+      sql`${table.groupName} IN ('new', 'old')`,
+    ),
+    check(
+      'dashboard_trial_answers_comment',
+      sql`char_length(${table.comment}) <= 500`,
+    ),
+    check(
+      'dashboard_trial_answers_state',
+      sql`${table.state} IN ('asked', 'put_away', 'answered')`,
+    ),
+    // An answer has its needed part and the dashboard it was about; the others say nothing at all.
+    check(
+      'dashboard_trial_answers_said',
+      sql`CASE WHEN ${table.state} = 'answered'
+        THEN ${table.dashboard} IS NOT NULL AND ${table.dashboard} IN ('new', 'old') AND CASE ${table.card}
+          WHEN 'three' THEN ${table.ease} IS NOT NULL AND ${table.ease} IN ('easy', 'okay', 'hard') AND ${table.easier} IS NULL
+          ELSE ${table.easier} IS NOT NULL AND ${table.easier} IN ('new', 'old', 'same') AND ${table.ease} IS NULL AND ${table.hard} = '{}' END
+        ELSE ${table.dashboard} IS NULL AND ${table.ease} IS NULL AND ${table.easier} IS NULL AND ${table.comment} IS NULL AND ${table.hard} = '{}' END`,
+    ),
+  ],
+);
 
 /** A staff test of a provider. Only a hash of the confirmation token is kept. */
 export const providerTests = pgTable(
@@ -2858,7 +3015,9 @@ export const pageStudios = pgTable('page_studios', {
  * A cover chosen in Page Studio and not yet published (spec 2026-12-07-studio-cover-upload §4.1):
  * one per page. `replace` holds the new band like `profile_covers` does (in Postgres or in R2,
  * exactly one of the two) and its renditions in `studio_draft_cover_renditions`; Publish makes
- * those the live cover. `remove` holds nothing: Publish removes the live cover. Never served
+ * those the live cover. `remove` holds nothing: Publish removes the live cover. `design` is one of
+ * TipMe's own covers, or TipMe's pick when it names none: Publish puts it on the page's profile and
+ * removes the live photo. Never served
  * publicly. `version` is taken from the page's `cover_version` counter, so a draft's files never
  * share an address with any other cover of the page, live or draft.
  */
@@ -2873,12 +3032,20 @@ export const studioDraftCovers = pgTable(
     bytes: bytea('bytes'),
     objectKey: text('object_key'),
     phoneFramed: boolean('phone_framed').notNull().default(false),
+    design: text('design'),
+    colour: text('colour'),
+    animation: text('animation'),
+    motion: text('motion'),
     createdAt: createdAt(),
   },
   () => [
     check(
       'studio_draft_covers_action',
-      sql`(action = 'replace' AND version IS NOT NULL AND (bytes IS NULL) <> (object_key IS NULL)) OR (action = 'remove' AND version IS NULL AND bytes IS NULL AND object_key IS NULL AND NOT phone_framed)`,
+      sql`(action = 'replace' AND version IS NOT NULL AND (bytes IS NULL) <> (object_key IS NULL)) OR (action IN ('remove', 'design') AND version IS NULL AND bytes IS NULL AND object_key IS NULL AND NOT phone_framed)`,
+    ),
+    check(
+      'studio_draft_covers_design',
+      sql`(action = 'design' AND (design IS NULL OR animation IS NULL) AND (motion IS NULL OR animation IS NOT NULL)) OR (design IS NULL AND colour IS NULL AND animation IS NULL AND motion IS NULL)`,
     ),
   ],
 );
@@ -3264,6 +3431,11 @@ export const businesses = pgTable(
     plan: text('plan').notNull().default('free'),
     // Set when Business Pro ends, cleared when it starts again: drives the lapse banner.
     proLapsedAt: timestamp('pro_lapsed_at', { withTimezone: true }),
+    // Business Free's limits after Business Pro (24 Dec 2026): the start its owners were told. In
+    // force only from then, while the plan is free and Business Pro has ended; a paid month clears it.
+    freeLimitStartsAt: timestamp('free_limit_starts_at', {
+      withTimezone: true,
+    }),
     createdAt: createdAt(),
   },
   (table) => [
@@ -3401,6 +3573,14 @@ export const businessMembers = pgTable(
     joinedAt: timestamp('joined_at', { withTimezone: true }).notNull(),
     leftAt: timestamp('left_at', { withTimezone: true }),
     leftBy: text('left_by'),
+    // When this person was told their tips here are paused (Business Free's limits); cleared when they
+    // are told they are back. Only what was said: who is paused is worked out from the business's rows.
+    tipsPausedToldAt: timestamp('tips_paused_told_at', { withTimezone: true }),
+    // The start this person was warned their tips here will pause from; cleared when the pause begins
+    // or they are told it is off. Only what was said, as above.
+    tipsPauseWarnedFor: timestamp('tips_pause_warned_for', {
+      withTimezone: true,
+    }),
   },
   (table) => [
     check(
@@ -3492,6 +3672,24 @@ export const businessInvitationBlocks = pgTable(
     index('business_invitation_blocks_user').on(table.userId),
   ],
 );
+
+/**
+ * Who the owners chose to keep taking tips once Business Pro has ended (24 Dec 2026): one place and
+ * staff there. Kept through a renewal. Members who have left stay listed and are ignored.
+ */
+export const businessFreeChoices = pgTable('business_free_choices', {
+  businessId: uuid('business_id')
+    .primaryKey()
+    .references(() => businesses.id),
+  locationId: uuid('location_id')
+    .notNull()
+    .references(() => businessLocations.id),
+  memberIds: uuid('member_ids').array().notNull(),
+  // The last change made while the limit was in force: the next waits 30 days from it.
+  changedAt: timestamp('changed_at', { withTimezone: true }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
 
 /** On shift at a location. Reads ignore an open row older than SHIFT_MAX_HOURS. */
 export const businessShifts = pgTable(
@@ -3825,8 +4023,13 @@ export const announcements = pgTable(
     buttonLabel: text('button_label'),
     buttonUrl: text('button_url'),
     audience: text('audience').notNull(),
-    // News (marketing, opt-in) or a service notice (fees, terms: everyone), the owner's ruling.
+    // News (marketing, opt-in), a service notice (fees, terms: everyone) or an update (everyone until
+    // they turn updates off): the owner's rulings, 14 Nov and 25 Dec 2026.
     kind: text('kind').notNull().default('news'),
+    // How it looks. Only the designed templates have a heading of their own and a picture.
+    template: text('template').notNull().default('plain'),
+    picture: text('picture').notNull().default('none'),
+    heading: text('heading'),
     status: text('status').notNull().default('draft'),
     revision: integer('revision').notNull().default(1),
     // The count when the send was approved: the N in "x of N".
@@ -3853,6 +4056,13 @@ export const announcements = pgTable(
     check('announcements_audience', inList('audience', ANNOUNCEMENT_AUDIENCES)),
     check('announcements_status', inList('status', ANNOUNCEMENT_STATUSES)),
     check('announcements_kind', inList('kind', ANNOUNCEMENT_KINDS)),
+    check('announcements_template', inList('template', ANNOUNCEMENT_TEMPLATES)),
+    check('announcements_picture', inList('picture', ANNOUNCEMENT_PICTURES)),
+    // A plain letter's heading is its subject (contracts: templateHolds).
+    check(
+      'announcements_plain',
+      sql`(template = 'plain') = (heading IS NULL) AND (template <> 'plain' OR picture = 'none')`,
+    ),
     // A service notice concerns every account (contracts: serviceGoesToEveryone).
     check(
       'announcements_service_everyone',

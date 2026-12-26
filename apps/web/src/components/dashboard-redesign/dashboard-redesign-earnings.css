@@ -1,0 +1,288 @@
+/*
+ * The redesigned Earnings (approved on the review board, 24 Dec 2026), behind dashboard_redesign:
+ * every rule sits under .dr. The cards, filters and rows are dashboard-redesign-tips.css's; the two
+ * columns are dashboard-redesign-home.css's.
+ */
+
+/* ---------- the total ---------- */
+.dr .dr-title--earn {
+  margin-bottom: 12px;
+}
+.dr .dr-total {
+  margin-top: 12px;
+  font-weight: 700;
+  font-size: clamp(34px, 9vw, 46px);
+  letter-spacing: -0.05em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.dr .dr-total--first {
+  margin-top: 0;
+}
+.dr .dr-filters--three,
+.dr .dr-filters--first {
+  margin-top: 0;
+}
+.dr .dr-total-wait {
+  margin-top: 14px;
+}
+.dr .dr-chart-wait {
+  margin-top: 16px;
+}
+.dr .dr-part-failed {
+  padding: 16px 0 4px;
+}
+.dr .dr-part-failed .dr-btn {
+  margin-top: 12px;
+}
+
+/* ---------- bars ---------- */
+.dr .dr-chart {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 6px;
+  align-items: end;
+  min-height: 118px;
+  margin-top: 12px;
+}
+.dr .dr-chart > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  color: var(--dr-card-quiet);
+  font-weight: 600;
+  font-size: 13px;
+  text-align: center;
+}
+.dr .dr-chart i {
+  border-radius: 7px;
+  background: #7a32f9;
+}
+.dr .dr-chart span {
+  min-height: 1.5em;
+  white-space: nowrap;
+}
+.dr .dr-chart [data-best] {
+  color: var(--dr-card-ink);
+}
+.dr .dr-chart [data-best] i {
+  background: #b58cff;
+}
+.dr .dr-chart-title {
+  margin-top: 14px;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+.dr .dr-example {
+  opacity: 0.55;
+}
+.dr .dr-tag--plain {
+  background: #ffffff1c;
+  color: var(--dr-card-ink);
+}
+
+/* ---------- the four figures ---------- */
+.dr .dr-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.dr .dr-tiles--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.dr .dr-tile {
+  padding: 16px 18px;
+}
+.dr .dr-tile dt,
+.dr .dr-tile small {
+  display: block;
+  color: var(--dr-card-quiet);
+  font-size: 14px;
+}
+.dr .dr-tile dd {
+  container-type: inline-size;
+}
+/* --len: how many characters an amount has (each is at most 0.62em wide). */
+.dr .dr-tile b {
+  display: block;
+  font-weight: 700;
+  font-size: min(22px, calc(100cqi / (var(--len, 1) * 0.62)));
+  letter-spacing: -0.03em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.dr .dr-earn {
+  align-items: start;
+}
+/* No figures between them. */
+.dr .dr-card + .dr-earn {
+  margin-top: 10px;
+}
+
+/* ---------- one week, month or year ---------- */
+.dr .dr-stepper {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0 4px;
+}
+.dr .dr-stepper h2 {
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+.dr .dr-stepper h2 span {
+  color: var(--dr-card-quiet);
+  font-weight: 600;
+}
+.dr .dr-stepper .dps-icon {
+  background: #ffffff1c;
+}
+.dr .dr-stepper .dps-icon:first-child .dps-i {
+  transform: scaleX(-1);
+}
+.dr .dr-stepper .dps-icon[aria-disabled='true'] {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.dr .dr-period-wait {
+  margin-top: 10px;
+}
+.dr .dr-fact {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 9px 0;
+  border-top: 1px solid var(--dr-card-line);
+  line-height: 1.35;
+}
+.dr .dr-fact:first-child {
+  border-top: 0;
+}
+.dr .dr-fact dt {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  font-size: 15.5px;
+}
+.dr .dr-fact small {
+  display: block;
+  color: var(--dr-card-quiet);
+  font-weight: 500;
+  font-size: 14px;
+}
+.dr .dr-fact dd {
+  max-width: 60%;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.dr .dr-facts {
+  margin-top: 14px;
+  padding-left: 18px;
+  font-weight: 600;
+  font-size: 15px;
+  list-style: disc;
+}
+.dr .dr-facts li {
+  margin: 4px 0;
+}
+.dr .dr-facts__fine {
+  margin-top: 12px;
+}
+.dr .dr-facts__fine + .dr-row {
+  margin-top: 12px;
+}
+
+/* ---------- where tips came from ---------- */
+.dr .dr-shares {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+  list-style: none;
+}
+.dr .dr-shares li {
+  font-weight: 600;
+  font-size: 15px;
+}
+.dr .dr-shares span {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.dr .dr-shares b {
+  flex: none;
+  font-weight: 700;
+}
+.dr .dr-shares i {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #ffffff1c;
+}
+.dr .dr-shares li > i {
+  margin-top: 6px;
+}
+.dr .dr-shares i i {
+  background: #b58cff;
+}
+.dr .dr-lookback {
+  padding-block: 10px;
+}
+/* No week and no month to look back on yet. */
+.dr .dr-lookback:empty {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .dr .dr-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Twelve names don't fit: every third shows, centred under its bar, the last at the edge. */
+  .dr .dr-chart [data-skip] span {
+    visibility: hidden;
+  }
+  .dr .dr-chart span {
+    display: flex;
+    justify-content: center;
+    width: 0;
+    margin: auto;
+  }
+  .dr .dr-chart > div:last-child:not(:nth-child(-n + 7)) span {
+    justify-content: flex-end;
+    width: 100%;
+  }
+}
+@media (max-width: 640px) {
+  .dr .dr-filters--three {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .dr .dr-filters--three button {
+    padding: 0;
+  }
+}
+@media (max-width: 374px) {
+  .dr .dr-tile {
+    padding: 14px;
+  }
+  .dr .dr-tile b {
+    font-size: min(19px, calc(100cqi / (var(--len, 1) * 0.62)));
+  }
+}
+@media (forced-colors: active) {
+  .dr .dr-chart i,
+  .dr .dr-shares i i {
+    background: Highlight;
+  }
+}

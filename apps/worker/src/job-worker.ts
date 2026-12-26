@@ -31,6 +31,7 @@ import {
 } from '@tipme/mail';
 import { Queue, UnrecoverableError, Worker, type Job } from 'bullmq';
 import {
+  businessFreeLimitsOn,
   adaptPoolToServer,
   autoResolveIssues,
   expireRequests,
@@ -162,6 +163,7 @@ import {
 } from './handlers/announcements.js';
 import {
   bothHalves,
+  handleBusinessFreeLimits,
   handleBusinessProReminders,
   handleBusinessProRenew,
   handleProExpire,
@@ -1167,17 +1169,27 @@ export async function startJobWorker(
             return outcome;
           }
           if (job.name === PRO_EXPIRE_JOB) {
-            const outcome = await handleProExpire({
+            const shared = {
               db: database.db,
               sealing,
               now: () => new Date(),
-              revalidate: takeBackRevalidate,
-              revalidateGiving: givingRevalidate,
               revalidateBusiness: businessRevalidate,
               publishLive,
-              givingOn: await featureOn(database.db, 'giving'),
-              log: (entry) => logger.info({ ...entry, ...fields }),
-            });
+              log: (entry: Record<string, unknown>) =>
+                logger.info({ ...entry, ...fields }),
+            };
+            // Then who can take tips at businesses whose Business Pro has ended.
+            const outcome = await bothHalves(
+              async () =>
+                handleProExpire({
+                  ...shared,
+                  revalidate: takeBackRevalidate,
+                  revalidateGiving: givingRevalidate,
+                  givingOn: await featureOn(database.db, 'giving'),
+                  freeLimitsOn: await businessFreeLimitsOn(database.db),
+                }),
+              () => handleBusinessFreeLimits(shared),
+            );
             processed.add(1, { outcome });
             return outcome;
           }

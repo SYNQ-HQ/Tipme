@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 // Fences for the public tip form (public-boards plan, PR 8): restyles must never move the pay path.
 const src = new URL('../src/', import.meta.url).pathname;
-const formPath = join(src, 'components/appreciation-form.tsx');
+const formPath = join(src, 'components/use-appreciation-form.ts');
 const form = readFileSync(formPath, 'utf8');
 // TipMe Giving (Task 18): a gift's checkout opens only from the give form.
 const giveFormPath = join(src, 'components/giving/give-form.tsx');
@@ -16,7 +16,7 @@ const hosted = readFileSync(hostedPath, 'utf8');
 // Own checkout (step 2): TipMe's payment page goes to the partner's own page only when our API says so.
 const payFlowPath = join(src, 'lib/pay/pay-flow.ts');
 const payFlow = readFileSync(payFlowPath, 'utf8');
-const payView = readFileSync(join(src, 'app/pay/[tipId]/pay-view.tsx'), 'utf8');
+const payView = readFileSync(join(src, 'app/pay/[tipId]/use-pay.ts'), 'utf8');
 
 function sources(dir) {
   return readdirSync(dir).flatMap((name) => {

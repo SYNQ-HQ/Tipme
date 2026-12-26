@@ -92,14 +92,8 @@ export function WorkExport() {
   );
 }
 
-/**
- * The form that ends the account (DELETE /v1/me/account). Today's Settings says "delete"; the poster
- * Settings passes its own words ("close" throughout). The API's confirm value is `DELETE` either way.
- */
-export function DeletePage({
-  words = DELETE_PAGE_WORDS,
-}: { words?: AccountEndWords } = {}) {
-  const id = useId();
+/** Ending the account once the word is typed; the server refuses while money or a business is theirs. */
+export function useCloseAccount(words: AccountEndWords) {
   const router = useRouter();
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
@@ -125,6 +119,18 @@ export function DeletePage({
         : words.refusals.other,
     );
   };
+  return { confirm, setConfirm, error, remove };
+}
+
+/**
+ * The form that ends the account (DELETE /v1/me/account). Today's Settings says "delete"; the poster
+ * Settings passes its own words ("close" throughout). The API's confirm value is `DELETE` either way.
+ */
+export function DeletePage({
+  words = DELETE_PAGE_WORDS,
+}: { words?: AccountEndWords } = {}) {
+  const id = useId();
+  const { confirm, setConfirm, error, remove } = useCloseAccount(words);
   return (
     <Card className="settings-section settings-section--danger">
       <h3>{words.heading}</h3>

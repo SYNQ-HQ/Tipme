@@ -27,6 +27,12 @@ import {
   feeLineWhen,
 } from '@/lib/developers/app-earnings-words';
 import {
+  APP_WITHDRAW_UNSURE,
+  appWithdrawAmountChosen,
+  appWithdrawAnswered,
+  appWithdrawKey,
+} from '@/lib/developers/app-withdraw-try';
+import {
   Card,
   Failed,
   Field,
@@ -113,7 +119,8 @@ function Withdraw({
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
   const [step, setStep] = useState<Step>({ at: 'amount', error: null });
-  const [key, setKey] = useState('');
+  // A try nobody could confirm: the figures behind the sheet are read again when it closes.
+  const [unsure, setUnsure] = useState(false);
   const id = useId();
   const figures = appWithdrawFigures(typed, view);
   const bank = view.payout.bank;
@@ -126,7 +133,7 @@ function Withdraw({
 
   const start = () => {
     setTyped('');
-    setKey(crypto.randomUUID());
+    setUnsure(false);
     setStep(
       view.belowZero
         ? { at: 'below' }
@@ -138,7 +145,7 @@ function Withdraw({
   };
   const close = () => {
     if (busy) return;
-    if (step.at === 'sent') onSent();
+    if (step.at === 'sent' || unsure) onSent();
     setOpen(false);
   };
   const send = async () => {
@@ -148,13 +155,16 @@ function Withdraw({
     const r = await developerAppsApi.withdrawEarnings(
       clientId,
       amountMinor,
-      key,
+      appWithdrawKey(clientId),
     );
-    if (r.ok && r.data) return setStep({ at: 'sent', done: r.data });
-    const words = appWithdrawRefusal(r.ok ? '' : (r.code ?? ''));
+    const answer = appWithdrawAnswered(clientId, r);
+    if (r.ok) return setStep({ at: 'sent', done: r.data });
+    if (answer === 'unsure' || r.code === 'IDEMPOTENCY_CONFLICT')
+      setUnsure(true);
+    if (answer === 'unsure')
+      return setStep({ at: 'amount', error: APP_WITHDRAW_UNSURE });
+    const words = appWithdrawRefusal(r.code);
     if (words === 'below') return setStep({ at: 'below' });
-    // A refusal is final for this key: a new hold is a new withdrawal.
-    setKey(crypto.randomUUID());
     setStep({ at: 'amount', error: words });
   };
   const { attach, holding, handlers } = useHold(() => void send(), canHold, {
@@ -305,7 +315,10 @@ function Withdraw({
                     autoComplete="off"
                     value={typed}
                     disabled={busy}
-                    onChange={(event) => setTyped(event.target.value)}
+                    onChange={(event) => {
+                      appWithdrawAmountChosen(clientId);
+                      setTyped(event.target.value);
+                    }}
                   />
                 </span>
               )}

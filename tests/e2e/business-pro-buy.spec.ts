@@ -1027,6 +1027,8 @@ for (const look of ['today’s', 'the new'] as const)
     );
     await showsAddress(first.businessId);
     await expect(home).toContainText('First Café');
+    // A late read may still be on its way.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 
 test('today’s dashboard shows the plan where the bell, the mails and the checkout lead', async ({

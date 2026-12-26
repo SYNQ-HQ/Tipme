@@ -12,6 +12,7 @@ import {
   tips,
 } from '../schema.js';
 import { tippableMember } from './business-access.js';
+import { assertTakesTipsHere } from './business-free-limits.js';
 import { fixShareOnTip, shareInForce } from './share-at-tip.js';
 import { guarded, OperationError } from './errors.js';
 import { activeTraceId, newId } from './ids.js';
@@ -76,6 +77,11 @@ export interface CreatePaymentIntentInput {
    * quote's page inside the transaction and ignored when it doesn't hold: never a refusal.
    */
   businessMemberId?: string;
+  /**
+   * The business_free_limits switch: a new tip at a business to someone whose tips there are paused is
+   * refused (TIPS_PAUSED_HERE), before anything is written. A replay is not. Off unless passed.
+   */
+  freeLimitsOn?: boolean;
   /**
    * The `business` and `business_shares` switches (business release 2, R2-C2). Only with it is a share fixed on
    * a tip made at a membership whose agreement is in force; off, nothing about shares is read.
@@ -240,6 +246,10 @@ export async function createPaymentIntent(
       if (input.held) throw new OperationError('LIVE_PAYMENTS_HELD');
       if (quote.expiresAt.getTime() < now.getTime())
         throw new OperationError('QUOTE_EXPIRED');
+      // Business Free's limits: no new tip starts where their tips are paused. Nobody has paid yet,
+      // and it isn't quietly sent to their own page: the supporter chose this business.
+      if (input.freeLimitsOn && member)
+        await assertTakesTipsHere(tx, member.memberId, now);
       // A page that went not live (or was deleted) after the quote can no longer be tipped.
       const [page] = await tx
         .select({

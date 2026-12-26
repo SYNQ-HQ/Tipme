@@ -113,6 +113,13 @@ export const apiConfigSchema = z
       .int()
       .min(1)
       .default(300),
+    // The redesigned dashboard's trial check. Every person in the trial is counted on the web server's
+    // one address, and one page load asks more than once (its links are fetched ahead).
+    RATE_LIMIT_DASHBOARD_TRIAL_PER_MIN: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(3000),
     RATE_LIMIT_AVATARS_PER_HOUR: z.coerce.number().int().min(1).default(20),
     // The pretend pay page for public API test checkouts (step 2), per address per minute: a person
     // reads and presses a few times; a script guessing ids stops here (the ids carry about 143

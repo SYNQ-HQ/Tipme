@@ -17,7 +17,12 @@ import type { PickerFraming } from '@/components/image-picker/image-picker';
 import type { PickerOutcome } from '@/lib/photo-errors';
 import { apiFetch } from '@/lib/session-client';
 import { freshId } from './blocks-model';
-import { coverFacts, coverWrites, type CoverFacts } from './studio-cover';
+import {
+  coverFacts,
+  coverWrites,
+  type CoverFacts,
+  type CoverWrites,
+} from './studio-cover';
 import {
   STARTER_UNDO_LABEL,
   derivedStarterHints,
@@ -128,6 +133,8 @@ export interface StudioDraft {
     remove(): Promise<boolean | null>;
     /** "Keep my live cover" (`DELETE /v1/me/studio/cover`): false when it wasn't done, null refused. */
     keepLive(): Promise<boolean | null>;
+    /** One of TipMe's own covers, waiting for Publish (`PUT /v1/me/studio/cover-design`); null refused. */
+    choose: CoverWrites['choose'];
   };
   /** A cover write on its way: Publish, Discard and the picker's buttons wait for it. */
   coverBusy: boolean;
@@ -707,6 +714,7 @@ export function useStudioDraft(
         upload: coverWriter.upload,
         remove: coverWriter.remove,
         keepLive: coverWriter.keepLive,
+        choose: coverWriter.choose,
       },
     }),
     [coverWriter],

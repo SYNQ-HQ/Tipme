@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { useParams, usePathname, useRouter } from 'next/navigation';
 import {
   useCallback,
   useEffect,
@@ -24,9 +24,9 @@ import { AccountContext } from '@/components/account/account-context';
 import { HatSwitcher } from '@/components/dashboard/hat-switcher';
 import {
   DashboardPreviewToggle,
-  keepPreviewTicket,
   useDashboardPreview,
 } from '@/components/dashboard/dashboard-preview-toggle';
+import { TrialCardContext } from '@/components/dashboard/trial-card-context';
 import { forgetAllPendingInvites } from '@/lib/business/pending-invite';
 import { accountOnlyRoute } from '@/lib/account-only';
 import { loadAccountOnly } from '@/lib/account-only-api';
@@ -37,6 +37,7 @@ import {
   useWhatsNewLoader,
   WhatsNewContext,
 } from '@/components/dashboard/whats-new-context';
+import { hatsOf } from '@/lib/hats';
 import { LiveProvider, useLiveEvents } from '@/components/live/live-provider';
 import { liveProviderEnabled } from '@/lib/live-enabled';
 import { usePaymentMode } from '@/components/payment-mode-context';
@@ -75,6 +76,14 @@ import {
 } from '@/lib/dashboard-nav';
 import { Banner } from '@/components/dashboard-poster/banner';
 import { bannerIcon } from '@/lib/poster-banners';
+import { PubFrame } from '@/components/pub/pub-frame';
+import { RedesignFrame } from '@/components/dashboard-redesign/frame';
+import { InRedesign } from '@/components/dashboard-redesign/redesign-or';
+import { TipArrivals } from '@/components/dashboard-redesign/tip-arrivals';
+import { useLook } from '@/components/dashboard-redesign/use-look';
+import { drawsRedesign, type RedesignDrawnBy } from '@/lib/dashboard-redesign';
+import { clearDashboardTickets } from '@/lib/dashboard-tickets';
+import { trialCardNow } from '@/lib/dashboard-trial';
 import { DarkReadyContext } from './dark-ready';
 import { PageSceneContext, type PageScene } from './page-scene';
 import { PosterFrame, usePosterTheme } from './poster-frame';
@@ -94,6 +103,8 @@ export function DashboardShell({
   children,
   pilotNotice,
   poster,
+  redesignBy = null,
+  trialTicket = false,
 }: {
   children: React.ReactNode;
   /** The pilot notice, rendered on the server (null outside live mode). */
@@ -103,9 +114,19 @@ export function DashboardShell({
    * 2026-12-12-dashboard-home-fidelity) in place of today's bar. Off (or absent) is today's shell.
    */
   poster?: boolean;
+  /**
+   * Why the server draws the redesigned dashboard (owner, 24 Dec 2026): the dashboard_redesign switch,
+   * or this browser's trial ticket (25 Dec 2026). It wins over the poster, but only on the screens
+   * rebuilt so far (lib/dashboard-redesign.ts); the rest are as they are. Null: not drawn.
+   */
+  redesignBy?: RedesignDrawnBy;
+  /** This browser holds a trial ticket, in use or not. */
+  trialTicket?: boolean;
 }) {
+  const redesign = redesignBy !== null;
   const router = useRouter();
   const pathname = usePathname();
+  const params = useParams();
   const copy = paymentModeCopy(usePaymentMode());
   const [profile, setProfile] = useState<MyProfile | null>(null);
   // From the first profile read only (later writes return a profile without it): with live updates
@@ -124,8 +145,8 @@ export function DashboardShell({
   // Null while the referrals switch is off (the API answers 404): no Referrals link then.
   const referrals = useReferralConfig() !== null;
   // Developers (public API step 6b): in More and the account menu only while the API is open.
-  // Only the poster dashboard has the link, so the old one never reads it (fix round 1, M1).
-  const developers = useDeveloperOpen(poster === true);
+  // Only the poster and redesigned dashboards have the link, so the old one never reads it.
+  const developers = useDeveloperOpen(poster === true || redesign);
 
   useEffect(() => {
     let live = true;
@@ -218,12 +239,22 @@ export function DashboardShell({
   const signedIn = Boolean(profile || accountOnly);
   // Preview emails (owner, 13 Dec 2026): a listed person flips between the two dashboards while the
   // switch is off. Only with a page (a login with only a business keeps today's shell either way).
-  const preview = useDashboardPreview(signedIn, poster === true);
+  const preview = useDashboardPreview(
+    signedIn,
+    poster === true,
+    redesignBy,
+    trialTicket,
+  );
+  const trialCard = trialCardNow(preview.preview, {
+    poster: poster === true,
+    redesignBy,
+  });
   const previewToggle = (className?: string) => (
     <DashboardPreviewToggle
       preview={preview.preview}
       hasProfile={Boolean(profile)}
       choose={preview.choose}
+      chooseTrial={preview.chooseTrial}
       className={className}
     />
   );
@@ -360,8 +391,8 @@ export function DashboardShell({
     // An invitation typed here is this person's, not the next one's.
     forgetAllPendingInvites();
     await apiFetch('/v1/auth/sign-out', { method: 'POST', body: {} });
-    // The new dashboard's preview ticket names this person: never left for the next one.
-    await keepPreviewTicket(null);
+    // The new dashboards' tickets name this person: never left for the next one.
+    await clearDashboardTickets();
     router.replace('/sign-in');
   };
 
@@ -369,7 +400,7 @@ export function DashboardShell({
   const signedOutElsewhere = useCallback(() => {
     if (signingOut.current) return;
     forgetAllPendingInvites();
-    void keepPreviewTicket(null);
+    void clearDashboardTickets();
     router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`);
   }, [router, pathname]);
 
@@ -404,8 +435,7 @@ export function DashboardShell({
         giving={giving}
         personName={profile?.displayName ?? null}
         personAvatarPath={profile?.avatarPath ?? null}
-        // Its screens are drawn in the poster design only (their pages are not found without it).
-        developers={developers && poster === true}
+        developers={developers}
         onSignOut={() => void signOut()}
       />
     ) : (
@@ -479,6 +509,56 @@ export function DashboardShell({
         ))}
       </section>
     );
+  // The redesigned frame says the same things in its own white notice: same items, words and links.
+  // The redesigned Home draws them itself, one at a time (homeNotices).
+  const redesignNotices = (
+    <>
+      {profile?.suspended && (
+        <div className="dr-notice">
+          <span>
+            <b>TipMe has paused your page</b>
+            Visitors see “This page isn’t available right now” and nobody can
+            start a new tip. Tips already on their way still reach you, and you
+            can still withdraw your balance.
+            {profile.suspendedReason && (
+              <>
+                {' '}
+                Reason: <q>{profile.suspendedReason}</q>
+              </>
+            )}{' '}
+            Questions? Reply to any TipMe email or contact support.
+          </span>
+        </div>
+      )}
+      {pathname !== '/dashboard' && shown && shown.length > 0 && (
+        <section aria-label="Needs your attention">
+          {shown.map((item) => (
+            <div key={item.id} className="dr-notice">
+              <span>
+                <b>{item.title}</b>
+                {item.body}
+              </span>
+              {item.action && (
+                <Link
+                  className="dr-btn dr-btn--black dr-btn--small"
+                  href={item.action.href}
+                >
+                  {item.action.label}
+                </Link>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+    </>
+  );
+  const redesignOn = drawsRedesign({
+    on: redesign,
+    pathname,
+    hasPage: !(accountOnly && !profile),
+    // Only the catch-all for unknown addresses ([...missing]) names this.
+    lost: params.missing !== undefined,
+  });
   // The page itself, in today's shell and the poster frame alike.
   const content = signedIn ? (
     <AccountContext.Provider
@@ -505,7 +585,19 @@ export function DashboardShell({
                 payments === undefined ? null : Boolean(payments?.enabled),
             }}
           >
-            {children}
+            <TrialCardContext.Provider
+              value={
+                trialCard
+                  ? {
+                      card: trialCard,
+                      dashboard: redesignOn ? 'new' : 'old',
+                      putAway: preview.putCardAway,
+                    }
+                  : null
+              }
+            >
+              {redesignOn ? <TipArrivals>{children}</TipArrivals> : children}
+            </TrialCardContext.Provider>
           </RecipientContext.Provider>
         ) : accountOnlyRoute(pathname, {
             manages: (roles?.manages.length ?? 1) > 0,
@@ -539,6 +631,7 @@ export function DashboardShell({
   // The poster frame: the switch is on, and this login has a page (a login with only a business
   // keeps today's shell).
   const posterOn = poster === true && !(accountOnly && !profile);
+  const [look] = useLook();
   const [theme, toggleTheme] = usePosterTheme();
   // A page outside DARK_READY that is built for dark anyway (the 404): dark-ready.tsx.
   const [darkPage, setDarkPage] = useState(false);
@@ -562,6 +655,76 @@ export function DashboardShell({
       {frame}
     </LiveProvider>
   );
+
+  // The welcome is sign up's last step: that page's frame, with no dashboard around it.
+  if (redesignOn && pathname === '/dashboard/welcome')
+    return (
+      <PubFrame tone="join" label="welcome">
+        {live(content)}
+      </PubFrame>
+    );
+
+  if (redesignOn)
+    return (
+      <main
+        id="main"
+        tabIndex={-1}
+        className="dashboard-page dr"
+        data-area="recipient"
+        data-look={look}
+      >
+        {live(
+          <RedesignFrame
+            pathname={pathname}
+            tabs={
+              profile
+                ? posterTabs(navLinks)
+                : navLinks.filter((link) => link.phone)
+            }
+            more={moreLinks(navLinks, { developers })}
+            needsFix={needsFix}
+            newUpdates={newUpdates}
+            who={
+              profile && {
+                name: profile.displayName,
+                handle: profile.handle,
+                pro: profile.plan === 'pro',
+                avatarPath: profile.avatarPath ?? null,
+              }
+            }
+            menu={{
+              hats: account ? hatsOf(account, roles, giving) : [],
+              giving,
+              canAddBusiness: flags?.businessSignup === true,
+              test: copy.dashboardBadge
+                ? {
+                    label: copy.dashboardBadge,
+                    sentence: copy.withdrawNotice,
+                  }
+                : null,
+              preview: previewToggle('dr-menupreview'),
+              onSignOut: () => void signOut(),
+            }}
+            bell={
+              signedIn && (
+                <NotificationBell
+                  variant="redesign"
+                  tipsTold={Boolean(profile)}
+                />
+              )
+            }
+            banners={
+              <>
+                {pilot}
+                {redesignNotices}
+              </>
+            }
+          >
+            <InRedesign.Provider value>{content}</InRedesign.Provider>
+          </RedesignFrame>,
+        )}
+      </main>
+    );
 
   if (posterOn)
     return (

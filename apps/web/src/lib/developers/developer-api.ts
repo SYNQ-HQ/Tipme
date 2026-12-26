@@ -120,10 +120,16 @@ export const developerAppsApi = {
       `${app(clientId)}/earnings/fees${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
     ),
   /** Withdraw App earnings (F3; owner, 21 Dec 2026). One key per hold, so a retry can't send twice. */
-  withdrawEarnings: (clientId: string, amountMinor: string, key: string) =>
+  withdrawEarnings: (
+    clientId: string,
+    amountMinor: string,
+    key: string,
+    /** The withdrawal PIN, while it is asked for. */
+    pin?: string,
+  ) =>
     apiFetch<AppEarningsWithdrawal>(`${app(clientId)}/earnings/withdrawals`, {
       method: 'POST',
-      body: { amountMinor },
+      body: { amountMinor, ...(pin ? { pin } : {}) },
       headers: { 'Idempotency-Key': key },
     }),
   /** A logo (fix round 1): the picture's bytes; the answer's id goes in the form's logoUploadId. */

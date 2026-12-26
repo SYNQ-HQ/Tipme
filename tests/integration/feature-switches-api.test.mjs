@@ -257,6 +257,63 @@ test('a switch with nothing built behind it is marked, and turning it on is refu
   assert.equal(await ops.featureOn(database.db, 'business_owners'), false);
 });
 
+// Both switches that need the redesigned dashboard stay off while it is off, a trial or not; and what
+// staff read names each of them, not only the PIN.
+test('Business Free’s limits need the redesigned dashboard too, and the refusal says so', async () => {
+  const session = await opsSignIn(stack.api, database.db, phone());
+  const set = (key, on) =>
+    opsCall(session, 'POST', `/v1/ops/switches/${key}`, { on, reason: REASON });
+  await setSwitch(database.pool, 'dashboard_redesign', false);
+  const early = await set('business_free_limits', true);
+  assert.equal(early.status, 409);
+  const first = (await early.json()).error;
+  assert.equal(first.code, 'SWITCH_NEEDS_ANOTHER_ON');
+  await setSwitch(database.pool, 'dashboard_redesign', true);
+  await setSwitch(database.pool, 'business_free_limits', true);
+  const late = await set('dashboard_redesign', false);
+  assert.equal(late.status, 409);
+  const second = (await late.json()).error;
+  assert.equal(second.code, 'SWITCH_NEEDED_BY_ANOTHER');
+  for (const { message } of [first, second])
+    for (const key of ['business_free_limits', 'withdrawal_pin'])
+      assert.ok(
+        message.includes(FEATURE_SWITCH_CATALOGUE[key].label),
+        `${message} (${key})`,
+      );
+  await setSwitch(database.pool, 'business_free_limits', false);
+  await setSwitch(database.pool, 'dashboard_redesign', false);
+});
+
+// Owner, 24 Dec 2026: only the redesigned Withdraw can ask for the PIN, so the two go in order.
+test('the withdrawal PIN and the redesigned dashboard are refused in the wrong order, before any approval', async () => {
+  const session = await opsSignIn(stack.api, database.db, phone());
+  const asked = async () =>
+    (
+      await q(
+        `SELECT count(*)::int AS n FROM approval_requests WHERE action = 'feature_switch.set'`,
+      )
+    )[0].n;
+  const set = (key, on) =>
+    opsCall(session, 'POST', `/v1/ops/switches/${key}`, { on, reason: REASON });
+  const before = await asked();
+  await setSwitch(database.pool, 'dashboard_redesign', false);
+  await setSwitch(database.pool, 'withdrawal_pin', false);
+  const early = await set('withdrawal_pin', true);
+  assert.equal(early.status, 409);
+  assert.equal((await early.json()).error.code, 'SWITCH_NEEDS_ANOTHER_ON');
+  assert.equal(await asked(), before);
+
+  assert.equal((await set('dashboard_redesign', true)).status, 200);
+  await setSwitch(database.pool, 'withdrawal_pin', true);
+  const late = await set('dashboard_redesign', false);
+  assert.equal(late.status, 409);
+  assert.equal((await late.json()).error.code, 'SWITCH_NEEDED_BY_ANOTHER');
+  assert.equal(await ops.featureOn(database.db, 'dashboard_redesign'), true);
+
+  await setSwitch(database.pool, 'withdrawal_pin', false);
+  assert.equal((await set('dashboard_redesign', false)).status, 200);
+});
+
 test('an approval asked before a switch was marked not built can’t turn it on either', async () => {
   await assert.rejects(
     database.db.transaction((tx) =>
@@ -652,6 +709,69 @@ test('live payments: turning it off without switches.manage is refused', async (
   );
   assert.equal(refused.status, 403);
   assert.equal(await ops.featureOn(database.db, 'live_payments'), true);
+});
+
+// The redesigned public pages (25 Dec 2026): supporters see them at once, so on takes two people
+// though no money moves; off is one person's, and emails nobody about a closed checkout.
+test('public_redesign: on waits for a second person, off runs at once, and dashboard_redesign never moves it', async () => {
+  const asker = await opsSignIn(stack.api, database.db, phone());
+  const approver = await opsSignIn(stack.api, database.db, phone());
+  const release = async () =>
+    (await (await fetch(`${stack.api}/health/release`)).json()).data;
+  const set = (key, on) =>
+    opsCall(asker, 'POST', `/v1/ops/switches/${key}`, { on, reason: REASON });
+
+  // The dashboard's own switch, one person's, changes nothing public.
+  assert.equal((await set('dashboard_redesign', true)).status, 200);
+  assert.equal((await release()).dashboardRedesign, true);
+  assert.equal((await release()).publicRedesign, false);
+  assert.equal((await set('dashboard_redesign', false)).status, 200);
+
+  const asked = await set('public_redesign', true);
+  assert.equal(asked.status, 202, await asked.clone().text());
+  const { requestId } = (await asked.json()).data;
+  assert.equal(
+    (await release()).publicRedesign,
+    false,
+    'nothing while it waits',
+  );
+  const [request] = await q(
+    `SELECT permission, summary FROM approval_requests WHERE id = $1`,
+    [requestId],
+  );
+  assert.deepEqual(request, {
+    permission: 'switches.manage',
+    summary: 'Turn Redesigned public pages on',
+  });
+  const approved = await opsCall(
+    approver,
+    'POST',
+    `/v1/ops/approvals/${requestId}/approve`,
+    { code: await approver.nextCode() },
+  );
+  assert.equal(approved.status, 200, await approved.clone().text());
+  assert.equal((await release()).publicRedesign, true);
+  assert.equal((await release()).dashboardRedesign, false, 'nor the dashboard');
+
+  const alerts = async () =>
+    (
+      await q(
+        `SELECT count(*)::int AS n FROM outbox_events WHERE event_type = 'ops.acted_alone'`,
+      )
+    )[0].n;
+  const before = await alerts();
+  const off = await set('public_redesign', false);
+  assert.equal(off.status, 200, await off.clone().text());
+  assert.equal((await release()).publicRedesign, false);
+  assert.equal(await alerts(), before);
+  const [audit] = await q(
+    `SELECT permission, reason FROM audit_events
+     WHERE action = 'feature_switch.set' AND subject_id = 'public_redesign'
+     ORDER BY created_at DESC LIMIT 1`,
+  );
+  assert.equal(audit.permission, 'switches.manage');
+  assert.match(audit.reason, /"approvedBy":null/);
+  assert.match(audit.reason, /needs no second person/);
 });
 
 test('every other money switch still waits for a second person to turn off', async () => {

@@ -1,7 +1,11 @@
 // The cover photo chosen in Page Studio (spec 2026-12-07-studio-cover-upload §4.2–4.4): its three
 // writes, and what the editor takes from each answer. Plain TypeScript with relative imports, so
 // its unit test runs in Node (test/studio-cover-picker.test.mjs).
-import type { MyStudio, StudioCheckResult } from '@tipme/contracts';
+import type {
+  CoverDesignChoice,
+  MyStudio,
+  StudioCheckResult,
+} from '@tipme/contracts';
 import type { PickerFraming } from '@/components/image-picker/image-picker';
 import { sendCover } from '../../../lib/cover-upload.ts';
 import {
@@ -77,6 +81,22 @@ export async function keepLiveCover(): Promise<MyStudio | null> {
 }
 
 /**
+ * One of TipMe's own covers (`PUT /v1/me/studio/cover-design`): the draft until Publish. `code` says
+ * why it was refused (`COVER_DESIGN_PRO_REQUIRED` on Free).
+ */
+export async function chooseDraftCover(
+  choice: CoverDesignChoice,
+): Promise<{ ok: true; studio: MyStudio } | { ok: false; code: string }> {
+  const result = await apiFetch<MyStudio>('/v1/me/studio/cover-design', {
+    method: 'PUT',
+    body: choice,
+  });
+  return result.ok
+    ? { ok: true, studio: result.data }
+    : { ok: false, code: result.code };
+}
+
+/**
  * The cover picker's writes (upload, Remove photo, Keep my live cover), one at a time: while one
  * is on its way, another is refused (`refused`), so two answers can't arrive out of order and
  * leave the editor showing the older one. `setBusy` disables the buttons meanwhile.
@@ -101,6 +121,7 @@ export interface CoverSend {
   upload: typeof uploadStudioCover;
   remove(): Promise<MyStudio | null>;
   keepLive(): Promise<MyStudio | null>;
+  choose: typeof chooseDraftCover;
   read(): Promise<MyStudio | null>;
 }
 
@@ -108,6 +129,7 @@ const COVER_SEND: CoverSend = {
   upload: uploadStudioCover,
   remove: removeDraftCover,
   keepLive: keepLiveCover,
+  choose: chooseDraftCover,
   read: async () => {
     const result = await apiFetch<MyStudio>('/v1/me/studio');
     return result.ok ? result.data : null;
@@ -170,6 +192,15 @@ export function coverWrites({
       }, pickerFailure('BUSY')),
     remove: () => studioWrite(send.remove),
     keepLive: () => studioWrite(send.keepLive),
+    /** Null when another cover write is on its way: nothing was sent, so ask again after it. */
+    choose: (choice: CoverDesignChoice) =>
+      gate<{ ok: true } | { ok: false; code: string } | null>(async () => {
+        const take = ticket();
+        const sent = await send.choose(choice);
+        if (!sent.ok) return sent;
+        take(sent.studio);
+        return { ok: true };
+      }, null),
     /** Reads the Studio again (the live cover changed elsewhere): its facts, if still newest. */
     refresh: async () => {
       if (running) return;

@@ -1,21 +1,19 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import type {
-  InvitationAnswer,
-  InvitationPreview,
-  MyInvitations,
-} from '@tipme/contracts';
+import { useState } from 'react';
+import type { InvitationAnswer, InvitationPreview } from '@tipme/contracts';
 import { Button, Slip, StateLine } from '@tipme/ui';
-import { clearJoinLink, takeJoinCode } from '@/lib/business/join-link';
 import {
   acceptInvitation,
   declineInvitation,
-  loadMyInvitations,
-  previewInvitation,
   setInvitationBlock,
-  workChanged,
 } from '@/lib/business/members-api';
+import {
+  invitationProblem,
+  useInvitations,
+  type InvitationOutcome,
+  type InvitationProblem,
+} from '../use-invitations';
 
 /** "{business} · {location} invites you to receive tips there." and its manager forms. */
 function inviteLine(invitation: InvitationPreview): string {
@@ -29,22 +27,12 @@ function inviteLine(invitation: InvitationPreview): string {
     : `${where} invites you to manage this location.`;
 }
 
-type Problem = 'not_live' | 'invalid' | 'already' | 'failed';
-const PROBLEM_WORDS: Record<Exclude<Problem, 'not_live'>, string> = {
+const PROBLEM_WORDS: Record<Exclude<InvitationProblem, 'not_live'>, string> = {
   invalid:
     'That invitation isn’t valid any more. Ask the business for a new one.',
   already: 'You’re already there, so there’s nothing to accept.',
   failed: 'We couldn’t do that just now. Please try again.',
 };
-const problemOf = (code: string): Problem =>
-  code === 'MEMBER_NOT_TIPPABLE'
-    ? 'not_live'
-    : code === 'INVITATION_INVALID'
-      ? 'invalid'
-      : code === 'ALREADY_A_MEMBER'
-        ? 'already'
-        : 'failed';
-
 /** One invitation with Accept and Decline (and, for one sent to this account, Stop). */
 function InvitationCard({
   invitation,
@@ -56,20 +44,20 @@ function InvitationCard({
   answer: InvitationAnswer;
   /** Set for invitations addressed to this account: it can stop that business inviting it. */
   businessId?: string;
-  onAnswered: (outcome: 'accepted' | 'declined' | 'stopped') => void;
+  onAnswered: (outcome: InvitationOutcome) => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const [problem, setProblem] = useState<InvitationProblem | null>(null);
   const run = async (
     step: () => Promise<{ ok: boolean; code?: string }>,
-    outcome: 'accepted' | 'declined' | 'stopped',
+    outcome: InvitationOutcome,
   ) => {
     setBusy(true);
     setProblem(null);
     const result = await step();
     setBusy(false);
     if (result.ok) onAnswered(outcome);
-    else setProblem(problemOf(result.code ?? ''));
+    else setProblem(invitationProblem(result.code ?? ''));
   };
   const name = invitation.businessName;
   return (
@@ -151,59 +139,16 @@ function InvitationCard({
  * kept through sign-in), and those sent to this account's username or proven email.
  */
 export function InvitationsPanel() {
-  const [linked, setLinked] = useState<
-    | { code: string; preview: InvitationPreview }
-    | { code: string; invalid: true }
-    | null
-  >(null);
-  const [mine, setMine] = useState<MyInvitations | null>(null);
   const [said, setSaid] = useState<string | null>(null);
-
-  const reload = useCallback(() => {
-    void loadMyInvitations().then((result) =>
-      setMine(result.ok ? result.data : null),
-    );
-  }, []);
-  useEffect(() => {
-    reload();
-    const code = takeJoinCode();
-    if (!code) return;
-    void previewInvitation({ code }).then((result) => {
-      if (result.ok) setLinked({ code, preview: result.data });
-      else if (result.status === 404) {
-        setLinked({ code, invalid: true });
-        clearJoinLink();
-      }
-      // A passing failure keeps the link, so a reload can try again.
-    });
-  }, [reload]);
-
-  const answered =
-    (name: string) => (outcome: 'accepted' | 'declined' | 'stopped') => {
-      setSaid(
-        outcome === 'accepted'
-          ? `You joined ${name}.`
-          : outcome === 'declined'
-            ? `You declined the invitation from ${name}.`
-            : `${name} can’t invite you any more.`,
-      );
-      reload();
-      if (outcome === 'accepted') workChanged();
-    };
-
-  const invitations = mine?.invitations ?? [];
-  const blocked = mine?.blocked ?? [];
-  const showLinked =
-    linked &&
-    'preview' in linked &&
-    // The same invitation listed below needs only one card.
-    !invitations.some(
-      (i) =>
-        i.businessName === linked.preview.businessName &&
-        i.locationName === linked.preview.locationName &&
-        i.kind === linked.preview.kind,
-    );
-  if (!linked && invitations.length === 0 && blocked.length === 0 && !said)
+  const { invitations, blocked, linkInvalid, linked, answered, allow } =
+    useInvitations(setSaid);
+  if (
+    !linkInvalid &&
+    !linked &&
+    invitations.length === 0 &&
+    blocked.length === 0 &&
+    !said
+  )
     return null;
   return (
     <section
@@ -212,23 +157,21 @@ export function InvitationsPanel() {
     >
       <h2 id="work-invitations-title">Invitations</h2>
       {said && <StateLine tone="status">{said}</StateLine>}
-      {linked && 'invalid' in linked && (
+      {linkInvalid && (
         <Slip tone="error" title="That invitation isn’t valid any more">
           It may have been used, withdrawn, or sent to another account. Ask the
           business for a new one.
         </Slip>
       )}
-      {(showLinked || invitations.length > 0) && (
+      {(linked || invitations.length > 0) && (
         <ul className="work-invitations__list">
-          {showLinked && linked && 'preview' in linked && (
+          {linked && (
             <InvitationCard
               invitation={linked.preview}
               answer={{ code: linked.code }}
-              onAnswered={(outcome) => {
-                clearJoinLink();
-                setLinked(null);
-                answered(linked.preview.businessName)(outcome);
-              }}
+              onAnswered={(outcome) =>
+                answered(linked.preview.businessName, outcome, true)
+              }
             />
           )}
           {invitations.map((invitation) => (
@@ -237,7 +180,9 @@ export function InvitationsPanel() {
               invitation={invitation}
               answer={{ invitationId: invitation.id }}
               businessId={invitation.businessId}
-              onAnswered={answered(invitation.businessName)}
+              onAnswered={(outcome) =>
+                answered(invitation.businessName, outcome, false)
+              }
             />
           ))}
         </ul>
@@ -249,19 +194,7 @@ export function InvitationsPanel() {
             {blocked.map((entry) => (
               <li key={entry.businessId}>
                 <span>{entry.name}</span>
-                <Button
-                  variant="quiet"
-                  onClick={() =>
-                    void setInvitationBlock(entry.businessId, false).then(
-                      (result) => {
-                        if (result.ok) {
-                          setSaid(`${entry.name} can invite you again.`);
-                          reload();
-                        }
-                      },
-                    )
-                  }
-                >
+                <Button variant="quiet" onClick={() => void allow(entry)}>
                   Allow {entry.name} to invite you again
                 </Button>
               </li>

@@ -22,6 +22,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'analytics',
     'bank_name_backfill',
     'business',
+    'business_free_limits',
     'business_owners',
     'business_pro',
     'business_pro_billing',
@@ -29,6 +30,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'business_signup',
     'campaign_pages',
     'dashboard_poster',
+    'dashboard_redesign',
     'developer_api',
     'developer_app_fees',
     'developer_test_mode',
@@ -42,6 +44,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'pro_billing',
     'pro_pay_from_balance',
     'pro_refunds',
+    'public_redesign',
     'referral_device_match',
     'referrals',
     'refund_fee_return',
@@ -49,6 +52,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'supporter_recognition',
     'team_tips',
     'tip_refunds',
+    'withdrawal_pin',
     'you_collect',
   ]);
   for (const key of FEATURE_SWITCHES) {
@@ -57,7 +61,8 @@ test('the registered switches, page_studio and refund_fee_return included for th
     assert.ok(entry.description.length > 10, key);
     // live_payments replaced no variable (spec 2026-12-14): it has none.
     // developer_api and developer_test_mode (spec 2026-12-16) replaced none either, nor oauth_apps,
-    // nor business_pro_billing, own_checkout or sign_in_bot_check (owner, 22 Dec 2026).
+    // nor business_pro_billing, own_checkout or sign_in_bot_check (owner, 22 Dec 2026), nor
+    // dashboard_redesign and business_free_limits (owner, 24 Dec 2026), nor public_redesign (25 Dec).
     if (
       key === 'sign_in_bot_check' ||
       key === 'business_pro_billing' ||
@@ -66,6 +71,10 @@ test('the registered switches, page_studio and refund_fee_return included for th
       key === 'developer_test_mode' ||
       key === 'oauth_apps' ||
       key === 'own_checkout' ||
+      key === 'dashboard_redesign' ||
+      key === 'public_redesign' ||
+      key === 'withdrawal_pin' ||
+      key === 'business_free_limits' ||
       key === 'developer_app_fees'
     )
       assert.equal(entry.env, null);
@@ -78,6 +87,7 @@ test('money switches are exactly the owner’s list (and team tips), and none de
     (key) => FEATURE_SWITCH_CATALOGUE[key].money,
   ).sort();
   assert.deepEqual(money, [
+    'business_free_limits',
     'business_pro_billing',
     'business_shares',
     // Public API step 9: apps' own fee on tips.
@@ -93,6 +103,7 @@ test('money switches are exactly the owner’s list (and team tips), and none de
     'refund_fee_return',
     'team_tips',
     'tip_refunds',
+    'withdrawal_pin',
     'you_collect',
   ]);
   for (const key of money)
@@ -194,6 +205,8 @@ test('switches.manage is a sensitive settings permission; feature_switch.set map
     'switches.manage',
   );
   assert.match(SERIOUS_ACTION_WORDS['feature_switch.set'], /switch/i);
+  // Not every one moves money (public_redesign).
+  assert.doesNotMatch(SERIOUS_ACTION_WORDS['feature_switch.set'], /money/i);
 });
 
 test('a change says on or off, with a reason of at least 10 characters', () => {
@@ -483,11 +496,12 @@ test('live_payments is a money switch, seeded on, closed by default, with no var
   assert.doesNotMatch(entry.description, /bachs/i);
 });
 
-test('only live_payments closes alone, and every other switch seeds at its default', async () => {
+test('only live_payments and public_redesign close alone, and every switch but live_payments seeds at its default', async () => {
   const { featureSwitchSeed } = await import('../dist/index.js');
   for (const key of FEATURE_SWITCHES) {
     if (key === 'live_payments') continue;
-    assert.equal(FEATURE_SWITCH_CATALOGUE[key].closesAlone, undefined, key);
+    if (key !== 'public_redesign')
+      assert.equal(FEATURE_SWITCH_CATALOGUE[key].closesAlone, undefined, key);
     assert.equal(
       featureSwitchSeed(key),
       FEATURE_SWITCH_CATALOGUE[key].default,
@@ -532,4 +546,93 @@ test('own_checkout is a money switch, off by default, with no variable, and neve
   assert.equal(entry.notBuilt, undefined);
   assert.match(entry.description, /already opened/);
   assert.doesNotMatch(entry.description, /bachs/i);
+});
+
+// The redesigned dashboard (owner, 24 Dec 2026: "the new screens should be under a new flag too").
+test('dashboard_redesign is a non-money switch of its own, off by default, with no variable', () => {
+  const entry = FEATURE_SWITCH_CATALOGUE.dashboard_redesign;
+  assert.equal(entry.label, 'Redesigned dashboard');
+  assert.equal(entry.money, false);
+  assert.equal(entry.default, false);
+  assert.equal(entry.seed, undefined);
+  assert.equal(entry.env, null);
+  assert.equal(entry.notBuilt, undefined);
+  // Staff must know what the other screens do while only some are rebuilt.
+  assert.match(entry.description, /not rebuilt yet/);
+  // It changes nothing for a supporter or a signed-out visitor, and says who still sees it when off.
+  assert.match(entry.description, /Public pages have their own switch/);
+  assert.match(entry.description, /Off, only people in the trial/);
+});
+
+// The redesigned public pages (25 Dec 2026), split from dashboard_redesign: supporters and
+// signed-out visitors see them, so one staff member can't turn them on alone.
+test('public_redesign is its own switch, off by default, moves no money, and needs neither other switch', async () => {
+  const { featureSwitchNeeds, featureSwitchNeededBy, featureSwitchBuilt } =
+    await import('../dist/index.js');
+  const entry = FEATURE_SWITCH_CATALOGUE.public_redesign;
+  assert.equal(entry.label, 'Redesigned public pages');
+  assert.equal(entry.money, false);
+  assert.equal(entry.default, false);
+  assert.equal(entry.seed, undefined);
+  assert.equal(entry.env, null);
+  assert.equal(featureSwitchBuilt('public_redesign'), true);
+  assert.equal(featureSwitchNeeds('public_redesign'), null);
+  assert.deepEqual(featureSwitchNeededBy('public_redesign'), []);
+  for (const page of [/tip/, /campaign/, /business/, /payment/, /receipt/])
+    assert.match(entry.description, page);
+  assert.match(entry.description, /sign in, sign up/);
+  assert.match(entry.description, /Off,/);
+});
+
+test('a second person: money switches, and public_redesign to turn on only', async () => {
+  const { featureSwitchNeedsSecondPerson: needs } =
+    await import('../dist/index.js');
+  assert.equal(needs('public_redesign', true), true);
+  assert.equal(needs('public_redesign', false), false);
+  assert.equal(needs('live_payments', true), true);
+  assert.equal(needs('live_payments', false), false);
+  for (const key of FEATURE_SWITCHES) {
+    if (key === 'public_redesign' || key === 'live_payments') continue;
+    const { money } = FEATURE_SWITCH_CATALOGUE[key];
+    assert.equal(needs(key, true), money, key);
+    assert.equal(needs(key, false), money, key);
+  }
+});
+
+// The withdrawal PIN (owner, 24 Dec 2026; ADR-0017).
+test('withdrawal_pin is a money switch, off by default, and needs the redesigned dashboard', async () => {
+  const { featureSwitchNeeds, featureSwitchNeededBy } =
+    await import('../dist/index.js');
+  const entry = FEATURE_SWITCH_CATALOGUE.withdrawal_pin;
+  assert.equal(entry.label, 'Withdrawal PIN');
+  assert.equal(entry.money, true);
+  assert.equal(entry.default, false);
+  assert.equal(entry.seed, undefined);
+  assert.equal(entry.env, null);
+  assert.equal(entry.notBuilt, undefined);
+  // On without a screen to set or enter a PIN, nobody could withdraw.
+  assert.equal(featureSwitchNeeds('withdrawal_pin'), 'dashboard_redesign');
+  assert.deepEqual(featureSwitchNeededBy('dashboard_redesign').sort(), [
+    'business_free_limits',
+    'withdrawal_pin',
+  ]);
+  assert.equal(featureSwitchNeeds('dashboard_redesign'), null);
+});
+
+// Business Free's limits after Business Pro (owner, 24 Dec 2026).
+test('business_free_limits is a money switch, off by default, and needs the redesigned dashboard, where owners choose who', async () => {
+  const { featureSwitchNeeds } = await import('../dist/index.js');
+  const entry = FEATURE_SWITCH_CATALOGUE.business_free_limits;
+  assert.equal(entry.money, true);
+  assert.equal(entry.default, false);
+  assert.equal(entry.seed, undefined);
+  assert.equal(entry.env, null);
+  assert.equal(
+    featureSwitchNeeds('business_free_limits'),
+    'dashboard_redesign',
+  );
+  assert.equal(entry.notBuilt, undefined);
+  assert.match(entry.description, /Needs Business Pro on/);
+  assert.match(entry.description, /Nobody is removed/);
+  assert.match(entry.description, /already started still complete/);
 });

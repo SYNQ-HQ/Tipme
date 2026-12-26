@@ -53,15 +53,27 @@ test('the first start writes every switch: from the old variable if set, else th
       await rows('SELECT key, enabled, source, reason FROM feature_switches')
     ).map((r) => [r.key, r]),
   );
-  // 12 from #216, train 2's business_pro, business_signup, business_owners, campaign_pages, #221's tip_refunds, and you_collect (19 Nov 2026). business_payout_fee_absorbed (18 Nov 2026) was retired for fee waivers (spec 2026-11-23 §5). TipMe Giving's `giving` (plan 2026-11-26, Task 1) makes 19, and referral links' `referrals` and `referral_device_match` (spec 2026-12-08) make 21, and the bank-name check's `bank_name_backfill` (spec 2026-12-09) makes 22, and `giving_collect` (phase 2 slice 1) makes 23, and `dashboard_poster` (plan 2026-12-12) makes 24, and the live payments hold's `live_payments` (spec 2026-12-14) makes 25, and the public API's `developer_api` (spec 2026-12-16) makes 26, and test mode's `developer_test_mode` (step 2) makes 27, and Connect with TipMe's `oauth_apps` (step 8) makes 28, and buying Business Pro's `business_pro_billing` (22 Dec 2026) makes 29, and app fees' `developer_app_fees` (step 9, a money switch) makes 30, and the bot check's `sign_in_bot_check` (22 Dec 2026) makes 31, and TipMe's own payment page's `own_checkout` (22 Dec 2026, a money switch) makes 32.
+  // 12 from #216, train 2's business_pro, business_signup, business_owners, campaign_pages, #221's tip_refunds, and you_collect (19 Nov 2026). business_payout_fee_absorbed (18 Nov 2026) was retired for fee waivers (spec 2026-11-23 §5). TipMe Giving's `giving` (plan 2026-11-26, Task 1) makes 19, and referral links' `referrals` and `referral_device_match` (spec 2026-12-08) make 21, and the bank-name check's `bank_name_backfill` (spec 2026-12-09) makes 22, and `giving_collect` (phase 2 slice 1) makes 23, and `dashboard_poster` (plan 2026-12-12) makes 24, and the live payments hold's `live_payments` (spec 2026-12-14) makes 25, and the public API's `developer_api` (spec 2026-12-16) makes 26, and test mode's `developer_test_mode` (step 2) makes 27, and Connect with TipMe's `oauth_apps` (step 8) makes 28, and buying Business Pro's `business_pro_billing` (22 Dec 2026) makes 29, and app fees' `developer_app_fees` (step 9, a money switch) makes 30, and the bot check's `sign_in_bot_check` (22 Dec 2026) makes 31, and TipMe's own payment page's `own_checkout` (22 Dec 2026, a money switch) makes 32, and the redesigned dashboard's `dashboard_redesign` (24 Dec 2026) makes 33, and the withdrawal PIN's `withdrawal_pin` (24 Dec 2026, a money switch) makes 34, and Business Free's limits after Business Pro's `business_free_limits` (24 Dec 2026, a money switch) makes 35, and the redesigned public pages' `public_redesign` (25 Dec 2026) makes 36.
   assert.equal(Object.keys(stored).length, FEATURE_SWITCHES.length);
-  assert.equal(FEATURE_SWITCHES.length, 32);
+  assert.equal(FEATURE_SWITCHES.length, 36);
+  // The redesigned public pages start off everywhere (25 Dec 2026).
+  assert.equal(stored.public_redesign.enabled, false);
+  assert.equal(stored.public_redesign.source, 'default');
+  // Business Free's limits start off everywhere (owner, 24 Dec 2026).
+  assert.equal(stored.business_free_limits.enabled, false);
+  assert.equal(stored.business_free_limits.source, 'default');
+  // The redesigned dashboard starts off everywhere (owner, 24 Dec 2026).
+  assert.equal(stored.dashboard_redesign.enabled, false);
+  assert.equal(stored.dashboard_redesign.source, 'default');
   // The bot check on sign-in codes starts off everywhere (owner, 22 Dec 2026).
   assert.equal(stored.sign_in_bot_check.enabled, false);
   assert.equal(stored.sign_in_bot_check.source, 'default');
   // TipMe's own payment page starts off everywhere until the owner turns it on.
   assert.equal(stored.own_checkout.enabled, false);
   assert.equal(stored.own_checkout.source, 'default');
+  // The withdrawal PIN starts off everywhere until the owner turns it on.
+  assert.equal(stored.withdrawal_pin.enabled, false);
+  assert.equal(stored.withdrawal_pin.source, 'default');
   // Buying Business Pro starts off everywhere until the owner turns it on.
   assert.equal(stored.business_pro_billing.enabled, false);
   assert.equal(stored.business_pro_billing.source, 'default');
@@ -293,6 +305,52 @@ test('setting a switch stores it, keeps history and audits it, and refuses no ch
   assert.equal(overview.length, FEATURE_SWITCHES.length);
 });
 
+test('the withdrawal PIN goes on only under the redesigned dashboard, which can’t go off under it, even two at once', async (t) => {
+  const { db, rows } = await fresh(t);
+  await seedFeatureSwitches(db, {});
+  const set = (key, on) =>
+    db.transaction((tx) =>
+      setFeatureSwitch(tx, {
+        key,
+        on,
+        staffUserId: STAFF,
+        approvedBy: SECOND,
+        reason: 'Checking the order of two switches',
+        now: new Date(),
+      }),
+    );
+  const code = (wanted) => (error) => error.code === wanted;
+  await assert.rejects(
+    set('withdrawal_pin', true),
+    code('SWITCH_NEEDS_ANOTHER_ON'),
+  );
+  await set('dashboard_redesign', true);
+  await set('withdrawal_pin', true);
+  await assert.rejects(
+    set('dashboard_redesign', false),
+    code('SWITCH_NEEDED_BY_ANOTHER'),
+  );
+  await set('withdrawal_pin', false);
+  // At the same moment, whichever is first wins and the other is refused.
+  for (let i = 0; i < 5; i += 1) {
+    const both = await Promise.allSettled([
+      set('withdrawal_pin', true),
+      set('dashboard_redesign', false),
+    ]);
+    assert.equal(both.filter((r) => r.status === 'fulfilled').length, 1);
+    const on = Object.fromEntries(
+      (
+        await rows(
+          `SELECT key, enabled FROM feature_switches WHERE key IN ('withdrawal_pin', 'dashboard_redesign')`,
+        )
+      ).map((r) => [r.key, r.enabled]),
+    );
+    assert.equal(on.withdrawal_pin, on.dashboard_redesign);
+    if (on.withdrawal_pin) await set('withdrawal_pin', false);
+    else await set('dashboard_redesign', true);
+  }
+});
+
 // Fee waivers (spec 2026-11-23 §5): the business payout fee switch is retired. Its stored row stays
 // (rows are never cleaned up by a release) and nothing reads it; its old variable seeds nothing.
 test('business_payout_fee_absorbed is no longer a switch, and a stored row for it is ignored', async (t) => {
@@ -482,10 +540,15 @@ test('live_payments reads on with no row, is listed as a money switch that close
   assert.equal(hold.envName, null);
   assert.equal(hold.closesAlone, true);
   assert.equal(hold.notBuilt, false);
+  // The redesigned public pages (25 Dec 2026): two people to turn on, though no money moves.
+  const pages = overview.find((s) => s.key === 'public_redesign');
+  assert.equal(pages.money, false);
+  assert.equal(pages.secondPerson, true);
+  assert.equal(pages.closesAlone, true);
   assert.ok(
     overview
-      .filter((s) => s.key !== 'live_payments')
-      .every((s) => !s.closesAlone),
+      .filter((s) => !['live_payments', 'public_redesign'].includes(s.key))
+      .every((s) => !s.closesAlone && !s.secondPerson),
   );
 });
 

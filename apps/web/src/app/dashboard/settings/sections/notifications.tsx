@@ -165,20 +165,22 @@ function PrefsForm<K extends PrefKey>({
  * The saved preferences, read on mount and again when they are saved on another tab or device (the
  * forms follow, keeping any switch being changed here). Null until read, or if they can't be.
  */
-function useSavedPrefs() {
+export function useSavedPrefs() {
   const [saved, setSaved] = useState<NotificationPrefsView | null>(null);
+  const [failed, setFailed] = useState(false);
   const read = useCallback(
     () =>
       apiFetch<NotificationPrefsView>('/v1/me/notification-preferences').then(
         (result) => {
           if (result.ok) setSaved(result.data);
+          setFailed(!result.ok);
         },
       ),
     [],
   );
   useEffect(() => void read(), [read]);
   useLiveEvents(ACCOUNT_CHANGED, read, { resync: false });
-  return [saved, setSaved] as const;
+  return [saved, setSaved, failed, read] as const;
 }
 
 /**
@@ -227,7 +229,7 @@ export function NotificationsSection() {
 
 /**
  * Settings for a login with no page (a business owner or manager, who can still refer or be a
- * BRM): the Emails card with the daily referral summary switch, only while referrals are on. The
+ * BRM): the Emails card with TipMe's updates and, while referrals are on, the daily summary. The
  * page switches don't apply, so they aren't listed; the save sends them back as read.
  */
 export function AccountOnlyNotifications() {

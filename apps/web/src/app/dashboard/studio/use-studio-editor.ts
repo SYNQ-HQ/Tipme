@@ -176,7 +176,13 @@ function dropTemplateQuery() {
 /** One empty list, so a profile without links doesn't hand the hook a new array each render. */
 const NO_LINKS: readonly SocialLink[] = [];
 
-export function useStudioEditor(initial: MyStudio) {
+export function useStudioEditor(
+  initial: MyStudio,
+  options: {
+    /** The cover picker is about to be needed: a screen that keeps it in its own part shows that. */
+    onShowCover?(): void;
+  } = {},
+) {
   const id = useId();
   const { profile, setProfile } = useRecipient();
   const studio = useStudioDraft(initial, profile.links ?? NO_LINKS);
@@ -368,14 +374,16 @@ export function useStudioEditor(initial: MyStudio) {
     );
   };
 
-  const discard = async () => {
-    if (discardAsk?.busy) return;
+  /** True once the server threw the draft away. */
+  const discard = async (): Promise<boolean> => {
+    if (discardAsk?.busy) return false;
     setDiscardAsk({ busy: true, failed: false });
     const done = await studio.discard();
     if (done) {
       setDiscardAsk(null);
       setCoverChoice(studio.published?.cover ?? 'yours');
     } else setDiscardAsk({ busy: false, failed: true });
+    return done;
   };
 
   // Ctrl/Cmd+Z outside a text field is the editor's Undo (§12.2). Not while a dialog is open.
@@ -404,8 +412,9 @@ export function useStudioEditor(initial: MyStudio) {
     focusNext(refocus ? () => publishRef.current : null);
     setGate(null);
   };
-  const publish = async () => {
-    if (gate?.busy || readOnly || studio.coverBusy) return;
+  /** True once it is published. */
+  const publish = async (): Promise<boolean> => {
+    if (gate?.busy || readOnly || studio.coverBusy) return false;
     setGate({ busy: true, failure: null });
     const outcome = await studio.publish();
     // Published: the status line says so. Refused: the server's issues are now the check, and
@@ -424,6 +433,7 @@ export function useStudioEditor(initial: MyStudio) {
         busy: false,
         failure: 'failed' in outcome ? outcome.failed : null,
       });
+    return outcome === 'published';
   };
 
   const open = (key: Tab) => {
@@ -439,7 +449,10 @@ export function useStudioEditor(initial: MyStudio) {
     readOnly,
     draft,
     flush: (update) => flushSync(update),
-    showStyle: () => setTab('style'),
+    showStyle: () => {
+      setTab('style');
+      options.onShowCover?.();
+    },
     chooseYours: (next) => {
       setCoverChoice('yours');
       studio.change(next);

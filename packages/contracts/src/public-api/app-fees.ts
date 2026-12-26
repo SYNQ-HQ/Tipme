@@ -7,6 +7,7 @@ import {
 } from '../app-fees-copy.js';
 import { opsReasonSchema } from '../ops.js';
 import { PLAN_FEE_MAX_BPS, PLAN_FEE_MIN_BPS } from '../plan-fees.js';
+import { withdrawalPinSchema } from '../withdrawal-pin.js';
 
 /**
  * App fees (spec 2026-12-16-public-api-design "App fee mechanics"; plan 2026-12-20 step 9): an OAuth
@@ -307,10 +308,14 @@ export interface OpsAppRate {
 
 /**
  * F3: an App earnings withdrawal (owner, 21 Dec 2026): a normal payout from the owner's receive-only
- * account, the ₦50 fee taken from the amount chosen. Amounts in kobo as digits.
+ * account, the ₦50 fee taken from the amount chosen. Amounts in kobo as digits. `pin` is the owner's
+ * withdrawal PIN, needed while `GET /v1/me/withdrawal-pin` says `required`, ignored otherwise.
  */
 export const appEarningsWithdrawalSchema = z
-  .object({ amountMinor: z.string().regex(/^[1-9][0-9]{0,14}$/) })
+  .object({
+    amountMinor: z.string().regex(/^[1-9][0-9]{0,14}$/),
+    pin: withdrawalPinSchema.optional(),
+  })
   .strict();
 export type AppEarningsWithdrawalInput = z.infer<
   typeof appEarningsWithdrawalSchema

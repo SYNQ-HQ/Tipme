@@ -860,6 +860,8 @@ async function paymentSetupOf(pool) {
 
 /** Everything a reset keeps (spec §3.1, rulings P-5 and P-7), as text, whole tables. */
 const KEPT_TABLES = [
+  // A reset is no way to shed a withdrawal PIN, its lock or its 24 hours (ADR-0017).
+  'withdrawal_pins',
   'users',
   'sessions',
   'staff',
@@ -1229,11 +1231,17 @@ test('confirm keeps the account, the money history and everything else', async (
      VALUES (gen_random_uuid(), $1, 'ended', $2)`,
     [waiverId, ADA],
   );
+  await pool.query(
+    `INSERT INTO withdrawal_pins (user_id, pin_hash, version, failures, locked_at, wait_until, set_at)
+     VALUES ($1, 'scrypt$15$8$1$a$b', gen_random_uuid(), 5, now(), now() + interval '1 day', now())`,
+    [ADA_USER],
+  );
   assert.ok(staffId);
 
   const { token } = await begin();
   const before = await keptSnapshot(pool);
   for (const table of [
+    'withdrawal_pins',
     'sessions',
     'tips',
     'tip_messages',

@@ -133,8 +133,12 @@ const hintOf = (email: string) => {
   return `${local.slice(0, 1)}•••@${domain}`;
 };
 
-/** Sign-in code emails to this address that have arrived so far, newest first. */
-export async function codeEmails(page: Page, email: string): Promise<string[]> {
+/** Sign-in code emails (or another subject's) to this address so far, newest first. */
+export async function codeEmails(
+  page: Page,
+  email: string,
+  subject = 'Your TipMe sign-in code',
+): Promise<string[]> {
   const inbox = await page.context().newPage();
   try {
     await inbox.goto('/dev/inbox');
@@ -148,7 +152,7 @@ export async function codeEmails(page: Page, email: string): Promise<string[]> {
     return await inbox
       .getByRole('article')
       .filter({ hasText: hintOf(email) })
-      .filter({ hasText: 'Your TipMe sign-in code' })
+      .filter({ hasText: subject })
       .allTextContents();
   } finally {
     await inbox.close();

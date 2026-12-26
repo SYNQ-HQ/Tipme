@@ -76,6 +76,8 @@ export function useBusinessPage() {
     );
   }, [chosen, revision, asked]);
   const detail = loaded?.id === chosen ? loaded.detail : null;
+  /** Asked for and not answered: `detail` is null, but nothing is loading. */
+  const failed = loaded?.id === chosen && loaded.detail === null;
   const logo = useManagedLogo(detail);
   // Business sign-up (Phase D): what happens next while waiting, the verified moment, and a page
   // of their own for a login with none. Off: today's page exactly.
@@ -94,6 +96,7 @@ export function useBusinessPage() {
     plan,
     missing,
     detail,
+    failed,
     logo,
     account,
     accountOnly,

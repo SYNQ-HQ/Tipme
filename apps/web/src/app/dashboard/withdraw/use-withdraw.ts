@@ -36,6 +36,7 @@ import {
 import {
   belowMinimum,
   collectWithdrawView,
+  isPinRefusal,
   withoutLampWhenTimed,
   withdrawableNow,
   firstWithdrawalNote,
@@ -88,6 +89,8 @@ export type SendResult =
     }
   /** The field error is set as today; null: the page says why (the quote reloads). */
   | { kind: 'refused'; message: string | null }
+  /** The withdrawal PIN was refused: nothing was recorded, and the same request can be tried again. */
+  | { kind: 'pin'; code: string; triesLeft?: number }
   /** Today's "Not confirmed" slip state is set. */
   | { kind: 'unsure' };
 
@@ -136,6 +139,8 @@ export interface WithdrawModel {
   raw: string;
   amount: number | null;
   error: string;
+  /** For a refusal the screen words itself (`pin`, on one with no PIN step). */
+  setError(message: string): void;
   checked: boolean;
   unsure: { title: string; body: string } | null;
   done: { amount: string; parts: PartView[] | null } | null;
@@ -146,8 +151,8 @@ export interface WithdrawModel {
   check(): void;
   /** Today's quick amount. */
   choose(minor: bigint): void;
-  /** Today's submit, without the event. */
-  send(): Promise<SendResult>;
+  /** Today's submit, without the event; with the withdrawal PIN, from a screen that asks for it. */
+  send(pin?: string): Promise<SendResult>;
   /**
    * What a verified You collect recipient with nothing to withdraw is shown (today's early return,
    * before the quote is waited for); null otherwise, and before the summary and collect are read.
@@ -317,7 +322,7 @@ export function useWithdraw(): WithdrawModel {
   const tooSmall = derived?.tooSmall ?? false;
   const figures = derived?.figures ?? null;
 
-  const send = async (): Promise<SendResult> => {
+  const send = async (pin?: string): Promise<SendResult> => {
     if (!amount) {
       setError('Enter an amount, like 1000 or 1,000.50.');
       return { kind: 'blocked' };
@@ -336,7 +341,7 @@ export function useWithdraw(): WithdrawModel {
       '/v1/me/withdrawals',
       {
         method: 'POST',
-        body: withdrawRequestBody(amount, figures),
+        body: withdrawRequestBody(amount, figures, pin),
         headers: { 'idempotency-key': sent },
       },
     );
@@ -366,6 +371,15 @@ export function useWithdraw(): WithdrawModel {
         parts,
       };
     }
+    // Refused before anything was recorded: the key stays, so trying again can't withdraw twice.
+    if (isPinRefusal(result.code))
+      return {
+        kind: 'pin',
+        code: result.code,
+        ...(result.triesLeft === undefined
+          ? {}
+          : { triesLeft: result.triesLeft }),
+      };
     const refusal = withdrawRefusal(result.code);
     if (refusal.reload) void Promise.all([balance.reload(), latest.reload()]);
     if (stale) return { kind: 'refused', message: null };
@@ -423,6 +437,7 @@ export function useWithdraw(): WithdrawModel {
     raw,
     amount,
     error,
+    setError,
     checked,
     unsure,
     done,

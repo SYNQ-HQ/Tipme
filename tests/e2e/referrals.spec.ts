@@ -1509,13 +1509,16 @@ test('a login with only a business has the bell, and turns the daily referral su
   const summary = section.getByLabel(REFERRAL_NOTICE_COPY.summaryPref);
   await expect(summary).toBeVisible();
   await expect(summary).toBeChecked();
-  // Only the summary switch: the page's own switches don't apply with no page.
-  await expect(section.getByRole('checkbox')).toHaveCount(1);
+  // Greetings and updates go to every login with an email, so this one gets
+  // that switch too. The page's own switches don't apply with no page.
+  const updates = section.getByLabel('Greetings, tips and updates from TipMe');
+  await expect(updates).toBeChecked();
+  await expect(section.getByRole('checkbox')).toHaveCount(2);
   await summary.uncheck();
+  await updates.uncheck();
   await section.getByRole('button', { name: 'Save notifications' }).click();
   await expect(section.getByRole('status')).toHaveText('Saved.');
   await page.reload();
-  await expect(
-    page.locator('#emails').getByLabel(REFERRAL_NOTICE_COPY.summaryPref),
-  ).not.toBeChecked();
+  await expect(summary).not.toBeChecked();
+  await expect(updates).not.toBeChecked();
 });

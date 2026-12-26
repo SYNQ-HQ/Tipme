@@ -178,10 +178,18 @@ export async function mailGate(
     if (account?.deletedAt) return 'skipped_preference';
   }
   const type = MAIL_TYPES[mail.type];
-  if (type?.preference === 'referral_summary') {
-    // Its switch is on mail_preferences, not the profile; no row means send.
+  if (
+    type?.preference === 'referral_summary' ||
+    type?.preference === 'updates'
+  ) {
+    // Their switches are on mail_preferences, not the profile; no row means send.
     const [prefs] = await db
-      .select({ wants: mailPreferences.referralSummary })
+      .select({
+        wants: {
+          referral_summary: mailPreferences.referralSummary,
+          updates: mailPreferences.updates,
+        }[type.preference],
+      })
       .from(mailPreferences)
       .where(eq(mailPreferences.userId, mail.userId));
     if (prefs && !prefs.wants) return 'skipped_preference';

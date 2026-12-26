@@ -26,10 +26,10 @@ import type {
   WithdrawalRequestResult,
 } from '@tipme/contracts';
 import {
+  myWithdrawalRequestSchema,
   payoutBankResolveSchema,
   payoutDestinationUpdateSchema,
   recordedProviderName,
-  withdrawalRequestSchema,
 } from '@tipme/contracts';
 import {
   bankAccountAt,
@@ -72,7 +72,7 @@ import {
   PAYOUT_PROVIDERS_TOKEN,
   WITHDRAWAL_PROVIDER_TOKEN,
 } from '../checkout/payment-provider.provider.js';
-import { RateLimit } from '../checkout/rate-limit.guard.js';
+import { RateLimit, RateLimitGuard } from '../checkout/rate-limit.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { CodedHttpException, codeRefused } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
@@ -133,6 +133,7 @@ export class BusinessPayoutsController {
     /** Every provider in either role: the quote reads each, and a bank change goes to each. */
     @Inject(PAYOUT_PROVIDERS_TOKEN)
     private readonly providers: PayoutProviderSet<WithdrawalProvider>,
+    @Inject(RateLimitGuard) private readonly limits: RateLimitGuard,
   ) {}
 
   @Get('balance')
@@ -282,20 +283,25 @@ export class BusinessPayoutsController {
     };
   }
 
-  /** Recorded and queued here; the worker starts the payout. Never retried by TipMe. */
+  /**
+   * Recorded and queued here; the worker starts the payout. Never retried by TipMe. While the
+   * `withdrawal_pin` switch is on it needs the acting owner's own PIN (ADR-0017).
+   */
   @Post('withdrawals')
   async withdraw(
     @CurrentUser() auth: AuthContext,
     @Param('businessId') businessId: string,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
-    @Body(new ZodValidationPipe(withdrawalRequestSchema))
-    body: z.infer<typeof withdrawalRequestSchema>,
+    @Body(new ZodValidationPipe(myWithdrawalRequestSchema))
+    body: z.infer<typeof myWithdrawalRequestSchema>,
   ): Promise<ApiDataResponse<WithdrawalRequestResult>> {
     const key = idempotencyKeyPipe.transform(idempotencyKey, {
       type: 'custom',
       data: 'idempotency-key',
     });
     await this.owner(auth, businessId);
+    if (body.pin !== undefined)
+      await this.limits.consumeForPerson('withdrawal_pin', auth.userId);
     // Every provider's cached figures: a request may change any of them.
     const invalidate = () =>
       Promise.all(
@@ -316,6 +322,11 @@ export class BusinessPayoutsController {
           amountMinor: BigInt(body.amountMinor),
           idempotencyKey: key,
           ...(body.feePaidBy ? { feePaidBy: body.feePaidBy } : {}),
+          pin: {
+            entered: body.pin,
+            secret: this.config.AUTH_CODE_SECRET,
+            sealing: this.sealing,
+          },
           providers: this.providers,
           onReadFailure: this.logReadFailure('request'),
         }),

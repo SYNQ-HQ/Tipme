@@ -1,0 +1,325 @@
+/*
+ * The redesigned Print (approved on the review board, 24 Dec 2026), behind dashboard_redesign: every
+ * rule sits under .dr. A sheet is measured in its own width (cqw), so the preview and the paper are
+ * the same drawing at two sizes. The words of a Pro design's shapes are formats.tsx's, today's too.
+ */
+
+.dr .dr-print__facts {
+  margin-top: 14px;
+  --dr-card-line: var(--dr-sheet-line);
+}
+.dr .dr-print .dr-soft {
+  margin: 6px 0 16px;
+}
+.dr .dr-print .dr-btn .dps-i {
+  width: 20px;
+  height: 20px;
+}
+
+/* ---------- the sheet ---------- */
+.dr .dr-paper {
+  container-type: size;
+  position: relative;
+  aspect-ratio: 105 / 148;
+  height: 100%;
+  max-width: 100%;
+  color: #000000;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.dr .dr-paper[data-shape='sticker'] {
+  aspect-ratio: 1;
+}
+.dr .dr-paper[data-shape='receipt'] {
+  aspect-ratio: 68 / 140;
+}
+.dr .dr-paper[data-shape='lock'] {
+  aspect-ratio: 60 / 115;
+}
+.dr .dr-paper[data-shape='business'] {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 90 / 55;
+}
+.dr .dr-paper[data-shape='tent'] {
+  height: 94%;
+  outline: 1.5px dashed #0b0b0b80;
+  outline-offset: 6px;
+}
+.dr[data-look='dark'] .dr-paper[data-shape='tent'] {
+  outline-color: #ffffff99;
+}
+
+/* ---------- a free style: the square card, and the link ---------- */
+.dr .dr-paper__free {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4cqh;
+  height: 100%;
+  padding: 5cqw;
+  background: #ffffff;
+  text-align: center;
+}
+.dr .dr-paper__free .dr-qrcard {
+  width: 100%;
+  height: auto;
+}
+.dr .dr-paper__free > p {
+  max-width: 100%;
+  font-weight: 600;
+  font-size: 4.6cqw;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.dr .dr-paper[data-shape='sticker'] .dr-paper__free {
+  gap: 2cqh;
+}
+.dr .dr-paper[data-shape='sticker'] .dr-paper__free .dr-qrcard {
+  width: 80%;
+}
+
+/* ---------- a Pro design's shapes ---------- */
+.dr .dr-paper .qr-sheet {
+  max-width: none;
+  height: 100%;
+}
+.dr .dr-paper .qr-format {
+  position: relative;
+  justify-content: center;
+  gap: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 5cqw;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  font-family: inherit;
+  font-size: 4.8cqw;
+}
+.dr .dr-paper .qr-format p {
+  max-width: 100%;
+  margin: 1.2cqh 0;
+  color: inherit;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: inherit;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.dr .dr-paper .qr-format :is(.qr-format__big, .qr-format__title) {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: 700;
+  font-size: 9.5cqw;
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+.dr .dr-paper .qr-format__code {
+  width: 100%;
+}
+.dr .dr-paper .qr-format__plate {
+  width: 70cqw;
+  margin: 2cqh 0;
+  padding: 1.5cqw;
+  border-radius: 4cqw;
+}
+/* The words that ask lead; "Enjoyed the service?" is the small line over them. */
+.dr .dr-paper .qr-format--counter .qr-format__title {
+  font-weight: 600;
+  font-size: inherit;
+  letter-spacing: 0;
+}
+.dr .dr-paper .qr-format--counter .qr-format__sub {
+  font-weight: 700;
+  font-size: 9.5cqw;
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+}
+.dr .dr-paper .qr-format--poster {
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 8cqw;
+}
+.dr .dr-paper .qr-format--poster .qr-format__big {
+  font-size: 15cqw;
+}
+.dr .dr-paper .qr-format__foot {
+  gap: 4cqw;
+}
+.dr .dr-paper .qr-format__foot .qr-format__code {
+  width: 42cqw;
+}
+.dr .dr-paper .qr-format--sticker {
+  padding: 0;
+  border-radius: 50%;
+}
+.dr .dr-paper .qr-format__ring {
+  max-height: none;
+  overflow: visible;
+}
+.dr .dr-paper .qr-format--sticker .qr-format__plate {
+  width: 54cqw;
+  margin: 0;
+}
+.dr .dr-paper .qr-format--ticket {
+  justify-content: flex-start;
+  padding: 0;
+  border-radius: 5cqw;
+}
+.dr .dr-paper .qr-format--ticket .qr-format__title {
+  display: block;
+  margin: 0;
+  padding: 4cqh 6cqw;
+  color: #ffffff;
+  font-size: 8.6cqw;
+}
+.dr .dr-paper .qr-format__perforated {
+  padding: 5cqw 12cqw 1cqw;
+}
+.dr .dr-paper .qr-format--ticket .qr-format__link {
+  padding: 0 5cqw;
+}
+.dr .dr-paper .qr-format--receipt {
+  font-family: 'Courier New', monospace;
+  font-size: 5.6cqw;
+}
+.dr .dr-paper .qr-format--receipt .qr-format__rule {
+  padding-top: 2cqh;
+}
+.dr .dr-paper .qr-format--receipt .qr-format__rule ~ .qr-format__rule {
+  border-top: 0;
+}
+.dr .dr-paper .qr-format--receipt .qr-format__code {
+  width: 80cqw;
+}
+.dr .dr-paper .qr-format--lock {
+  justify-content: flex-start;
+  padding-top: 12cqh;
+  border: 2.5cqw solid #000000;
+  border-radius: 11cqw;
+}
+.dr[data-look='dark'] .dr-paper .qr-format--lock {
+  border-color: #55525e;
+}
+.dr .dr-paper .qr-format--lock .qr-format__plate {
+  width: 74cqw;
+  margin-top: auto;
+  margin-bottom: 10cqh;
+}
+.dr .dr-paper .qr-format--business {
+  gap: 4cqw;
+  border-radius: 3cqw;
+  font-size: 4cqw;
+}
+.dr .dr-paper .qr-format--business .qr-format__text {
+  display: block;
+}
+.dr .dr-paper .qr-format--business .qr-format__big {
+  font-size: 8cqw;
+}
+.dr .dr-paper .qr-format--business .qr-format__plate {
+  width: 40cqw;
+  margin: 0;
+  border-radius: 3cqw;
+}
+.dr .dr-paper .qr-format--tent .qr-format__scan {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.dr .dr-paper .qr-format--tent .qr-format__code {
+  width: 72cqw;
+}
+.dr .dr-paper .qr-format--hang {
+  padding-top: 10cqh;
+  border-radius: 7cqw;
+}
+.dr .dr-paper .qr-format__hole {
+  top: 4cqh;
+  width: 16cqw;
+  height: 5cqw;
+  border: 0;
+  background: #efeff1;
+}
+.dr[data-look='dark'] .dr-paper .qr-format__hole {
+  background: #2a2930;
+}
+
+/* ---------- on paper: the sheet alone, at its real size ---------- */
+@media print {
+  /* Print draws its sheet only on its own address, so .dr-paper here is the page being printed. */
+  .dr:has(.dr-paper) :not(:has(.dr-paper), .dr-paper, .dr-paper *) {
+    display: none !important;
+  }
+  html:has(
+    .dr:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+      .dr-paper
+  ) {
+    background: none !important;
+  }
+  .dr:has(.dr-paper),
+  .dr :is(.dr-in, .dr-page, .dr-print, .dr-panel, .dr-square):has(.dr-paper) {
+    display: block;
+    width: auto;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border-radius: 0;
+    background: none;
+    aspect-ratio: auto;
+  }
+  .dr .dr-paper,
+  .dr[data-look] .dr-paper {
+    page: qr-card;
+    width: 93mm;
+    max-width: none;
+    height: auto;
+    margin: 0 auto;
+    break-inside: avoid;
+  }
+  .dr[data-look] .dr-paper[data-shape='tent'] {
+    width: 80mm;
+    margin: 4mm auto;
+    outline: 0.3mm dashed #000000;
+    outline-offset: 3mm;
+  }
+  /* White on white paper: a line to cut along. */
+  .dr[data-look] .dr-paper[data-shape='receipt'] {
+    width: 60mm;
+    margin: 4mm auto;
+    outline: 0.3mm dashed #000000;
+    outline-offset: 3mm;
+  }
+  .dr[data-look] .dr-paper[data-shape='lock'] {
+    width: 70mm;
+  }
+  .dr[data-look] .dr-paper[data-shape='lock'] .qr-format--lock {
+    border-color: #000000;
+  }
+  .dr[data-look] .dr-paper .qr-format__hole {
+    background: #ffffff;
+  }
+  .dr[data-look] .dr-paper[data-shape='sticker'] {
+    page: sticker;
+    width: 80mm;
+  }
+  .dr[data-look] .dr-paper[data-shape='business'] {
+    page: business;
+    width: 90mm;
+  }
+}

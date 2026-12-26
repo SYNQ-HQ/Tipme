@@ -27,6 +27,7 @@ import {
 } from '@tipme/contracts';
 import {
   acceptBusinessInvitation,
+  businessFreeLimitsOn,
   declineBusinessInvitation,
   leaveBusiness,
   myInvitations,
@@ -68,7 +69,11 @@ export class WorkController {
   async work(
     @CurrentUser() auth: AuthContext,
   ): Promise<ApiDataResponse<MyMembership[]>> {
-    return { data: await myWork(this.database.db, auth.userId) };
+    return {
+      data: await myWork(this.database.db, auth.userId, new Date(), {
+        freeLimitsOn: await businessFreeLimitsOn(this.database.db),
+      }),
+    };
   }
 
   @Get('invitations')
@@ -154,6 +159,8 @@ export class WorkController {
       auth.userId,
       memberId,
       body,
+      new Date(),
+      { freeLimitsOn: await businessFreeLimitsOn(this.database.db) },
     );
     signalBusiness(this.database.db, this.publishLive, { memberId });
     return { data };

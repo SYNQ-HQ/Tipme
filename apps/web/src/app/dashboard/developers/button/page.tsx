@@ -2,7 +2,10 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { ButtonLinksScreen } from '@/components/dashboard-poster/developers/button-links';
+import { DevButton } from '@/components/dashboard-redesign/dev-button';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 
 export const metadata: Metadata = { title: 'Button & links · Developers' };
 
@@ -15,11 +18,12 @@ export const instant = false;
  * Developers screen: with dashboard_poster off for this request it is not found. Whether
  * Developers is open at all is the overview's answer, read by the screen (D1.5 "Soon." when not).
  */
-export default async function Page() {
-  if (!(await getDashboardPosterOn())) notFound();
+async function Page() {
+  const redesign = await getDashboardRedesignOn();
+  if (!redesign && !(await getDashboardPosterOn())) notFound();
   return (
-    <Suspense>
-      <ButtonLinksScreen />
-    </Suspense>
+    <Suspense>{redesign ? <DevButton /> : <ButtonLinksScreen />}</Suspense>
   );
 }
+
+export default drawnPage(Page);

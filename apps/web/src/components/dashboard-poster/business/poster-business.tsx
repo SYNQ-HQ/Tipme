@@ -112,6 +112,7 @@ function BusinessScreens() {
           ...current,
           name: detail?.name ?? current.name,
           status: detail?.status ?? current.status,
+          freeLimits: detail?.freeLimits,
         }}
         off={home}
         onChanged={refresh}

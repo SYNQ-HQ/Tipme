@@ -1,0 +1,227 @@
+/*
+ * The redesigned Referrals, the dashboard's lost page, Help and What's new (approved on the review
+ * board, 24 Dec 2026). Behind dashboard_redesign: every rule sits under .dr. The heart is components/heart's, the
+ * tiles the earnings sheet's, the rows and filters the tips sheet's, the panel the withdraw sheet's.
+ */
+
+/* ---------- Referrals ---------- */
+.dr .dr-invite {
+  display: grid;
+  gap: 22px;
+}
+.dr .dr-invite__say {
+  margin-top: 4px;
+  color: var(--dr-sheet-quiet);
+}
+.dr .dr-invite__off {
+  margin-top: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+/* The address starts near the words above it, and its button is beside it. */
+.dr .dr-copyrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 14px;
+  padding: 6px 6px 6px 16px;
+  border-radius: 18px;
+  background: var(--dr-sheet-tile);
+  font-weight: 700;
+}
+.dr .dr-copyrow > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dr .dr-copyrow .dr-btn {
+  flex: none;
+  margin: 0;
+  background: #ffffff;
+  color: #0b0b0b;
+}
+.dr[data-look='dark'] .dr-copyrow .dr-btn {
+  background: #ffffff26;
+  color: #ffffff;
+}
+.dr .dr-invite__code {
+  text-align: center;
+}
+.dr .dr-invite__code canvas {
+  display: block;
+  width: 170px;
+  height: 170px;
+  margin: 0 auto 8px;
+  border-radius: 14px;
+  background: #ffffff;
+}
+.dr .dr-people__say {
+  color: var(--dr-card-quiet);
+  font-size: 14.5px;
+}
+.dr .dr-people {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dr .dr-people .dr-row {
+  cursor: default;
+}
+
+@media (min-width: 861px) {
+  .dr .dr-invite {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .dr .dr-invite__code canvas {
+    width: 180px;
+    height: 180px;
+  }
+}
+
+/* ---------- the lost page ---------- */
+.dr .dr-lost {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: clamp(12px, 5vh, 56px) 0 24px;
+  text-align: center;
+}
+.dr .dr-lost h1 {
+  margin: 6px 0 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: clamp(32px, 7vw, 46px);
+  letter-spacing: -0.05em;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+.dr .dr-lost > p {
+  max-width: 40ch;
+  margin-top: 10px;
+  text-wrap: pretty;
+}
+.dr .dr-lost .dr-lost__count {
+  min-height: 24px;
+  margin-top: 4px;
+  font-weight: 600;
+  font-size: 15px;
+}
+.dr .dr-lost .dr-acts {
+  justify-content: center;
+  margin-top: 20px;
+}
+
+/* ---------- Help ---------- */
+.dr .dr-sent {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 10px;
+  padding: 16px 20px;
+  border-radius: 28px;
+  background: #cdb4ff;
+  color: #0b0b0b;
+}
+.dr .dr-sent b {
+  display: block;
+  font-weight: 700;
+}
+.dr .dr-sent .dps-i {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.6;
+}
+.dr .dr-input--words {
+  height: auto;
+  min-height: 132px;
+  padding: 12px 15px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.dr .dr-fine .dr-over {
+  color: #b3261e;
+  font-weight: 600;
+}
+.dr[data-look='dark'] .dr-fine .dr-over {
+  color: #ff9b93;
+}
+.dr .dr-helpside {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.dr .dr-why--in {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--dr-card-line);
+}
+.dr .dr-card__top + .dr-why--in {
+  border-top: 0;
+}
+.dr .dr-why--in:last-child p {
+  padding-bottom: 4px;
+}
+.dr .dr-foot a.dr-foot__mail {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -11px 0;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ---------- What's new ---------- */
+.dr .dr-news article {
+  padding: 16px 0;
+  border-top: 1px solid var(--dr-card-line);
+}
+.dr .dr-news article:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+.dr .dr-news h2 {
+  margin: 0;
+  color: var(--dr-card-quiet);
+  font: inherit;
+  font-weight: 600;
+  font-size: 14.5px;
+}
+.dr .dr-news ul {
+  max-width: 44em;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dr .dr-news li {
+  padding: 5px 0;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dr .dr-news__pro {
+  margin-left: 4px;
+  background: #3a2a63;
+  color: #dccbff;
+}
+.dr .dr-newsnone {
+  padding: 28px 20px 30px;
+  text-align: center;
+}
+.dr .dr-newsnone .dr-squeeze {
+  margin-bottom: 18px;
+}
+@media (min-width: 861px) {
+  .dr .dr-news article {
+    display: grid;
+    grid-template-columns: 160px 1fr;
+    align-items: baseline;
+  }
+}

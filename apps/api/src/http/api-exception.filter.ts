@@ -31,6 +31,7 @@ import {
   CodeWaitException,
   LiveKeyHeldException,
   StudioCheckFailedException,
+  WithdrawalPinHeldException,
 } from './coded.exception.js';
 import { isRetryablePersistenceError } from '../webhooks/retryable.js';
 import { referenceOf } from './reference.js';
@@ -131,6 +132,13 @@ const messages: Record<ApiErrorCode, string> = {
   BUSINESS_NOT_VERIFIED: 'This business isn’t verified yet.',
   BUSINESS_STAFF_LIMIT: 'Your business is at its staff limit.',
   BUSINESS_LOCATION_LIMIT: 'Your business is at its location limit.',
+  // Said to supporters, staff and managers alike, so never why.
+  TIPS_PAUSED_HERE: 'Tips here are paused right now.',
+  FREE_CHOICE_INVALID:
+    'Choose an open location and staff who work there, then save again.',
+  FREE_CHOICE_WAIT:
+    'You can change who takes tips once every 30 days. You can still fill an empty place on the list.',
+  FREE_LIMITS_NOT_NEEDED: 'This business has no limit on who takes tips.',
   SHARE_NOT_ALLOWED: 'A share isn’t possible here.',
   SHARE_CHANGE_TOO_SOON:
     'A share can change at most once a month. Try a later start date.',
@@ -214,6 +222,10 @@ const messages: Record<ApiErrorCode, string> = {
   PRO_REFUNDS_OFF: 'Pro refunds aren’t switched on.',
   SWITCH_NOT_BUILT:
     'Nothing is built behind this switch yet, so it can’t be turned on.',
+  SWITCH_NEEDS_ANOTHER_ON:
+    '“Withdrawal PIN” and “Business Free limits after Business Pro” both need the redesigned dashboard on for everyone. Turn that on first.',
+  SWITCH_NEEDED_BY_ANOTHER:
+    'Something that is on needs the redesigned dashboard. Turn off “Withdrawal PIN” and “Business Free limits after Business Pro” first.',
   TIP_REFUNDS_OFF: 'Tip refunds aren’t switched on.',
   PRO_AUTO_RENEW_OFF: 'Auto-renew isn’t available.',
   PRO_AUTO_RENEW_NEEDS_EMAIL:
@@ -305,6 +317,18 @@ const messages: Record<ApiErrorCode, string> = {
     'Withdrawals are paused for now. Your balance is safe.',
   WITHDRAWALS_PAUSED:
     'Withdrawals are paused while support checks your account. Questions: support@usetipme.xyz',
+  WITHDRAWAL_PIN_NOT_SET:
+    'Set a withdrawal PIN first. You’ll enter it each time you withdraw.',
+  WITHDRAWAL_PIN_REQUIRED: 'Enter your withdrawal PIN.',
+  // With the tries left added (refusalDetails).
+  WITHDRAWAL_PIN_WRONG: 'That PIN isn’t right.',
+  WITHDRAWAL_PIN_LOCKED:
+    'The wrong PIN was entered 5 times. Your balance is safe. Set a new PIN to withdraw again.',
+  WITHDRAWAL_PIN_WAIT:
+    'You set a new PIN, so withdrawals wait 24 hours. This protects your money if someone else changed it.',
+  WITHDRAWAL_PIN_HELD:
+    'Your sign-in email changed recently, so your PIN can’t be changed yet.',
+  WITHDRAWAL_PIN_TOO_EASY: 'That PIN is too easy to guess. Try another.',
   PAYOUT_SETUP_NEEDED: 'Finish setting up how you get paid to withdraw.',
   PAYOUT_DESTINATION_NEEDED: 'Add the bank account you want to be paid to.',
   PAYOUT_DESTINATION_REFUSED:
@@ -536,6 +560,12 @@ const operationErrors: Partial<
   },
   WITHDRAWALS_PAUSED: { status: 409, code: 'WITHDRAWALS_PAUSED' },
   WITHDRAWALS_SWITCHED_OFF: { status: 409, code: 'WITHDRAWALS_SWITCHED_OFF' },
+  WITHDRAWAL_PIN_NOT_SET: { status: 409, code: 'WITHDRAWAL_PIN_NOT_SET' },
+  WITHDRAWAL_PIN_REQUIRED: { status: 409, code: 'WITHDRAWAL_PIN_REQUIRED' },
+  WITHDRAWAL_PIN_WRONG: { status: 400, code: 'WITHDRAWAL_PIN_WRONG' },
+  WITHDRAWAL_PIN_LOCKED: { status: 409, code: 'WITHDRAWAL_PIN_LOCKED' },
+  WITHDRAWAL_PIN_WAIT: { status: 409, code: 'WITHDRAWAL_PIN_WAIT' },
+  WITHDRAWAL_PIN_TOO_EASY: { status: 400, code: 'WITHDRAWAL_PIN_TOO_EASY' },
   PAYOUT_SETUP_NEEDED: { status: 409, code: 'PAYOUT_SETUP_NEEDED' },
   PAYOUT_DESTINATION_NEEDED: {
     status: 409,
@@ -672,6 +702,8 @@ const operationErrors: Partial<
   PRO_BALANCE_REFUSED: { status: 409, code: 'PRO_BALANCE_REFUSED' },
   PRO_REFUND_REFUSED: { status: 409, code: 'PRO_REFUND_REFUSED' },
   SWITCH_NOT_BUILT: { status: 409, code: 'SWITCH_NOT_BUILT' },
+  SWITCH_NEEDS_ANOTHER_ON: { status: 409, code: 'SWITCH_NEEDS_ANOTHER_ON' },
+  SWITCH_NEEDED_BY_ANOTHER: { status: 409, code: 'SWITCH_NEEDED_BY_ANOTHER' },
   TIP_REFUND_REFUSED: { status: 409, code: 'TIP_REFUND_REFUSED' },
   PRO_AUTO_RENEW_OFF: { status: 404, code: 'PRO_AUTO_RENEW_OFF' },
   PRO_AUTO_RENEW_NEEDS_EMAIL: {
@@ -811,6 +843,10 @@ const operationErrors: Partial<
   // Business Pro (plan Task A4): a state to change (a plan, a seat), not bad input.
   BUSINESS_STAFF_LIMIT: { status: 409, code: 'BUSINESS_STAFF_LIMIT' },
   BUSINESS_LOCATION_LIMIT: { status: 409, code: 'BUSINESS_LOCATION_LIMIT' },
+  TIPS_PAUSED_HERE: { status: 409, code: 'TIPS_PAUSED_HERE' },
+  FREE_CHOICE_INVALID: { status: 400, code: 'FREE_CHOICE_INVALID' },
+  FREE_CHOICE_WAIT: { status: 409, code: 'FREE_CHOICE_WAIT' },
+  FREE_LIMITS_NOT_NEEDED: { status: 409, code: 'FREE_LIMITS_NOT_NEEDED' },
   // Business release 2 (R2-0).
   SHARE_NOT_ALLOWED: { status: 409, code: 'SHARE_NOT_ALLOWED' },
   SHARE_CHANGE_TOO_SOON: { status: 409, code: 'SHARE_CHANGE_TOO_SOON' },
@@ -1035,6 +1071,29 @@ function withdrawalLimitMessage(exception: unknown): string | undefined {
   return undefined;
 }
 
+/**
+ * What a withdrawal PIN refusal adds (ADR-0017): the tries left, in words too, or when withdrawals
+ * open; and when an owner can next change who takes tips. Each comes as the OperationError's detail,
+ * re-checked here before it is sent.
+ */
+function refusalDetails(
+  exception: unknown,
+): Partial<ApiErrorResponse['error']> {
+  if (!(exception instanceof OperationError) || !exception.detail) return {};
+  const { code, detail } = exception;
+  if (code === 'WITHDRAWAL_PIN_WRONG' && /^[1-9]$/.test(detail))
+    return {
+      triesLeft: Number(detail),
+      message: `${messages.WITHDRAWAL_PIN_WRONG} ${detail === '1' ? '1 try' : `${detail} tries`} left.`,
+    };
+  if (
+    (code === 'WITHDRAWAL_PIN_WAIT' || code === 'FREE_CHOICE_WAIT') &&
+    /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(detail)
+  )
+    return { availableFrom: detail };
+  return {};
+}
+
 /** Fixed words and codes only: what the next person needs to tell one 503 from another. */
 function dependencyFields(failure: DatabaseFailure | null) {
   if (!failure) return { cause: 'not_database' };
@@ -1104,7 +1163,10 @@ export class ApiExceptionFilter implements ExceptionFilter {
       body.error.issues = exception.issues;
     if (exception instanceof FeeWaiverConfirmException)
       body.error.costEstimateMinor = exception.costEstimateMinor;
-    if (exception instanceof LiveKeyHeldException)
+    if (
+      exception instanceof LiveKeyHeldException ||
+      exception instanceof WithdrawalPinHeldException
+    )
       body.error.availableFrom = exception.availableFrom;
     if (exception instanceof CodeWaitException)
       body.error.retryAfterSeconds = exception.retryAfterSeconds;
@@ -1114,6 +1176,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
     const limit = withdrawalLimitMessage(exception);
     if (limit) body.error.message = limit;
+    Object.assign(body.error, refusalDetails(exception));
     const problems = changelogProblemsOf(exception);
     if (problems) body.error.reason = problems;
     if (

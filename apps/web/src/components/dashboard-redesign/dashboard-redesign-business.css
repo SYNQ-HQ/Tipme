@@ -1,0 +1,370 @@
+/*
+ * The redesigned Business (approved on the review board, 24 Dec 2026). Behind dashboard_redesign:
+ * every rule sits under .dr. The list beside the part is Settings', the place's top row, notes and
+ * badge are Work's, the week arrows are the earnings sheet's.
+ */
+
+/* A login with no page of its own has fewer links at the bottom. */
+.dr .dr-bottom[data-items='1'],
+.dr .dr-bottom[data-items='2'] {
+  grid-template-columns: repeat(2, 1fr);
+}
+.dr .dr-bottom[data-items='3'] {
+  grid-template-columns: repeat(3, 1fr);
+}
+.dr .dr-bottom[data-items='4'] {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.dr .dr-place__top h1:focus {
+  outline: 0;
+}
+.dr .dr-place__top .dr-tag {
+  margin-top: 5px;
+}
+/* The tags on a white panel, as in a sheet. */
+.dr:not([data-look='dark']) .dr-biz .dr-panel .dr-tag--wait {
+  background: #fff0d0;
+  color: #6b4300;
+}
+.dr:not([data-look='dark']) .dr-biz .dr-panel .dr-tag--good {
+  background: #dcf5e6;
+  color: #0f5a33;
+}
+
+/* ---------- what stands in the way ---------- */
+.dr .dr-biz__wait,
+.dr .dr-biz__slip {
+  margin-bottom: 10px;
+}
+.dr .dr-biz__slip {
+  padding: 14px 18px;
+  border-radius: 22px;
+}
+.dr .dr-biz .dr-biz__link {
+  padding: 12px 0;
+  color: inherit;
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+.dr .dr-biz__own {
+  margin-top: 10px;
+}
+.dr .dr-biz__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dr .dr-biz__print {
+  background: var(--dr-tile);
+}
+.dr .dr-biz__cap {
+  margin: 10px;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.dr .dr-biz__points {
+  margin: 14px 10px 0;
+  font-weight: 600;
+  font-size: 15px;
+}
+.dr .dr-biz__line {
+  padding: 6px 0 14px;
+}
+.dr .dr-biz__url {
+  margin: 12px 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--dr-sheet-tile);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- this week ---------- */
+.dr .dr-biz__total {
+  margin: 2px 0 4px;
+  font-weight: 700;
+  font-size: 30px;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.dr .dr-biz__big {
+  margin: 2px 0 14px;
+  font-weight: 700;
+  font-size: clamp(38px, 11vw, 54px);
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.dr .dr-biz__big--sheet {
+  font-size: 36px;
+}
+.dr .dr-biz__places {
+  margin-top: 12px;
+}
+.dr .dr-biz__places button.dr-row {
+  width: 100%;
+  min-height: 56px;
+  border-width: 1px 0 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dr .dr-biz__places > .dr-row > b {
+  flex: none;
+}
+.dr .dr-biz__places small {
+  white-space: normal;
+}
+.dr .dr-biz__places [aria-pressed='true'] .dr-row__words b::after {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: #b58cff;
+  vertical-align: 2px;
+}
+.dr .dr-biz__stepper {
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.dr .dr-biz__stepper h2 {
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.dr .dr-biztable {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+}
+.dr .dr-biztable :is(th, td) {
+  padding: 10px 10px 10px 0;
+  border-top: 1px solid var(--dr-card-line);
+  text-align: left;
+  vertical-align: top;
+}
+.dr .dr-biztable thead th {
+  border-top: 0;
+  color: var(--dr-card-quiet);
+  font-weight: 600;
+  font-size: 14px;
+}
+.dr .dr-biztable tbody th {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.dr .dr-biztable :is(th, td):last-child {
+  padding-right: 0;
+  text-align: right;
+}
+.dr .dr-bizfacts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.dr .dr-bizfacts > div {
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: #ffffff14;
+}
+.dr .dr-bizfacts dt {
+  color: var(--dr-card-quiet);
+  font-weight: 600;
+  font-size: 14px;
+}
+.dr .dr-bizfacts dd {
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+/* ---------- places ---------- */
+.dr .dr-bizplace {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: flex-start;
+}
+.dr .dr-bizplace__code {
+  width: 124px;
+  min-height: 124px;
+  padding: 6px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #ffffff;
+  color: #5d5966;
+  font-weight: 600;
+  font-size: 14px;
+}
+.dr .dr-bizplace__code p {
+  padding-top: 42px;
+  text-align: center;
+}
+.dr .dr-bizplace__code .dr-bone {
+  background: #f1eff5;
+}
+.dr .dr-bizplace__code svg {
+  display: block;
+  width: 100%;
+}
+.dr .dr-bizplace__words {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.dr .dr-bizplace h2 {
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.dr .dr-bizplace__url {
+  margin: 8px 0 12px;
+  font-weight: 600;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.dr .dr-input--link[data-off='true'] {
+  opacity: 0.7;
+}
+
+/* ---------- plan ---------- */
+.dr .dr-bizuse {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  gap: 18px 28px;
+  margin-top: 18px;
+}
+.dr .dr-bizuse p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 600;
+  font-size: 15px;
+}
+.dr .dr-bizuse b {
+  white-space: nowrap;
+}
+.dr .dr-bizuse b small {
+  color: var(--dr-card-quiet);
+  font-weight: 500;
+  font-size: 14px;
+}
+.dr .dr-bizuse i {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #ffffff24;
+}
+.dr .dr-bizuse div > i {
+  margin-top: 8px;
+}
+.dr .dr-bizuse i i {
+  background: #b58cff;
+}
+.dr .dr-bizuse div > small {
+  display: block;
+  margin-top: 6px;
+  color: #ffd48a;
+  font-weight: 600;
+  font-size: 14px;
+}
+.dr .dr-bizperks {
+  margin: 6px 0 14px;
+  list-style: none;
+}
+.dr .dr-bizperks li {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--dr-sheet-line);
+  font-weight: 700;
+  line-height: 1.35;
+}
+.dr .dr-bizperks li:first-child {
+  border-top: 0;
+}
+.dr .dr-bizperks .dps-i {
+  color: var(--dr-sheet-link);
+}
+.dr .dr-bizperks small {
+  display: block;
+  color: var(--dr-sheet-quiet);
+  font-weight: 500;
+  font-size: 14px;
+}
+.dr .dr-setsheet label[data-off='true'] {
+  opacity: 0.62;
+}
+.dr .dr-biz__pin h2 {
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+.dr .dr-biz__pin h2:focus {
+  outline: 0;
+}
+.dr .dr-biz .dps-sheet .dr-btn--full {
+  margin-top: 10px;
+}
+
+/* A person's week: each on two lines on a phone. */
+@media (max-width: 640px) {
+  .dr .dr-biztable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .dr .dr-biztable tbody tr {
+    display: grid;
+    grid-template-columns: 0.6fr 0.7fr 1fr 1.1fr;
+    gap: 4px 8px;
+    padding: 12px 0;
+    border-top: 1px solid var(--dr-card-line);
+  }
+  .dr .dr-biztable tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .dr .dr-biztable tbody th {
+    grid-column: 1 / -1;
+  }
+  .dr .dr-biztable td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--dr-card-quiet);
+    font-weight: 600;
+    font-size: 13px;
+  }
+}
+@media (max-width: 359px) {
+  .dr .dr-biztable tbody tr {
+    grid-template-columns: 1fr 1fr;
+  }
+  .dr .dr-biztable tbody :is(th, td):last-child {
+    text-align: left;
+  }
+  .dr .dr-bizfacts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (forced-colors: active) {
+  .dr .dr-bizuse i i {
+    background: Highlight;
+  }
+}

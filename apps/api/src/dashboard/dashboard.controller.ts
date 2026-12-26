@@ -21,7 +21,7 @@ import {
   myTipsNoteSchema,
   myTipsWhoSchema,
   myWithdrawalsQuerySchema,
-  withdrawalRequestSchema,
+  myWithdrawalRequestSchema,
   type ActivityRow,
   ApiDataResponse,
   type DashboardSummary,
@@ -59,6 +59,7 @@ import {
   withdrawalQuote,
   withdrawalsAvailable,
   visitsToday,
+  type MailSealing,
   type PayoutProviderSet,
 } from '@tipme/database';
 import { z } from 'zod';
@@ -70,6 +71,7 @@ import {
   type AuthContext,
 } from '../auth/session.guard.js';
 import { PAYOUT_PROVIDERS_TOKEN } from '../checkout/payment-provider.provider.js';
+import { RateLimitGuard } from '../checkout/rate-limit.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { ServerEvents } from '../analytics/server-events.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
@@ -78,6 +80,7 @@ import {
   PARTNER_QUOTE_CACHE,
   type RedisPartnerQuoteCache,
 } from '../infra/partner-quote-cache.js';
+import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
 import { LOGGER } from '../tokens.js';
 import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
 import { withdrawalRequestResult } from './withdrawal-request-result.js';
@@ -98,6 +101,8 @@ export class DashboardController {
     @Inject(PARTNER_QUOTE_CACHE)
     private readonly partnerCache: RedisPartnerQuoteCache,
     @Inject(API_CONFIG) private readonly config: ApiConfig,
+    @Inject(RateLimitGuard) private readonly limits: RateLimitGuard,
+    @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
     @Optional()
     @Inject(LIVE_PUBLISHER)
     private readonly publishLive: PublishLive = async () => undefined,
@@ -418,20 +423,24 @@ export class DashboardController {
 
   /**
    * A withdrawal of any amount up to what can be withdrawn. It is recorded and queued here; the
-   * worker starts the payout, and the provider's answer records the outcome.
+   * worker starts the payout, and the provider's answer records the outcome. While the
+   * `withdrawal_pin` switch is on it needs the person's PIN (ADR-0017); a retry of an accepted request,
+   * by its key, gets its answer whatever PIN it carries.
    */
   @Post('withdrawals')
   async withdraw(
     @CurrentUser() auth: AuthContext,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
-    @Body(new ZodValidationPipe(withdrawalRequestSchema))
-    body: z.infer<typeof withdrawalRequestSchema>,
+    @Body(new ZodValidationPipe(myWithdrawalRequestSchema))
+    body: z.infer<typeof myWithdrawalRequestSchema>,
   ): Promise<ApiDataResponse<WithdrawalRequestResult>> {
     const key = idempotencyKeyPipe.transform(idempotencyKey, {
       type: 'custom',
       data: 'idempotency-key',
     });
     const profileId = await this.profile(auth);
+    if (body.pin !== undefined)
+      await this.limits.consumeForPerson('withdrawal_pin', auth.userId);
     // Before and after: the request itself always asks the provider (it takes no cache), and a
     // quote shown meanwhile or next must too. A failed invalidation is covered by the stamp of
     // TipMe's records in every key, which the new payout changes.
@@ -443,6 +452,11 @@ export class DashboardController {
         amountMinor: BigInt(body.amountMinor),
         idempotencyKey: key,
         ...(body.feePaidBy ? { feePaidBy: body.feePaidBy } : {}),
+        pin: {
+          entered: body.pin,
+          secret: this.config.AUTH_CODE_SECRET,
+          sealing: this.sealing,
+        },
         providers: this.providers,
         onReadFailure: this.logReadFailure('request'),
       });

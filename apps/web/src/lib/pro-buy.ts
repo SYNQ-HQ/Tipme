@@ -197,29 +197,134 @@ export function unfinishedCheckout(
 }
 
 export type BalanceResult =
-  | { ok: true; purchase: ProPurchase }
-  | { ok: false; message: string; priceChanged?: boolean };
+  | {
+      ok: true;
+      /** No id when it was found paid by reading the plan again, after a lost answer. */
+      purchase: { status: ProPurchase['status']; purchaseId: string | null };
+    }
+  | {
+      ok: false;
+      message: string;
+      priceChanged?: boolean;
+      /** What became of it isn't known: it may have been paid. */
+      unsure?: true;
+      /** The withdrawal PIN's own refusal (ADR-0017), for the step that asks for it. */
+      pin?: { code: string; triesLeft?: number };
+    };
+
+/** When the last month paid for ends; '' with none. A month bought always ends later. */
+const paidUntil = (pro: Pick<MyPro, 'current' | 'next'>): string =>
+  pro.next?.endsAt ?? pro.current?.endsAt ?? '';
+
+/**
+ * The payment from the balance under way. One key until the server says what became of it, kept
+ * outside the sheet, so paying again after a lost answer is the same payment and never a second month.
+ * `until`: what was paid for before it.
+ */
+let balanceTry: { key: string; until: string; unsure: boolean } | null = null;
+
+/**
+ * Refusals the server gives only after looking for a payment under this key (buyProFromBalance): none
+ * was made, or it moved nothing. Any other refusal (signed out, too many tries, switched off) may come
+ * before that look, so it says nothing about an earlier try.
+ */
+const SETTLES_TRY: ReadonlySet<string> = new Set([
+  ...Object.keys(BALANCE_REFUSALS),
+  'PAYOUT_PROVIDER_UNAVAILABLE',
+  'PAYOUT_SETUP_NEEDED',
+  'PRO_ALREADY_RENEWED',
+  'PRO_CHECKOUT_UNAVAILABLE',
+  'PRO_PAYMENT_IN_REVIEW',
+  'PRO_PRICE_CHANGED',
+  'PRO_PRICE_NOT_SET',
+  'PRO_PURCHASE_OPEN',
+]);
 
 /**
  * Pays one month from the TipMe balance (PRO_PAY_FROM_BALANCE). No checkout: the answer is usually
  * PAID at once; UNKNOWN or COLLECTING means the partner hasn't answered, and Settings reads it back.
+ * `before` is the plan on screen, to tell a month bought since. `pin` is the withdrawal PIN, asked for
+ * while the `withdrawal_pin` switch is on; its refusals record nothing, so the key stays usable.
  */
 export async function payFromBalance(
   expectedAmountMinor: string,
+  before: Pick<MyPro, 'current' | 'next'>,
+  pin?: string,
 ): Promise<BalanceResult> {
+  const until = paidUntil(before);
+  // The plan has shown an earlier try's month since: this is another payment.
+  if (balanceTry && until > balanceTry.until) balanceTry = null;
+  const attempt = (balanceTry ??= { key: newUuid(), until, unsure: false });
   const result = await apiFetch<ProPurchase>('/v1/me/pro/purchases', {
     method: 'POST',
-    body: { expectedAmountMinor, method: 'balance' },
-    headers: { 'idempotency-key': newUuid() },
+    body: {
+      expectedAmountMinor,
+      method: 'balance',
+      ...(pin === undefined ? {} : { pin }),
+    },
+    headers: { 'idempotency-key': attempt.key },
   });
-  if (result.ok) return { ok: true, purchase: result.data };
+  if (result.ok) {
+    balanceTry = null;
+    return { ok: true, purchase: result.data };
+  }
+  if (SETTLES_TRY.has(result.code)) balanceTry = null;
   if (result.code === 'PRO_PRICE_CHANGED') return priceChanged(MY_PRO.name);
+  if (result.code.startsWith('WITHDRAWAL_PIN_'))
+    return {
+      ok: false,
+      message: result.message ?? 'Enter your withdrawal PIN.',
+      pin: {
+        code: result.code,
+        ...(result.triesLeft === undefined
+          ? {}
+          : { triesLeft: result.triesLeft }),
+      },
+    };
+  if (balanceTry) {
+    // A conflict: this key's payment was recorded, at the price before this one.
+    const recorded = result.code === 'IDEMPOTENCY_CONFLICT';
+    if (result.status === 0 || result.status >= 500 || recorded)
+      attempt.unsure = true;
+    if (attempt.unsure) return whatBecameOf(attempt, recorded);
+  }
   const refusal = BALANCE_REFUSALS[result.code];
   return {
     ok: false,
     message: refusal
       ? refusal(expectedAmountMinor)
       : refusalOf(result.code, MY_PRO.name),
+  };
+}
+
+/** After a lost answer: the plan says if the month was bought or is being paid; else nobody knows yet. */
+async function whatBecameOf(
+  attempt: { until: string },
+  recorded: boolean,
+): Promise<BalanceResult> {
+  const mine = await readMyPro();
+  if (mine.ok) {
+    const open = mine.data.openPurchase;
+    const paid = paidUntil(mine.data) > attempt.until;
+    // PENDING is a card checkout, never this.
+    const paying = open !== null && open.status !== 'PENDING';
+    if (paid || paying || recorded) balanceTry = null;
+    if (paid)
+      return { ok: true, purchase: { status: 'PAID', purchaseId: null } };
+    if (paying) return { ok: true, purchase: open };
+    if (recorded)
+      return {
+        ok: false,
+        priceChanged: true,
+        message:
+          'The price has changed since your last try, and that try didn’t buy a month. Check the new price and try again.',
+      };
+  }
+  return {
+    ok: false,
+    unsure: true,
+    message:
+      'We couldn’t confirm this payment. It may have gone through, so check your plan and your balance before you pay again.',
   };
 }
 

@@ -33,6 +33,12 @@ import {
   users,
 } from '../schema.js';
 import { mailOwner } from './account-mail.js';
+import {
+  freeLimitAhead,
+  promiseFreeLimit,
+  readBusinessFreeLimits,
+  startFreeLimit,
+} from './business-free-limits.js';
 import { businessHeadcount } from './business-limits.js';
 import { businessManagerUsers } from './business-ops.js';
 import { idFromKey } from './collect-guards.js';
@@ -297,7 +303,7 @@ type BusinessProNoticeKind = Extract<
  * Queues one mail to each of the business's open owners, and puts the same news in their bell when
  * `notice` has its words (once each: the notice's id is its key); returns how many mails were new.
  */
-async function mailOwners(
+export async function mailOwners(
   tx: Tx | Database,
   sealing: MailSealing,
   input: {
@@ -312,6 +318,8 @@ async function mailOwners(
       body: string;
     };
     now: Date;
+    /** Called once every owner has been told, unless one had this mail before (in its older words). */
+    toldAll?: () => Promise<void>;
   },
 ): Promise<number> {
   const { businessId, now } = input;
@@ -321,6 +329,7 @@ async function mailOwners(
     .where(eq(businesses.id, businessId));
   if (!business) return 0;
   let queued = 0;
+  let before = false;
   for (const userId of await businessManagerUsers(tx, businessId, {
     owners: true,
   })) {
@@ -343,7 +352,9 @@ async function mailOwners(
       now,
     });
     if (sent?.created) queued += 1;
+    else if (sent) before = true;
   }
+  if (queued > 0 && !before) await input.toldAll?.();
   return queued;
 }
 
@@ -362,13 +373,20 @@ export async function businessRenewalFailedIn(
     .update(businessProAutoRenew)
     .set({ failedPeriodId: period.id, updatedAt: now })
     .where(eq(businessProAutoRenew.businessId, businessId));
+  const ahead = (await readBusinessFreeLimits(tx))
+    ? await freeLimitAhead(tx, { businessId, ...period, now })
+    : null;
   await mailOwners(tx, sealing, {
     businessId,
     type: 'business_pro_renewal_failed',
     data: {
       endsOn: lagosDateWords(period.endsAt),
       graceEndsOn: lagosDateWords(period.graceEndsAt),
+      ...(ahead ? { freeLimits: ahead.limits } : {}),
     },
+    ...(ahead
+      ? { toldAll: () => promiseFreeLimit(tx, businessId, ahead.startsAt) }
+      : {}),
     dedupeKey: `business_pro_renewal_failed.${period.id}`,
     notice: (name) => ({
       kind: 'business_pro_renewal_failed',
@@ -381,14 +399,26 @@ export async function businessRenewalFailedIn(
   });
 }
 
-/** The month and its grace are over and the business is on Free: every owner is told, once. */
+/**
+ * The month and its grace are over and the business is on Free: every owner is told, once. With
+ * `freeLimitsOn` (the business_free_limits switch) and more than Business Free covers, it says from
+ * when only some can take tips there, which is fixed here if no earlier mail gave a date.
+ */
 export async function mailBusinessProEnded(
   tx: Tx,
   sealing: MailSealing,
-  input: { businessId: string; periodId: string; now: Date },
+  input: {
+    businessId: string;
+    periodId: string;
+    now: Date;
+    freeLimitsOn?: boolean;
+  },
 ): Promise<void> {
   const { businessId, now } = input;
   const free = businessLimits('free');
+  const freeLimits = input.freeLimitsOn
+    ? await startFreeLimit(tx, businessId, now)
+    : null;
   await mailOwners(tx, sealing, {
     businessId,
     type: 'business_pro_ended',
@@ -396,11 +426,14 @@ export async function mailBusinessProEnded(
       ...(await businessHeadcount(tx, businessId, now)),
       staffLimit: free.staff,
       locationLimit: free.locations,
+      ...(freeLimits ? { freeLimits } : {}),
     },
     dedupeKey: `business_pro_ended.${input.periodId}`,
     notice: (name) => ({
       kind: 'business_pro_ended',
-      ...BUSINESS_PRO_NOTICES.ended(name),
+      ...(freeLimits
+        ? BUSINESS_PRO_NOTICES.endedOverFree(name, freeLimits.startsOn)
+        : BUSINESS_PRO_NOTICES.ended(name)),
     }),
     now,
   });
@@ -578,7 +611,13 @@ const noMonthQueued = sql`NOT EXISTS (SELECT 1 FROM pro_periods queued
  */
 export async function sendBusinessProReminders(
   db: Database,
-  input: { now: Date; sealing: MailSealing; autoRenewOn: boolean },
+  input: {
+    now: Date;
+    sealing: MailSealing;
+    autoRenewOn: boolean;
+    /** The business_free_limits switch: the mail then says who will stop taking tips, and when. */
+    freeLimitsOn?: boolean;
+  },
 ): Promise<{ queued: number }> {
   const { now } = input;
   const horizon = new Date(
@@ -616,15 +655,25 @@ export async function sendBusinessProReminders(
   if (rows.length === 0) return { queued: 0 };
   const price = await currentProPrice(db, now, 'business');
   let queued = 0;
-  for (const row of rows)
-    queued += await mailOwners(db, input.sealing, {
+  const remind = async (tx: Tx | Database, row: (typeof rows)[number]) => {
+    const ahead = input.freeLimitsOn
+      ? await freeLimitAhead(tx, { ...row, now })
+      : null;
+    return mailOwners(tx, input.sealing, {
       businessId: row.businessId,
       type: 'business_pro_reminder',
       data: {
         endsOn: lagosDateWords(row.endsAt),
         graceEndsOn: lagosDateWords(row.graceEndsAt),
         ...(price ? { priceMinor: String(price.amountMinor) } : {}),
+        ...(ahead ? { freeLimits: ahead.limits } : {}),
       },
+      ...(ahead
+        ? {
+            toldAll: () =>
+              promiseFreeLimit(tx as Tx, row.businessId, ahead.startsAt),
+          }
+        : {}),
       dedupeKey: `business_pro_reminder.${row.id}`,
       notice: (name) => ({
         kind: 'business_pro_ending',
@@ -632,6 +681,18 @@ export async function sendBusinessProReminders(
       }),
       now,
     });
+  };
+  for (const row of rows)
+    // The date is kept only if the mails that give it are. The business first, as everywhere: the
+    // bell's notices only share its row, and the date then needs it alone.
+    queued += input.freeLimitsOn
+      ? await guarded(() =>
+          db.transaction(async (tx) => {
+            await lockBusiness(tx, row.businessId);
+            return remind(tx, row);
+          }),
+        )
+      : await remind(db, row);
   return { queued };
 }
 

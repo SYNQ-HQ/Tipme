@@ -170,7 +170,7 @@ test('a service notice is account mail with no switch or settings link, and only
   assert.equal(notice.bulk, true);
   assert.equal(MAIL_TYPES.announcement.bulk, true);
   for (const [id, type] of Object.entries(MAIL_TYPES))
-    if (id !== 'announcement' && id !== 'service_notice')
+    if (!['announcement', 'service_notice', 'member_update'].includes(id))
       assert.notEqual(type.bulk, true, id);
   const out = renderMail('service_notice', data(), ctx);
   assert.match(out.html, /<strong[^>]*>TipMe Free: 7% per tip<\/strong>/);

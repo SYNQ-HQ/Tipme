@@ -35,6 +35,8 @@ export type SessionResult<T> =
       availableFrom?: string;
       /** SIGN_IN_LOCKED or TOO_MANY_CODES from a code request: seconds until one can be asked for. */
       retryAfterSeconds?: number;
+      /** WITHDRAWAL_PIN_WRONG: tries left before withdrawals lock (ADR-0017). */
+      triesLeft?: number;
     };
 
 interface ApiFetchInit {
@@ -265,6 +267,7 @@ async function readAnswer<T>(
             costEstimateMinor?: string;
             availableFrom?: string;
             retryAfterSeconds?: number;
+            triesLeft?: number;
           };
         } | null);
   // Staging: the preview ticket ran out. The page goes to the password page; this is not a
@@ -313,6 +316,9 @@ async function readAnswer<T>(
         : {}),
       ...(typeof body?.error?.retryAfterSeconds === 'number'
         ? { retryAfterSeconds: body.error.retryAfterSeconds }
+        : {}),
+      ...(typeof body?.error?.triesLeft === 'number'
+        ? { triesLeft: body.error.triesLeft }
         : {}),
     },
   };

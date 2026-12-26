@@ -57,6 +57,16 @@ export class LiveKeyHeldException extends CodedHttpException {
 }
 
 /**
+ * 409 WITHDRAWAL_PIN_HELD (ADR-0017): a set withdrawal PIN isn't replaced for 72 hours after the sign-in
+ * email changed; `availableFrom` (ISO 8601) is when it can be again.
+ */
+export class WithdrawalPinHeldException extends CodedHttpException {
+  constructor(readonly availableFrom: string) {
+    super(409, 'WITHDRAWAL_PIN_HELD');
+  }
+}
+
+/**
  * 429 SIGN_IN_LOCKED or TOO_MANY_CODES from a route that sends an email code: no code was sent, and
  * `retryAfterSeconds` (in the body and as Retry-After) says when one can be asked for. Both limits
  * are per address, never per account, so the wait reveals nothing about who has one.

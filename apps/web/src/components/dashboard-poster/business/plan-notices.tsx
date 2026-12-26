@@ -35,6 +35,7 @@ function Lapsed({
     usage,
     owner: business.you.role === 'owner',
     pro: pro ?? null,
+    free: business.freeLimits,
   });
   return (
     <BusinessSlip

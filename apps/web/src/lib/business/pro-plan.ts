@@ -1,4 +1,5 @@
 import type {
+  BusinessFreeLimits,
   BusinessPro,
   BusinessStatus,
   BusinessUsage,
@@ -70,6 +71,25 @@ const people = (n: number) => `${n} staff`;
 const spots = (n: number) => `${n} staff ${n === 1 ? 'spot' : 'spots'}`;
 const places = (n: number) => `${n} ${n === 1 ? 'place' : 'places'}`;
 
+/** Free's limits touch this business, now or once they start; null when nobody is or would be paused. */
+const limited = (free: BusinessFreeLimits | undefined) =>
+  free?.overLimit ? free : null;
+/** "3 staff at one place": who Free lets take tips. */
+const covered = (free: BusinessFreeLimits) =>
+  `${people(free.staffLimit)} at ${free.locationLimit === 1 ? 'one place' : places(free.locationLimit)}`;
+/** After Business Pro ended, for a business over what Free covers (owner, 24 Dec 2026). */
+function pausedLine(free: BusinessFreeLimits): string {
+  const stays = 'Everyone is still on your team.';
+  if (!free.applies)
+    return `${free.startsAt ? `From ${longDateOf(free.startsAt)}` : 'Soon'}, only ${covered(free)} can take tips here. ${stays}`;
+  const staff = free.pausedMemberIds.length;
+  const who =
+    staff > 0
+      ? `${staff} of your staff`
+      : `${free.pausedLocationIds.length} of your places`;
+  return `Free covers ${covered(free)}, so ${who} can’t take tips here now. ${stays}`;
+}
+
 /** The paid month has ended and the days to pay have not. */
 const graceOn = (current: BusinessPro['current'], now: number): boolean =>
   current !== null &&
@@ -108,17 +128,21 @@ function stampsOf(on: boolean): NonNullable<PlanView['stamps']> {
   ];
 }
 
-function usageOf({ plan, staff, locations }: BusinessUsage): PlanView['usage'] {
+function usageOf(
+  { plan, staff, locations }: BusinessUsage,
+  free?: BusinessFreeLimits,
+): PlanView['usage'] {
+  const paused = limited(free) !== null;
   const over = ({ used, limit }: typeof staff, who: string) =>
     plan === 'free' && used > limit
-      ? `${who} working. You can’t add more on Free.`
+      ? `${paused ? '' : `${who} working. `}You can’t add more on Free.`
       : null;
-  const staffOver = over(staff, ' Everyone keeps') ?? '';
+  const staffOver = over(staff, 'Everyone keeps');
   return [
     {
       label: 'Staff',
       ...staff,
-      note: `Includes open invitations.${staffOver}`,
+      note: `Includes open invitations.${staffOver ? ` ${staffOver}` : ''}`,
     },
     {
       label: 'Places',
@@ -220,6 +244,7 @@ function managerView(
   pro: BusinessPro,
   offline: PlanSlip[],
   now: number,
+  free: BusinessFreeLimits | undefined,
 ): PlanView {
   const { used, limit } = pro.usage.staff;
   const ask = (about: string): Say =>
@@ -242,7 +267,7 @@ function managerView(
     ],
     slips: offline,
     stamps: null,
-    usage: usageOf(pro.usage),
+    usage: usageOf(pro.usage, free),
   };
   if (pro.plan === 'pro') {
     const ends = pro.next?.endsAt ?? pro.current?.endsAt;
@@ -286,6 +311,7 @@ export function planView({
   followed,
   online,
   resumeHref,
+  free,
   now = Date.now(),
 }: {
   name: string;
@@ -296,6 +322,8 @@ export function planView({
   online: boolean;
   /** An unfinished payment's way back to the checkout, when it can still be paid. */
   resumeHref: string | null;
+  /** The business's Free limits, only while business_free_limits is on. */
+  free?: BusinessFreeLimits;
   now?: number;
 }): PlanView {
   const offline: PlanSlip[] = online
@@ -312,7 +340,7 @@ export function planView({
           acts: [],
         },
       ];
-  if (role !== 'owner') return managerView(name, pro, offline, now);
+  if (role !== 'owner') return managerView(name, pro, offline, now, free);
 
   const onPro = pro.plan === 'pro';
   const grace = onPro && graceOn(pro.current, now);
@@ -365,7 +393,8 @@ export function planView({
       }`,
       acts: [],
     });
-  const common = { stamps: stampsOf(onPro), usage: usageOf(pro.usage) };
+  const over = limited(free);
+  const common = { stamps: stampsOf(onPro), usage: usageOf(pro.usage, free) };
 
   if (onPro && !grace) {
     const paidUntil = pro.next?.endsAt ?? pro.current?.endsAt ?? null;
@@ -471,7 +500,9 @@ export function planView({
       id: 'grace',
       tone: 'waiting',
       title: `${review ? 'The days to pay end on' : 'Pay by'} ${longDateOf(pro.current.graceEndsAt)}`,
-      body: `After that ${name} goes back to Free. Nobody is removed and nothing is deleted.`,
+      body: over
+        ? `After that ${name} goes back to Free, and only ${covered(over)} can take tips here. Nobody leaves your team.`
+        : `After that ${name} goes back to Free. Nobody is removed and nothing is deleted.`,
       acts: [],
     });
 
@@ -500,15 +531,17 @@ export function planView({
       state: waiting ? 'pending' : 'ended',
       hi: 'Business Pro has ended.',
       big: price,
-      say: [
-        { text: `Your staff and ${places(locations.used)} ` },
-        { text: 'keep taking tips', em: true },
-        {
-          text: full(pro.usage)
-            ? '. You can’t add more until you renew.'
-            : `. Free includes ${people(staff.limit)} and ${places(locations.limit)}.`,
-        },
-      ],
+      say: over
+        ? [{ text: pausedLine(over) }]
+        : [
+            { text: `Your staff and ${places(locations.used)} ` },
+            { text: 'keep taking tips', em: true },
+            {
+              text: full(pro.usage)
+                ? '. You can’t add more until you renew.'
+                : `. Free includes ${people(staff.limit)} and ${places(locations.limit)}.`,
+            },
+          ],
       acts,
       slips,
     };
@@ -575,6 +608,7 @@ export function limitCopy({
   usage,
   pro,
   places: names,
+  free,
 }: {
   kind: 'staff' | 'place';
   owner: boolean;
@@ -582,6 +616,7 @@ export function limitCopy({
   pro: BusinessPro | null;
   /** The open places' names. */
   places: string[];
+  free?: BusinessFreeLimits;
 }): LimitCopy {
   const { used, limit } = kind === 'staff' ? usage.staff : usage.locations;
   if (usage.plan === 'pro')
@@ -623,10 +658,12 @@ export function limitCopy({
     };
   return {
     title,
-    body: `With Business Pro you can open up to ${most.locations}, each with its own QR code and page. ${
-      names.length === 1
-        ? `${names[0]} keeps taking tips as it does now.`
-        : `Your ${places(names.length)} keep taking tips as they do now.`
+    body: `With Business Pro you can open up to ${most.locations}, each with its own QR code and page.${
+      limited(free)
+        ? ''
+        : names.length === 1
+          ? ` ${names[0]} keeps taking tips as it does now.`
+          : ` Your ${places(names.length)} keep taking tips as they do now.`
     }`,
     act: 'plan',
   };
@@ -653,12 +690,15 @@ export function lapseCopy({
   usage,
   owner,
   pro,
+  free,
 }: {
   lapsedAt: string;
   usage: BusinessUsage;
   owner: boolean;
   pro: BusinessPro | null;
+  free?: BusinessFreeLimits;
 }): { title: string; body: string; act: string | null } {
+  const over = limited(free);
   const { staff, locations } = usage;
   const canRenew =
     pro !== null &&
@@ -668,13 +708,15 @@ export function lapseCopy({
     pro.price;
   return {
     title: `Business Pro ended on ${longDateOf(lapsedAt)}`,
-    body: `Your staff and ${places(locations.used)} keep working and taking tips. ${
-      !full(usage)
-        ? `Free includes ${people(staff.limit)} and ${places(locations.limit)}.`
-        : owner
-          ? 'Until you renew, you can’t add more.'
-          : 'Until the owner renews, you can’t add more.'
-    }`,
+    body: over
+      ? pausedLine(over)
+      : `Your staff and ${places(locations.used)} keep working and taking tips. ${
+          !full(usage)
+            ? `Free includes ${people(staff.limit)} and ${places(locations.limit)}.`
+            : owner
+              ? 'Until you renew, you can’t add more.'
+              : 'Until the owner renews, you can’t add more.'
+        }`,
     act: !owner
       ? null
       : canRenew

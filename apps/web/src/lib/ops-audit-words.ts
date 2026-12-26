@@ -228,6 +228,11 @@ const sandboxNote = (value: unknown): string => {
 const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
   'feature_switch.set': (c, s) =>
     parts(`Switch ${s}: ${onOff(c.from)} → ${onOff(c.to)}`, approved(c)),
+  'dashboard_trial.added': (c) => `Dashboard trial: ${text(c.to)} group`,
+  'dashboard_trial.moved': (c) =>
+    `Dashboard trial: ${text(c.from)} group → ${text(c.to)} group`,
+  'dashboard_trial.removed': (c) =>
+    `Dashboard trial: ${text(c.from)} group → out of it`,
   'display_setting.set': (c, s) =>
     `Setting ${s}: ${text(c.from)} → ${text(c.to)}`,
   'pro.price_changed': (c) =>
@@ -677,6 +682,10 @@ const ACTION_WORDS: Record<string, string> = {
     'Added a preview email for the new dashboard',
   'dashboard_preview.email_removed':
     'Removed a preview email for the new dashboard',
+  // The redesigned dashboard's side-by-side trial (25 Dec 2026): the entry's id, never the address.
+  'dashboard_trial.added': 'Added someone to the dashboard trial',
+  'dashboard_trial.moved': 'Moved someone in the dashboard trial',
+  'dashboard_trial.removed': 'Removed someone from the dashboard trial',
 };
 
 /** An audit action in words, or null where its name is all there is (the column shows that). */
