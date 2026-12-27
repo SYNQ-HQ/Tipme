@@ -532,6 +532,163 @@
 .dr .dr-give__step:focus {
   outline: 0;
 }
+/* ---------- adding an organisation, and sending its details (batch 10) ---------- */
+/* A field to put right: said under it, and marked. */
+.dr .dr-give__form .dr-input:is([aria-invalid='true'], :has([aria-invalid])) {
+  border-color: #b3261e;
+}
+.dr[data-look='dark']
+  .dr-give__form
+  .dr-input:is([aria-invalid='true'], :has([aria-invalid])) {
+  border-color: #ff9b93;
+}
+.dr :is(.dr-give__said, .dr-file):focus {
+  outline: 0;
+}
+.dr .dr-give__said .dr-panel {
+  margin-bottom: 10px;
+  padding: 14px 16px;
+}
+.dr .dr-give__said .dr-slip {
+  margin: 0;
+}
+@media (min-width: 861px) {
+  .dr .dr-give__back {
+    display: none;
+  }
+}
+.dr .dr-setlist + .dr-give__today {
+  margin-top: 10px;
+}
+.dr .dr-row--told {
+  cursor: default;
+}
+.dr .dr-inside {
+  margin: 0 10px 10px;
+}
+.dr .dr-inside .dr-setback {
+  margin-top: 0;
+}
+.dr .dr-inside h2 {
+  margin: 2px 0 0;
+  color: inherit;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 26px;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+}
+.dr :is(.dr-inside, .dr-panel) h2[tabindex='-1']:focus {
+  outline: 0;
+}
+.dr .dr-sendform h3 {
+  margin: 26px 0 2px;
+  color: inherit;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: -0.03em;
+}
+.dr .dr-sendform__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.dr .dr-sendform__acts .dr-btn {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .dr .dr-sendform__acts .dr-btn {
+    flex: 1 1 auto;
+  }
+}
+.dr .dr-sendform [aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+.dr .dr-files {
+  margin-top: 8px;
+}
+.dr .dr-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+}
+.dr .dr-file + .dr-file {
+  border-top: 1px solid var(--dr-sheet-line);
+}
+/* On the narrowest phones the button goes under its paper, so no word is cut. */
+.dr .dr-file__open {
+  display: flex;
+  flex: 1 1 190px;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 52px;
+  color: inherit;
+  text-decoration: none;
+}
+.dr .dr-file__open > .dps-i {
+  flex: none;
+  width: 18px;
+  opacity: 0.6;
+}
+.dr .dr-file__face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 52px;
+  border-radius: 10px;
+  background: var(--dr-sheet-tile);
+  color: #5b1fc4;
+  object-fit: cover;
+}
+.dr[data-look='dark'] .dr-file__face {
+  color: #d9c6ff;
+}
+.dr .dr-file__face[data-empty='true'] {
+  color: var(--dr-sheet-quiet);
+}
+.dr .dr-file__face .dps-i {
+  width: 22px;
+  height: 22px;
+}
+.dr .dr-file__words {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.dr .dr-file__words :is(b, small) {
+  display: block;
+}
+.dr .dr-file__words b {
+  font-weight: 700;
+}
+.dr .dr-file__words small {
+  color: var(--dr-sheet-quiet);
+  font-size: 14px;
+}
+.dr .dr-panel .dr-file .dr-btn {
+  flex: none;
+  margin: 0;
+}
+.dr .dr-file > .dr-problem {
+  flex-basis: 100%;
+}
+.dr .dr-file > .dr-problem:not(:empty) {
+  margin: 0 0 0 58px;
+}
+.dr .dr-file__problem {
+  flex-basis: 100%;
+  margin: 0 0 0 58px;
+  font-size: 14.5px;
+}
+
 /* On paper: the receipt alone. */
 @media print {
   .dr:has(.gkp) :not(:has(.gkp), .gkp, .gkp *) {

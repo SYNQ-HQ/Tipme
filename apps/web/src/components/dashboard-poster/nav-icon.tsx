@@ -55,6 +55,8 @@ const PATHS = {
   pen: 'M4 20L5 15L16 4L20 8L9 19Z',
   // The redesigned Giving's way out to the giving page.
   out: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  // A paper sent to TipMe.
+  doc: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
   print: 'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z',
 } as const;
 

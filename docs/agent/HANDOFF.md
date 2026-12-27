@@ -1,4 +1,16 @@
-# Current handoff: the redesigned Giving, step 4 (27 December 2026)
+# Current handoff: the redesigned Giving, step 5 (27 December 2026)
+
+- Branch `feat/giving-redesign-start`, on top of step 4; PR into `dev`, not merged. `giving-register.tsx` is Add your organisation, `giving-details.tsx` is Details with the page inside it, `giving-check.tsx` is sending the details; words and rules are in `lib/redesign-giving-start.ts`.
+- `useGivingRegister`, `useOwnerVerification` and `useVerificationForm` still do every read, file check, save and send. Additions, all shared with today's page:
+  - `onSave` and `upload` answer whether they worked, and saving clears an old "couldn't read it again".
+  - When the answer to a send never comes, or TipMe says it is closed, the form reads again before it calls the send a failure (`alreadySent`).
+  - A failed second read keeps what was already on screen.
+  - `useGivingPage` has `refresh`, and ignores an answer for an organisation that is no longer open.
+- `#verification` is a page inside the Details part (`givingInside`), so today's mails and notices still lead to it. Once opened it stays in the page, so what was typed is kept. While TipMe is checking it is read again on a live notice, on coming back to it and when the window is looked at again.
+- Send can always be pressed: what is missing is marked beside its own field or paper, by the same rule the API has (`whatIsMissing`).
+- The rest of Details is still today's sections (`HOLDS` in `giving-today.tsx`).
+
+# Earlier handoff: the redesigned Giving, step 4 (27 December 2026)
 
 - Branch `feat/giving-redesign-money`, on top of step 3; PR into `dev`, not merged. `giving-money.tsx` is the page, `giving-withdraw.tsx` the withdrawal, `giving-bank.tsx` the bank form; words and checks said while typing are in `lib/redesign-giving-money.ts`.
 - `useGivingSettlement`, `useWithdrawSheet` and `useSettlementBank` still do every read, check and request. Two additions, neither used by today's page: `mayWithdrawKnown` (an HQ admin's answer has come) and `unsure` (a withdrawal's answer never came).

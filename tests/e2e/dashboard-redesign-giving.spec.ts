@@ -124,7 +124,9 @@ test('a new organisation is told the four steps, and the owner sends the details
   await expect(at.getByText('Given this month')).toHaveCount(0);
   await reads(page);
   await at.getByRole('link', { name: 'Send them' }).click();
-  await expect(at.locator('#verification')).toBeInViewport();
+  await expect(
+    at.getByRole('heading', { name: 'Send your details' }),
+  ).toBeVisible();
   await reads(page);
 
   // TipMe asks for something else.

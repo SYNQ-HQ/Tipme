@@ -72,7 +72,7 @@ export function redesignPreview(
 type PathTest = (pathname: string) => boolean;
 
 const isGiving: PathTest = (pathname) =>
-  /^\/dashboard\/giving(\/(settlement|transactions|gifts\/[^/]+(\/receipt)?))?$/.test(
+  /^\/dashboard\/giving(\/(register|settlement|transactions|gifts\/[^/]+(\/receipt)?))?$/.test(
     pathname,
   );
 
@@ -113,7 +113,7 @@ const REBUILT: readonly PathTest[] = [
   // Create your business, and Print your codes (batch 4, approved 24 Dec 2026).
   (pathname) => /^\/dashboard\/business\/(apply|codes\/print)$/.test(pathname),
   // Giving, for the people who run an organisation, its money, its gifts' own links and their
-  // receipts (batch 9, approved 27 Dec 2026).
+  // receipts (batch 9), and adding one (batch 10, both approved 27 Dec 2026).
   isGiving,
   // The welcome, in sign up's own frame (batch 5, approved 25 Dec 2026).
   (pathname) => pathname === '/dashboard/welcome',

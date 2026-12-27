@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import type {
   GivingOrganisationDetail,
@@ -30,12 +31,15 @@ import { isGivingHomePath } from '@/lib/poster-giving';
 import { givingHomeState } from '@/lib/poster-giving-states';
 import {
   givingHubLines,
+  givingInside,
   givingNotice,
   givingPartOf,
   givingPartsFor,
   roleLine,
   type GivingPart,
 } from '@/lib/redesign-giving';
+import { checkTitle } from '@/lib/redesign-giving-start';
+import { GivingDetails } from './giving-details';
 import { GiftSheet, useOpenGift } from './giving-gift';
 import { GiftButton, GivingGifts, seesBranches } from './giving-gifts';
 import { GivingGiven } from './giving-given';
@@ -159,6 +163,7 @@ function Giving() {
             bank={page.bank}
             choose={page.choose}
             onChange={page.onChange}
+            refresh={page.refresh}
             say={say}
           />
         )
@@ -232,11 +237,13 @@ function Open({
   bank,
   choose,
   onChange,
+  refresh,
   say,
 }: SectionHandles & {
   organisations: MyGivingRoles['organisations'];
   logo: string | null;
   choose: (id: string) => void;
+  refresh: () => Promise<void>;
   say: (words: string) => void;
 }) {
   const { id, name, role, status } = organisation;
@@ -253,9 +260,13 @@ function Open({
   if (hash !== '#main' && hash !== kept) setKept(hash);
   const wide = useWide();
   const parts = givingPartsFor(role);
-  const asked = givingPartOf(hash === '#main' ? kept : hash);
+  const address = hash === '#main' ? kept : hash;
+  const asked = givingPartOf(address);
   const part =
     parts.find((entry) => entry.id === asked)?.id ?? (wide ? 'given' : null);
+  // A page inside the part, with the part itself the way back.
+  const inside = part === 'details' ? givingInside(address) : null;
+  const place = inside ?? part;
   // A part stays in the page once opened, so what was typed in it, or an invitation link shown only
   // once, is still there on the way back.
   const [opened, setOpened] = useState<readonly GivingPart[]>([]);
@@ -294,24 +305,25 @@ function Open({
   // no tap: closed, each says so to its own part, as if by its button.
   useEffect(() => {
     document
-      .querySelectorAll<HTMLDialogElement>(
-        '.dr-setpart > [hidden] dialog[open]',
-      )
+      .querySelectorAll<HTMLDialogElement>('.dr-setpart [hidden] dialog[open]')
       .forEach((sheet) => sheet.close());
-  }, [part]);
+  }, [place]);
 
   const heading = useRef<HTMLHeadingElement>(null);
-  const shown = useRef(part);
+  /** The page inside a part has its own on a computer. */
+  const insideHeading = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(place);
   useEffect(() => {
     // `#verification` and the like go to that section inside its part.
     const section = document.getElementById(location.hash.slice(1));
     if (section && section.id !== 'main')
       section.scrollIntoView({ block: 'start' });
-    if (shown.current === part) return;
-    shown.current = part;
+    if (shown.current === place) return;
+    shown.current = place;
     if (!section) window.scrollTo(0, 0);
-    heading.current?.focus({ preventScroll: true });
-  }, [part, hash]);
+    const top = (inside && insideHeading.current) || heading.current;
+    top?.focus({ preventScroll: true });
+  }, [place, inside, hash]);
 
   // Each step back must know whose page it was, so the address names it when there are several.
   const several = organisations.length > 1;
@@ -391,18 +403,18 @@ function Open({
         </header>
       ) : (
         <>
-          <a className="dr-setback" href="#">
+          <a className="dr-setback" href={inside ? '#details' : '#'}>
             <NavIcon name="chev" />
-            {name}
+            {inside ? title('details') : name}
           </a>
           <div className="dr-title">
             <h1 ref={heading} tabIndex={-1}>
-              {title(part!)}
+              {inside ? checkTitle(organisation) : title(part!)}
             </h1>
           </div>
         </>
       )}
-      {top && !(part === 'money' && bankSays) && (
+      {top && !inside && !(part === 'money' && bankSays) && (
         <GivingNotices
           notice={notice}
           organisation={organisation}
@@ -472,6 +484,11 @@ function Open({
                 onGift={gift.open}
                 toBank={hash === '#bank'}
                 shown={which === part}
+                inside={which === part && inside !== null}
+                wide={wide}
+                headingRef={insideHeading}
+                say={say}
+                refresh={refresh}
                 onShare={status === 'pending' ? undefined : () => void share()}
               />
             </section>
@@ -527,6 +544,11 @@ function Part({
   onGift,
   toBank,
   shown,
+  inside,
+  wide,
+  headingRef,
+  say,
+  refresh,
   onShare,
   ...handles
 }: SectionHandles & {
@@ -535,6 +557,12 @@ function Part({
   /** The address asks for the bank itself. */
   toBank: boolean;
   shown: boolean;
+  /** A page inside the part is the one open. */
+  inside: boolean;
+  wide: boolean;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  say: (words: string) => void;
+  refresh: () => Promise<void>;
   onShare?: () => void;
 }) {
   const { organisation } = handles;
@@ -569,6 +597,18 @@ function Part({
         bank={handles.bank}
         toBank={toBank}
         shown={shown}
+      />
+    );
+  if (part === 'details')
+    return (
+      <GivingDetails
+        inside={inside}
+        shown={shown}
+        wide={wide}
+        headingRef={headingRef}
+        say={say}
+        refresh={refresh}
+        {...handles}
       />
     );
   return <GivingToday part={part} {...handles} />;

@@ -15,7 +15,7 @@ const HOLDS: Partial<
   codes: ['codes'],
   people: ['admins'],
   plan: ['plan'],
-  details: ['verification', 'profile', 'look', 'route', 'settings'],
+  details: ['profile', 'look', 'route', 'settings'],
 };
 
 /**
