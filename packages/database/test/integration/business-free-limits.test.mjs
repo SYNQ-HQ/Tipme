@@ -500,18 +500,29 @@ async function holding(s, strength) {
   };
 }
 
-// Each locks the membership, then its foreign key asks for the business: the other way round from
-// someone leaving or being removed. Queued behind another change to the business, they meet.
-for (const [what, act] of [
-  ['a shared tip', (s) => s.tip('b', s.NOW, { sharesOn: true })],
+// Each refers to the membership and to its business. Asked for in that order, the other way round from
+// someone leaving or being removed, they meet when queued behind another change to the business.
+const MEMBER_FIRST = [
+  [
+    'a shared tip',
+    (s) => s.tip('b', s.NOW, { sharesOn: true }),
+    'QUOTE_EXPIRED',
+  ],
   [
     'a report about the business',
     (s) =>
       reportBusiness(s.db.db, s.team.b.userId, s.team.b.memberId, {
         reason: 'pressure',
       }),
+    'NO_MEMBERSHIP',
   ],
-])
+];
+/** Done, or told plainly that the person has just left: never a deadlock or a database refusal. */
+const doneOrLate = (acted, late) => {
+  if (acted.status === 'rejected')
+    assert.equal(acted.reason.code, late, acted.reason);
+};
+for (const [what, act, late] of MEMBER_FIRST)
   test(`${what} and the removal of that person at once never deadlock`, async (t) => {
     const s = await setup(t);
     await seedAgreement(s.db, { memberId: s.team.b.memberId });
@@ -529,12 +540,41 @@ for (const [what, act] of [
     acting.catch(() => {});
     await other.waiting(2);
     await other.release();
-    await Promise.all([removing, acting]);
+    const [removed, acted] = await Promise.allSettled([removing, acting]);
+    assert.equal(removed.status, 'fulfilled', removed.reason);
+    doneOrLate(acted, late);
     const [gone] = await s.q(
       `SELECT left_at FROM business_members WHERE id = $1`,
       [s.team.b.memberId],
     );
     assert.ok(gone.left_at);
+  });
+
+// The same two with a third change, one that locks the business outright (closing a place), waiting
+// between them: whoever asks for the business after it queues behind it, however weak the lock.
+for (const [what, act, late] of MEMBER_FIRST)
+  test(`${what}, a removal and a closing place at once never deadlock`, async (t) => {
+    const s = await setup(t);
+    await seedAgreement(s.db, { memberId: s.team.b.memberId });
+    const other = await holding(s, 'FOR UPDATE');
+    const { businessId } = s.biz;
+    const queued = [];
+    for (const run of [
+      () =>
+        removeMember(s.db.db, ADA_USER, businessId, s.team.b.memberId, s.NOW),
+      () => closeLocation(s.db.db, ADA_USER, businessId, s.lekki, s.NOW),
+      () => act(s),
+    ]) {
+      const one = run();
+      one.catch(() => {});
+      queued.push(one);
+      await other.waiting(queued.length);
+    }
+    await other.release();
+    const [removed, closed, acted] = await Promise.allSettled(queued);
+    assert.equal(removed.status, 'fulfilled', removed.reason);
+    assert.equal(closed.status, 'fulfilled', closed.reason);
+    doneOrLate(acted, late);
   });
 
 test('a choice, a start of shift, a leaver and the sweep each wait for any other change to the business', async (t) => {
