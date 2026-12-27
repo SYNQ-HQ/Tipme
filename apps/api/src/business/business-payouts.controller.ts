@@ -46,7 +46,7 @@ import {
   requestBusinessWithdrawal,
   requestPayoutDestinationCode,
   safeError,
-  setPayoutDestination,
+  setBusinessBank,
   spendPayoutDestinationCode,
   withdrawalInReview,
   type MailSealing,
@@ -54,7 +54,7 @@ import {
   type PayoutReader,
 } from '@tipme/database';
 import type { Logger } from '@tipme/observability';
-import { withdrawalMinimumMinor } from '@tipme/domain';
+import { nameWords, withdrawalMinimumMinor } from '@tipme/domain';
 import {
   BachsApiError,
   type BachsProvider,
@@ -112,7 +112,9 @@ type WithdrawalProvider = PayoutReader &
  * manager, a former owner or anyone else gets 404, as for an unknown business: they see nothing of
  * the money. Behind the `business` and `business_shares` switches, since only shares fill it.
  *
- * The full account number passes through to our payment partner and is never stored or logged.
+ * The full account number passes through to our payment partner and is never stored or logged. The
+ * bank's own name for the account is read here, never taken from the browser, and compared with the
+ * business's name; a bank that replaces another waits 24 hours (owner, 27 Dec 2026; `setBusinessBank`).
  */
 @Controller('v1/me/businesses/:businessId')
 @UseGuards(BusinessEnabledGuard, SharesEnabledGuard, SessionGuard, CsrfGuard)
@@ -432,6 +434,16 @@ export class BusinessPayoutsController {
       throw new CodedHttpException(400, 'CODE_EXPIRED');
     if (checked !== 'ok') throw new CodedHttpException(400, 'CODE_INVALID');
 
+    // The bank's own name for the account, read by TipMe and never taken from the browser.
+    const resolved = await this.calling('resolve', () =>
+      this.provider.resolveBankAccount({
+        accountNumber: body.accountNumber,
+        bankCode: body.bankCode,
+      }),
+    );
+    if (!resolved || nameWords(resolved.accountName).length === 0)
+      throw new CodedHttpException(422, 'BANK_NAME_UNKNOWN');
+
     // As the person's (spec §6): the active provider decides the answer; every other provider
     // holding the business's money gets the same bank, and a refusal there needs action only there.
     const owner = { businessId };
@@ -446,7 +458,7 @@ export class BusinessPayoutsController {
           : bankAccountAt(this.database.db, owner, provider),
       bank: {
         accountNumber: body.accountNumber,
-        accountName: body.accountName,
+        accountName: resolved.accountName,
         bankCode: body.bankCode,
         bankName: bank.name,
       },
@@ -455,7 +467,7 @@ export class BusinessPayoutsController {
       log: (entry) => this.logger.warn(entry),
       save: (provider, added, status, changeId) =>
         this.ownerOnly(async () => {
-          await setPayoutDestination(this.database.db, {
+          await setBusinessBank(this.database.db, {
             sealing: this.sealing,
             businessId,
             userId: auth.userId,
@@ -465,6 +477,7 @@ export class BusinessPayoutsController {
             bankName: bank.name,
             last4: body.accountNumber.slice(-4),
             status,
+            bankAccountName: resolved.accountName,
             changeId,
           });
         }),

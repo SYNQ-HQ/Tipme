@@ -122,6 +122,7 @@ test('its icon: a heart for a tip, people for a business, the arrow for money', 
   assert.equal(noticeIcon('tip'), 'tips');
   assert.equal(noticeIcon('business_invitation'), 'user2');
   assert.equal(noticeIcon('business_share_held_back'), 'withdraw');
+  assert.equal(noticeIcon('business_bank_refused'), 'withdraw');
   assert.equal(noticeIcon('weekly_report'), 'cal');
   assert.equal(noticeIcon('something_new'), 'bell');
 });
