@@ -16,7 +16,7 @@
     "@tipme/contracts": "workspace:*",
     "@tipme/domain": "workspace:*",
     "@tipme/ui": "workspace:*",
-    "next": "16.4.6",
+    "next": "16.5.3",
     "qrcode": "1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -31,7 +31,7 @@
     "@types/react-dom": "19.3.0",
     "@types/three": "0.160.0",
     "eslint": "9.39.5",
-    "eslint-config-next": "16.4.6",
+    "eslint-config-next": "16.5.3",
     "jsqr": "1.4.0",
     "tailwindcss": "4.3.3",
     "typescript": "5.9.3"
