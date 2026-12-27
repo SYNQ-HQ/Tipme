@@ -11,7 +11,7 @@ import { routeTold } from '@/lib/redesign-giving-details';
 import { apiFetch, type SessionResult } from '@/lib/session-client';
 
 /** Read once for this organisation; null until it answers, and when it can't. */
-function useOnce<T, R>(
+export function useOnce<T, R>(
   key: string | null,
   read: () => Promise<SessionResult<T>>,
   pick: (data: T) => R,

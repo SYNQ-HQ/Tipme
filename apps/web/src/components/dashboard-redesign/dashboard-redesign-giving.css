@@ -897,3 +897,109 @@
     background: none !important;
   }
 }
+
+/* ---------- reports, what changed, plan ---------- */
+.dr .dr-rep__files {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+.dr .dr-rep__files .dr-btn {
+  margin: 0;
+}
+.dr .dr-rep__files [aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: progress;
+}
+.dr .dr-rep .dr-setlist > h2 + .dr-soft {
+  margin-bottom: 4px;
+}
+.dr .dr-rep :is(.dr-rep__said, .dr-setlist > .dr-problem) {
+  margin: 0;
+}
+.dr .dr-rep :is(.dr-rep__said, .dr-setlist > .dr-problem):not(:empty) {
+  padding: 4px 0 12px;
+}
+.dr .dr-rep__under {
+  margin-top: 14px;
+}
+.dr .dr-rep__none {
+  max-width: 560px;
+}
+.dr .dr-glog .dr-group:first-child .dr-group__top {
+  padding-top: 4px;
+}
+.dr .dr-glog .dr-row:focus {
+  outline: 0;
+}
+.dr .dr-glog > .dr-btn {
+  display: flex;
+  margin: 14px auto 0;
+}
+.dr .dr-glog__rest {
+  margin: 14px 10px 0;
+  font-weight: 600;
+  text-align: center;
+}
+.dr .dr-gplan {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.dr .dr-gplan > * {
+  min-width: 0;
+  margin: 0;
+}
+.dr .dr-gplan .dr-lead:focus {
+  outline: 0;
+}
+.dr .dr-gplan__said:empty {
+  margin: 0;
+}
+.dr .dr-gplan .dr-bizperks {
+  margin: 14px 0 0;
+}
+.dr .dr-gplan .dr-hint + .dr-bizperks li:first-child {
+  border-top: 1px solid var(--dr-sheet-line);
+}
+.dr .dr-gplan__keep {
+  margin-top: 16px;
+}
+.dr .dr-gplan__keep label {
+  padding: 6px 0;
+}
+.dr .dr-setsheet .dr-gplan__keep label[data-off='true'] {
+  opacity: 0.8;
+}
+.dr .dr-gplan__keep label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dr .dr-gplan__keep small {
+  display: block;
+  color: var(--dr-sheet-quiet);
+  font-weight: 500;
+  font-size: 14px;
+}
+@media (max-width: 860px) {
+  .dr :is(.dr-glog, .dr-gplan, .dr-rep__none) {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 480px) {
+  .dr .dr-gplan .dr-acts .dr-btn {
+    flex: 1 1 100%;
+  }
+  .dr .dr-rep .dr-row--told {
+    flex-wrap: wrap;
+  }
+  .dr .dr-rep .dr-row--told .dr-row__words {
+    flex-basis: 100%;
+  }
+  .dr .dr-rep__files {
+    width: 100%;
+  }
+  .dr .dr-rep__files .dr-btn {
+    flex: 1;
+  }
+}

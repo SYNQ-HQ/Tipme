@@ -143,8 +143,9 @@ export function useKeepChooser(organisationId: string) {
     setPicked((now) => toggleKept(now, categoryId, keep.limit));
   };
 
-  const save = async () => {
-    if (busy || !keep) return;
+  /** Whether it was saved. */
+  const save = async (): Promise<boolean> => {
+    if (busy || !keep) return false;
     setBusy(true);
     setLine({ tone: 'status', text: '' });
     const result = await saveGivingKeep(
@@ -155,17 +156,18 @@ export function useKeepChooser(organisationId: string) {
     if (result.ok) {
       take(result.data);
       setLine({ tone: 'status', text: WORDS.keepSaved });
-      return;
+      return true;
     }
     if (result.code === 'VALIDATION_FAILED') {
       setLine({ tone: 'error', text: WORDS.keepChanged });
       await read();
-      return;
+      return false;
     }
     setLine({
       tone: 'error',
       text: result.code === 'NETWORK' ? COPY.offline : WORDS.failed,
     });
+    return false;
   };
 
   return {

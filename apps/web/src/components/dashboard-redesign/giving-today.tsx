@@ -9,9 +9,7 @@ import type { GivingPart } from '@/lib/redesign-giving';
 /** Which of today's setup sections each part holds until its own screen is built. */
 const HOLDS: Partial<
   Record<GivingPart, readonly (keyof typeof SECTION_TITLES)[]>
-> = {
-  plan: ['plan'],
-};
+> = {};
 
 /**
  * Today's setup sections inside the new frame, working exactly as they do now. Setting up has its own

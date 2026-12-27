@@ -22,7 +22,7 @@ import { useJoinInvitation } from '@/app/dashboard/giving/use-join-invitation';
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { usePanel } from '@/components/dashboard/use-panel';
-import { givingHref, overviewPath } from '@/lib/giving/dashboard-api';
+import { overviewPath } from '@/lib/giving/dashboard-api';
 import { lagosToday, periodRange } from '@/lib/giving/dashboard-period';
 import { settlementPath } from '@/lib/giving/giving-settlement-api';
 import { readsOrganisationMoney } from '@/lib/giving/giving-settlement-view';
@@ -47,9 +47,11 @@ import { GivingDetails } from './giving-details';
 import { GiftSheet, useOpenGift } from './giving-gift';
 import { GiftButton, GivingGifts, seesBranches } from './giving-gifts';
 import { GivingGiven } from './giving-given';
+import { GivingLog } from './giving-log';
 import { GivingMoney } from './giving-money';
 import { GivingNotices } from './giving-notices';
 import { GivingPeople } from './giving-people';
+import { GivingPlan, usePlanNeeds } from './giving-plan';
 import {
   useAnyGifts,
   usePeople,
@@ -57,7 +59,7 @@ import {
   useShowing,
   useTakesGifts,
 } from './giving-reads';
-import { GivingToday } from './giving-today';
+import { GivingReports } from './giving-reports';
 import { Heart } from './heart';
 import { RedesignLost } from './lost';
 import { Bone, LoadFailedCard, Money, Tag } from './parts';
@@ -306,6 +308,11 @@ function Open({
     String(part === 'details'),
     role === 'owner' && status === 'verified' && part !== 'details',
   );
+  const planNeeds = usePlanNeeds(
+    organisation,
+    String(part === 'plan'),
+    has('plan'),
+  );
   const notice = givingNotice({
     ...organisation,
     bank: status === 'verified' ? ownBank : undefined,
@@ -364,6 +371,7 @@ function Open({
   });
   const dot = (which: GivingPart) =>
     ((which === 'money' && notice === 'bank') ||
+      (which === 'plan' && planNeeds) ||
       (which === 'details' && (notice === 'more' || routeWaits))) && (
       <i className="dr-need">
         <span className="sr-only">Needs your attention</span>
@@ -531,25 +539,6 @@ function Open({
   );
 }
 
-/** The parts that have a page of their own until their screens are built, and what each says. */
-const ELSEWHERE: Partial<
-  Record<
-    GivingPart,
-    { href: (id: string) => string; words: string; go: string }
-  >
-> = {
-  reports: {
-    href: givingHref.reports,
-    words: 'Any dates, to print or save.',
-    go: 'See reports',
-  },
-  log: {
-    href: givingHref.audit,
-    words: 'Who changed what, and when.',
-    go: 'See what changed',
-  },
-};
-
 type OpenGift = ReturnType<typeof useOpenGift>['open'];
 
 function Part({
@@ -582,21 +571,6 @@ function Part({
   onShare?: () => void;
 }) {
   const { organisation } = handles;
-  const elsewhere = ELSEWHERE[part];
-  if (elsewhere)
-    return (
-      <section className="dr-panel">
-        <p className="dr-soft">{elsewhere.words}</p>
-        <div className="dr-acts">
-          <Link
-            className="dr-btn dr-btn--purple"
-            href={elsewhere.href(organisation.id)}
-          >
-            {elsewhere.go}
-          </Link>
-        </div>
-      </section>
-    );
   if (part === 'gifts')
     return (
       <GivingGifts
@@ -615,6 +589,12 @@ function Part({
         shown={shown}
       />
     );
+  if (part === 'reports') return <GivingReports organisation={organisation} />;
+  // Read again each time it is opened.
+  if (part === 'log')
+    return shown ? <GivingLog organisation={organisation} /> : null;
+  if (part === 'plan')
+    return <GivingPlan shown={shown} say={say} {...handles} />;
   if (part === 'details')
     return (
       <GivingDetails
@@ -633,8 +613,7 @@ function Part({
   if (part === 'branches')
     return <GivingBranches {...list} onChange={handles.onChange} />;
   if (part === 'codes') return <GivingCodes {...list} />;
-  if (part === 'people') return <GivingPeople {...list} />;
-  return <GivingToday part={part} {...handles} />;
+  return <GivingPeople {...list} />;
 }
 
 /** This month and the newest gift, first on a phone. */

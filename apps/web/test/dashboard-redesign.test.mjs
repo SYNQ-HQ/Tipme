@@ -108,6 +108,8 @@ test('Giving is rebuilt, and a login that only runs an organisation has it too',
       '/gifts/abc/receipt',
       '/register',
       '/codes/print',
+      '/reports',
+      '/audit',
     ])
       assert.equal(
         drawsRedesign({
