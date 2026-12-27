@@ -19,6 +19,7 @@ export const instant = false;
 export default async function Careers() {
   const open = await openSlugsNow();
   const roles = careerRoles().filter((role) => open.includes(role.slug));
+  const filled = careerRoles().filter((role) => role.filled);
   if (await getPublicRedesignOn()) {
     const [{ SiteFrame }, { SiteCareers }] = await Promise.all([
       import('@/components/site/site-frame'),
@@ -26,7 +27,7 @@ export default async function Careers() {
     ]);
     return (
       <SiteFrame>
-        <SiteCareers roles={roles} />
+        <SiteCareers roles={roles} filled={filled} />
       </SiteFrame>
     );
   }
@@ -41,7 +42,7 @@ export default async function Careers() {
             they believe in and get recognised for it.
           </p>
         </header>
-        <CareersList roles={roles} />
+        <CareersList roles={roles} filled={filled} />
       </Container>
     </main>
   );

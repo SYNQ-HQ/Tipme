@@ -112,8 +112,25 @@ test('careers: each open role opens its page, and none says so', () => {
   assert.doesNotMatch(none, /<ul/);
 });
 
+test('careers: a filled role stays listed and says the interviews are done', () => {
+  const role = { ...careerRoles()[0], filled: true };
+  const list = html(h(SiteCareers, { roles: [], filled: [role] }));
+  assert.match(list, /There are no open roles right now/);
+  assert.match(list, /<ul[^>]*aria-label="Filled roles"/);
+  assert.ok(hrefs(list).includes(`/careers/${role.slug}`));
+  const one = html(h(SiteRole, { role, open: false }));
+  for (const out of [list, one]) {
+    assert.match(
+      out,
+      /This role is filled\. The interviews are done and our new team members have joined\./,
+    );
+    assert.doesNotMatch(out, /Interviews begin|mailto:/);
+  }
+  assert.match(one, /<dt>Interviews<\/dt><dd>Done<\/dd>/);
+});
+
 test('a role: every section once and listed; closed, no way to apply is left', () => {
-  const [role] = careerRoles();
+  const role = { ...careerRoles()[0], filled: undefined };
   const open = html(h(SiteRole, { role, open: true }));
   for (const section of role.sections) {
     assert.ok(open.includes(`id="${section.id}"`), section.id);

@@ -6,9 +6,10 @@ employmentType: Contract, renewable every 3 months
 location: Uyo, Nigeria / Remote
 interviewsBegin: 2026-12-07
 closesOn:
+filled: yes
 datePosted: 2026-12-01
 applyEmail: hr@usetipme.xyz
-applySubject: "BRM Application – "
+applySubject: 'BRM Application – '
 ---
 
 TipMe is hiring a Business Relationship Manager (BRM) to bring the right people and organisations onto the platform and keep them growing with us.
@@ -55,11 +56,11 @@ You are a persuasive, organised relationship builder who is comfortable with tar
 
 In your first 30 days, you are expected to be fully ramped, closing partners and reporting with confidence.
 
-| When | What we expect |
-| --- | --- |
-| First 7 days | Learn the product end to end, shadow onboarding calls, and build your target list and pipeline |
-| By day 15 | Run your own outreach and onboarding, with your first partners live on TipMe |
-| By day 30 | Hit your agreed onboarding and activation targets, with a weekly report and clear feedback from the field |
+| When         | What we expect                                                                                            |
+| ------------ | --------------------------------------------------------------------------------------------------------- |
+| First 7 days | Learn the product end to end, shadow onboarding calls, and build your target list and pipeline            |
+| By day 15    | Run your own outreach and onboarding, with your first partners live on TipMe                              |
+| By day 30    | Hit your agreed onboarding and activation targets, with a weekly report and clear feedback from the field |
 
 KPIs for your role will be agreed with you in your first week.
 

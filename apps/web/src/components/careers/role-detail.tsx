@@ -1,10 +1,8 @@
 import Link from 'next/link';
 import { ActionLink, Surface } from '@tipme/ui';
 import { Markdown, MarkdownInline } from '@/components/careers/markdown';
-import { longDate, mailtoHref } from '@/lib/careers/careers';
+import { closedWords, interviewsFact, mailtoHref } from '@/lib/careers/careers';
 import type { CareerRole, CareerSection } from '@/lib/careers/roles';
-
-const CLOSED = 'Applications for this role have closed.';
 
 function ApplyAction({ role }: { role: CareerRole }) {
   return (
@@ -32,7 +30,7 @@ function ApplySection({
   role: CareerRole;
   open: boolean;
 }) {
-  if (!open) return <p>{CLOSED}</p>;
+  if (!open) return <p>{closedWords(role)}</p>;
   const steps = section.blocks.findIndex((b) => b.type === 'list' && b.ordered);
   const split = steps === -1 ? section.blocks.length : steps + 1;
   return (
@@ -60,7 +58,7 @@ export function RoleDetail({
     ['Reports to', role.reportsTo],
     ['Employment type', role.employmentType],
     ['Location', role.location],
-    ['Interviews begin', longDate(role.interviewsBegin)],
+    interviewsFact(role),
   ];
   return (
     <Surface material="paper" className="role-column">
@@ -81,7 +79,7 @@ export function RoleDetail({
         {open ? (
           <ApplyAction role={role} />
         ) : (
-          <p className="role-closed">{CLOSED}</p>
+          <p className="role-closed">{closedWords(role)}</p>
         )}
       </header>
       <section aria-labelledby="role-about">

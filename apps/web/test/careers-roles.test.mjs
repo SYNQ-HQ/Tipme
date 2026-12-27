@@ -124,6 +124,18 @@ test('dates must be real dates like 2026-12-07', () => {
   );
 });
 
+test('filled is yes, or left out: nothing else', () => {
+  const filled = (value) =>
+    swap(8, `closesOn:\nfilled:${value ? ` ${value}` : ''}`);
+  assert.equal(parseRoleFile('tester.md', filled('yes')).role.filled, true);
+  assert.equal(parseRoleFile('tester.md', filled('')).role.filled, undefined);
+  assert.equal(parseRoleFile('tester.md', filled('no')).role.filled, undefined);
+  assert.equal(parseRoleFile('tester.md', GOOD).role.filled, undefined);
+  assert.deepEqual(problems(filled('soon')), [
+    'tester.md line 9: filled must be yes or no.',
+  ]);
+});
+
 test('the apply address must be an email address', () => {
   assert.deepEqual(problems(swap(10, 'applyEmail: hr at usetipme')), [
     'tester.md line 10: applyEmail must be an email address like hr@usetipme.xyz.',
@@ -132,7 +144,7 @@ test('the apply address must be an email address', () => {
 
 test('an unknown detail is refused, and a repeated one', () => {
   assert.deepEqual(problems(swap(4, 'salary: 100')), [
-    'tester.md line 4: "salary" is not a detail this page knows. Use only: title, team, reportsTo, employmentType, location, interviewsBegin, closesOn, datePosted, applyEmail, applySubject.',
+    'tester.md line 4: "salary" is not a detail this page knows. Use only: title, team, reportsTo, employmentType, location, interviewsBegin, closesOn, filled, datePosted, applyEmail, applySubject.',
     'tester.md: reportsTo is missing from the details at the top. Add a line like "reportsTo: …" between the --- lines.',
   ]);
   assert.deepEqual(problems(swap(4, 'team: Again')), [

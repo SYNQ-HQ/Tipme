@@ -670,6 +670,9 @@
   font-weight: 600;
   font-size: 18px;
 }
+.lp.st .st-none--more {
+  margin-bottom: 10px;
+}
 @media (max-width: 600px) {
   .lp.st .st-roles a {
     align-items: flex-end;

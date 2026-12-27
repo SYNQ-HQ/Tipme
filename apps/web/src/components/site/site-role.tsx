@@ -1,11 +1,9 @@
 import Link from 'next/link';
 import { Markdown, MarkdownInline } from '@/components/careers/markdown';
-import { longDate, mailtoHref } from '@/lib/careers/careers';
+import { closedWords, interviewsFact, mailtoHref } from '@/lib/careers/careers';
 import { plainText } from '@/lib/careers/markdown';
 import type { CareerRole, CareerSection } from '@/lib/careers/roles';
 import { SiteToc } from './site-toc';
-
-const CLOSED = 'Applications for this role have closed.';
 
 function Apply({ role, onBlock }: { role: CareerRole; onBlock?: boolean }) {
   return (
@@ -33,7 +31,7 @@ function HowToApply({
   role: CareerRole;
   open: boolean;
 }) {
-  if (!open) return <p>{CLOSED}</p>;
+  if (!open) return <p>{closedWords(role)}</p>;
   const steps = section.blocks.findIndex((b) => b.type === 'list' && b.ordered);
   const split = steps === -1 ? section.blocks.length : steps + 1;
   return (
@@ -52,7 +50,7 @@ export function SiteRole({ role, open }: { role: CareerRole; open: boolean }) {
     ['Reports to', role.reportsTo],
     ['Employment type', role.employmentType],
     ['Location', role.location],
-    ['Interviews begin', longDate(role.interviewsBegin)],
+    interviewsFact(role),
   ];
   return (
     <div className="wrap" id="top">
@@ -72,7 +70,7 @@ export function SiteRole({ role, open }: { role: CareerRole; open: boolean }) {
         {open ? (
           <Apply role={role} onBlock />
         ) : (
-          <p className="st-closed">{CLOSED}</p>
+          <p className="st-closed">{closedWords(role)}</p>
         )}
       </header>
       <div className="st-doc">

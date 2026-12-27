@@ -42,7 +42,12 @@ export default async function CareersOnADayPage({
   const { today, closesOn } = await searchParams;
   if (!role || !today || !DAY.test(today) || (closesOn && !DAY.test(closesOn)))
     notFound();
-  const onDay = closesOn ? { ...role, closesOn } : role;
+  // On a chosen day the role is not filled yet: only the dates decide.
+  const onDay = {
+    ...role,
+    filled: undefined,
+    ...(closesOn ? { closesOn } : {}),
+  };
   // Midday in Lagos on that day.
   const open = isOpen(onDay, new Date(`${today}T12:00:00+01:00`));
   return (

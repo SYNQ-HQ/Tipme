@@ -922,3 +922,5 @@ first, on that request only; nothing is merged or switched on until the owner ha
 - **The admin** takes the redesigned dashboard's frame, cards and sheets, behind its own switch, `ops_redesign`. Every page
   and action is today's. Nothing is held any more: a press opens "Are you sure?" or the sheet that asks why. A second
   person, a fresh code and a written reason are asked exactly where they are today. Light only, as today's admin is.
+- **Careers:** the Business Relationship Manager role is filled (owner, 27 Dec: the interviews were done and people have
+  joined). `filled: yes` in a role's file takes away the way to apply and says the interviews are done, in both looks.
