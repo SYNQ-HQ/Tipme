@@ -3,6 +3,10 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import * as ops from '../../packages/database/dist/index.js';
+import {
+  seedBusiness,
+  seedManager,
+} from '../../packages/database/test/integration/business-fixtures.mjs';
 import { newTotpSecret, totpAt } from '../../packages/domain/dist/index.js';
 import {
   MAIL_SEAL_KEY,
@@ -37,7 +41,11 @@ before(async () => {
   ops.registerRealSeriousActions();
   stack = await startStack({
     databaseUrl: database.url,
-    apiEnv: { WEB_ORIGIN: WEB, RATE_LIMIT_AUTH_PER_HOUR: '1000' },
+    apiEnv: {
+      WEB_ORIGIN: WEB,
+      RATE_LIMIT_AUTH_PER_HOUR: '1000',
+      BUSINESS_ENABLED: 'true',
+    },
   });
 });
 after(async () => {
@@ -133,6 +141,28 @@ async function openReview() {
       now,
     }),
   );
+}
+
+/** A business whose bank is in another name: one open review. */
+async function businessReview() {
+  const { businessId } = await seedBusiness(database);
+  await ops.setBusinessBank(database.db, {
+    businessId,
+    userId: ops.DEMO_PROFILES[0].userId,
+    provider: 'mock',
+    destinationRef: `dest-${randomUUID().slice(0, 8)}`,
+    bankCode: '058',
+    bankName: 'Pretend Guaranty Bank',
+    last4: '6789',
+    status: 'usable',
+    bankAccountName: 'FUNKE ADEYEMI',
+    sealing,
+  });
+  const [{ id: reviewId }] = await q(
+    `SELECT id FROM collect_bank_name_reviews WHERE business_id = $1`,
+    [businessId],
+  );
+  return { businessId, reviewId };
 }
 const status = async (reviewId) =>
   (
@@ -291,4 +321,127 @@ test('a bad id is 404', async () => {
     assert.equal(response.status, 404);
     assert.equal((await response.json()).error.code, 'NOT_FOUND');
   }
+});
+
+// Owner, 27 Dec 2026: a business's bank waits here too, and is decided on its own routes.
+const BUSINESS = '/v1/ops/businesses/bank-name-reviews';
+
+test("the queue shows a business's name beside the name at the bank", async () => {
+  const { businessId, reviewId } = await businessReview();
+  const cookie = await staffWith(['bank_names.review']);
+  const [row] = (
+    await (await call('GET', '/v1/ops/collect/bank-names', cookie)).json()
+  ).data;
+  assert.equal(row.kind, 'business');
+  assert.equal(row.reviewId, reviewId);
+  assert.equal(row.businessId, businessId);
+  assert.equal(row.businessName, 'The Yellow Chilli');
+  assert.equal(row.bankAccountName, 'FUNKE ADEYEMI');
+});
+
+test("approving a business's bank asks a second person", async () => {
+  const { reviewId } = await businessReview();
+  const second = await person();
+  const cookie = await staffWith(['bank_names.review']);
+  const response = await call(
+    'POST',
+    `${BUSINESS}/${reviewId}/approve`,
+    cookie,
+    { reason: REASON },
+  );
+  assert.equal(response.status, 202);
+  const { requestId } = (await response.json()).data;
+  assert.equal(await status(reviewId), 'open');
+  await ops.approveRequest(database.db, {
+    requestId,
+    actorId: second,
+    code: totpAt(
+      people.get(second).secret,
+      BigInt(Math.floor(Date.now() / 30_000)),
+    ),
+    key,
+    services: {
+      sealing,
+      authCodeSecret: 'test-auth-code-secret-of-enough-length',
+    },
+  });
+  assert.equal(await status(reviewId), 'approved');
+});
+
+test("one of the business's own managers can't ask to approve its bank", async () => {
+  const { businessId, reviewId } = await businessReview();
+  await person();
+  const cookie = await staffWith(['bank_names.review']);
+  const [{ user_id: userId }] = await q(
+    `SELECT user_id FROM ops_sessions ORDER BY created_at DESC LIMIT 1`,
+  );
+  await seedManager(database, { businessId, userId });
+  const response = await call(
+    'POST',
+    `${BUSINESS}/${reviewId}/approve`,
+    cookie,
+    { reason: REASON },
+  );
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error.code, 'APPROVAL_SUBJECT');
+  assert.equal(await status(reviewId), 'open');
+});
+
+test("refusing a business's bank needs the permission, a reason and a fresh code", async () => {
+  const { businessId, reviewId } = await businessReview();
+  const path = `${BUSINESS}/${reviewId}/refuse`;
+  const viewer = await staffWith(['businesses.manage']);
+  assert.equal(
+    (await call('POST', path, viewer, { reason: REASON })).status,
+    403,
+  );
+  const cookie = await staffWith(['bank_names.review']);
+  assert.equal((await call('POST', path, cookie, {})).status, 400);
+  await q(
+    `UPDATE ops_sessions SET last_totp_at = now() - interval '6 minutes'`,
+  );
+  const stale = await call('POST', path, cookie, { reason: REASON });
+  assert.equal(stale.status, 403);
+  assert.equal((await stale.json()).error.code, 'FRESH_CODE_REQUIRED');
+  assert.equal(await status(reviewId), 'open');
+  await q(`UPDATE ops_sessions SET last_totp_at = now()`);
+  const done = await call('POST', path, cookie, { reason: REASON });
+  assert.equal(done.status, 200);
+  assert.deepEqual(await done.json(), { data: { done: true } });
+  assert.equal(await status(reviewId), 'refused');
+  assert.deepEqual(
+    await q(
+      `SELECT id FROM payout_destinations WHERE business_id = $1 AND replaced_at IS NULL`,
+      [businessId],
+    ),
+    [],
+  );
+});
+
+test("one kind of review can't be decided on another kind's route; a bad id is 404", async () => {
+  const { reviewId: page } = await openReview();
+  const { reviewId: business } = await businessReview();
+  const cookie = await staffWith(['bank_names.review']);
+  const crossed = [
+    `${BUSINESS}/${page}`,
+    `/v1/ops/collect/bank-names/${business}`,
+  ];
+  for (const path of crossed)
+    for (const action of ['refuse', 'approve']) {
+      const response = await call('POST', `${path}/${action}`, cookie, {
+        reason: REASON,
+      });
+      assert.ok([404, 409].includes(response.status), `${path} ${action}`);
+    }
+  assert.equal(await status(page), 'open');
+  assert.equal(await status(business), 'open');
+  for (const action of ['refuse', 'approve'])
+    assert.equal(
+      (
+        await call('POST', `${BUSINESS}/not-a-uuid/${action}`, cookie, {
+          reason: REASON,
+        })
+      ).status,
+      404,
+    );
 });

@@ -32,6 +32,8 @@ export function bankFormMessage(
       return 'Set up your payment account first, then add your bank account.';
     case 'PAYOUT_DESTINATION_REFUSED':
       return 'Our payment partner couldn’t accept this bank account. Please check the details.';
+    case 'BANK_NAME_UNKNOWN':
+      return 'The bank didn’t give a name for this account. Please check the bank and account number.';
     // A reset archived the payment setup the bank was being added to (spec 2026-11-27 §4.6).
     case 'ACCOUNT_CHANGED':
       return 'Your payment setup changed while you were saving. Please add your bank account again.';

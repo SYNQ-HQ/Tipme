@@ -77,11 +77,13 @@ test('the screen sets the two names side by side, with its words', () => {
   assert.match(page, /'\/v1\/ops\/collect\/bank-names'/);
   assert.match(page, /'Legal name'/);
   assert.match(page, /'Registered name'/);
+  assert.match(page, /'Business name'/);
   assert.match(page, />\s*Name at the bank\s*</);
   assert.match(page, /BANK_NAME_OUTCOME_WORDS\[row\.outcome\]/);
   assert.match(page, /BANK_NAME_SOURCE_WORDS\[row\.source\]/);
   assert.match(page, /No bank names waiting\./);
   assert.match(page, /'\/v1\/ops\/giving\/bank-name-reviews'/);
+  assert.match(page, /'\/v1\/ops\/businesses\/bank-name-reviews'/);
   assert.match(page, /`\$\{base\}\/\$\{row\.reviewId\}\/\$\{decision\}`/);
   assert.match(page, /send\(\s*'approve',/);
   assert.match(page, /send\(\s*'refuse',/);
@@ -156,6 +158,14 @@ const ROWS = [
     },
     'Refused the organisation’s bank account on review …00c3d4 (organisation …00a1b2)',
   ],
+  [
+    {
+      action: 'business_bank_name.refused',
+      subjectId: A,
+      reason: JSON.stringify({ reviewId: B, businessId: A }),
+    },
+    'Refused the business’s bank account on review …00c3d4 (business …00a1b2)',
+  ],
 ];
 
 for (const [row, expected] of ROWS)
@@ -197,6 +207,7 @@ test('audit words name no provider', () => {
     'collect_bank_name.review_opened',
     'collect_bank_name.refused',
     'giving_bank_name.refused',
+    'business_bank_name.refused',
   ];
   for (const action of actions) {
     const words = auditActionWords({ action, subjectId: A });

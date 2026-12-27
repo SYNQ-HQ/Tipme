@@ -23,7 +23,11 @@ export const savedRow: SavedBankRow = (bank, change) => {
           {holder && <small>{holder}</small>}
         </span>
         {bank.status && (
-          <span className="dr-tag dr-tag--good">{bank.status}</span>
+          <span
+            className={`dr-tag ${bank.waiting ? 'dr-tag--wait' : 'dr-tag--good'}`}
+          >
+            {bank.status}
+          </span>
         )}
       </div>
       {change && (

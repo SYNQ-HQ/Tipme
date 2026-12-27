@@ -32,6 +32,12 @@ import {
   normaliseStaffEmail,
 } from './email-address.js';
 import {
+  approveBusinessBankNameReview,
+  BUSINESS_BANK_NAME_APPROVE_ACTION,
+  businessBankNameReviewBusiness,
+  businessBankNameReviewStamp,
+} from './business-bank.js';
+import {
   businessManagerUsers,
   businessOwnerSeatFacts,
   businessVerifyFacts,
@@ -1661,6 +1667,37 @@ const businessVerify = acting<{ businessId: string }>({
     }).then(({ slug }) => ({ revalidateBusiness: slug })),
 });
 
+/*
+ * Approving a business's bank whose name didn't match the business's lets its money leave, so a second
+ * person decides, as for a page and an organisation. Pinned on the review's state and its bank: a bank
+ * added again, or another decision, after asking makes the approval stale. The business's own managers
+ * can't ask for or decide it, even when they are staff.
+ */
+const businessBankNameApprove = acting<{ reviewId: string }>({
+  name: BUSINESS_BANK_NAME_APPROVE_ACTION,
+  permission: 'bank_names.review',
+  subjects: async ({ reviewId }, db) => {
+    const businessId = await businessBankNameReviewBusiness(db, reviewId);
+    return businessId ? businessManagerUsers(db, businessId) : [];
+  },
+  target: ({ reviewId }) => reviewId,
+  current: (tx, { reviewId }) => businessBankNameReviewStamp(tx, reviewId),
+  describe: async (tx, { reviewId }) => {
+    const businessId = await businessBankNameReviewBusiness(tx, reviewId);
+    if (!businessId)
+      throw new OperationError('COLLECT_ACTION_REFUSED', 'no_review');
+    const { name } = await opsBusinessName(tx, businessId);
+    return `Approve the bank account of ${name} for its bank-name check: withdrawals to it are allowed`;
+  },
+  act: (tx, { reviewId }, context) =>
+    approveBusinessBankNameReview(tx, {
+      reviewId,
+      staffUserId: context.actorId,
+      reason: context.reason,
+      now: context.now,
+    }),
+});
+
 /**
  * Owner-change lock (owner, 14 Nov 2026): an owner never removes another owner; TipMe does, with
  * a written reason and a second person, until the removal procedure (plan #204, Phase E) ships.
@@ -2213,6 +2250,7 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(mailProviderSwitch);
   registerSeriousAction(takeBackAction);
   registerSeriousAction(businessVerify);
+  registerSeriousAction(businessBankNameApprove);
   registerSeriousAction(businessOwnerRemove);
   registerSeriousAction(tipReverse);
   registerSeriousAction(changelogPublishAction);

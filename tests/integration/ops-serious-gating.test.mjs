@@ -1379,6 +1379,35 @@ const wired = {
   // Giving phase 2: each slice's fixtures live in its own file.
   ...givingRouteWired(slice),
   ...givingSettlementWired(slice),
+  // A business's bank whose name didn't match, waiting for staff: a made-up owner, not staff.
+  'business_bank_name.approve': async () => {
+    const owner = randomUUID();
+    await q(`INSERT INTO users (id) VALUES ($1)`, [owner]);
+    const { businessId } = await seedBusiness(database, { owner });
+    await ops.setBusinessBank(database.db, {
+      businessId,
+      userId: owner,
+      provider: 'mock',
+      destinationRef: `dest_${businessId.slice(0, 8)}`,
+      bankCode: '058',
+      bankName: 'Guaranty Trust Bank',
+      last4: '6789',
+      status: 'usable',
+      bankAccountName: 'FUNKE ADEYEMI',
+      sealing,
+    });
+    const review = async () =>
+      (
+        await q(
+          `SELECT id, status FROM collect_bank_name_reviews WHERE business_id = $1`,
+          [businessId],
+        )
+      )[0];
+    return {
+      payload: { reviewId: (await review()).id },
+      happened: async () => (await review()).status === 'approved',
+    };
+  },
 };
 
 test('every serious action in the catalogue is wired here', () => {

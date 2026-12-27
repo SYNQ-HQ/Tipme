@@ -292,6 +292,9 @@ test('the business notification kinds and error codes exist', () => {
       'business_pro_ending',
       'business_pro_renewal_failed',
       'business_pro_ended',
+      // The bank name check (owner, 27 Dec 2026).
+      'business_bank_approved',
+      'business_bank_refused',
     ],
   );
   for (const code of [

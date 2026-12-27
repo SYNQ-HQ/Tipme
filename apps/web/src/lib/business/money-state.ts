@@ -5,6 +5,7 @@ import type {
 import { belowWithdrawalMinimum } from '@tipme/domain';
 import { BUSINESS_SPLIT_COPY } from '@tipme/contracts/copy';
 import { formatNaira } from '../demo-amount.ts';
+import { dateOf, timeOf } from '../lagos-time.ts';
 import { quoteNotices, type ExtraNotice } from '../withdraw-state.ts';
 
 export interface BusinessMoneyState {
@@ -14,6 +15,8 @@ export interface BusinessMoneyState {
   notice: { title: string; body: string; href?: string; linkLabel?: string };
   /** Beside a ready quote: what of the balance can't go now (spec §6), in the business's words. */
   extraNotices: ExtraNotice[];
+  /** The saved bank's word while TipMe holds it back (27 Dec 2026); null when its own word stands. */
+  bankWord: string | null;
 }
 
 const BANK = '#business-bank';
@@ -29,10 +32,28 @@ export function businessMoneyState(
   return {
     ...decide(quote),
     extraNotices: quoteNotices(quote, BANK, BUSINESS_SPLIT_COPY),
+    bankWord: bankWord(quote),
   };
 }
 
-type Decided = Omit<BusinessMoneyState, 'extraNotices'>;
+/** "28 Dec, 14:05": when withdrawals to a changed bank start, as the server says, on Lagos time. */
+const startsAt = (until: string) => `${dateOf(until)}, ${timeOf(until)}`;
+
+function bankWord(quote: WithdrawalQuoteResponse | null): string | null {
+  if (quote?.state !== 'destination_pending') return null;
+  switch (quote.reason) {
+    case 'name_check':
+      return 'Being checked';
+    case 'name_changed':
+      return 'Add it again';
+    case 'new_bank':
+      return quote.until ? `From ${startsAt(quote.until)}` : 'Waiting';
+    default:
+      return null;
+  }
+}
+
+type Decided = Omit<BusinessMoneyState, 'extraNotices' | 'bankWord'>;
 
 function decide(quote: WithdrawalQuoteResponse | null): Decided {
   const no = (notice: BusinessMoneyState['notice']): Decided => ({
@@ -74,6 +95,23 @@ function decide(quote: WithdrawalQuoteResponse | null): Decided {
         linkLabel: 'Add bank account',
       });
     case 'destination_pending':
+      if (quote.reason === 'name_check')
+        return no({
+          title: 'We’re checking the bank account',
+          body: 'The name on the bank account doesn’t clearly match the business’s name, so someone at TipMe is checking it. We’ll tell you here when that’s done. The balance is safe.',
+        });
+      if (quote.reason === 'name_changed')
+        return no({
+          title: 'Add the bank account again',
+          body: 'The business’s name changed since we checked its bank account. Add the bank account again so we can check it.',
+          href: BANK,
+          linkLabel: 'Go to the bank account',
+        });
+      if (quote.reason === 'new_bank')
+        return no({
+          title: 'The bank account changed',
+          body: `To keep the business’s money safe, withdrawals wait a while after a change. ${quote.until ? `You can withdraw from ${startsAt(quote.until)}. ` : ''}If you didn’t change it, contact support@usetipme.xyz straight away.`,
+        });
       return no({
         title: 'The bank account is being checked',
         body: 'The business’s bank account is being checked. You can withdraw once it’s confirmed.',
