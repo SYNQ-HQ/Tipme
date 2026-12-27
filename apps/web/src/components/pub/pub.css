@@ -811,15 +811,16 @@ html:has(
   height: 18px;
   margin-top: 3px;
 }
-.pub-two {
+/* Two buttons of equal weight, side by side. */
+.pub-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin-top: 18px;
 }
 @media (max-width: 420px) {
-  .pub-two {
-    grid-template-columns: 1fr;
+  .pub-pair {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

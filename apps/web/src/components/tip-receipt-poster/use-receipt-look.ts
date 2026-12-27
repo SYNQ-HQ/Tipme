@@ -19,12 +19,28 @@ export function useReceiptLook(
   /** The redesigned payment page and receipt (lib/pub-look.ts), where null is lilac. */
   redesigned = false,
 ): ReceiptLook | null | 'pending' {
-  const [look, setLook] = useState<{
-    handle: string;
-    look: ReceiptLook | null;
-  } | null>(null);
+  const path = `/api/receipt-look/${encodeURIComponent(handle ?? '')}`;
+  return useLook(
+    handle && (redesigned ? `${path}?for=redesign` : path),
+    wanted,
+  );
+}
+
+/** The look of a receipt for a gift to `org` (its slug), from /api/gift-look, where null is lilac. */
+export function useGiftLook(
+  org: string | null,
+): ReceiptLook | null | 'pending' {
+  return useLook(org && `/api/gift-look/${encodeURIComponent(org)}`, true);
+}
+
+function useLook(
+  /** Where to ask; null while who it is about isn't known yet. */
+  path: string | null,
+  wanted: boolean,
+): ReceiptLook | null | 'pending' {
+  const [look, setLook] = useState<{ look: ReceiptLook | null } | null>(null);
   useEffect(() => {
-    if (!handle || !wanted || look) return;
+    if (!path || !wanted || look) return;
     let active = true;
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), LOOK_WAIT_MS);
@@ -36,12 +52,9 @@ export function useReceiptLook(
           type: 'font/woff2',
           crossOrigin: 'anonymous',
         });
-      setLook({ handle, look: value });
+      setLook({ look: value });
     };
-    const path = `/api/receipt-look/${encodeURIComponent(handle)}`;
-    fetch(redesigned ? `${path}?for=redesign` : path, {
-      signal: controller.signal,
-    })
+    fetch(path, { signal: controller.signal })
       .then((response) => (response.ok ? response.json() : { data: null }))
       .then((body: { data?: ReceiptLook | null }) => settle(body.data ?? null))
       .catch(() => settle(null))
@@ -51,8 +64,8 @@ export function useReceiptLook(
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [handle, wanted, redesigned, look]);
-  if (!handle) return 'pending';
+  }, [path, wanted, look]);
+  if (!path) return 'pending';
   if (!wanted) return null;
   return look ? look.look : 'pending';
 }

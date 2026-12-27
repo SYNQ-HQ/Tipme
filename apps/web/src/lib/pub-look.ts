@@ -2,7 +2,11 @@ import {
   blend,
   contrastRatio,
   isHex,
+  STUDIO_STYLES,
+  studioTokens,
+  type PublicGivingPage,
   type PublicProfile,
+  type StudioStyleId,
   type StudioTokenMap,
 } from '@tipme/contracts';
 import { styleFontPreload } from '../components/studio-styles/style-fonts.ts';
@@ -17,12 +21,14 @@ import { ON_SCREEN, lookFaces, type ReceiptLook } from './receipt-look.ts';
 // only the colours and faces of the sheets (components/pub/*.css) change: the layout stays.
 
 /**
- * The three pages, and no other: Next keeps the page just left in the document, with its styles.
+ * These pages, and no other: Next keeps the page just left in the document, with its styles.
  * .pub twice, so a look wins over the sheets' own light and dark.
  */
-const PAGES = ['pay', 'receipt', 'checkout'].map(
-  (page) => `.pub.pub[data-pub='${page}']`,
-);
+const pages = (labels: string[]) =>
+  labels.map((label) => `.pub.pub[data-pub='${label}']`);
+const PAYING = pages(['pay', 'receipt', 'checkout']);
+/** Giving to an organisation, and the giver's receipt (approved 27 Dec 2026). */
+const GIVING = pages(['give', 'gift']);
 
 /** What a style has no value for follows its mode, as pub.css and pub-lilac.css have it. */
 const MODE_FIXED = {
@@ -98,6 +104,44 @@ export function pubTokens(
   return safe;
 }
 
+/** A style's colours and faces on `on`, those pages alone. */
+function paintedLook(
+  on: string[],
+  {
+    style,
+    palette,
+    mode,
+    name,
+  }: {
+    style: StudioStyleId;
+    palette: { light: StudioTokenMap; dark: StudioTokenMap };
+    mode: 'auto' | 'light' | 'dark';
+    /** Whose page it is: a name the style's face can't draw is set in Inter. */
+    name: string;
+  },
+): ReceiptLook {
+  const paint = (m: 'light' | 'dark') => {
+    const vars = Object.entries(pubTokens(palette, m))
+      .map(([key, value]) => `${key}:${value};`)
+      .join('');
+    const ground = palette[m].bg ?? 'inherit';
+    return (
+      `${on}{${vars}color-scheme:${m};}` +
+      `html:has(${on.map((page) => page + ON_SCREEN)}){background:${ground};color-scheme:${m};}`
+    );
+  };
+  const colours =
+    mode === 'auto'
+      ? `${paint('light')}@media (prefers-color-scheme: dark){${paint('dark')}}`
+      : paint(mode);
+  const { fontFace, display, weight, ui } = lookFaces(style, name);
+  return {
+    style,
+    css: `${colours}${fontFace}${on}{--pub-display:${display};--pub-display-weight:${weight};--pub-font:${ui};--pub-display-track:-0.02em;}`,
+    preload: styleFontPreload(style, name),
+  };
+}
+
 /** The look of paying and of a receipt to `profile`'s page, or null for lilac. */
 export function pubLook(
   /** getPublicProfile's answer. */
@@ -108,25 +152,31 @@ export function pubLook(
   const studio = studioFor(profile, { apiOrigin, labImages: false });
   if (!studio || studio.document.style === 'classic') return null;
   const { style, mode } = studio.document;
-  const { displayName } = profile;
-  const paint = (m: 'light' | 'dark') => {
-    const vars = Object.entries(pubTokens(studio.palette, m))
-      .map(([key, value]) => `${key}:${value};`)
-      .join('');
-    const ground = studio.palette[m].bg ?? 'inherit';
-    return (
-      `${PAGES}{${vars}color-scheme:${m};}` +
-      `html:has(${PAGES.map((page) => page + ON_SCREEN)}){background:${ground};color-scheme:${m};}`
-    );
-  };
-  const colours =
-    mode === 'auto'
-      ? `${paint('light')}@media (prefers-color-scheme: dark){${paint('dark')}}`
-      : paint(mode);
-  const { fontFace, display, weight, ui } = lookFaces(style, displayName);
-  return {
+  return paintedLook(PAYING, {
     style,
-    css: `${colours}${fontFace}${PAGES}{--pub-display:${display};--pub-display-weight:${weight};--pub-font:${ui};--pub-display-track:-0.02em;}`,
-    preload: styleFontPreload(style, displayName),
-  };
+    palette: studio.palette,
+    mode,
+    name: profile.displayName,
+  });
+}
+
+/**
+ * The look of an organisation's giving page and of a receipt for a gift to it, or null for lilac
+ * (Classic, which the API also sends once its plan no longer allows a style). A giving page has no
+ * light or dark setting, so it takes its style's own, as today's does (giving-look-css.ts).
+ */
+export function giftLook({
+  name,
+  look: { style, accent },
+}: Pick<
+  PublicGivingPage['organisation'],
+  'name' | 'look'
+>): ReceiptLook | null {
+  if (style === 'classic') return null;
+  return paintedLook(GIVING, {
+    style,
+    palette: studioTokens(style, accent),
+    mode: STUDIO_STYLES[style].naturalMode,
+    name,
+  });
 }

@@ -8,6 +8,7 @@ import {
   GiftReceiptPosterLoading,
 } from '@/components/giving/poster/gift-receipt-poster';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import '@/components/giving/giving.css';
 import { GiftStatusView } from './gift-status-view';
 
@@ -26,12 +27,41 @@ export const metadata: Metadata = {
 export const instant = false;
 
 /**
- * The poster receipt (the Giving board's G7, 15 Dec 2026) while the dashboard_poster switch is on, or
+ * The redesign (approved 27 Dec 2026) while the public_redesign switch is on (getPublicRedesignOn).
+ * Else the poster receipt (the Giving board's G7, 15 Dec 2026) while the dashboard_poster switch is on, or
  * for a person on the preview list who chose it; today's page otherwise, and on a failed read (as
- * /give, getGivePosterOn). Both read the gift with useGiftReceipt, so the token, the polling and every
- * word are the same.
+ * /give, getGivePosterOn). All three read the gift with useGiftReceipt, so the token and the polling
+ * are the same.
  */
 export default async function GiftReceiptPage() {
+  if (await getPublicRedesignOn()) {
+    const [
+      { PubFrame },
+      { PubReceiptStyles },
+      { PubQuiet },
+      { GiftReceipt, GiftReceiptLoading },
+    ] = await Promise.all([
+      import('@/components/pub/pub-frame'),
+      import('@/components/pub/pub-receipt-styles'),
+      import('@/components/pub/pub-quiet'),
+      import('@/components/pub/gift-receipt'),
+    ]);
+    return (
+      <PubFrame tone="lilac" label="gift">
+        <PubReceiptStyles />
+        <noscript>
+          {/* Nothing will finish loading, so its placeholder steps aside. */}
+          <style>{'.pub-main > .pub-two{display:none}'}</style>
+          <PubQuiet title="Turn on JavaScript to see your receipt">
+            Your receipt needs it to load. Turn it on, then reload this page.
+          </PubQuiet>
+        </noscript>
+        <Suspense fallback={<GiftReceiptLoading />}>
+          <GiftReceipt />
+        </Suspense>
+      </PubFrame>
+    );
+  }
   if (await getGivePosterOn())
     return (
       <PosterFrame label="receipt">

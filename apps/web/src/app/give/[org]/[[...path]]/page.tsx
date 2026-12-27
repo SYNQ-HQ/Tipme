@@ -19,6 +19,7 @@ import {
 import { PageRetry } from '@/components/profile/page-retry';
 import { API_ORIGIN } from '@/lib/avatar-source';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { giveRetryHref } from '@/lib/giving/give-poster';
 import { givingImageSource, givingLook } from '@/lib/giving/giving-look-css';
 import { loadPublicGivingPage } from '@/lib/giving/public-api';
@@ -59,22 +60,39 @@ export default async function GivingPage({ params, searchParams }: Props) {
   const { org, path = [] } = await params;
   const query = await searchParams;
   const qr = query['src'] === 'qr';
-  // The poster page (the Giving board's G2, 15 Dec 2026) while the dashboard_poster switch is on, or
-  // for a person on the preview list who chose it; today's page otherwise, and on a failed read.
-  // Read beside the page, never after it. Presentation only: the same page, steps and links.
-  const [page, poster] = await Promise.all([
+  // The redesign (approved 27 Dec 2026) while the public_redesign switch is on. Else the poster page
+  // (the Giving board's G2, 15 Dec 2026) while the dashboard_poster switch is on, or for a person on
+  // the preview list who chose it; today's page otherwise, and on a failed read. Both are read beside
+  // the page, never after it. Presentation only: the same page, rules and links.
+  const [page, redesign, poster] = await Promise.all([
     loadPublicGivingPage(org, path),
+    getPublicRedesignOn(),
     getGivePosterOn(),
   ]);
+  // The switch off (or an address no organisation could have): the site's own not-found, so
+  // nothing shows that Giving exists (Task 9 review, N1).
+  if (page === 'off') return <NotFound />;
+  if (redesign) {
+    const { GiveDidNotLoad, GiveNotFound, GivePage } =
+      await import('@/components/pub/give-page');
+    if (page === 'unreachable')
+      return <GiveDidNotLoad href={giveRetryHref(org, path, qr)} />;
+    if (!page) return <GiveNotFound />;
+    return (
+      <GivePage
+        page={page}
+        logoSrc={givingImageSource(page.organisation.logoPath, API_ORIGIN)}
+        coverSrc={givingImageSource(page.organisation.coverPath, API_ORIGIN)}
+        qr={qr}
+      />
+    );
+  }
   if (page === 'unreachable')
     return poster ? (
       <GivePosterRetry href={giveRetryHref(org, path, qr)} />
     ) : (
       <PageRetry href={giveRetryHref(org, path, qr)} />
     );
-  // The switch off (or an address no organisation could have): the site's own not-found, so
-  // nothing shows that Giving exists (Task 9 review, N1).
-  if (page === 'off') return <NotFound />;
   if (!page) return poster ? <GivePosterNotFound /> : <GivingNotFound />;
   const { organisation } = page;
   const look = givingLook(organisation.look, organisation.name);

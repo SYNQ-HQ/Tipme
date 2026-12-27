@@ -288,29 +288,17 @@
   margin: 0 0 8px;
   color: var(--pub-card-ink);
 }
-.pub-bar > .pub-note {
+.pub-bar .pub-note {
   margin: 0 0 10px;
 }
 .pub-report {
   margin-top: 16px;
 }
-.pub-pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-top: 18px;
-}
-
 @media (max-width: 860px) {
   .pub-main > .profile-cover {
     width: auto;
     margin-inline: calc(-1 * clamp(16px, 4vw, 32px));
     border-radius: 0 0 28px 28px;
-  }
-}
-@media (max-width: 420px) {
-  .pub-pair {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 350px) {

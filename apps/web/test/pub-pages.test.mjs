@@ -92,3 +92,26 @@ test('its sheet is loaded only by the pages that show it', () => {
     /dynamic\(\(\) => import\('\.\/pub-sheet'\)\)/,
   );
 });
+
+// The sheets are linked in whatever order the pages load them, so a name two of them use is drawn by
+// whichever comes last: the recovery page's pair of buttons once took over the receipt's two columns.
+test('a class is styled by one public sheet only', () => {
+  const owners = new Map();
+  for (const file of readdirSync(new URL('components/pub/', SRC))) {
+    if (!/^pub[\w-]*\.css$/.test(file)) continue;
+    const css = read(`components/pub/${file}`)
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/@media[^{]*\{/g, '');
+    for (const [, heads] of css.matchAll(/([^{}]+)\{/g))
+      for (const head of heads.split(',')) {
+        const name = head.trim();
+        if (!/^\.pub-[\w-]+$/.test(name)) continue;
+        owners.set(name, (owners.get(name) ?? new Set()).add(file));
+      }
+  }
+  assert.ok(owners.size > 60);
+  assert.deepEqual(
+    [...owners].filter(([, files]) => files.size > 1).map(([name]) => name),
+    [],
+  );
+});

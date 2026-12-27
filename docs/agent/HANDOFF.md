@@ -1,4 +1,15 @@
-# Current handoff: the redesigned Giving, step 8 (27 December 2026)
+# Current handoff: the public giving page and the giver's receipt (27 December 2026)
+
+- Branch `feat/giving-public-redesign` from `dev`; one PR into `dev`. Both pages draw the redesign while `public_redesign` is on, else the poster or today's page, as before. `components/pub/give-page.tsx`, `give-form.tsx`, `gift-receipt.tsx`; styles in `pub-give.css`.
+- One form in place of the steps. Its rules are pure and tested in `lib/giving/give-one.ts`, over the steps' own (`give-flow.ts`, `give-api.ts`); starting the gift is shared with today's form (`lib/giving/start-gift.ts`). Which branch stays its own step, because each branch has its own address and purposes.
+- The same gift tried again keeps its idempotency key; change anything and it is a new gift (`giftKey`).
+- A receipt's own read says nothing about style. The web answers `/api/gift-look/<organisation>` from the cached public giving page, so the API didn't change. Classic is lilac, and so is any failure.
+- A style has one mode on a giving page (its own, as today): only Classic follows the phone's light or dark.
+- `.pub-two` was defined twice, in the sheet every public page loads (recovery's pair of buttons) and in `pub-lilac.css` (the two columns), so whichever loaded last won. The pair is `.pub-pair` now, in `pub.css` only, and `pub-pages.test.mjs` fails if a class is styled by two public sheets.
+- `useEndTyping` came out of the tip form unchanged, and the giving form uses it too.
+- The hold and TipMe out of reach can't be brought about for one browser, so they are rendered in `apps/web/test/give-page-render.test.mjs`.
+
+# Earlier handoff: the redesigned Giving, step 8 (27 December 2026)
 
 - Branch `feat/giving-redesign-running`, on top of step 7; PR into `dev`. `giving-reports.tsx`, `giving-log.tsx` and `giving-plan.tsx`; words and rules in `lib/redesign-giving-running.ts`.
 - Today's hooks do the reads, with options only the redesign passes: `useGivingReports` takes the day and what a period is, `useGivingAudit({ holds })` stops re-reading the first page once someone reads on, `useGivingPlan({ keep })` keeps a plan already read when reading it again fails.

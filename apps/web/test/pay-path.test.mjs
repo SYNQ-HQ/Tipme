@@ -7,9 +7,9 @@ import { test } from 'node:test';
 const src = new URL('../src/', import.meta.url).pathname;
 const formPath = join(src, 'components/use-appreciation-form.ts');
 const form = readFileSync(formPath, 'utf8');
-// TipMe Giving (Task 18): a gift's checkout opens only from the give form.
-const giveFormPath = join(src, 'components/giving/give-form.tsx');
-const giveForm = readFileSync(giveFormPath, 'utf8');
+// TipMe Giving (Task 18): a gift's checkout opens only from the start both giving forms share.
+const giveStartPath = join(src, 'lib/giving/start-gift.ts');
+const giveStart = readFileSync(giveStartPath, 'utf8');
 // Public API step 3: a developer's hosted checkout opens the tip's checkout only from its Pay.
 const hostedPath = join(src, 'app/checkout/[id]/use-hosted-checkout.ts');
 const hosted = readFileSync(hostedPath, 'utf8');
@@ -56,7 +56,7 @@ test('nothing in the web app opens a checkout another way', () => {
     if (
       /checkoutUrl/.test(text) &&
       file !== formPath &&
-      file !== giveFormPath &&
+      file !== giveStartPath &&
       file !== hostedPath &&
       file !== payFlowPath
     )
@@ -68,13 +68,25 @@ test('nothing in the web app opens a checkout another way', () => {
   }
 });
 
-test('the give form has one way to pay: location.assign(result.data.checkoutUrl) once the start is ok', () => {
-  assert.equal((giveForm.match(/location\.assign\(/g) ?? []).length, 1);
-  const refused = giveForm.indexOf('if (!result.ok) {');
-  const pay = giveForm.indexOf('location.assign(result.data.checkoutUrl)');
+test('a gift has one way to pay, shared by both giving forms: location.assign(result.data.checkoutUrl) once the start is ok', () => {
+  assert.equal((giveStart.match(/location\.assign\(/g) ?? []).length, 1);
+  const refused = giveStart.indexOf('if (!result.ok) return result.code;');
+  const pay = giveStart.indexOf('location.assign(result.data.checkoutUrl)');
   assert.ok(refused > 0 && pay > refused, 'the redirect follows the refusal');
-  assert.match(giveForm.slice(refused, pay), /return false;\s*\}/);
-  assert.equal((giveForm.match(/checkoutUrl/g) ?? []).length, 1);
+  assert.equal((giveStart.match(/checkoutUrl/g) ?? []).length, 1);
+  // Neither form opens anything itself.
+  for (const path of [
+    'components/giving/give-form.tsx',
+    'components/pub/give-form.tsx',
+  ]) {
+    const text = readFileSync(join(src, path), 'utf8');
+    assert.match(text, /startGiftAndLeave\(/, path);
+    assert.doesNotMatch(
+      text,
+      /location\.(assign|replace|href)|checkoutUrl/,
+      path,
+    );
+  }
 });
 
 test('the form refuses an amount the quote does not match', () => {

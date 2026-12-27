@@ -580,7 +580,14 @@ test('public_redesign is its own switch, off by default, moves no money, and nee
   assert.equal(featureSwitchBuilt('public_redesign'), true);
   assert.equal(featureSwitchNeeds('public_redesign'), null);
   assert.deepEqual(featureSwitchNeededBy('public_redesign'), []);
-  for (const page of [/tip/, /campaign/, /business/, /payment/, /receipt/])
+  for (const page of [
+    /tip/,
+    /campaign/,
+    /business/,
+    /giving/,
+    /payment/,
+    /receipt/,
+  ])
     assert.match(entry.description, page);
   assert.match(entry.description, /sign in, sign up/);
   assert.match(entry.description, /Off,/);
