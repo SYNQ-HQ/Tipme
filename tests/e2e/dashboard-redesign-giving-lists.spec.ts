@@ -82,29 +82,39 @@ const purposes = (organisationId: string) =>
     [organisationId],
   );
 
-/** What a scanner reads from a drawn sign. */
-const jsQR = createRequire(resolve('apps/web/package.json'))('jsqr') as (
+type Decode = (
   data: Uint8ClampedArray,
-  width: number,
-  height: number,
+  w: number,
+  h: number,
 ) => { data: string } | null;
-async function scan(canvas: Locator): Promise<string | undefined> {
-  const { data, width, height } = await canvas.evaluate((element) => {
-    // Print size is millions of dots: made smaller first, still far more than a scanner needs.
-    const drawn = element as HTMLCanvasElement;
-    const target = document.createElement('canvas');
-    target.width = 480;
-    target.height = Math.round((480 * drawn.height) / (drawn.width || 1)) || 1;
-    const context = target.getContext('2d')!;
-    if (drawn.width) context.drawImage(drawn, 0, 0, 480, target.height);
-    const image = context.getImageData(0, 0, target.width, target.height);
-    return {
-      data: Array.from(image.data),
-      width: image.width,
-      height: image.height,
+const jsQR = createRequire(resolve('apps/web/package.json'))('jsqr') as Decode;
+
+// sharp is the API's dependency (resolved from there), as in qr.spec.ts.
+const sharp = createRequire(resolve('apps/api/package.json'))('sharp') as (
+  input: Buffer,
+) => {
+  ensureAlpha(): {
+    raw(): {
+      toBuffer(o: { resolveWithObject: true }): Promise<{
+        data: Buffer;
+        info: { width: number; height: number };
+      }>;
     };
-  });
-  return jsQR(new Uint8ClampedArray(data), width, height)?.data;
+  };
+};
+
+/** What a phone's camera reads from the drawn sheet (sent as a PNG, at the size it prints). */
+async function scan(canvas: Locator): Promise<string | undefined> {
+  const png = await canvas.evaluate((element) =>
+    (element as HTMLCanvasElement).toDataURL('image/png'),
+  );
+  const { data, info } = await sharp(
+    Buffer.from(png.replace(/^data:image\/png;base64,/, ''), 'base64'),
+  )
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data;
 }
 
 // ---------- what people give to ----------
