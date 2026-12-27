@@ -309,6 +309,18 @@
   background: #88888844;
 }
 
+/* The styles scroll and the code stays beside them (owner, 27 Dec 2026), so each one shows as it is
+   picked. In a short window the square is smaller, so the buttons under it stay in view too. */
+@media (min-width: 861px) {
+  .dr .dr-qr__side {
+    position: sticky;
+    top: 16px;
+  }
+  .dr .dr-qr .dr-square {
+    width: min(100%, max(220px, 100dvh - 330px));
+    margin-inline: auto;
+  }
+}
 @media (max-width: 860px) {
   .dr .dr-qr {
     grid-template-columns: minmax(0, 1fr);

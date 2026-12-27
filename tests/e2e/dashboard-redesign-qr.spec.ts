@@ -174,6 +174,27 @@ test('on Free a Pro design is a preview that can’t be saved, and the way back 
   ).toBeEnabled();
 });
 
+// Owner, 27 Dec 2026: the styles scrolled the code away, so nobody could see what they picked.
+test('on a computer the code stays in view while the styles scroll', async ({
+  page,
+}, testInfo) => {
+  await person(page, testInfo);
+  await page.goto('/dashboard/qr');
+  const card = theCard(page);
+  await expect(card.getByRole('img', { name: /^QR code for/ })).toBeVisible();
+  for (const height of [900, 640]) {
+    await page.setViewportSize({ width: 1280, height });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page
+      .getByRole('group', { name: 'Cards' })
+      .getByRole('button')
+      .last()
+      .scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+    await expect(card).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test('a design that won’t draw says sorry and draws when asked again; the mosaic asks for a photo', async ({
   page,
 }, testInfo) => {
