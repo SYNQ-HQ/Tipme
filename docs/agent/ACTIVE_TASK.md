@@ -7,6 +7,11 @@
 - Known gaps, as the API has them today: a paused organisation isn't told why, an invitation link doesn't say whose it is, and only the owner reads what TipMe asked for.
 - Withdrawals keep the emailed code, not the PIN (owner, 27 December).
 
+# Current task: a shared tip and a leaver never deadlock (27 December 2026)
+
+- Branch `fix/business-lock-order` from `origin/dev`; one PR into `dev`, not merged. No migration, no switch, nothing a person sees.
+- Lock order for anything about a business is the business, then the membership. A shared tip and a report asked for the business last (by foreign key), so a removal plus a closing place or a payment between them could deadlock (40P01). They now hold the business first, `FOR KEY SHARE`, which never makes one tip wait for another.
+
 # Current task: the email maker, part 1 (25 December 2026)
 
 - Branch `feat/email-maker` from `origin/dev`; one PR into `dev`, not merged or deployed. Plan `docs/superpowers/plans/2026-12-25-email-maker.md`; owner-approved design and Christmas email; rulings in DECISION-LOG 2026-12-25.

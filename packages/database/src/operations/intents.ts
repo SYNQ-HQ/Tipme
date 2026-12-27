@@ -12,7 +12,7 @@ import {
   tips,
 } from '../schema.js';
 import { tippableMember } from './business-access.js';
-import { assertTakesTipsHere } from './business-free-limits.js';
+import { assertTakesTipsHere, holdMembership } from './business-free-limits.js';
 import { fixShareOnTip, shareInForce } from './share-at-tip.js';
 import { guarded, OperationError } from './errors.js';
 import { activeTraceId, newId } from './ids.js';
@@ -274,6 +274,8 @@ export async function createPaymentIntent(
 
       // R2-C2: the supporter must have been shown the split in force now. A quote made before an
       // agreement started, changed or ended is stale: they re-quote and see the current one.
+      // Held first, so a split that ended while this waited is seen.
+      if (input.sharesOn && member) await holdMembership(tx, member.memberId);
       const share =
         input.sharesOn && member
           ? await shareInForce(tx, profileId, member.memberId)
