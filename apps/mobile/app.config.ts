@@ -1,0 +1,70 @@
+import type { ExpoConfig } from 'expo/config';
+
+/**
+ * Which TipMe the app talks to. Nothing here is a secret: both are public addresses.
+ * TIPME_API is where calls go; TIPME_WEB is the website's own address (links, and the Origin the API
+ * asks every change to name). Unset, the app opens on demo data only and calls nobody.
+ */
+const api = process.env.TIPME_API ?? '';
+const web = process.env.TIPME_WEB ?? 'https://usetipme.xyz';
+
+const config: ExpoConfig = {
+  name: 'TipMe',
+  slug: 'tipme',
+  version: '0.1.0',
+  scheme: 'tipme',
+  // Any way up on tablets and foldables; phones stay upright in the plist below.
+  orientation: 'default',
+  icon: './assets/icon.png',
+  userInterfaceStyle: 'automatic',
+  backgroundColor: '#7a32f9',
+  ios: {
+    supportsTablet: true,
+    bundleIdentifier: 'xyz.usetipme.app',
+    infoPlist: {
+      // Without it iOS holds the app's own motion at 60 frames a second on 120 Hz screens.
+      CADisableMinimumFrameDurationOnPhone: true,
+      UISupportedInterfaceOrientations: ['UIInterfaceOrientationPortrait'],
+      ITSAppUsesNonExemptEncryption: false,
+      // Simulator and local servers only; every other address must be https.
+      NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
+    },
+  },
+  android: {
+    package: 'xyz.usetipme.app',
+    adaptiveIcon: {
+      foregroundImage: './assets/icon-foreground.png',
+      monochromeImage: './assets/icon-mono.png',
+      backgroundColor: '#7a32f9',
+    },
+    predictiveBackGestureEnabled: true,
+  },
+  plugins: [
+    'expo-router',
+    'expo-font',
+    'expo-sqlite',
+    'expo-sharing',
+    'expo-web-browser',
+    'expo-image',
+    [
+      'expo-splash-screen',
+      {
+        image: './assets/splash.png',
+        imageWidth: 180,
+        backgroundColor: '#7a32f9',
+      },
+    ],
+    [
+      'expo-image-picker',
+      {
+        photosPermission: 'TipMe uses the photo you choose for your page.',
+        cameraPermission: false,
+        microphonePermission: false,
+      },
+    ],
+  ],
+  experiments: { typedRoutes: false },
+  extra: { api, web },
+};
+
+export default config;

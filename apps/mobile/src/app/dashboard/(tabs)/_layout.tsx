@@ -1,0 +1,90 @@
+import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { useShell } from '~/shell/session';
+import { useTheme } from '~/ui/theme';
+import { FONT } from '~/ui/type';
+
+/**
+ * The bottom bar: the phone's own, so it is Liquid Glass on iOS 26 (and tucks away as the page scrolls), a
+ * frosted bar before that, and Material's on Android. It never slides between pages: they are equals.
+ */
+export default function Tabs() {
+  const t = useTheme();
+  const { profile, needsFix, unreadMore } = useBar();
+  // A login with only a business has no Home, Tips, QR or Withdraw: its menu is its first page.
+  const none = !profile;
+  const tab = {
+    default: { fontFamily: FONT[700], fontSize: 11 },
+    selected: { fontFamily: FONT[700], fontSize: 11 },
+  };
+  const badge = (on: boolean) => (
+    <NativeTabs.Trigger.Badge hidden={!on}> </NativeTabs.Trigger.Badge>
+  );
+  return (
+    <NativeTabs
+      minimizeBehavior="onScrollDown"
+      tintColor={t.ink}
+      iconColor={{ default: t.ink, selected: t.ink }}
+      labelStyle={tab}
+      badgeBackgroundColor={t.ink}
+      // Android's bar is a solid Material one; iOS draws its own glass over the page.
+      backgroundColor={process.env.EXPO_OS === 'android' ? t.card : undefined}
+      indicatorColor={process.env.EXPO_OS === 'android' ? '#7a32f9' : undefined}
+      labelVisibilityMode="labeled"
+      hidden={none}
+    >
+      <NativeTabs.Trigger name="index">
+        <NativeTabs.Trigger.Icon
+          src={require('../../../../assets/tabs/home.png')}
+          renderingMode="template"
+        />
+        <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
+        {badge(needsFix.has('/dashboard'))}
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="tips">
+        <NativeTabs.Trigger.Icon
+          src={require('../../../../assets/tabs/tips.png')}
+          renderingMode="template"
+        />
+        <NativeTabs.Trigger.Label>Tips</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="qr">
+        <NativeTabs.Trigger.Icon
+          src={require('../../../../assets/tabs/qr.png')}
+          renderingMode="template"
+        />
+        <NativeTabs.Trigger.Label>My QR</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="withdraw">
+        <NativeTabs.Trigger.Icon
+          src={require('../../../../assets/tabs/withdraw.png')}
+          renderingMode="template"
+        />
+        <NativeTabs.Trigger.Label>Withdraw</NativeTabs.Trigger.Label>
+        {badge(needsFix.has('/dashboard/withdraw'))}
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="more">
+        <NativeTabs.Trigger.Icon
+          src={require('../../../../assets/tabs/more.png')}
+          renderingMode="template"
+        />
+        <NativeTabs.Trigger.Label>More</NativeTabs.Trigger.Label>
+        {badge(unreadMore)}
+      </NativeTabs.Trigger>
+    </NativeTabs>
+  );
+}
+
+const BAR = [
+  '/dashboard',
+  '/dashboard/tips',
+  '/dashboard/qr',
+  '/dashboard/withdraw',
+];
+function useBar() {
+  const { profile, needsFix } = useShell();
+  return {
+    profile,
+    needsFix,
+    unreadMore: [...needsFix].some((href) => !BAR.includes(href)),
+  };
+}

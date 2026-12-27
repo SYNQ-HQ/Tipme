@@ -1,6 +1,10 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+  # The phone app installs on its own (apps/mobile/pnpm-workspace.yaml). Inside this workspace its
+  # native packages would become optional peers of the server's (drizzle-orm takes expo-sqlite) and
+  # reach the production images.
+  - '!apps/mobile'
 
 onlyBuiltDependencies:
   - '@nestjs/core'
