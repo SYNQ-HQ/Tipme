@@ -1,0 +1,393 @@
+import { expect, test, type Page } from '@playwright/test';
+import { accountOf } from './business-fixtures';
+import {
+  seedGift,
+  seedOrganisation,
+  seedOrganisationBank,
+} from './giving-fixtures';
+import { seedInvitation } from './giving-poster-forms';
+import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
+import { sql } from './ops-helpers';
+import { redesignOn } from './redesign-preview';
+
+// The redesigned Giving, for the people who run an organisation (batch 9, approved 27 Dec 2026), on
+// real organisations and gifts.
+
+test.slow();
+
+type TestInfo = Parameters<typeof signUpRecipient>[1];
+type Extra = Omit<NonNullable<Parameters<typeof seedOrganisation>[0]>, 'owner'>;
+
+async function running(page: Page, testInfo: TestInfo, extra: Extra = {}) {
+  const who = await signUpRecipient(page, testInfo);
+  const { userId } = await accountOf(who.email);
+  const seeded = await seedOrganisation({
+    owner: userId,
+    name: 'Bright Steps',
+    ...extra,
+  });
+  await redesignOn(page);
+  return { ...who, ...seeded, userId };
+}
+const main = (page: Page) => page.locator('main.dr');
+const phone = (page: Page) =>
+  page.evaluate(() => matchMedia('(max-width: 860px)').matches);
+const reads = async (page: Page) => {
+  await expect(main(page).locator('.dr-bone')).toHaveCount(0);
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+};
+
+test('every part opens, reads well, and has its own way back @mobile', async ({
+  page,
+}, testInfo) => {
+  const { organisationId, categories } = await running(page, testInfo);
+  await seedOrganisationBank(organisationId);
+  await seedGift({
+    organisationId,
+    categoryId: categories.tithe!,
+    status: 'successful',
+    amountMinor: 1_234_500,
+    giverName: 'Ngozi Eze',
+  });
+  await page.goto('/dashboard/giving');
+  const at = main(page);
+  const name = at.getByRole('heading', { level: 1, name: 'Bright Steps' });
+  await expect(name).toBeVisible();
+  const small = await phone(page);
+  if (small) {
+    // This month and the newest gift come first, and are the way to Given.
+    await expect(
+      at.getByRole('heading', { name: 'Given this month' }),
+    ).toBeVisible();
+    await expect(at.getByText('₦12,345').first()).toBeVisible();
+    await expect(at.getByRole('link', { name: /^Tithe/ })).toHaveAttribute(
+      'href',
+      /\/dashboard\/giving\/gifts\//,
+    );
+    await expect(
+      at.getByRole('link', { name: /^Money.* ready/ }),
+    ).toBeVisible();
+    await expect(
+      at.getByRole('link', { name: /^What people give to 6 showing/ }),
+    ).toBeVisible();
+    await reads(page);
+    await at.getByRole('link', { name: 'See more' }).click();
+  }
+  await expect(at.getByRole('region', { name: 'Given' })).toBeVisible();
+  if (small)
+    await at.getByRole('link', { name: 'Bright Steps', exact: true }).click();
+
+  const nav = at.getByRole('navigation', { name: 'Giving', exact: true });
+  for (const part of [
+    'Gifts',
+    'Money',
+    'What people give to',
+    'Branches',
+    'Codes',
+    'People',
+    'Reports',
+    'What changed',
+    'Plan',
+    'Details',
+  ]) {
+    await nav.getByRole('link', { name: new RegExp(`^${part}`) }).click();
+    await expect(
+      at.getByRole('region', { name: part, exact: true }).first(),
+    ).toBeVisible();
+    await reads(page);
+    if (small) {
+      await expect(at.getByRole('heading', { level: 1 })).toBeFocused();
+      await at.getByRole('link', { name: 'Bright Steps', exact: true }).click();
+      await expect(nav).toBeVisible();
+    }
+  }
+  // An older link still opens its part.
+  await page.goto('/dashboard/giving#admins');
+  await expect(
+    at.getByRole('region', { name: 'People', exact: true }),
+  ).toBeVisible();
+});
+
+test('a new organisation is told the four steps, and the owner sends the details from there @mobile', async ({
+  page,
+}, testInfo) => {
+  const { organisationId } = await running(page, testInfo, {
+    status: 'pending',
+  });
+  await page.goto('/dashboard/giving');
+  const at = main(page);
+  await expect(
+    at.getByRole('heading', { name: 'Before you can take gifts' }),
+  ).toBeVisible();
+  await expect(at.getByText('Not verified yet')).toBeVisible();
+  await expect(at.getByRole('listitem')).toHaveCount(4);
+  // Nobody can have given: no amounts, and nothing to take money to.
+  await expect(at.getByText('Given this month')).toHaveCount(0);
+  await reads(page);
+  await at.getByRole('link', { name: 'Send them' }).click();
+  await expect(at.locator('#verification')).toBeInViewport();
+  await reads(page);
+
+  // TipMe asks for something else.
+  await sql(
+    `INSERT INTO giving_verifications (id, organisation_id, state, staff_note)
+     VALUES (gen_random_uuid(), $1, 'more_needed', 'The certificate is hard to read.')`,
+    [organisationId],
+  );
+  await page.goto('/dashboard/giving');
+  await expect(
+    at.getByRole('heading', { name: 'TipMe needs one more thing' }),
+  ).toBeVisible();
+  await expect(at.getByText('The certificate is hard to read.')).toBeVisible();
+  await reads(page);
+});
+
+test('verified: the bank first, then “You can take gifts now” with a page to share', async ({
+  page,
+  context,
+}, testInfo) => {
+  const { organisationId, slug } = await running(page, testInfo, {
+    route: 'collect',
+  });
+  await page.goto('/dashboard/giving');
+  const at = main(page);
+  await expect(at.getByText('Bright Steps is verified')).toBeVisible();
+  await reads(page);
+  await at.getByRole('link', { name: 'Add it' }).click();
+  await expect(
+    at.getByRole('region', { name: 'Money', exact: true }),
+  ).toBeVisible();
+
+  await seedOrganisationBank(organisationId);
+  await page.goto('/dashboard/giving');
+  await expect(at.getByText('You can take gifts now')).toBeVisible();
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'share', { value: undefined }),
+  );
+  await at.getByRole('button', { name: 'Share your giving page' }).click();
+  await expect(page.getByText('Link copied')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+    `/give/${slug}`,
+  );
+});
+
+test('a paused organisation says so, and a Viewer sees no money part and is told their role', async ({
+  page,
+}, testInfo) => {
+  const { userId } = await running(page, testInfo, { status: 'suspended' });
+  await page.goto('/dashboard/giving');
+  const at = main(page);
+  await expect(at.getByRole('alert')).toContainText(
+    'TipMe paused Bright Steps.',
+  );
+  await expect(at.getByText('Paused by TipMe')).toBeVisible();
+  await reads(page);
+
+  const other = await seedOrganisation({ name: 'Hope House' });
+  await sql(
+    `INSERT INTO giving_admins (id, organisation_id, user_id, role)
+     VALUES (gen_random_uuid(), $1, $2, 'viewer')`,
+    [other.organisationId, userId],
+  );
+  await page.goto('/dashboard/giving');
+  await at.getByRole('button', { name: 'Switch organisation' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Your organisations' });
+  await expect(
+    sheet.getByRole('button', { name: /^Bright Steps You own it/ }),
+  ).toHaveAttribute('aria-current', 'true');
+  await expectAccessible(page);
+  await sheet.getByRole('button', { name: /^Hope House Viewer/ }).click();
+  await expect(
+    at.getByRole('heading', { level: 1, name: 'Hope House' }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`org=${other.organisationId}`));
+  await expect(at.getByText('Viewer', { exact: true })).toBeVisible();
+  const nav = at.getByRole('navigation', { name: 'Giving', exact: true });
+  await expect(nav.getByRole('link', { name: 'Gifts' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Money' })).toHaveCount(0);
+  await reads(page);
+});
+
+test('nobody’s organisation: what it is for, and the way to add one @mobile', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  await redesignOn(page);
+  await page.goto('/dashboard/giving');
+  const at = main(page);
+  await expect(
+    at.getByRole('heading', {
+      level: 1,
+      name: 'Take gifts for your organisation',
+    }),
+  ).toBeVisible();
+  await expect(
+    at.getByRole('link', { name: 'Add your organisation' }),
+  ).toHaveAttribute('href', '/dashboard/giving/register');
+  await reads(page);
+  // Someone else's organisation: nothing says it exists.
+  await page.goto('/dashboard/giving?org=00000000-0000-4000-8000-000000000000');
+  await expect(
+    at.getByRole('heading', { name: 'We can’t find that page' }),
+  ).toBeVisible();
+});
+
+test('an invitation is answered here, and one that has ended says so', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  await redesignOn(page);
+  const { organisationId, ownerId } = await seedOrganisation({
+    name: 'Hope House',
+  });
+  const code = await seedInvitation(organisationId, ownerId);
+  await page.goto(`/dashboard/giving#join=${code}`);
+  const at = main(page);
+  await expect(at.getByRole('heading', { level: 1 })).toHaveText(
+    'You’ve been invited to help run an organisation on TipMe Giving.',
+  );
+  await reads(page);
+  await at.getByRole('button', { name: 'Accept' }).click();
+  await expect(at.getByText('You’ve joined.')).toBeVisible();
+  await expect(
+    at.getByRole('heading', { level: 1, name: 'Hope House' }),
+  ).toBeVisible();
+
+  // The same link again: used.
+  await page.goto('/dashboard');
+  await page.goto(`/dashboard/giving#join=${code}`);
+  await at.getByRole('button', { name: 'Accept' }).click();
+  await expect(at.getByRole('alert')).toContainText('has been used');
+  await reads(page);
+});
+
+test('an organisation that didn’t load can be tried again; with amounts hidden none shows @mobile', async ({
+  page,
+}, testInfo) => {
+  const { organisationId, categories } = await running(page, testInfo, {
+    name: 'Living Waters Assembly, Ikorodu, and All Its Outreach Fellowships',
+  });
+  await seedOrganisationBank(organisationId);
+  await seedGift({
+    organisationId,
+    categoryId: categories.tithe!,
+    status: 'successful',
+    amountMinor: 123_456_700,
+  });
+  const detail = `**/v1/me/giving/organisations/${organisationId}`;
+  await page.route(detail, (route) => route.abort());
+  await page.goto('/dashboard/giving');
+  const at = main(page);
+  await expect(at.getByText('That didn’t load.')).toBeVisible();
+  await reads(page);
+  await page.unroute(detail);
+  await at.getByRole('button', { name: 'Try again' }).click();
+  await expect(
+    at.getByRole('heading', { level: 1, name: /^Living Waters/ }),
+  ).toBeVisible();
+  await reads(page);
+  if (!(await phone(page))) return;
+  await expect(at.getByText('₦1,234,567').first()).toBeVisible();
+  // As the eye on Home leaves it.
+  await page.evaluate(() => localStorage.setItem('tm-hide-balance', '1'));
+  await page.goto('/dashboard/giving');
+  await expect(at.getByText('Amount hidden').first()).toBeAttached();
+  await expect(at).not.toContainText('1,234,567');
+});
+
+test('what was typed is still there after looking at another part', async ({
+  page,
+}, testInfo) => {
+  await running(page, testInfo);
+  await page.goto('/dashboard/giving#details');
+  const at = main(page);
+  const nav = at.getByRole('navigation', { name: 'Giving', exact: true });
+  const about = at.locator('#profile textarea').first();
+  await about.fill('We feed forty families every Friday.');
+  await nav.getByRole('link', { name: 'Gifts' }).click();
+  await expect(about).toBeHidden();
+  await nav.getByRole('link', { name: 'Details' }).click();
+  await expect(about).toHaveValue('We feed forty families every Friday.');
+});
+
+test('a notice opens its own organisation and part, from the very page it is part of', async ({
+  page,
+}, testInfo) => {
+  const { userId } = await running(page, testInfo);
+  const other = await seedOrganisation({ owner: userId, name: 'Hope House' });
+  await page.route('**/v1/me/notifications*', (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            id: '6f4be1fb-0000-4000-8000-000000000003',
+            kind: 'giving_bank_approved',
+            tipId: null,
+            momentId: null,
+            reportId: null,
+            invitationId: null,
+            givingOrganisationId: other.organisationId,
+            businessId: null,
+            title: 'Your bank account is ready',
+            body: 'Hope House can take gifts.',
+            read: true,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto('/dashboard/giving');
+  const at = main(page);
+  const name = at.getByRole('heading', { level: 1 });
+  await expect(name).toHaveText('Bright Steps');
+  const bell = async () => {
+    await page
+      .getByRole('button', { name: /notifications/i })
+      .first()
+      .click();
+    await page
+      .getByRole('dialog', { name: 'Notifications' })
+      .getByRole('link', { name: /Your bank account is ready/ })
+      .click();
+  };
+  await bell();
+  await expect(name).toHaveText('Hope House');
+  const money = at.getByRole('region', { name: 'Money', exact: true });
+  await expect(money).toBeVisible();
+  // The same organisation this time: only the part changes.
+  await at
+    .getByRole('navigation', { name: 'Giving', exact: true })
+    .getByRole('link', { name: 'Gifts' })
+    .click();
+  await expect(money).toBeHidden();
+  await bell();
+  await expect(money).toBeVisible();
+  // Back is the part before, still Hope House's.
+  await page.goBack();
+  await expect(at.getByRole('region', { name: 'Gifts' })).toBeVisible();
+  await expect(name).toHaveText('Hope House');
+});
+
+test('with amounts hidden, Given shows none until they are shown', async ({
+  page,
+}, testInfo) => {
+  const { organisationId, categories } = await running(page, testInfo);
+  await seedOrganisationBank(organisationId);
+  await seedGift({
+    organisationId,
+    categoryId: categories.tithe!,
+    status: 'successful',
+    amountMinor: 123_456_700,
+  });
+  await page.evaluate(() => localStorage.setItem('tm-hide-balance', '1'));
+  await page.goto('/dashboard/giving');
+  const at = main(page);
+  await expect(at.getByText('Amount hidden').first()).toBeAttached();
+  await expect(at).not.toContainText('1,234,567');
+  await reads(page);
+  await at.getByRole('button', { name: 'Show amounts' }).click();
+  await expect(at.getByText('₦1,234,567').first()).toBeVisible();
+});

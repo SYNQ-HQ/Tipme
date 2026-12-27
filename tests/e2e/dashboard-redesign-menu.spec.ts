@@ -137,6 +137,10 @@ test('with amounts hidden no notification shows one', async ({
   await page.goto('/dashboard');
   await page.evaluate(() => localStorage.setItem('tm-hide-balance', '1'));
   await page.reload();
+  // The list is read as the bell opens: the tip's notice must be there by then.
+  await expect(
+    page.getByRole('button', { name: 'Notifications, 2 unread' }),
+  ).toBeVisible({ timeout: 20_000 });
   const bell = await openBell(page);
   await expect(bell.getByRole('link', { name: /You got a tip/ })).toBeVisible();
   await expect(bell).not.toContainText(/₦\s?\d/);

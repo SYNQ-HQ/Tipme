@@ -1,0 +1,189 @@
+/*
+ * The redesigned Giving (batch 9, approved on the review board, 27 Dec 2026). Behind
+ * dashboard_redesign: every rule sits under .dr. The list beside the part is Settings', the top row
+ * is Work's, the notices are Business's and the numbered steps are Developers'.
+ */
+
+/* ---------- the top: whose it is ---------- */
+.dr .dr-give .dr-give__name {
+  flex: 1;
+  min-width: 0;
+}
+.dr .dr-give .dr-give__top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.dr .dr-give .dr-give__top .dr-btn {
+  margin: 0;
+}
+
+/* ---------- what stands in the way ---------- */
+.dr .dr-give__good {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+  margin-bottom: 10px;
+}
+.dr .dr-give__good > i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #7a32f9;
+  color: #ffffff;
+}
+.dr .dr-give__good > i .dps-i {
+  width: 18px;
+  height: 18px;
+}
+.dr .dr-give__good > p {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dr .dr-give__good > p b {
+  display: block;
+}
+.dr .dr-give__good .dr-acts {
+  margin: 0;
+}
+.dr .dr-give__good .dr-acts .dr-btn {
+  margin: 0;
+}
+.dr .dr-give__note {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.dr .dr-give__send {
+  margin: 10px 0 0;
+}
+
+/* ---------- nobody's organisation, and an invitation ---------- */
+.dr .dr-give__none {
+  text-align: center;
+}
+.dr .dr-give__none .dr-heart {
+  margin-inline: auto;
+}
+.dr .dr-give__none h1 {
+  margin: 8px 0 6px;
+  color: inherit;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+}
+.dr .dr-give__join {
+  max-width: 520px;
+  margin: 0 auto 16px;
+}
+.dr .dr-give__join :is(h1, h2) {
+  margin: 0 0 8px;
+  color: inherit;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+}
+
+/* ---------- this month, on a phone ---------- */
+.dr .dr-give .dr-card + .dr-setlist {
+  margin-top: 10px;
+}
+.dr .dr-give .dr-give__gift {
+  margin-top: 14px;
+  border-top: 1px solid var(--dr-line);
+  color: inherit;
+  text-decoration: none;
+}
+.dr .dr-give__gift strong {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* ---------- your organisations ---------- */
+.dr .dr-hats button.dr-hat {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dr .dr-hats button.dr-hat[aria-current] {
+  background: var(--dr-sheet-tile);
+}
+
+/* Parts left open behind the one shown. */
+.dr .dr-give .dr-set[hidden],
+.dr .dr-give .dr-setpart > [hidden] {
+  display: none;
+}
+
+/* ---------- today's setting-up parts, until their own screens are built ---------- */
+/* White in every look: they are drawn in today's light colours. */
+.dr .dr-give__today {
+  --dr-sheet: #ffffff;
+  --dr-sheet-ink: #0b0b0b;
+  --dr-sheet-quiet: #5d5966;
+  --dr-sheet-line: #e8e6ee;
+  --dr-sheet-tile: #f1eff5;
+  --dr-sheet-link: #6a24e0;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.dr .dr-give__today > .dr-panel {
+  min-width: 0;
+  margin: 0;
+  scroll-margin-top: 96px;
+}
+.dr .dr-give__today .dr-panel .tm-input {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+.dr .dr-give__today :is(h2, h3, h4, .tm-slip__title) {
+  font-family: inherit;
+}
+.dr .dr-give__today .dr-panel .tm-button--primary {
+  --dr-btn: #0b0b0b;
+  --dr-btn-ink: #ffffff;
+  background: #0b0b0b;
+  color: #ffffff;
+}
+.dr .dr-give__today a:not([class]) {
+  color: #0b0b0b;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* The choice of how long: one row, the chosen one filled. */
+.dr .dr-give__today .filter-row {
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.dr .dr-give__today .dr-panel .filter-row .tm-button {
+  flex: 1 1 auto;
+  width: auto;
+  min-height: 44px;
+  padding: 0 14px;
+}
+.dr .dr-give__today .giving-overview {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dr .dr-give__today .giving-overview > h2:first-child {
+  display: none;
+}

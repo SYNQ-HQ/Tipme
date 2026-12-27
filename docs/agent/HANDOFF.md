@@ -1,3 +1,11 @@
+# Current handoff: the redesigned Giving, step 1 (27 December 2026)
+
+- Branch `feat/giving-redesign-home`; PR into `dev`, not merged. `components/dashboard-redesign/giving*.ts(x)`, one stylesheet, and the words and rules in `lib/redesign-giving.ts`. With `dashboard_redesign` off, `/dashboard/giving` is today's.
+- A part stays in the page once opened (`hidden`), so typed work and a one-time invitation link survive looking at another part. The address says the organisation (`?org=`) and the part (`#`), and the screen follows both; `useGivingPage().follow` is only for this design.
+- To replace one of today's sections with its new screen: take it out of `HOLDS` (`giving-today.tsx`) or `ELSEWHERE` (`giving.tsx`) and draw it in `Part`.
+- Today's Given can't hide amounts, so while they are hidden it shows this month and a button to show them. Step 2 replaces it.
+- Which checks ran is in the pull request.
+
 # Current handoff: the email maker, part 1 (25 December 2026)
 
 - Branch `feat/email-maker`; PR into `dev`, not merged, not deployed, nothing sent. Changed: `packages/contracts` (`announcements.ts`, `updateEmails`), `packages/mail` (`types/announcement-text.ts`, `types/announcement.ts`, both layouts), migration 0187, `operations/announcements.ts`, the preview route, the Announcements screen (`ops-announcement-words.ts`, `announcement-parts.tsx`), the Settings switch, two pictures in `apps/web/public/email/`, runbook `admin-roles.md`.
