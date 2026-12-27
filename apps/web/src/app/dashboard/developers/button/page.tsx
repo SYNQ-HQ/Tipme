@@ -4,7 +4,10 @@ import { Suspense } from 'react';
 import { ButtonLinksScreen } from '@/components/dashboard-poster/developers/button-links';
 import { DevButton } from '@/components/dashboard-redesign/dev-button';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
-import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import {
+  getDashboardRedesignOn,
+  getPublicRedesignOn,
+} from '@/lib/dashboard-redesign-api';
 import { drawnPage } from '@/lib/drawn-page';
 
 export const metadata: Metadata = { title: 'Button & links · Developers' };
@@ -21,8 +24,16 @@ export const instant = false;
 async function Page() {
   const redesign = await getDashboardRedesignOn();
   if (!redesign && !(await getDashboardPosterOn())) notFound();
+  // The card in the preview is the one websites show: the public pages' own switch.
+  const fresh = await getPublicRedesignOn();
   return (
-    <Suspense>{redesign ? <DevButton /> : <ButtonLinksScreen />}</Suspense>
+    <Suspense>
+      {redesign ? (
+        <DevButton freshCard={fresh} />
+      ) : (
+        <ButtonLinksScreen freshCard={fresh} />
+      )}
+    </Suspense>
   );
 }
 

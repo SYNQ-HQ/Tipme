@@ -85,7 +85,12 @@ const STYLE_WORDS: Record<EmbedStyle, string> = {
 /** Whether the person's page can take a tip now, read as a supporter would see it. */
 type PageRead = 'loading' | 'failed' | 'open' | 'closed';
 
-export function ButtonLinksScreen() {
+export function ButtonLinksScreen({
+  freshCard = false,
+}: {
+  /** Whether websites show the redesigned card now (public_redesign), as the page read it. */
+  freshCard?: boolean;
+}) {
   const params = useSearchParams();
   const fromQr = params.get('from') === 'qr';
   const startTab = (TABS.find(([id]) => id === params.get('tab'))?.[0] ??
@@ -111,6 +116,7 @@ export function ButtonLinksScreen() {
           }
           sub={sub}
           startTab={startTab}
+          freshCard={freshCard}
         />
       )}
     </DevelopersFrame>
@@ -128,10 +134,12 @@ function Builder({
   pre,
   sub,
   startTab,
+  freshCard,
 }: {
   pre: ReactNode;
   sub: ReactNode;
   startTab: Tab;
+  freshCard: boolean;
 }) {
   const { profile } = useRecipient();
   const mode = usePaymentMode();
@@ -214,12 +222,24 @@ function Builder({
   return (
     <>
       {head}
-      <Make closed={read === 'closed'} startTab={startTab} />
+      <Make
+        closed={read === 'closed'}
+        startTab={startTab}
+        freshCard={freshCard}
+      />
     </>
   );
 }
 
-function Make({ closed, startTab }: { closed: boolean; startTab: Tab }) {
+function Make({
+  closed,
+  startTab,
+  freshCard,
+}: {
+  closed: boolean;
+  startTab: Tab;
+  freshCard: boolean;
+}) {
   const id = useId();
   const { profile } = useRecipient();
   const options = amountOptions(profile.tipAmounts);
@@ -305,6 +325,7 @@ function Make({ closed, startTab }: { closed: boolean; startTab: Tab }) {
         }
         tag={null}
         dark={dark}
+        fresh={freshCard}
       />
     ) : style === 'badge' ? (
       <EmbedBadge handle={profile.handle} colour={colour} href={tipHref} />
