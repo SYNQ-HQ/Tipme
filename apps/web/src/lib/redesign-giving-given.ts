@@ -1,6 +1,11 @@
 import type { GivingOverview } from '@tipme/contracts';
+import { GIVING_FREE_RANGE_DAYS, GIVING_PRO_RANGE_DAYS } from '@tipme/domain';
 import { formatNaira } from './demo-amount.ts';
-import { periodRange, type PeriodKind } from './giving/dashboard-period.ts';
+import {
+  periodDays,
+  periodRange,
+  type PeriodKind,
+} from './giving/dashboard-period.ts';
 
 // Words and rules for the redesigned "What was given" (batch 9, approved 27 Dec 2026). Pure, so
 // unit tested. Every total is the API's; only the bars' and meters' lengths are worked out here.
@@ -20,6 +25,7 @@ const words = (options: Intl.DateTimeFormatOptions) => {
 const dayMonth = words({ day: 'numeric', month: 'long' });
 const dayMonthYear = words({ day: 'numeric', month: 'long', year: 'numeric' });
 const monthName = words({ month: 'long' });
+const monthYear = words({ month: 'long', year: 'numeric' });
 const shortMonth = words({ month: 'short' });
 const dayOfMonth = (day: string) => Number(day.slice(8, 10));
 /** "28 Sep": cut to three letters, as every short month in the dashboard is. */
@@ -68,14 +74,25 @@ export function periodWords(
     : `${dayMonth(from)} to ${full(to)}`;
 }
 
-/** Past two months a bar is a week, so the bars stay readable (as today's page has it). */
-const byWeek = (trend: Trend) => trend.length > 62;
+/** More days than this plan may ask for at once: the API would refuse them. */
+export const tooManyDays = (plan: 'free' | 'pro', { from, to }: Period) =>
+  periodDays(from, to) >
+  (plan === 'pro' ? GIVING_PRO_RANGE_DAYS : GIVING_FREE_RANGE_DAYS);
+
+/** What one bar is: past two months a week, past a year a month, so the bars stay readable. */
+const barOf = (trend: Trend): 'day' | 'week' | 'month' =>
+  trend.length > 366 ? 'month' : trend.length > 62 ? 'week' : 'day';
 
 function groups(trend: Trend) {
-  const size = byWeek(trend) ? 7 : 1;
+  const each = barOf(trend);
   const found: { day: string; total: bigint }[] = [];
   for (const [index, { day, totalMinor }] of trend.entries()) {
-    if (index % size === 0) found.push({ day, total: BigInt(0) });
+    const starts =
+      index === 0 ||
+      (each === 'month'
+        ? dayOfMonth(day) === 1
+        : each === 'day' || index % 7 === 0);
+    if (starts) found.push({ day, total: BigInt(0) });
     found[found.length - 1]!.total += BigInt(totalMinor);
   }
   return found;
@@ -92,8 +109,13 @@ export function givenBars(trend: Trend, kind: PeriodKind) {
   const top = Number(most(all)?.total ?? 0);
   const few = all.length <= 10;
   const label = (day: string, index: number): string => {
-    if (byWeek(trend) || (kind === 'custom' && !few))
-      return index % Math.ceil(all.length / 3) === 0 ? dayShort(day) : '';
+    const each = barOf(trend);
+    if (each !== 'day' || (kind === 'custom' && !few)) {
+      if (index % Math.ceil(all.length / 3) !== 0) return '';
+      return each === 'month'
+        ? `${shortMonth(day).slice(0, 3)} ${day.slice(0, 4)}`
+        : dayShort(day);
+    }
     if (kind === 'week') return 'SMTWTFS'[at(day).getUTCDay()]!;
     return few || index % 5 === 0 ? String(dayOfMonth(day)) : '';
   };
@@ -108,10 +130,18 @@ export function givenBars(trend: Trend, kind: PeriodKind) {
 
 /** The bars for a screen reader; no amount while amounts are hidden. */
 export function chartWords(trend: Trend, when: string, hidden: boolean) {
-  const each = `Given ${when}, one bar for each ${byWeek(trend) ? 'week' : 'day'}.`;
+  const bar = barOf(trend);
+  const said = `Given ${when}, one bar for each ${bar}.`;
   const top = most(groups(trend));
-  if (hidden || !top) return each;
-  return `${each} The most was ${formatNaira(top.total)} ${byWeek(trend) ? 'in the week from' : 'on'} ${dayMonth(top.day)}.`;
+  if (hidden || !top) return said;
+  const oneYear = trend[0]!.day.slice(0, 4) === trend.at(-1)!.day.slice(0, 4);
+  const day = (oneYear ? dayMonth : dayMonthYear)(top.day);
+  const then = {
+    day: `on ${day}`,
+    week: `in the week from ${day}`,
+    month: `in ${monthYear(top.day)}`,
+  }[bar];
+  return `${said} The most was ${formatNaira(top.total)} ${then}.`;
 }
 
 export const giftCount = (count: number) =>

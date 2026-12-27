@@ -426,7 +426,9 @@ test('what was given: how much, what for, where and how, for any length of time 
     given.locator('.dr-card').filter({
       has: page.getByRole('heading', { name: title, exact: true }),
     });
-  await expect(given.getByText('Given this month')).toBeVisible();
+  await expect(
+    given.getByText('Given this month', { exact: true }),
+  ).toBeVisible();
   await expect(given.getByText('₦25,000', { exact: true })).toBeVisible();
   await expect(given.getByText('2 gifts, ₦12,500 each')).toBeVisible();
   await expect(
@@ -443,7 +445,9 @@ test('what was given: how much, what for, where and how, for any length of time 
   await reads(page);
 
   await given.getByRole('button', { name: '3 months' }).click();
-  await expect(given.getByText('Given in the last 3 months')).toBeVisible();
+  await expect(
+    given.getByText('Given in the last 3 months', { exact: true }),
+  ).toBeVisible();
   await expect(given.getByText('₦35,000', { exact: true })).toBeVisible();
   await reads(page);
 
@@ -455,7 +459,7 @@ test('what was given: how much, what for, where and how, for any length of time 
     .getByRole('textbox', { name: 'To', exact: true })
     .fill(dayAgo(80));
   await given.getByRole('button', { name: 'Show', exact: true }).click();
-  await expect(given.getByText(/^Given on /)).toBeVisible();
+  await expect(given.getByText(/^Given on [^:]+$/)).toBeVisible();
   await expect(
     given.getByText('₦10,000', { exact: true }).first(),
   ).toBeVisible();
@@ -492,6 +496,57 @@ test('Giving Free: too many days is refused beside the dates, with the way to th
   await expect(
     main(page).getByRole('region', { name: 'Plan', exact: true }),
   ).toBeVisible();
+});
+
+test('a new length of time never shows the last one’s total, waiting or failed', async ({
+  page,
+}, testInfo) => {
+  const { organisationId, categories } = await running(page, testInfo, {
+    plan: 'pro',
+  });
+  await seedGift({
+    organisationId,
+    categoryId: categories.tithe!,
+    status: 'successful',
+    amountMinor: 2_500_000,
+  });
+  await page.goto('/dashboard/giving#given');
+  const given = main(page).getByRole('region', { name: 'Given', exact: true });
+  const total = given.getByText('₦25,000', { exact: true }).first();
+  await expect(total).toBeVisible();
+  let answer: 'hold' | 'fail' | 'go' = 'hold';
+  await page.route('**/overview?*', async (route) => {
+    if (answer === 'fail') return route.abort();
+    if (answer === 'go') return route.continue();
+  });
+  await given.getByRole('button', { name: 'Week', exact: true }).click();
+  await expect(given.getByText('Loading what was given')).toBeAttached();
+  await expect(total).toBeHidden();
+  answer = 'fail';
+  await given.getByRole('button', { name: '3 months' }).click();
+  await expect(given.getByText('That didn’t load.')).toBeVisible();
+  await expect(total).toBeHidden();
+  answer = 'go';
+  await given.getByRole('button', { name: 'Try again' }).click();
+  await expect(
+    given.getByText('Given in the last 3 months', { exact: true }),
+  ).toBeVisible();
+  await expect(total).toBeVisible();
+  await expect(
+    given.getByText('Given in the last 3 months: 1 gift.'),
+  ).toBeAttached();
+
+  // More days than anyone may ask for: said beside the dates, never asked.
+  await given.getByRole('button', { name: 'Dates' }).click();
+  await given
+    .getByRole('textbox', { name: 'From', exact: true })
+    .fill('2020-01-01');
+  await given.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(given.getByRole('alert')).toContainText(
+    'That’s more than 3 years. Choose closer dates.',
+  );
+  await expect(total).toBeHidden();
+  await reads(page);
 });
 
 test('a very large amount stays on one line on the narrowest phone', async ({

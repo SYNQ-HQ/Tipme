@@ -1,6 +1,6 @@
 # Current handoff: the redesigned Giving, step 2 (27 December 2026)
 
-- Branch `feat/giving-redesign-given`, on top of step 1; PR into `dev`, not merged. `giving-given.tsx` draws it; dates, bars and words are in `lib/redesign-giving-given.ts`. `useGivingOverview` takes the design's own date ranges; today's page passes none and is unchanged.
+- Branch `feat/giving-redesign-given`, on top of step 1; PR into `dev`, not merged. `giving-given.tsx` draws it; dates, bars and words are in `lib/redesign-giving-given.ts`. The same `GET .../overview` as today's page, read afresh for each set of days so one period's total is never under another's words; today's `useGivingOverview` is untouched.
 - With amounts hidden, bars and meters are flat, so their lengths tell nothing either.
 - Paid out, the newest gifts and the quick links are no longer in Given, as drawn: they are in Money, Gifts and the menu.
 - Which checks ran is in the pull request.

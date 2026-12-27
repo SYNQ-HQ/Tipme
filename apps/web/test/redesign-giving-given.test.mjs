@@ -6,6 +6,7 @@ import {
   givenRange,
   periodWords,
   shareRows,
+  tooManyDays,
 } from '../src/lib/redesign-giving-given.ts';
 import { periodDays } from '../src/lib/giving/dashboard-period.ts';
 
@@ -103,6 +104,35 @@ test('past two months a bar is a week, and chosen dates have no today', () => {
   assert.ok(
     givenBars(days('2026-12-14', [0, 0]), 'week').every((b) => b.scale === 0),
   );
+});
+
+test('past a year a bar is a month, and says which year', () => {
+  const years = days('2024-01-15', Array(1000).fill(10));
+  const bars = givenBars(years, 'custom');
+  assert.equal(bars.length, 34);
+  assert.equal(bars[0].label, 'Jan 2024');
+  assert.ok(bars.filter((bar) => bar.label).length <= 3);
+  // Whole months: February 2024 has 29 days of the same, March 31.
+  assert.equal(bars[1].scale, 29 / 31);
+  const most = days('2024-01-15', [...Array(500).fill(0), 700_00]);
+  assert.equal(
+    chartWords(most, 'on those dates', false),
+    'Given on those dates, one bar for each month. The most was ₦700 in May 2025.',
+  );
+  // A year still fits as weeks; its days say their year when there are two.
+  const year = days('2025-06-01', [500_00, ...Array(364).fill(0)]);
+  assert.equal(givenBars(year, 'custom').length, 53);
+  assert.match(chartWords(year, 'then', false), /week from 1 June 2025\.$/);
+});
+
+test('too many days are refused before they are asked for, by plan', () => {
+  const dates = (from) => ({ from, to: '2026-12-27' });
+  assert.equal(tooManyDays('free', dates('2026-09-27')), false);
+  assert.equal(tooManyDays('free', dates('2026-09-26')), true);
+  assert.equal(tooManyDays('pro', dates('2023-12-28')), false);
+  assert.equal(tooManyDays('pro', dates('2023-12-27')), true);
+  // A year typed wrong.
+  assert.equal(tooManyDays('pro', dates('0026-12-01')), true);
 });
 
 test('the bars are said too, and their amount only when amounts show', () => {
