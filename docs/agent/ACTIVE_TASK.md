@@ -4,6 +4,7 @@
 - Step 1, branch `feat/giving-redesign-home`: `/dashboard/giving` in eleven parts. Reads, rules and requests are today's. Parts whose own screens come later hold today's sections (`giving-today.tsx`) or link to today's page (`ELSEWHERE` in `giving.tsx`).
 - Step 2, branch `feat/giving-redesign-given` on top of step 1: Given, from the same read as today's (`GET .../overview`). "3 months" is the last three months, as the owner's drawing has it; today's page keeps its calendar quarter.
 - Step 3, branch `feat/giving-redesign-gifts` on top of step 2: Gifts, one gift (`?gift=`) and its receipt. The old addresses `/transactions` and `/gifts/<id>` lead to them.
+- Step 4, branch `feat/giving-redesign-money` on top of step 3: Money, withdrawing and the bank form. `/dashboard/giving/settlement` leads to it. Reads, rules, codes and requests are today's hooks; no API or money change.
 - A Viewer has no Money part, as drawn and approved, so no longer sees which bank is paid (today's page shows it).
 - Known gaps, as the API has them today: a paused organisation isn't told why, an invitation link doesn't say whose it is, and only the owner reads what TipMe asked for.
 - Withdrawals keep the emailed code, not the PIN (owner, 27 December).

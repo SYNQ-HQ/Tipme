@@ -102,6 +102,7 @@ test('Giving is rebuilt, and a login that only runs an organisation has it too',
   for (const hasPage of [true, false])
     for (const path of [
       '',
+      '/settlement',
       '/transactions',
       '/gifts/abc',
       '/gifts/abc/receipt',
@@ -121,7 +122,6 @@ test('screens nobody has approved are never on the rebuilt list', () => {
   for (const path of [
     '/dashboard/business/other',
     '/dashboard/business/codes',
-    '/dashboard/giving/settlement',
     '/dashboard/giving/gifts',
     '/dashboard/giving/register',
     '/dashboard/developers/other',

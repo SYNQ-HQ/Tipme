@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, RefObject } from 'react';
 import type {
   GivingOrganisationDetail,
   OrganisationSettlement,
@@ -25,6 +25,7 @@ import {
   withdrawSheetState,
 } from '@/lib/giving/giving-settlement-view';
 import { parseNaira } from '@/lib/money';
+import { sameRequest, type KeptRequest } from '@/lib/redesign-giving-money';
 import {
   partsView,
   requestParts,
@@ -42,9 +43,14 @@ const W = GIVING_SETTLEMENT_COPY.withdraw;
  * Whether this login may withdraw: the owner always; an HQ admin only if the owner allowed it,
  * which the quote answers (403 otherwise). Nobody else asks.
  */
-export function useMayWithdraw(
+export const useMayWithdraw = (
   organisation: GivingOrganisationDetail,
-): boolean {
+): boolean => useMayWithdrawAnswer(organisation) === true;
+
+/** The same, null while an HQ admin's answer is still on its way. */
+function useMayWithdrawAnswer(
+  organisation: GivingOrganisationDetail,
+): boolean | null {
   const [hqAllowed, setHqAllowed] = useState<{
     id: string;
     may: boolean;
@@ -60,7 +66,8 @@ export function useMayWithdraw(
     );
   }, [asks, organisation.id]);
   if (organisation.role === 'owner') return true;
-  return asks && hqAllowed?.id === organisation.id && hqAllowed.may;
+  if (!asks) return false;
+  return hqAllowed?.id === organisation.id ? hqAllowed.may : null;
 }
 
 /**
@@ -69,9 +76,9 @@ export function useMayWithdraw(
  * totals read again.
  */
 export function useGivingSettlement(organisation: GivingOrganisationDetail) {
-  const { data, error, failedStatus, reload } =
+  const { data, error, failedStatus, reload, updatedAt } =
     usePanel<OrganisationSettlement>(settlementPath(organisation.id));
-  const mayWithdraw = useMayWithdraw(organisation);
+  const may = useMayWithdrawAnswer(organisation);
   const [sheet, setSheet] = useState(false);
   // Bumped after a withdrawal is asked for, so the list and the totals read again.
   const [asked, setAsked] = useState(0);
@@ -84,7 +91,9 @@ export function useGivingSettlement(organisation: GivingOrganisationDetail) {
     error,
     failedStatus,
     reload,
-    mayWithdraw,
+    updatedAt,
+    mayWithdraw: may === true,
+    mayWithdrawKnown: may !== null,
     sheet,
     setSheet,
     asked,
@@ -143,10 +152,13 @@ export type WithdrawStep =
 export function useWithdrawSheet({
   organisationId,
   onAsked,
+  askingRef,
 }: {
   organisationId: string;
   /** A withdrawal was asked for: the page reads its totals and list again. */
   onAsked: () => void;
+  /** Where a request with no answer yet outlives this sheet, so the next one can be the same. */
+  askingRef?: RefObject<{ kept: KeptRequest | null }>;
 }) {
   const id = useId();
   const [quote, setQuote] = useState<
@@ -159,6 +171,8 @@ export function useWithdrawSheet({
   const [codeError, setCodeError] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  // The last answer to a withdrawal may have followed a request that arrived.
+  const [unsure, setUnsure] = useState(false);
   const key = useRef<string | null>(null);
 
   const load = useCallback(async () => {
@@ -262,7 +276,23 @@ export function useWithdrawSheet({
     setBusy(true);
     setCodeError('');
     setNote('');
-    key.current ??= crypto.randomUUID();
+    setUnsure(false);
+    const kept = askingRef?.current.kept ?? null;
+    key.current ??= sameRequest(kept, String(amount), lines.feePaidBy)
+      ? kept.key
+      : crypto.randomUUID();
+    const mine = key.current;
+    if (askingRef)
+      askingRef.current.kept = {
+        key: mine,
+        amountMinor: String(amount),
+        feePaidBy: lines.feePaidBy,
+      };
+    /** Answered for certain: the next is a new request. */
+    const answered = () => {
+      key.current = null;
+      if (askingRef?.current.kept?.key === mine) askingRef.current.kept = null;
+    };
     const result = await requestOrganisationWithdrawal(
       organisationId,
       {
@@ -270,11 +300,11 @@ export function useWithdrawSheet({
         feePaidBy: lines.feePaidBy,
         emailCode: code,
       },
-      key.current,
+      mine,
     );
     setBusy(false);
     if (result.ok) {
-      key.current = null;
+      answered();
       const summary = withdrawSummary(quote ?? null, BigInt(amount));
       setStep({
         kind: 'done',
@@ -294,12 +324,12 @@ export function useWithdrawSheet({
         setCodeError(words);
         return;
       case 'refused':
-        key.current = null;
+        answered();
         setStep({ kind: 'refused', words });
         return;
       case 'amount':
         // Refused before anything was recorded: a new request needs a new key and a new code.
-        key.current = null;
+        answered();
         setStep({ kind: 'amount' });
         setError(words);
         await load();
@@ -308,6 +338,7 @@ export function useWithdrawSheet({
         // It may have followed a request that arrived: the key stays, so asking again with the same
         // amount can't withdraw twice, and the list is read again so "check your withdrawals" is true.
         setCodeError(words);
+        setUnsure(true);
         onAsked();
         return;
     }
@@ -346,6 +377,7 @@ export function useWithdrawSheet({
     codeError,
     note,
     busy,
+    unsure,
     state,
     amount,
     chosen,

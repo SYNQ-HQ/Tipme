@@ -472,6 +472,66 @@
     gap: 0;
   }
 }
+/* ---------- money ---------- */
+.dr .dr-give__under {
+  padding: 0 6px;
+  font-size: 15px;
+}
+.dr .dr-give__went {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dr .dr-give__went .dr-row {
+  width: 100%;
+  min-height: 56px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dr .dr-give__went li + li .dr-row {
+  border-top: 1px solid var(--dr-card-line);
+}
+.dr :is(.dr-give__went, .dr-give__sums) .dr-row > b {
+  flex: none;
+}
+.dr .dr-give__sums .dr-row:first-child {
+  border-top: 0;
+}
+.dr .dr-setcol .dr-biz__places small {
+  -webkit-line-clamp: none;
+}
+/* "See withdrawals" goes to it: said, not outlined. */
+.dr .dr-setcol .dr-card__top h2:focus {
+  outline: 0;
+}
+/* The bank's own field, as the one under it. Its list keeps today's light paper and dark words. */
+.dr .dr-give__bank .bank-picker__field .tm-input {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+.dr[data-look='dark'] .dr-give__bank .bank-picker__field .tm-input {
+  background: #0b0b0b;
+  color: #ffffff;
+}
+.dr[data-look='dark']
+  .dr-give__bank
+  :is(.bank-picker__placeholder, .bank-picker__caret) {
+  color: #c3c2c6;
+}
+.dr .dr-give__bank :is(.bank-picker__popup, .bank-sheet) {
+  color: var(--text-primary);
+}
+.dr .dr-give__went .dr-tag {
+  margin-top: 4px;
+}
+/* A sheet's new face takes the focus: said, not outlined. */
+.dr .dr-give__step:focus {
+  outline: 0;
+}
 /* On paper: the receipt alone. */
 @media print {
   .dr:has(.gkp) :not(:has(.gkp), .gkp, .gkp *) {
