@@ -102,7 +102,7 @@ export function RedesignReset() {
               {screen.error}
             </PubNote>
           )}
-          <div className="pub-two">
+          <div className="pub-pair">
             <PubButton
               kind="danger"
               onClick={() => void confirm()}

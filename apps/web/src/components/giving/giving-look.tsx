@@ -6,7 +6,11 @@ import type { givingLook } from '@/lib/giving/giving-look-css';
  * (studio-styles/style-page.tsx): the header's neutrals and the style's fonts in a `<style>`, and
  * one preload for the face that sets the name. The tokens themselves sit on the page root.
  */
-export function GivingLook({ look }: { look: ReturnType<typeof givingLook> }) {
+export function GivingLook({
+  look,
+}: {
+  look: Pick<ReturnType<typeof givingLook>, 'css' | 'fontPreload'>;
+}) {
   if (look.fontPreload)
     preload(look.fontPreload, {
       as: 'font',

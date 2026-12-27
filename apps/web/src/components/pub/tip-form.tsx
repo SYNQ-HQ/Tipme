@@ -18,7 +18,7 @@ import { tipTrouble } from './tip-trouble';
 const CHECK_AFTER_MS = 3 * 60_000;
 
 /** A tick box with its words, and a quieter line under them. */
-function Tick({
+export function Tick({
   label,
   small,
   checked,

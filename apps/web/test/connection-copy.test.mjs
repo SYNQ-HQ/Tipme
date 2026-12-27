@@ -96,6 +96,8 @@ test('the connection copy is used only on the tip form, receipt, sign-in and wel
     'components/appreciation-form.tsx',
     // The poster giver's receipt (Giving board G7): the same two receipt lines, in the board's slip.
     'components/giving/poster/gift-receipt-poster.tsx',
+    // The redesigned giver's receipt (27 Dec 2026): the same line as the redesigned tip receipt's.
+    'components/pub/gift-receipt.tsx',
     // The redesigned receipt (25 Dec 2026): the line said when TipMe doesn't answer.
     'components/pub/tip-receipt.tsx',
     // The redesigned tip form (25 Dec 2026): the tip form's lines, told apart by what to do next.

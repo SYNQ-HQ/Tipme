@@ -6,7 +6,7 @@ import {
   STUDIO_STYLE_IDS,
   studioTokens,
 } from '@tipme/contracts';
-import { pubLook, pubTokens } from '../src/lib/pub-look.ts';
+import { giftLook, pubLook, pubTokens } from '../src/lib/pub-look.ts';
 import { needsInter } from '../src/components/studio-styles/style-fonts.ts';
 import { pageGuardProblems } from './shown-page.mjs';
 
@@ -170,4 +170,44 @@ test('only plain values reach the page', () => {
   );
   assert.equal(tokens['--pub-ground'], undefined);
   assert.equal(tokens['--pub-card'], '#ffffff');
+});
+
+// Giving pages and the giver's receipt (batch 11, approved 27 Dec 2026) wear the organisation's style.
+const org = (style, accent = null) => ({
+  name: 'Grace Assembly',
+  look: { style, accent },
+});
+
+test('an organisation on Classic is lilac; any other style reaches its own two pages only', () => {
+  assert.equal(giftLook(org('classic')), null);
+  assert.equal(giftLook(org('classic', 'green')), null);
+  const { style, css } = giftLook(org('linen'));
+  assert.equal(style, 'linen');
+  const heads = css
+    .replace(/@font-face\{[^}]*\}/g, '')
+    .split('{')
+    .slice(0, -1)
+    .map((part) => part.split(/[;}]/).at(-1).trim());
+  for (const head of heads)
+    assert.match(
+      head,
+      /^(html:has\()?\.pub\.pub\[data-pub='give'\].*,\.pub\.pub\[data-pub='gift'\]/,
+    );
+  assert.doesNotMatch(css, /data-pub='(pay|receipt|checkout)'/);
+  assert.deepEqual(pageGuardProblems(css, 'gift-look'), []);
+});
+
+test('a giving page has no light or dark setting, so it takes its style’s own', () => {
+  for (const [style, mode] of [
+    ['stage', 'dark'],
+    ['linen', 'light'],
+  ]) {
+    const { css } = giftLook(org(style));
+    assert.doesNotMatch(css, /prefers-color-scheme/);
+    assert.ok(css.includes(`color-scheme:${mode};`));
+    assert.ok(css.includes(`--pub-ground:${studioTokens(style)[mode].bg};`));
+  }
+  // The accent the organisation chose is its button's.
+  const green = studioTokens('linen', 'green').light;
+  assert.ok(giftLook(org('linen', 'green')).css.includes(green.acc));
 });

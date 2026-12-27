@@ -14,7 +14,9 @@
 .pub[data-tone='lilac']:is(
     [data-pub='pay'],
     [data-pub='receipt'],
-    [data-pub='checkout']
+    [data-pub='checkout'],
+    [data-pub='give'],
+    [data-pub='gift']
   ) {
   font-family: var(
     --pub-font,
@@ -85,6 +87,35 @@
   line-height: 1;
 }
 .pub-face__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---------- an organisation's logo, or its first letter ---------- */
+.pub-org {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--face, 104px);
+  height: var(--face, 104px);
+  overflow: hidden;
+  border-radius: 28%;
+  background: var(--pub-ink);
+  color: var(--pub-ground);
+  font-size: calc(var(--face, 104px) * 0.42);
+  font-weight: 800;
+  line-height: 1;
+}
+.pub-card .pub-org {
+  background: var(--pub-card-ink);
+  color: var(--pub-card);
+}
+.pub-org--image {
+  background: #ffffff;
+}
+.pub-org img {
   display: block;
   width: 100%;
   height: 100%;
@@ -240,7 +271,7 @@
   border-radius: 16px;
   background: #ffffff;
 }
-.pub-carry > .pub-face {
+.pub-carry > :is(.pub-face, .pub-org) {
   --face: 52px;
   z-index: 1;
   border: 3px solid #ffffff;

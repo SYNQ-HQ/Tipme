@@ -1,4 +1,5 @@
 'use client';
+import type { ReactNode } from 'react';
 import { HeartButton } from '@/components/dashboard-redesign/heart-button';
 import { Money } from '@/components/money';
 import { PubFace } from './pub-face';
@@ -28,6 +29,7 @@ export function PubCarry({
   amountMinor,
   name,
   src,
+  face,
 }: {
   /** The icon of what the tip is paid with. */
   from: string;
@@ -35,6 +37,8 @@ export function PubCarry({
   amountMinor: string;
   name: string;
   src?: string | null | undefined;
+  /** Drawn in place of the person's picture: an organisation's logo. */
+  face?: ReactNode;
 }) {
   const amount = <Money minor={amountMinor} />;
   return (
@@ -46,7 +50,7 @@ export function PubCarry({
         <b aria-hidden="true">{amount}</b>
         <HeartButton mood={still ? 'wonder' : 'busy'} />
       </div>
-      <PubFace src={src} name={name} size={52} />
+      {face ?? <PubFace src={src} name={name} size={52} />}
       <p className="sr-only">
         {amount} to {name}
       </p>

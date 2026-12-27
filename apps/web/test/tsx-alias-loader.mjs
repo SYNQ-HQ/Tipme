@@ -36,6 +36,7 @@ export async function resolve(specifier, context, next) {
   if (
     specifier === 'next/link' ||
     specifier === 'next/navigation' ||
+    specifier === 'next/dynamic' ||
     specifier === 'next/image'
   )
     return {
@@ -57,7 +58,9 @@ export async function load(url, context, next) {
           ? "import { createElement } from 'react'; export default function Image({ src, alt, unoptimized, priority, ...r }) { return createElement('img', { src, alt, ...r }); }"
           : url.endsWith('css')
             ? 'export default {};'
-            : 'export const useRouter = () => ({ push() {}, replace() {}, back() {} }); export const usePathname = () => "/"; export const useParams = () => ({}); export const useSearchParams = () => new URLSearchParams();',
+            : url.endsWith('dynamic')
+              ? 'export default function dynamic() { return () => null; }'
+              : 'export const useRouter = () => ({ push() {}, replace() {}, back() {} }); export const usePathname = () => "/"; export const useParams = () => ({}); export const useSearchParams = () => new URLSearchParams();',
     };
   if (
     /\.tsx?$/.test(url) &&

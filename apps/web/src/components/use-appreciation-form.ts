@@ -35,6 +35,7 @@ import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import type { PaymentMode } from '@/lib/payment-mode';
 import { campaignFromPath } from '@/lib/campaign-link';
 import { aroundAmount, skinTipLabel } from './tip-skin-label';
+import { useEndTyping } from './use-end-typing';
 
 export type QuoteState =
   | { kind: 'idle' }
@@ -528,27 +529,7 @@ export function useAppreciationForm({
       ?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }, [onProfile, problem]);
 
-  // The Tip bar steps aside while a field has focus (CSS). Android's back gesture closes the
-  // keyboard but leaves the field focused, which would leave the bar away: end the editing too.
-  useEffect(() => {
-    const view = window.visualViewport;
-    if (!onProfile || !view) return;
-    let { height, scale } = view;
-    const resized = () => {
-      const grew = view.height - height > 120 && view.scale === scale;
-      ({ height, scale } = view);
-      const field = document.activeElement;
-      if (
-        grew &&
-        matchMedia('(max-width: 860px)').matches &&
-        field instanceof HTMLElement &&
-        field.matches('input:not([type="radio"], [type="checkbox"]), textarea')
-      )
-        field.blur();
-    };
-    view.addEventListener('resize', resized);
-    return () => view.removeEventListener('resize', resized);
-  }, [onProfile]);
+  useEndTyping(onProfile);
 
   // Scroll padding and page padding follow the bar's real height: a notice or a failed quote
   // makes it taller, and the Report link must still clear it.
