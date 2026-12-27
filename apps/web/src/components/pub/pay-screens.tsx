@@ -578,33 +578,29 @@ function Account({ details }: { details: TransferDetails }) {
   return (
     <dl className="pub-acc">
       <div>
-        <div>
-          <dt>Account number</dt>
-          <dd className="pub-acc__number money">
+        <dt>Account number</dt>
+        <dd>
+          <span className="pub-acc__number money">
             {grouped(details.accountNumber)}
-          </dd>
-        </div>
-        <button
-          type="button"
-          className="pub-b pub-acc__copy"
-          onClick={() => copy(details.accountNumber)}
-        >
-          <NavIcon name={copied ? 'check' : 'copy'} />
-          <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
-          <span className="sr-only"> account number</span>
-        </button>
+          </span>
+          <button
+            type="button"
+            className="pub-b pub-acc__copy"
+            onClick={() => copy(details.accountNumber)}
+          >
+            <NavIcon name={copied ? 'check' : 'copy'} />
+            <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
+            <span className="sr-only"> account number</span>
+          </button>
+        </dd>
       </div>
       <div>
-        <div>
-          <dt>Bank</dt>
-          <dd>{details.bank}</dd>
-        </div>
+        <dt>Bank</dt>
+        <dd>{details.bank}</dd>
       </div>
       <div>
-        <div>
-          <dt>Account name</dt>
-          <dd>{details.accountName}</dd>
-        </div>
+        <dt>Account name</dt>
+        <dd>{details.accountName}</dd>
       </div>
     </dl>
   );

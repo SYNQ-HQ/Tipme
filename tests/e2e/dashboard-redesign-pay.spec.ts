@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { contrastRatio } from '../../apps/web/src/lib/qr-render';
 import { expectAccessible } from './helpers';
 import {
   account,
@@ -45,7 +46,7 @@ const fits = (page: Page) =>
       document.documentElement.clientWidth,
   );
 /** Nothing sideways at any width, 44px to press, and no partner named. */
-async function sound(page: Page, name: string) {
+async function sound(page: Page, name: string, exclude?: string) {
   const words = (await page.locator('body').innerText()).toLowerCase();
   for (const partner of ['bachs', 'paystack', 'flutterwave', 'monnify'])
     expect(words, name).not.toContain(partner);
@@ -61,7 +62,7 @@ async function sound(page: Page, name: string) {
         .map((one) => one.textContent),
     );
   expect(small, name).toEqual([]);
-  await expectAccessible(page);
+  await expectAccessible(page, exclude);
 }
 
 test.beforeEach(async ({ context }) => redesignOn(context));
@@ -397,7 +398,17 @@ test('a style the creator fixed to dark holds on a light phone; a transfer in it
   });
   await at(page, 'form');
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
-  await sound(page, 'stage');
+  // The boxes are clear, so axe takes the partner's white words to sit on white: read them on what is
+  // really behind them.
+  const frame = page.locator('iframe[title="Card number"]');
+  expect(contrastRatio('#ffffff', await cornerOf(page, frame))).toBeGreaterThan(
+    7,
+  );
+  await expect(box(page, 'Card number').locator('label').first()).toHaveCSS(
+    'color',
+    /^rgb\((2[2-5]\d)(, 2[2-5]\d){2}\)$/,
+  );
+  await sound(page, 'stage', 'iframe');
   await showAccount(page);
   await at(page, 'transfer');
   await sound(page, 'stage, transfer');
