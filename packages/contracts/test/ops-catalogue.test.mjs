@@ -140,7 +140,9 @@ test('the serious actions are the agreed forty-one', () => {
       DEVELOPER_OPS_SERIOUS_ACTIONS.length +
       // Public API step 9: app_fee_cap.change, developer_app_rate.change and (approved default 9)
       // app_fee_sandbox.confirm.
-      3,
+      3 +
+      // The business bank name check (27 Dec 2026): business_bank_name.approve.
+      1,
   );
   // Fee waivers (spec 2026-11-23 §6) added `fee_waiver.set`; profit guards added `card_costs.change`.
   // TipMe Giving (Task 13): Giving Pro's price is changed as Business Pro's is.
