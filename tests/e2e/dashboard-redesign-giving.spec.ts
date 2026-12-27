@@ -304,7 +304,7 @@ test('what was typed is still there after looking at another part', async ({
   await page.goto('/dashboard/giving#details');
   const at = main(page);
   const nav = at.getByRole('navigation', { name: 'Giving', exact: true });
-  const about = at.locator('#profile textarea').first();
+  const about = at.getByLabel('About, if you like');
   await about.fill('We feed forty families every Friday.');
   await nav.getByRole('link', { name: 'Gifts' }).click();
   await expect(about).toBeHidden();

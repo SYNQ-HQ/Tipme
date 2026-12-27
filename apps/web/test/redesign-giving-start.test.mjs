@@ -16,7 +16,7 @@ import { givingInside, givingPartOf } from '../src/lib/redesign-giving.ts';
 test('sending your details is a page inside Details, at the address every mail and notice uses', () => {
   assert.equal(givingInside('#verification'), 'check');
   assert.equal(givingPartOf('#verification'), 'details');
-  for (const hash of ['', '#details', '#profile', '#look', '#money', '#main'])
+  for (const hash of ['', '#details', '#profile', '#money', '#main'])
     assert.equal(givingInside(hash), null, hash);
 });
 

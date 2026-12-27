@@ -36,9 +36,10 @@ import {
   givingPartOf,
   givingPartsFor,
   roleLine,
+  type GivingInside,
   type GivingPart,
 } from '@/lib/redesign-giving';
-import { checkTitle } from '@/lib/redesign-giving-start';
+import { insideTitle } from '@/lib/redesign-giving-details';
 import { GivingDetails } from './giving-details';
 import { GiftSheet, useOpenGift } from './giving-gift';
 import { GiftButton, GivingGifts, seesBranches } from './giving-gifts';
@@ -48,6 +49,7 @@ import { GivingNotices } from './giving-notices';
 import {
   useAnyGifts,
   usePeople,
+  useRouteWaits,
   useShowing,
   useTakesGifts,
 } from './giving-reads';
@@ -294,6 +296,12 @@ function Open({
     has('cats') && (!part || status === 'pending'),
   );
   const people = usePeople(organisation, String(part), has('people') && !part);
+  // Its own account with our payment partner may need the owner before gifts can be taken.
+  const routeWaits = useRouteWaits(
+    organisation,
+    String(part === 'details'),
+    role === 'owner' && status === 'verified' && part !== 'details',
+  );
   const notice = givingNotice({
     ...organisation,
     bank: status === 'verified' ? ownBank : undefined,
@@ -352,7 +360,7 @@ function Open({
   });
   const dot = (which: GivingPart) =>
     ((which === 'money' && notice === 'bank') ||
-      (which === 'details' && notice === 'more')) && (
+      (which === 'details' && (notice === 'more' || routeWaits))) && (
       <i className="dr-need">
         <span className="sr-only">Needs your attention</span>
       </i>
@@ -409,7 +417,7 @@ function Open({
           </a>
           <div className="dr-title">
             <h1 ref={heading} tabIndex={-1}>
-              {inside ? checkTitle(organisation) : title(part!)}
+              {inside ? insideTitle(inside, organisation) : title(part!)}
             </h1>
           </div>
         </>
@@ -483,8 +491,9 @@ function Open({
                 onChange={onChange}
                 onGift={gift.open}
                 toBank={hash === '#bank'}
+                toRoute={hash === '#route'}
                 shown={which === part}
-                inside={which === part && inside !== null}
+                inside={which === part ? inside : null}
                 wide={wide}
                 headingRef={insideHeading}
                 say={say}
@@ -543,6 +552,7 @@ function Part({
   part,
   onGift,
   toBank,
+  toRoute,
   shown,
   inside,
   wide,
@@ -556,9 +566,11 @@ function Part({
   onGift: OpenGift;
   /** The address asks for the bank itself. */
   toBank: boolean;
+  /** The address asks how gifts reach them. */
+  toRoute: boolean;
   shown: boolean;
-  /** A page inside the part is the one open. */
-  inside: boolean;
+  /** The page inside the part that is open. */
+  inside: GivingInside | null;
   wide: boolean;
   headingRef: RefObject<HTMLHeadingElement | null>;
   say: (words: string) => void;
@@ -603,6 +615,7 @@ function Part({
     return (
       <GivingDetails
         inside={inside}
+        toRoute={toRoute}
         shown={shown}
         wide={wide}
         headingRef={headingRef}

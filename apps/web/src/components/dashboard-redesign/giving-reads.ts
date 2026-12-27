@@ -7,6 +7,7 @@ import type {
 import { giftsPath } from '@/lib/giving/dashboard-api';
 import { loadOwnRoute } from '@/lib/giving/giving-route-api';
 import { listGivingAdmins, listGivingCategories } from '@/lib/giving/setup-api';
+import { routeTold } from '@/lib/redesign-giving-details';
 import { apiFetch, type SessionResult } from '@/lib/session-client';
 
 /** Read once for this organisation; null until it answers, and when it can't. */
@@ -53,6 +54,19 @@ export const useTakesGifts = (
     wanted ? `${id} ${after}` : null,
     () => loadOwnRoute(id),
     ({ takingGifts }) => takingGifts,
+  );
+
+/** Whether its own account with our payment partner needs the owner before gifts can be taken. */
+export const useRouteWaits = (
+  { id, role }: GivingOrganisationDetail,
+  /** Changes when it may have been set up. */
+  after: string,
+  wanted: boolean,
+) =>
+  useOnce(
+    wanted ? `${id} ${after}` : null,
+    () => loadOwnRoute(id),
+    (view) => routeTold(view, role).needsYou,
   );
 
 /** How many people help run it. */

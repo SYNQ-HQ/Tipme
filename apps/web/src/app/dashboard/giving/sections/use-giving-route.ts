@@ -77,10 +77,23 @@ export function useGivingRoute(organisation: GivingOrganisationDetail) {
     setAttempt((n) => n + 1);
   };
 
+  // Back from our payment partner's page may restore this page from the back/forward cache, still
+  // busy (as use-plan.ts handles for Giving Pro): the buttons are ready again.
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) setBusy(false);
+    };
+    addEventListener('pageshow', restored);
+    return () => removeEventListener('pageshow', restored);
+  }, []);
+
   const card = view ? routeCard(view, organisation.role) : null;
 
-  const act = async (action: RouteCardAction) => {
-    if (busy) return;
+  /** Answers how it stands now, when it was read again. */
+  const act = async (
+    action: RouteCardAction,
+  ): Promise<GivingRouteView | null> => {
+    if (busy) return null;
     setBusy(true);
     setLine({ tone: 'status', text: '' });
     if (action === 'check_again') {
@@ -88,21 +101,22 @@ export function useGivingRoute(organisation: GivingOrganisationDetail) {
       setBusy(false);
       if (result.ok) setView(result.data);
       else setLine({ tone: 'error', text: refusalOf(result).form });
-      return;
+      return result.ok ? result.data : null;
     }
     const result = await startDirectAccount(id);
     if (result.ok && result.data.onboardingUrl) {
       window.location.assign(result.data.onboardingUrl);
-      return;
+      return null;
     }
     setBusy(false);
     if (result.ok) {
       // No page to go to: the state it answered is the news.
       const refreshed = await refreshDirectAccount(id);
       if (refreshed.ok) setView(refreshed.data);
-      return;
+      return refreshed.ok ? refreshed.data : null;
     }
     setLine({ tone: 'error', text: refusalOf(result).form });
+    return null;
   };
 
   return { view, card, line, busy, retry, act };

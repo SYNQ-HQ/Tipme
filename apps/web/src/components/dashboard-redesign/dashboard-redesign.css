@@ -355,12 +355,14 @@ html:has(
   background: #ffffff;
   color: #0b0b0b;
 }
-.dr .dr-btn:disabled {
+.dr .dr-btn:disabled,
+.dr .dr-lookpage .dr-btn[aria-disabled='true'] {
   background: #e4e0ec;
   color: #5d5966;
   cursor: not-allowed;
 }
-.dr[data-look='dark'] .dr-btn:disabled {
+.dr[data-look='dark'] .dr-btn:disabled,
+.dr[data-look='dark'] .dr-lookpage .dr-btn[aria-disabled='true'] {
   background: #2f2e33;
   color: #c3c2c6;
 }

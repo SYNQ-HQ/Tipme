@@ -689,6 +689,183 @@
   font-size: 14.5px;
 }
 
+/* ---------- details: the page's pictures, words and contact ---------- */
+.dr .dr-setlist + .dr-profile {
+  margin-top: 10px;
+}
+.dr .dr-pics__cover {
+  height: 128px;
+  margin-bottom: -28px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--dr-sheet-tile);
+}
+.dr .dr-pics__cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dr .dr-pics__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  padding-left: 14px;
+}
+.dr .dr-pics__logo {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #0b0b0b;
+  box-shadow: 0 0 0 5px var(--dr-sheet);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 30px;
+}
+.dr .dr-pics__logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dr[data-look='dark'] .dr-pics__logo:not(.dr-pics__logo--image) {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+.dr .dr-pics__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dr .dr-pics__acts .dr-btn {
+  margin: 0;
+}
+.dr .dr-pics .dr-hint {
+  margin-top: 12px;
+}
+.dr .dr-profile .dr-pairs {
+  margin-top: 14px;
+}
+.dr .dr-profile .dr-pair dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dr .dr-profile__said:focus {
+  outline: 0;
+}
+.dr .dr-pics__pick {
+  --surface-base: var(--dr-sheet);
+  --surface-recessed: var(--dr-sheet-tile);
+  --text-primary: var(--dr-sheet-ink);
+  --text-secondary: var(--dr-sheet-quiet);
+  --border-subtle: var(--dr-sheet-line);
+  --border-material: #8b8596;
+  --brand-primary: #7a32f9;
+  --brand-ink: var(--dr-sheet-link);
+}
+.dr[data-look='dark'] .dr-pics__pick {
+  --state-danger: #ff9b93;
+}
+
+/* ---------- the look of the giving page ---------- */
+.dr .dr-lookpage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 10px;
+  align-items: start;
+}
+.dr .dr-lookpage > .dr-panel {
+  min-width: 0;
+  margin: 0;
+}
+.dr .dr-lookpage .dr-stu__dot[data-own] {
+  background: conic-gradient(
+    #7a32f9,
+    #0a5bd3,
+    #0b7a4b,
+    #f2b12e,
+    #b8235f,
+    #7a32f9
+  );
+  color: #ffffff;
+}
+.dr .dr-lookpage .dr-slip,
+.dr .dr-lookpage .dr-panel > .dr-btn {
+  margin-top: 18px;
+}
+.dr .dr-lookpage .dr-slip .dr-setacts {
+  margin-top: 12px;
+}
+.dr .dr-lookpage__see {
+  position: sticky;
+  top: 16px;
+  min-width: 0;
+}
+/* The page itself, in a phone: as much of it as shows at the top. */
+.dr .dr-lookpage__see .giving-preview {
+  gap: 12px;
+  max-width: 300px;
+  margin-inline: auto;
+}
+.dr .dr-lookpage__see .giving-preview__page {
+  height: 540px;
+  border: 7px solid #0b0b0b;
+  border-radius: 38px;
+}
+/* Drawn as wide as a real phone, then shrunk to fit, so names wrap as they do for people. */
+.dr .dr-lookpage__see .giving-preview__page > * {
+  zoom: 0.76;
+}
+/* On a computer the page takes its computer spacing, which leaves its names less room. */
+@media (min-width: 861px) {
+  .dr .dr-lookpage__see .giving-preview__page > * {
+    zoom: 0.68;
+  }
+}
+.dr[data-look='dark'] .dr-lookpage__see .giving-preview__page {
+  border-color: #2f2e33;
+}
+.dr .dr-lookpage__see .giving-preview figcaption {
+  color: inherit;
+  font-weight: 600;
+  font-size: 14.5px;
+  text-align: center;
+}
+@media (max-width: 860px) {
+  .dr .dr-lookpage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The page first: every change is seen as it is made. */
+  .dr .dr-lookpage__see {
+    position: static;
+    order: -1;
+  }
+  .dr .dr-lookpage__see .giving-preview__page {
+    height: 340px;
+  }
+}
+
+/* ---------- what people are asked ---------- */
+.dr .dr-asks__three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 12px;
+}
+.dr .dr-asks .dr-row--told .dr-btn {
+  flex: none;
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .dr .dr-asks__three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* On paper: the receipt alone. */
 @media print {
   .dr:has(.gkp) :not(:has(.gkp), .gkp, .gkp *) {

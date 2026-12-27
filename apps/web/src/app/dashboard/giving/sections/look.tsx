@@ -1,4 +1,5 @@
 'use client';
+import type { ReactNode } from 'react';
 import {
   STUDIO_ACCENTS,
   STUDIO_STYLE_IDS,
@@ -36,10 +37,11 @@ function previewPage(
   categories: GivingCategoryRow[],
   branches: GivingBranchRow[],
   look: PublicGivingPage['organisation']['look'],
+  open: boolean,
 ): PublicGivingPage {
   const verified = organisation.status === 'verified';
   // The picker shows first while branches are in force and one is open (Task 8's rule).
-  const open = branchesInForce(organisation)
+  const places = branchesInForce(organisation)
     ? branches.filter((branch) => !branch.closed)
     : [];
   return {
@@ -49,13 +51,13 @@ function previewPage(
       logoPath: null,
       coverPath: null,
       verified,
-      takingGifts: verified,
+      takingGifts: verified || open,
       look,
     },
     branch: null,
     branches:
-      open.length > 0
-        ? open.map(({ slug, name, city }) => ({ slug, name, city }))
+      places.length > 0
+        ? places.map(({ slug, name, city }) => ({ slug, name, city }))
         : null,
     category: null,
     categories: categories
@@ -80,11 +82,17 @@ export function LookPreview({
   categories,
   branches,
   look,
+  asOpen = false,
+  caption,
 }: {
   organisation: GivingOrganisationDetail;
   categories: GivingCategoryRow[];
   branches: GivingBranchRow[];
   look: PublicGivingPage['organisation']['look'];
+  /** Drawn as it will be once it takes gifts, whether or not it does yet. */
+  asOpen?: boolean;
+  /** Under it, instead of today's words. */
+  caption?: ReactNode;
 }) {
   const logo = usePrivateLogo(
     givingImagePreviewPath(organisation.id, 'logo'),
@@ -94,7 +102,7 @@ export function LookPreview({
     givingImagePreviewPath(organisation.id, 'cover'),
     organisation.coverPath,
   );
-  const page = previewPage(organisation, categories, branches, look);
+  const page = previewPage(organisation, categories, branches, look, asOpen);
   const styled = givingLook(look, organisation.name);
   return (
     <figure className="giving-preview">
@@ -130,7 +138,11 @@ export function LookPreview({
         </div>
       </div>
       <figcaption className="tm-hint">
-        <strong>{WORDS.preview}.</strong> {WORDS.previewNote}
+        {caption ?? (
+          <>
+            <strong>{WORDS.preview}.</strong> {WORDS.previewNote}
+          </>
+        )}
       </figcaption>
     </figure>
   );

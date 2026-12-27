@@ -180,6 +180,7 @@ export const Main = ({
   type?: 'submit' | 'button';
   disabled?: boolean;
   onClick?: () => void;
+  ref?: Ref<HTMLButtonElement>;
 }) => (
   <button
     type="submit"

@@ -1,4 +1,13 @@
-# Current handoff: the redesigned Giving, step 5 (27 December 2026)
+# Current handoff: the redesigned Giving, step 6 (27 December 2026)
+
+- Branch `feat/giving-redesign-details`, on top of step 5; PR into `dev`. `giving-details.tsx` is the list and the pages inside it, `giving-profile.tsx` the picture, words and contact, `giving-look.tsx` the look, `giving-asks.tsx` what people are asked, `giving-route.tsx` how gifts reach them; words are in `lib/redesign-giving-details.ts`.
+- Today's hooks still do the reads and saves, except what people are asked: `use-giving-asks.ts` sends each switch on its own and the amounts on theirs, one request at a time (`useInTurn`), because each answer is the whole organisation and an older one arriving last would put old values back.
+- Shared with today's pages: what is being typed in Profile stays when another save brings a newer organisation (`lib/keep-typed.ts`), and the partner account's buttons are ready again when Back restores the page.
+- How gifts reach them is drawn afresh each time the address asks for `#route` (`asks` in `giving-details.tsx`), so a notice shows how it stands now. Its sheet closes when Details goes out of sight: one opened behind another page takes every tap.
+- The preview draws the real giving page at a phone's width and shrinks it (`zoom`), so names wrap as people see them. It reads the purposes and branches again each time it is shown.
+- The API can't remove a logo or cover, nor hold a second cover position for phones, so neither drawn control is there.
+
+# Earlier handoff: the redesigned Giving, step 5 (27 December 2026)
 
 - Branch `feat/giving-redesign-start`, on top of step 4; PR into `dev`, not merged. `giving-register.tsx` is Add your organisation, `giving-details.tsx` is Details with the page inside it, `giving-check.tsx` is sending the details; words and rules are in `lib/redesign-giving-start.ts`.
 - `useGivingRegister`, `useOwnerVerification` and `useVerificationForm` still do every read, file check, save and send. Additions, all shared with today's page:
