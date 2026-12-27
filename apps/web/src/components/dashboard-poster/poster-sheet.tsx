@@ -93,6 +93,17 @@ export function PosterSheet({
     };
   }, []);
 
+  // Chrome closes a dialog on a later Escape even when its cancel is prevented, so mid-send the key
+  // itself is stopped. On the document: the pressed button is disabled, so focus may have left it.
+  useEffect(() => {
+    if (!open || !busy) return;
+    const stop = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') e.preventDefault();
+    };
+    document.addEventListener('keydown', stop, true);
+    return () => document.removeEventListener('keydown', stop, true);
+  }, [open, busy]);
+
   // Swipe down on the handle or title to close (phones).
   const drag = useRef<{ y: number; id: number } | null>(null);
   const onPointerDown = (e: React.PointerEvent) => {
@@ -124,9 +135,10 @@ export function PosterSheet({
       onClose={() => {
         const el = dialog.current;
         if (!el || el.open) return;
-        // A held sheet closed by the browser anyway (a second Escape can skip cancel): open it
-        // again, as it was.
-        if (held && open && !leaving.current && el.isConnected) el.showModal();
+        // Held or mid-send, and closed by the browser anyway (a second Escape or Android's Back can
+        // skip cancel): open it again, as it was.
+        if ((held || busy) && open && !leaving.current && el.isConnected)
+          el.showModal();
         else onClose();
       }}
       // Escape while a send is in flight, or on a held sheet: stay open.
