@@ -2035,7 +2035,8 @@ export const payoutDestinations = pgTable(
     // itself, so a second recipient adding the same account can be sent to review.
     accountHash: text('account_hash'),
     // You collect (Task 13 fix C1): the digest of the legal name the partner checked this bank
-    // against. A recipient is verified only while it is their own name's.
+    // against. A recipient is verified only while it is their own name's. A business's bank: the
+    // digest of the business's name TipMe compared it with (27 Dec 2026).
     nameDigest: text('name_digest'),
     // You collect bank-name check (spec 2026-12-09): TipMe's own check of the bank's account name
     // against the recipient's legal name. NULL = not checked yet (older rows, or the check is off).
@@ -2116,11 +2117,12 @@ export const collectBankNameReviews = pgTable(
   'collect_bank_name_reviews',
   {
     id: uuid('id').primaryKey(),
-    // A person's bank, or (Giving slice 3) an organisation's: exactly one of the two.
+    // A person's bank, (Giving slice 3) an organisation's, or (27 Dec 2026) a business's: exactly one.
     profileId: uuid('profile_id').references(() => profiles.id),
     organisationId: uuid('organisation_id').references(
       () => givingOrganisations.id,
     ),
+    businessId: uuid('business_id').references(() => businesses.id),
     issueId: uuid('issue_id')
       .notNull()
       .references(() => issues.id),
@@ -2164,11 +2166,14 @@ export const collectBankNameReviews = pgTable(
       .where(sql`status = 'open'`),
     check(
       'collect_bank_name_reviews_owner',
-      sql`num_nonnulls(profile_id, organisation_id) = 1`,
+      sql`num_nonnulls(profile_id, organisation_id, business_id) = 1`,
     ),
     uniqueIndex('collect_bank_name_reviews_organisation_open')
       .on(table.organisationId)
       .where(sql`status = 'open' AND organisation_id IS NOT NULL`),
+    uniqueIndex('collect_bank_name_reviews_business_open')
+      .on(table.businessId)
+      .where(sql`status = 'open' AND business_id IS NOT NULL`),
   ],
 );
 

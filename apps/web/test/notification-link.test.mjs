@@ -145,6 +145,16 @@ test('a bank decision opens the bank section of that organisation', () => {
     });
 });
 
+test('a decision on a business’s bank opens that business’s bank account', () => {
+  for (const kind of ['business_bank_approved', 'business_bank_refused']) {
+    assert.deepEqual(notificationLink(kind, null, 'biz-1'), {
+      href: '/dashboard/business?business=biz-1#business-bank',
+      label: 'See the bank account',
+    });
+    assert.equal(notificationLink(kind, null, null), null);
+  }
+});
+
 test('a bank decision with no organisation has no link', () => {
   assert.equal(notificationLink('giving_bank_approved', null), null);
   assert.equal(notificationLink('giving_bank_refused', null), null);

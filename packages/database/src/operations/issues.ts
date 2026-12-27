@@ -123,6 +123,7 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   username_take_back_overdue: 'account',
   business_waiting: 'info',
   business_note_reported: 'account',
+  business_bank_name: 'account',
   share_report: 'account',
   balance_below_zero: 'money',
   pro_amount_mismatch: 'money',
@@ -270,6 +271,8 @@ function summaryOf(
       return 'An organisation is waiting to be verified. Check its documents and contact before its giving page goes live.';
     case 'business_note_reported':
       return 'A note a supporter wrote about someone at a business was reported. Read it only through Reveal.';
+    case 'business_bank_name':
+      return 'A business’s bank account name didn’t match the business’s name. Its withdrawals wait until staff approve or refuse it.';
     case 'share_report':
       return 'Someone who works at a business reported it over a share of their tips. The business is never told.';
     case 'balance_below_zero':
@@ -1313,8 +1316,13 @@ export function resolveIssue(
       if (current.status === 'open' && current.kind === 'collect_same_bank')
         throw new OperationError('INVALID_INPUT', 'use_same_bank_clear');
       // Spec 2026-12-09 §3.4: a bank-name review is decided only by staff approving it (a second
-      // person) or refusing it. Closed here, its `bank_name` hold would stay with no way out.
-      if (current.status === 'open' && current.kind === 'collect_bank_name')
+      // person) or refusing it. Closed here, its `bank_name` hold would stay with no way out, or a
+      // business's withdrawals would stay held with nothing in the inbox to say so.
+      if (
+        current.status === 'open' &&
+        (current.kind === 'collect_bank_name' ||
+          current.kind === 'business_bank_name')
+      )
         throw new OperationError('INVALID_INPUT', 'use_bank_name_decide');
       // Releasing a freeze sends the next withdrawal to the current bank, which may be the thief's.
       const takeover = current.kind === 'account_takeover_reported';

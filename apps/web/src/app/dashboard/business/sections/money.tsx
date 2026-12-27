@@ -242,7 +242,10 @@ export function MoneyCard({ business }: { business: BusinessDetail }) {
       <GetPaidCard
         destinationPath={`${base}/payout-destination`}
         anchor="business-bank"
-        intro="The business’s own bank account its withdrawals go to. Changing it takes a code from your email."
+        intro="The business’s own bank account its withdrawals go to, in the business’s name. Changing it takes a code from your email, and withdrawals wait 24 hours after a change."
+        nameFromBank
+        bankWord={state.bankWord}
+        onSaved={() => void money.load()}
       />
     </div>
   );
