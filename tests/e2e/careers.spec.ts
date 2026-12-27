@@ -1,5 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { expectAccessible, fitsViewport } from './helpers';
+import { redesignOn } from './redesign-preview';
 import {
+  closedWords,
   isOpen,
   longDate,
   mailtoHref,
@@ -203,6 +206,63 @@ test('a closed role (the day after its closing date) hides How to apply and the 
     page.getByRole('link', { name: 'Apply by email' }).first(),
   ).toBeVisible();
 });
+
+/** Photos for a review only when GIVE_SCREENS names a folder; never a baseline, never in CI. */
+async function photos(page: Page, name: string) {
+  const dir = process.env.GIVE_SCREENS;
+  if (!dir) return;
+  const was = page.viewportSize()!;
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.screenshot({
+      path: `${dir}/${name.replace(/\W+/g, '-')}-${width}.png`,
+      animations: 'disabled',
+    });
+  }
+  await page.setViewportSize(was);
+}
+
+for (const look of ['today’s look', 'the home page’s look'] as const)
+  test(`a filled role stays listed, says the interviews are done and takes no applications (${look})`, async ({
+    page,
+    context,
+  }) => {
+    const filled = ROLES.filter((r) => r.filled);
+    test.skip(!filled.length, 'No role is marked as filled.');
+    // Still, so nothing is checked halfway through arriving.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    if (look === 'the home page’s look') await redesignOn(context);
+    for (const r of filled) {
+      await page.goto('/careers');
+      const row = page
+        .getByRole('list', { name: 'Filled roles' })
+        .getByRole('listitem')
+        .filter({
+          has: page.getByRole('heading', { name: r.title, exact: true }),
+        });
+      await expect(row).toContainText(closedWords(r));
+      await expect(page.locator('main:visible')).not.toContainText(
+        longDate(r.interviewsBegin),
+      );
+      await expectAccessible(page);
+      expect(await fitsViewport(page)).toBe(true);
+      await photos(page, `careers-${look.slice(0, 5)}`);
+      await row.getByRole('link').click();
+      await expect(page).toHaveURL(new RegExp(`/careers/${r.slug}$`));
+      await expect(page.locator('main:visible')).toContainText(closedWords(r));
+      await expect(page.locator('.role-meta:visible')).toContainText(
+        'InterviewsDone',
+      );
+      await expect(
+        page.getByRole('link', { name: 'Apply by email' }),
+      ).toHaveCount(0);
+      await expect(
+        page.locator('script[type="application/ld+json"]'),
+      ).toHaveCount(0);
+      await expectAccessible(page);
+      await photos(page, `role-${look.slice(0, 5)}`);
+    }
+  });
 
 test('an unknown role is the not-found page', async ({ page }) => {
   // As with an unknown handle, the page streams after its first bytes, so the status is 200; what
