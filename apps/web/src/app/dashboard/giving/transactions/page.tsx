@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { PosterGivingTransactions } from '@/components/dashboard-poster/giving/poster-giving-transactions';
-import { RedesignGiftAddress } from '@/components/dashboard-redesign/giving-addresses';
+import { RedesignGivingAddress } from '@/components/dashboard-redesign/giving-addresses';
 import { RedesignOr } from '@/components/dashboard-redesign/redesign-or';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
@@ -38,7 +38,7 @@ async function GivingTransactionsPage() {
     <Suspense>
       {redesign ? (
         <RedesignOr today={today}>
-          <RedesignGiftAddress />
+          <RedesignGivingAddress part="gifts" />
         </RedesignOr>
       ) : (
         today

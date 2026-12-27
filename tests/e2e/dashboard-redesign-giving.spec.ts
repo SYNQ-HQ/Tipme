@@ -315,6 +315,8 @@ test('a notice opens its own organisation and part, from the very page it is par
 }, testInfo) => {
   const { userId } = await running(page, testInfo);
   const other = await seedOrganisation({ owner: userId, name: 'Hope House' });
+  // Without one, the notice's address opens the bank form over the page.
+  await seedOrganisationBank(other.organisationId);
   await page.route('**/v1/me/notifications*', (route) =>
     route.fulfill({
       json: {

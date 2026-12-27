@@ -1,4 +1,14 @@
-# Current handoff: the redesigned Giving, step 3 (27 December 2026)
+# Current handoff: the redesigned Giving, step 4 (27 December 2026)
+
+- Branch `feat/giving-redesign-money`, on top of step 3; PR into `dev`, not merged. `giving-money.tsx` is the page, `giving-withdraw.tsx` the withdrawal, `giving-bank.tsx` the bank form; words and checks said while typing are in `lib/redesign-giving-money.ts`.
+- `useGivingSettlement`, `useWithdrawSheet` and `useSettlementBank` still do every read, check and request. Two additions, neither used by today's page: `mayWithdrawKnown` (an HQ admin's answer has come) and `unsure` (a withdrawal's answer never came).
+- `#bank` opens the bank form when there is no bank yet; closing it leaves `#money`. The notice above the parts doesn't ask for the bank on Money, which asks itself.
+- A withdrawal whose answer never came keeps its key and amount (`askingRef` in `giving-money.tsx`) after the sheet closes: the same amount again is the same request, until the list has it. A page reload loses it, as today.
+- "Your bank is being set up" doesn't hide Withdraw: another of the organisation's accounts may be ready, and the quote decides.
+- Parts stay in the page behind one another, so `giving.tsx` closes any sheet left open in a part that goes out of sight; an open one would hold the whole page.
+- The API doesn't say which bank an earlier withdrawal went to, nor when what is on its way was sent, so neither is shown.
+
+# Earlier handoff: the redesigned Giving, step 3 (27 December 2026)
 
 - Branch `feat/giving-redesign-gifts`, on top of step 2; PR into `dev`, not merged. `giving-gifts.tsx` is the list, `giving-gift.tsx` one gift over it, `giving-receipt.tsx` the receipt on today's paper (`GiftReceiptPaper`); words, days, filters and steps are in `lib/redesign-giving-gifts.ts`.
 - `use-address-sheet.ts` keeps an open sheet in the address, so Back closes it. One tip (`use-open-tip.ts`) and one gift share it. It closes only while the address still names that sheet: a page left by a link closes its sheet late.

@@ -27,6 +27,9 @@ const lower = readFileSync(join(src, LOWER), 'utf8');
 const REDESIGN = 'lib/redesign-withdraw.ts';
 const REDESIGN_PAGE = 'components/dashboard-redesign/withdraw.tsx';
 const REDESIGN_LIST = 'components/dashboard-redesign/withdraw-history.tsx';
+// The redesigned Giving Money (27 Dec 2026): only for a withdrawal that came back, whole or in part
+// (redesign-giving-money.test.mjs).
+const GIVING = 'lib/redesign-giving-money.ts';
 
 function sourceFiles(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -59,6 +62,7 @@ test('“back in your balance” appears only on Withdraw and in the design-syst
         LOWER,
         REDESIGN,
         REDESIGN_LIST,
+        GIVING,
         'app/design-system/states-specimen.tsx',
       ].includes(path),
       `${path} says “back in your balance”`,

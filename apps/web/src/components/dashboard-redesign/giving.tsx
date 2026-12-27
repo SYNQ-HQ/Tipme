@@ -39,6 +39,7 @@ import {
 import { GiftSheet, useOpenGift } from './giving-gift';
 import { GiftButton, GivingGifts, seesBranches } from './giving-gifts';
 import { GivingGiven } from './giving-given';
+import { GivingMoney } from './giving-money';
 import { GivingNotices } from './giving-notices';
 import {
   useAnyGifts,
@@ -347,6 +348,8 @@ function Open({
   const title = (which: GivingPart) =>
     parts.find((entry) => entry.id === which)!.title;
   const top = wide || !part;
+  // Money says what the bank needs itself.
+  const bankSays = notice === 'bank' || notice === 'naming';
   const says = roleLine(role);
 
   return (
@@ -399,7 +402,7 @@ function Open({
           </div>
         </>
       )}
-      {top && (
+      {top && !(part === 'money' && bankSays) && (
         <GivingNotices
           notice={notice}
           organisation={organisation}
@@ -467,6 +470,8 @@ function Open({
                 bank={bank}
                 onChange={onChange}
                 onGift={gift.open}
+                toBank={hash === '#bank'}
+                shown={which === part}
                 onShare={status === 'pending' ? undefined : () => void share()}
               />
             </section>
@@ -520,11 +525,16 @@ type OpenGift = ReturnType<typeof useOpenGift>['open'];
 function Part({
   part,
   onGift,
+  toBank,
+  shown,
   onShare,
   ...handles
 }: SectionHandles & {
   part: GivingPart;
   onGift: OpenGift;
+  /** The address asks for the bank itself. */
+  toBank: boolean;
+  shown: boolean;
   onShare?: () => void;
 }) {
   const { organisation } = handles;
@@ -552,6 +562,15 @@ function Part({
       />
     );
   if (part === 'given') return <GivingGiven organisation={organisation} />;
+  if (part === 'money')
+    return (
+      <GivingMoney
+        organisation={organisation}
+        bank={handles.bank}
+        toBank={toBank}
+        shown={shown}
+      />
+    );
   return <GivingToday part={part} {...handles} />;
 }
 
