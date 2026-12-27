@@ -90,6 +90,8 @@ export interface PayState {
   refused: boolean;
   /** Cancelling, or checking after a lost connection. */
   busy: boolean;
+  /** Leaving for the partner's own page: ready to be pressed, or on its way. */
+  away: 'ready' | 'going' | null;
 }
 
 /** Kept in this tab so a reload knows what was under way. Says nothing private. */
@@ -97,6 +99,11 @@ export type PayFlag = 'transfer' | 'accepted';
 
 export interface PayFlowDeps<C extends PartnerCheckout = PartnerCheckout> {
   tipId: string;
+  /**
+   * The page says what a refund keeps back, so before leaving for the partner's own page it stays
+   * until the person presses (`leave`), when there is something to say.
+   */
+  waits?: boolean | undefined;
   readPayment(): Promise<ApiResult<TipPaymentView>>;
   openPayment(ui: 'embedded' | 'hosted'): Promise<ApiResult<TipPaymentOpened>>;
   readStatus(): Promise<ApiResult<{ state: TipStatusState }>>;
@@ -174,6 +181,7 @@ const START: PayState = {
   transfer: null,
   refused: false,
   busy: false,
+  away: null,
 };
 
 export type PayFlow = ReturnType<typeof createPayFlow>;
@@ -190,6 +198,8 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
   let queue: Promise<void> = Promise.resolve();
   let sawProcessing = false;
   let leaving = false;
+  /** The partner's own page, once known, while this one waits to be pressed. */
+  let awayUrl: string | null = null;
   const timers = new Map<string, unknown>();
 
   const set = (patch: Partial<PayState>) => {
@@ -356,11 +366,18 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
     return null;
   };
 
+  const leave = () => {
+    if (leaving || awayUrl === null) return;
+    leaving = true;
+    set({ away: 'going' });
+    deps.replace(awayUrl);
+  };
+
   const away = (url: string) => {
     if (leaving) return;
-    leaving = true;
-    to('fallback');
-    deps.replace(url);
+    awayUrl = url;
+    to('fallback', { away: 'ready' });
+    if (!deps.waits || !state.view?.refundFeeMinor) leave();
   };
 
   /** The form can't be used here: the partner's own page, the same tip and amount. */
@@ -378,6 +395,7 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
     quiet();
     checkout = null;
     leaving = false;
+    awayUrl = null;
     queue = Promise.resolve();
     state = { ...START };
     if (!known) return to('key');
@@ -702,6 +720,8 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
     },
     change,
     check,
+    /** The person presses to go to the partner's own page. */
+    leave,
     offline: lost,
     backOnline: () => void check(),
     /** The tab is looked at again: it may have been paid in another one. */

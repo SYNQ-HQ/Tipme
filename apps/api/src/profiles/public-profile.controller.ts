@@ -30,6 +30,7 @@ import {
   featureOn,
 } from '@tipme/database';
 import { liveCheckoutOpenFor } from '@tipme/payments';
+import { CheckoutService } from '../checkout/checkout.service.js';
 import { tipReadiness } from '../checkout/collection-mode.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
@@ -44,6 +45,8 @@ export class PublicProfileController {
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(API_CONFIG) private readonly config: ApiConfig,
     @Inject(FeatureFlags) private readonly flags: FeatureFlags,
+    @Inject(CheckoutService)
+    private readonly checkout: Pick<CheckoutService, 'refundFeeBps'>,
   ) {}
 
   /**
@@ -64,6 +67,7 @@ export class PublicProfileController {
       recognition: await featureOn(this.database.db, 'supporter_recognition'),
       studio: await featureOn(this.database.db, 'page_studio'),
       ...tipReadiness(this.database.db, this.config.PAYMENT_PROVIDER),
+      refundFeeBps: (profileId) => this.checkout.refundFeeBps(profileId),
     });
     if (page)
       return {

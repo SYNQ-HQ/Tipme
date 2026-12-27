@@ -29,6 +29,7 @@ import {
   featureOn,
   previewCollectionMode,
   screenCollectionMode,
+  tipFeeBpsNow,
   tipStatusView,
   guarded,
   type QuoteApp,
@@ -402,6 +403,18 @@ export class CheckoutService {
     );
   }
 
+  /**
+   * TipMe's fee on a tip to this page, for the page to say before paying (`refundFeeBps`): null when
+   * TipMe's own payment page will say it in naira, or when no fee is taken.
+   */
+  async refundFeeBps(profileId: string): Promise<number | null> {
+    if (await this.paysOnOwnPage(profileId)) return null;
+    return tipFeeBpsNow(this.database.db, {
+      profileId,
+      activeProvider: this.config.PAYMENT_PROVIDER,
+    });
+  }
+
   /** What TipMe's own payment page shows. The caller has checked the receipt token. */
   async payment(tipId: string): Promise<TipPaymentView> {
     const { db } = this.database;
@@ -441,6 +454,8 @@ export class CheckoutService {
           return { open: true, ui: null, expiresAt: null };
         },
       );
+    // TipMe's whole fee on the tip: what a refund gives back is the rest (tipRefundParts).
+    const refundFeeMinor = quote.platformFeeMinor + quote.providerFeeMinor;
     return {
       state: view.state,
       recipient: view.recipient,
@@ -455,6 +470,9 @@ export class CheckoutService {
           }
         : {}),
       totalMinor: quote.payerTotalMinor.toString(),
+      ...(refundFeeMinor > 0n
+        ? { refundFeeMinor: refundFeeMinor.toString() }
+        : {}),
       supporterLabel: tip.supporterLabel,
       methods: await this.methodsOf(quote),
       ...(back ? { returnHost: back.host, returnUrl: back.url } : {}),

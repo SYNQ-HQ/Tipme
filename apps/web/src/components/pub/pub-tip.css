@@ -281,6 +281,11 @@
   line-height: 1.5;
   text-align: center;
 }
+.pub-bar > p > b {
+  display: block;
+  color: var(--pub-card-ink);
+  font-weight: 700;
+}
 .pub-bar .pilot-notice a {
   color: inherit;
 }

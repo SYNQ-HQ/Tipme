@@ -45,6 +45,7 @@ const LOADING: PayState = {
   transfer: null,
   refused: false,
   busy: false,
+  away: null,
 };
 const never = () => () => undefined;
 const flagKey = (tipId: string) => `tipme.pay.${tipId}`;
@@ -58,7 +59,11 @@ async function appear<T>(read: () => T | null | undefined): Promise<T> {
   }
 }
 
-function usePayFlow(tipId: string, root: RefObject<HTMLDivElement | null>) {
+function usePayFlow(
+  tipId: string,
+  root: RefObject<HTMLDivElement | null>,
+  waits: boolean,
+) {
   const [flow, setFlow] = useState<PayFlow | null>(null);
   const state = useSyncExternalStore(
     flow?.subscribe ?? never,
@@ -82,6 +87,7 @@ function usePayFlow(tipId: string, root: RefObject<HTMLDivElement | null>) {
     };
     const made = createPayFlow<PageCheckout>({
       tipId,
+      waits,
       readPayment: () => tipPayment(tipId, own),
       openPayment: (ui) => openTipPayment(tipId, own, ui),
       readStatus: () => tipStatus(tipId, own),
@@ -150,15 +156,18 @@ function usePayFlow(tipId: string, root: RefObject<HTMLDivElement | null>) {
       removeEventListener('online', made.backOnline);
       removeEventListener('pageshow', restored);
     };
-  }, [tipId, root]);
+  }, [tipId, root, waits]);
   return { flow, state };
 }
 
-/** The payment of this address: its state, and `root`, where the partner's places are drawn. */
-export function usePayPage() {
+/**
+ * The payment of this address: its state, and `root`, where the partner's places are drawn. `waits`:
+ * the page has something to say before it leaves for the partner's own page (`flow.leave`).
+ */
+export function usePayPage({ waits = false }: { waits?: boolean } = {}) {
   const { tipId } = useParams<{ tipId: string }>();
   const root = useRef<HTMLDivElement>(null);
-  const { flow, state } = usePayFlow(tipId, root);
+  const { flow, state } = usePayFlow(tipId, root, waits);
   const { stage } = state;
 
   // A new step says its own heading; within one card the first screen is left alone.

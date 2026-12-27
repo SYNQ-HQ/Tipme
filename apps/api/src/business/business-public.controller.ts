@@ -28,6 +28,7 @@ import {
   type PublicReadOptions,
 } from '@tipme/database';
 import { liveCheckoutOpenFor } from '@tipme/payments';
+import { CheckoutService } from '../checkout/checkout.service.js';
 import { tipReadiness } from '../checkout/collection-mode.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
@@ -47,6 +48,8 @@ export class BusinessPublicController {
   constructor(
     @Inject(DatabaseProvider) private readonly database: DatabaseProvider,
     @Inject(API_CONFIG) private readonly config: ApiConfig,
+    @Inject(CheckoutService)
+    private readonly checkout: Pick<CheckoutService, 'refundFeeBps'>,
   ) {}
 
   /**
@@ -59,6 +62,7 @@ export class BusinessPublicController {
     const freeLimitsOn = await businessFreeLimitsOn(this.database.db);
     return {
       ...tipReadiness(this.database.db, this.config.PAYMENT_PROVIDER),
+      refundFeeBps: (profileId) => this.checkout.refundFeeBps(profileId),
       ...(sharesOn ? { sharesOn } : {}),
       ...(freeLimitsOn ? { freeLimitsOn } : {}),
     };

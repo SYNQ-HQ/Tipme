@@ -436,6 +436,7 @@ export interface PublicStaffTipPage {
     | 'acceptingTips'
     | 'plan'
     | 'tippingOpen'
+    | 'refundFeeBps'
   >;
 }
 /**

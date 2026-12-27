@@ -66,6 +66,19 @@
   font-size: 15px;
   font-weight: 700;
 }
+.pub-pay__refund {
+  margin-top: 16px !important;
+  padding: 11px 14px !important;
+  border-radius: 16px;
+  background: var(--pub-soft);
+  color: var(--pub-card-ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.pub-acts > .pub-pay__refund {
+  margin: 0 0 6px !important;
+}
 .pub-pay__only {
   display: flex;
   align-items: center;

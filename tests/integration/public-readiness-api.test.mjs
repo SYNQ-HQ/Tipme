@@ -38,13 +38,18 @@ async function databaseFor(t) {
   return database;
 }
 
+/** What a page says about refunds has its own tests (own-checkout-api, business-public-api). */
+const checkout = { refundFeeBps: async () => null };
 const publicPage = (db, config) =>
-  new PublicProfileController({ db }, config).profile('tobi', {
-    status() {
-      return this;
+  new PublicProfileController({ db }, config, undefined, checkout).profile(
+    'tobi',
+    {
+      status() {
+        return this;
+      },
+      setHeader() {},
     },
-    setHeader() {},
-  });
+  );
 
 test('the public page tells supporters whether the owner can take a tip yet', async (t) => {
   const database = await databaseFor(t);
@@ -368,6 +373,7 @@ test('on the partner, a business staff page lists a You collect member and shows
   const controller = new BusinessPublicController(
     { db: database.db },
     bachsConfig,
+    checkout,
   );
   const read = async () => {
     const staff = await controller.staff(business.slug, 'vi', 'tobi');
@@ -409,7 +415,11 @@ test('with live payments held, the public page and a business staff page say tip
     PAYMENT_PROVIDER: 'mock',
     WEB_ORIGIN: 'http://127.0.0.1:3000',
   };
-  const staff = new BusinessPublicController({ db: database.db }, mock);
+  const staff = new BusinessPublicController(
+    { db: database.db },
+    mock,
+    checkout,
+  );
   const read = async () => [
     (await publicPage(database.db, mock)).data.tippingOpen,
     (await staff.staff(business.slug, 'vi', 'tobi')).data.profile.tippingOpen,
