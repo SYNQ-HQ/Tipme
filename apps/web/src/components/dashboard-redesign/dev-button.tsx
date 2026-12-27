@@ -61,8 +61,11 @@ const NOTES: Record<How, string> = {
   qr: '',
 };
 
-/** A tip button for any website. No keys, and no Test: it opens the real tip page. */
-export function DevButton() {
+/**
+ * A tip button for any website. No keys, and no Test: it opens the real tip page. `freshCard`: whether websites show the redesigned card now
+ * (public_redesign), as the page read it.
+ */
+export function DevButton({ freshCard = false }: { freshCard?: boolean }) {
   const params = useSearchParams();
   const asked = HOWS.find(([id]) => id === params.get('tab'))?.[0];
   return (
@@ -77,13 +80,13 @@ export function DevButton() {
         ) : undefined
       }
     >
-      {() => <Ready start={asked ?? 'script'} />}
+      {() => <Ready start={asked ?? 'script'} freshCard={freshCard} />}
     </RedesignDevelopers>
   );
 }
 
 /** A button needs a page people can open; whether it takes tips now is read as a supporter would. */
-function Ready({ start }: { start: How }) {
+function Ready({ start, freshCard }: { start: How; freshCard: boolean }) {
   const { profile } = useRecipient();
   const live = profile.pageState === 'live' && !profile.suspended;
   if (!live)
@@ -100,10 +103,18 @@ function Ready({ start }: { start: How }) {
         </Link>
       </None>
     );
-  return <Paused start={start} handle={profile.handle} />;
+  return <Paused start={start} handle={profile.handle} freshCard={freshCard} />;
 }
 
-function Paused({ start, handle }: { start: How; handle: string }) {
+function Paused({
+  start,
+  handle,
+  freshCard,
+}: {
+  start: How;
+  handle: string;
+  freshCard: boolean;
+}) {
   const payments = usePaymentMode();
   const { value, reload } = useRead(
     useCallback(async (): Promise<SessionResult<PublicProfile>> => {
@@ -143,7 +154,7 @@ function Paused({ start, handle }: { start: How; handle: string }) {
           </div>
         </div>
       )}
-      <Make start={start} />
+      <Make start={start} freshCard={freshCard} />
     </>
   );
 }
@@ -185,7 +196,7 @@ const Part = ({ title, children }: { title: string; children: ReactNode }) => (
   </>
 );
 
-function Make({ start }: { start: How }) {
+function Make({ start, freshCard }: { start: How; freshCard: boolean }) {
   const id = useId();
   const { profile } = useRecipient();
   const options = amountOptions(profile.tipAmounts);
@@ -361,6 +372,7 @@ function Make({ start }: { start: How }) {
                 }
                 tag={null}
                 dark={night}
+                fresh={freshCard}
               />
             ) : style === 'badge' ? (
               <EmbedBadge handle={profile.handle} colour={colour} href={href} />

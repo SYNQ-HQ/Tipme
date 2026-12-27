@@ -1,5 +1,6 @@
 import type { MouseEventHandler, ReactNode } from 'react';
 import type { EmbedColour } from '@tipme/contracts';
+import { Wordmark as Logo } from '@/components/brand';
 
 // The tip button, badge and card as a website shows them (public API step 7, board #/button-links
 // B2–B3; styles in app/embed/embed.css). Drawn by the /embed/<handle> page and by the builder's
@@ -90,11 +91,11 @@ export function EmbedButtonOff({ children }: { children: string }) {
   );
 }
 
-export function EmbedFoot() {
+export function EmbedFoot({ fresh = false }: { fresh?: boolean }) {
   return (
     <div className="tw-foot">
       <span>Opens TipMe in a new window.</span>
-      <Wordmark />
+      {fresh ? <Logo className="tw-logo" /> : <Wordmark />}
     </div>
   );
 }
@@ -129,23 +130,33 @@ export function EmbedWho({
   );
 }
 
-/** The inline card's frame; `role` "status" for the thank-you, so it is announced. */
+/**
+ * The inline card's frame; `role` "status" for the thank-you, so it is announced. `fresh` is the
+ * redesigned tip page's look (owner, 27 Dec 2026): the person on lilac, what you do on a white card
+ * inside it. It always fits the frame height people's websites already carry.
+ */
 export function EmbedCard({
   dark,
   status = false,
+  fresh = false,
+  who,
   children,
 }: {
   dark: boolean;
   status?: boolean;
+  fresh?: boolean;
+  /** Who is tipped, when there is somebody. */
+  who?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div
-      className={`tmc${dark ? ' dk' : ''}`}
+      className={`tmc${fresh ? ' tmr' : ''}${dark ? ' dk' : ''}`}
       role={status ? 'status' : undefined}
     >
-      {children}
-      <EmbedFoot />
+      {who}
+      {fresh ? <div className="tw-in">{children}</div> : children}
+      <EmbedFoot fresh={fresh} />
     </div>
   );
 }

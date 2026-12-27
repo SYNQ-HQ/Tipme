@@ -37,6 +37,7 @@ export function EmbedWidget({
   startMinor,
   tag,
   dark,
+  fresh = false,
 }: {
   style: EmbedStyle;
   colour: EmbedColour;
@@ -49,6 +50,8 @@ export function EmbedWidget({
   startMinor: number;
   tag: string | null;
   dark: boolean;
+  /** The redesigned card (public_redesign); the button and badge are the same either way. */
+  fresh?: boolean;
 }) {
   const [chosen, setChosen] = useState(startMinor);
   const [paidMinor, setPaidMinor] = useState<number | null>(null);
@@ -102,8 +105,7 @@ export function EmbedWidget({
   );
   if (paidMinor !== null)
     return (
-      <EmbedCard dark={dark} status>
-        {who}
+      <EmbedCard dark={dark} status fresh={fresh} who={who}>
         <EmbedSay
           big="Thank you."
           line={`Your ${nairaLabel(paidMinor)} tip to ${firstName} went through. Your receipt is in the TipMe window.`}
@@ -117,8 +119,7 @@ export function EmbedWidget({
   // ₦1,000,000 and up: slightly smaller words (13.5 px), so each amount fits its pill at 360 px.
   const long = amountsMinor.some((minor) => nairaLabel(minor).length > 9);
   return (
-    <EmbedCard dark={dark}>
-      {who}
+    <EmbedCard dark={dark} fresh={fresh} who={who}>
       <p className="tw-line">Liked this? Say thanks with a tip.</p>
       <div
         className={`tw-chips${long ? ' long' : ''}`}

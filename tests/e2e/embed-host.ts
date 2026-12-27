@@ -12,16 +12,23 @@ import { API_ORIGIN, WEB_ORIGIN } from './stack';
  */
 export const HOST = 'http://localhost:3999';
 
+/**
+ * A page beside the stack: another origin on the same site, so a frame in it is sent a test's own
+ * cookies (redesign-preview.ts). For looks only: a real website is another site, like HOST.
+ */
+export const BESIDE = 'http://127.0.0.1:3999';
+
 /** Serves `html` as the host site's page at HOST/<path>. */
 export async function hostPage(
   context: BrowserContext,
   html: string,
   path = '/',
+  host = HOST,
 ) {
   // The browser asks before a public site reaches a local address. Here the stack is on
   // 127.0.0.1; a real site loads usetipme.xyz, which is public, so nothing is asked there.
   await context.grantPermissions(['local-network-access']);
-  await context.route(`${HOST}${path}`, (route) =>
+  await context.route(`${host}${path}`, (route) =>
     route.fulfill({
       status: 200,
       contentType: 'text/html; charset=utf-8',

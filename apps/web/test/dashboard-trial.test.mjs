@@ -128,7 +128,10 @@ test('only pages under /dashboard ask who the dashboard is drawn for; every othe
   for (const file of dashboard) assert.match(file, /^app\/dashboard\//);
   const everywhere = using(/getPublicRedesignOn\b/);
   assert.ok(everywhere.length > 10);
-  for (const file of everywhere) assert.doesNotMatch(file, /^app\/dashboard\//);
+  // One dashboard page asks it too: Button & links shows the card other websites get, as they get it.
+  for (const file of everywhere)
+    if (file !== 'app/dashboard/developers/button/page.tsx')
+      assert.doesNotMatch(file, /^app\/dashboard\//);
   // The cookie's name is spelled out nowhere, and read in one place.
   assert.deepEqual(using(/DASHBOARD_TRIAL_COOKIE|tipme_dashboard_trial/), []);
 });
