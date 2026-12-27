@@ -1,4 +1,9 @@
-# Current handoff: the website's other pages (27 December 2026)
+# Current handoff: a closed account's card (27 December 2026)
+
+- Branch `fix/closed-account-card` from `dev`; one PR into `dev`. Closing an account left `pro_auto_renew` on, so the saved card was charged for the next month of Pro. `deleteAccount` now deletes the row, and the renewal sweep skips a closed page, which covers accounts closed before this.
+- Business Pro was already safe: a card is charged only while its owner is still an open owner.
+
+# Earlier handoff: the website's other pages (27 December 2026)
 
 - Branch `feat/site-pages-redesign` from `dev`; one PR into `dev`. `components/site/*`: the frame, menu and footer are Home's own, the pages are new, and every rule in `site.css` sits under `.lp.st`. Each page asks `getPublicRedesignOn()` and draws today's page otherwise.
 - `components/marketing/sheets/site.tsx` imports Home's four sheets in Home's order, then its own. Leave one out and the build splits Home's file in two, and Home downloads more than its budget (`test/route-css.test.mjs`).

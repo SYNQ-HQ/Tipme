@@ -489,7 +489,11 @@ const lockPage = (tx: Tx, profileId: string) =>
     .where(eq(profiles.id, profileId))
     .for('update');
 
-/** The card that renews a page now, read under the page's lock; null once it is off. */
+/** A closed account's card is never charged, even if its row was left behind. */
+const pageStillOpen = sql`EXISTS (SELECT 1 FROM profiles page
+       WHERE page.id = ${proAutoRenew.profileId} AND page.page_state <> 'deleted')`;
+
+/** The card that renews a page now, read under the page's lock; null once it is off or closed. */
 async function cardOfPage(
   tx: Tx,
   profileId: string,
@@ -499,7 +503,7 @@ async function cardOfPage(
   const [row] = await tx
     .select()
     .from(proAutoRenew)
-    .where(eq(proAutoRenew.profileId, profileId));
+    .where(and(eq(proAutoRenew.profileId, profileId), pageStillOpen));
   if (!row?.enabled || row.provider !== providerName) return null;
   const { customerReference, paymentMethodReference } = row;
   return customerReference && paymentMethodReference
@@ -821,6 +825,7 @@ function dueRenewals(
       and(
         when,
         eq(proAutoRenew.enabled, true),
+        pageStillOpen,
         eq(proAutoRenew.provider, input.providerName),
         isNotNull(proAutoRenew.paymentMethodReference),
         sql`NOT EXISTS (SELECT 1 FROM pro_purchases r WHERE r.renews_period_id = ${proPeriods.id})`,
