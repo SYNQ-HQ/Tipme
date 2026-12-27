@@ -66,6 +66,18 @@ export function setReferralCookie(
   });
 }
 
+export function clearReferralCookie(
+  response: Response,
+  config: ApiConfig,
+): void {
+  response.clearCookie(REFERRAL_COOKIE, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    secure: !isLocalHttp(config),
+  });
+}
+
 export function clearSessionCookie(
   response: Response,
   config: ApiConfig,

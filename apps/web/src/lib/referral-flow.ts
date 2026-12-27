@@ -38,6 +38,7 @@ const CONFIG = '/v1/referrals/config';
 const VISIT = '/v1/referrals/visit';
 const PENDING = '/v1/referrals/pending';
 const CHECK = '/v1/referrals/check';
+const FORGET = '/v1/referrals/forget';
 
 const record = (value: unknown): Record<string, unknown> | null =>
   typeof value === 'object' && value !== null
@@ -62,9 +63,15 @@ export async function loadReferralConfig(
     if (!answer.ok)
       return answer.status === 404 ? { state: 'off' } : { state: 'failed' };
     const data = record(answer.data);
-    return data
-      ? { state: 'on', config: { deviceMatch: data['deviceMatch'] === true } }
-      : { state: 'failed' };
+    if (!data) return { state: 'failed' };
+    const saved = data['savedUntil'];
+    return {
+      state: 'on',
+      config: {
+        deviceMatch: data['deviceMatch'] === true,
+        ...(typeof saved === 'string' ? { savedUntil: saved } : {}),
+      },
+    };
   } catch {
     return { state: 'failed' };
   }
@@ -171,6 +178,41 @@ export function referralLinkThrough(
 }
 
 /**
+ * Whether /r/<code> asks before it saves anything (owner, 27 Dec 2026): always, unless referrals are
+ * off or this browser already holds a link. When the settings can't be read it still asks, and Yes
+ * goes through the API's link, which saves the cookie alone.
+ */
+export async function referralQuestion(
+  api: ReferralApi,
+): Promise<{ ask: boolean; config: ReferralConfigAnswer }> {
+  const config = await loadReferralConfig(api);
+  return {
+    ask:
+      config.state === 'failed' ||
+      (config.state === 'on' && !config.config.savedUntil),
+    config,
+  };
+}
+
+/** "Remove it now": true once the server has removed the cookie and this device's marks. */
+export async function forgetReferral({
+  api,
+  config,
+  collect,
+}: {
+  api: ReferralApi;
+  config: ReferralConfig;
+  collect: CollectSignals;
+}): Promise<boolean> {
+  try {
+    const body = config.deviceMatch ? { signals: await collect() } : {};
+    return (await api(FORGET, { method: 'POST', body })).ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The /r/<code> page's work: read the switches; with referrals off (a real 404) just go on;
  * otherwise tell the server about the visit (signals only with device matching on). Only a
  * definite answer (the visit answered ok, or referrals are off) goes straight to `next`. When the
@@ -183,6 +225,7 @@ export async function runReferralVisit({
   code,
   next,
   through,
+  config: known,
   api,
   collect,
   replace,
@@ -192,6 +235,8 @@ export async function runReferralVisit({
   next: string | null | undefined;
   /** The API link for this code and `next` (`referralLinkThrough`). */
   through: string;
+  /** The switches, when the page has already read them to ask. */
+  config?: ReferralConfigAnswer;
   api: ReferralApi;
   collect: CollectSignals;
   replace: (to: string) => void;
@@ -200,7 +245,7 @@ export async function runReferralVisit({
   let definite = false;
   const work = (async () => {
     try {
-      const config = await loadReferralConfig(api);
+      const config = known ?? (await loadReferralConfig(api));
       if (config.state === 'off') {
         definite = true;
         return;

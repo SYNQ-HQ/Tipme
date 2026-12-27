@@ -924,3 +924,11 @@ first, on that request only; nothing is merged or switched on until the owner ha
   person, a fresh code and a written reason are asked exactly where they are today. Light only, as today's admin is.
 - **Careers:** the Business Relationship Manager role is filled (owner, 27 Dec: the interviews were done and people have
   joined). `filled: yes` in a role's file takes away the way to apply and says the interviews are done, in both looks.
+
+## 2026-12-27 — An invite link asks before it is remembered
+
+The owner approved the drawing (review board, batch 16) and said to build it. A design decision, not a legal approval; D-07 stays open.
+
+1. "You opened someone’s invite link. Can we remember it, so they get the credit if you join?", what Yes saves and that No saves nothing, then **Yes, remember it** and **No, don’t**, which look alike. Either one goes on.
+2. The same for every code, so the page never says whether one is real.
+3. A browser that holds one can remove it. On the Privacy page until there is a Cookies page.
