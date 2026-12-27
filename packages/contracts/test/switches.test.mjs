@@ -31,6 +31,8 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'campaign_pages',
     'dashboard_poster',
     'dashboard_redesign',
+    'delete_closed_notes',
+    'delete_expired_records',
     'developer_api',
     'developer_app_fees',
     'developer_test_mode',
@@ -78,6 +80,8 @@ test('the registered switches, page_studio and refund_fee_return included for th
       key === 'public_redesign' ||
       key === 'ops_redesign' ||
       key === 'getting_started_emails' ||
+      key === 'delete_closed_notes' ||
+      key === 'delete_expired_records' ||
       key === 'withdrawal_pin' ||
       key === 'business_free_limits' ||
       key === 'developer_app_fees'
@@ -501,11 +505,18 @@ test('live_payments is a money switch, seeded on, closed by default, with no var
   assert.doesNotMatch(entry.description, /bachs/i);
 });
 
-test('only live_payments, public_redesign and getting_started_emails close alone, and every switch but live_payments seeds at its default', async () => {
+test('only live_payments, public_redesign, getting_started_emails and the two deletion switches close alone, and every switch but live_payments seeds at its default', async () => {
   const { featureSwitchSeed } = await import('../dist/index.js');
   for (const key of FEATURE_SWITCHES) {
     if (key === 'live_payments') continue;
-    if (!['public_redesign', 'getting_started_emails'].includes(key))
+    if (
+      ![
+        'public_redesign',
+        'getting_started_emails',
+        'delete_closed_notes',
+        'delete_expired_records',
+      ].includes(key)
+    )
       assert.equal(FEATURE_SWITCH_CATALOGUE[key].closesAlone, undefined, key);
     assert.equal(
       featureSwitchSeed(key),
@@ -615,20 +626,28 @@ test('ops_redesign is its own switch, off by default, moves no money, and one pe
   assert.match(entry.description, /Nobody else/);
 });
 
-test('a second person: money switches, and public_redesign and getting_started_emails to turn on only', async () => {
+test('a second person: money switches, and public_redesign, getting_started_emails and the two deletion switches to turn on only', async () => {
   const { featureSwitchNeedsSecondPerson: needs } =
     await import('../dist/index.js');
   assert.equal(needs('public_redesign', true), true);
   assert.equal(needs('public_redesign', false), false);
   assert.equal(needs('getting_started_emails', true), true);
   assert.equal(needs('getting_started_emails', false), false);
+  assert.equal(needs('delete_closed_notes', true), true);
+  assert.equal(needs('delete_closed_notes', false), false);
+  assert.equal(needs('delete_expired_records', true), true);
+  assert.equal(needs('delete_expired_records', false), false);
   assert.equal(needs('live_payments', true), true);
   assert.equal(needs('live_payments', false), false);
   for (const key of FEATURE_SWITCHES) {
     if (
-      ['public_redesign', 'getting_started_emails', 'live_payments'].includes(
-        key,
-      )
+      [
+        'public_redesign',
+        'getting_started_emails',
+        'delete_closed_notes',
+        'delete_expired_records',
+        'live_payments',
+      ].includes(key)
     )
       continue;
     const { money } = FEATURE_SWITCH_CATALOGUE[key];
@@ -655,6 +674,26 @@ test('getting_started_emails is off by default, moves no money, and says who it 
     /Off, none is sent/,
   ])
     assert.match(entry.description, words);
+});
+
+// Deleting old data (owner, 27 Dec 2026): nothing brings it back, so turning either on takes a second
+// person, and stopping takes one. Off everywhere until a lawyer has answered.
+test('the two deletion switches are off by default, move no money, and say it cannot be undone', () => {
+  for (const [key, label] of [
+    ['delete_closed_notes', 'Delete notes when an account closes'],
+    ['delete_expired_records', 'Delete records when their time is up'],
+  ]) {
+    const entry = FEATURE_SWITCH_CATALOGUE[key];
+    assert.equal(entry.label, label);
+    assert.equal(entry.money, false);
+    assert.equal(entry.secondPerson, true);
+    assert.equal(entry.closesAlone, true);
+    assert.equal(entry.default, false);
+    assert.equal(entry.seed, undefined);
+    assert.equal(entry.env, null);
+    assert.match(entry.description, /can’t be undone/);
+    assert.match(entry.description, /lawyer/);
+  }
 });
 
 // The withdrawal PIN (owner, 24 Dec 2026; ADR-0017).

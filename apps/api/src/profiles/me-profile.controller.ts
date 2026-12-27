@@ -315,6 +315,7 @@ export class MeProfileController {
     const { handle } = await deleteAccount(this.database.db, {
       sealing: this.sealing,
       userId: auth.userId,
+      deleteNotes: await featureOn(this.database.db, 'delete_closed_notes'),
       ...(this.photos ? { photos: this.photos } : {}),
     });
     this.revalidator.revalidate(handle);

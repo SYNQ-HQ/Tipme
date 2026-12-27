@@ -94,6 +94,7 @@ import { mailOwner } from './account-mail.js';
 import { legacySocials } from './legacy-socials.js';
 import { proStatusOf, setStaffPro } from './pro-periods.js';
 import { coverWidthsOf, removeObjects } from './page-images.js';
+import { deletePageNotesIn } from './record-retention.js';
 import { erasePageContent, refuseWhileMoneyIsTheirs } from './page-erase.js';
 import { wipeAccountNamesIn } from './bank-account-names.js';
 
@@ -1164,6 +1165,8 @@ export function deleteAccount(
      * doesn't block deletion (nothing is unbooked), and nobody is emailed.
      */
     rehearsalCleanup?: boolean;
+    /** Delete the notes supporters sent with their tips too (`delete_closed_notes`); the tips stay. */
+    deleteNotes?: boolean;
   },
 ): Promise<{ handle: string }> {
   const now = input.now ?? new Date();
@@ -1230,6 +1233,7 @@ export function deleteAccount(
         // The bank holder's name is the person's own: it goes with the account. The bank rows stay
         // for the payouts that name them.
         await wipeAccountNamesIn(tx, row.id);
+        if (input.deleteNotes) await deletePageNotesIn(tx, row.id);
         await tx
           .update(profiles)
           .set({
