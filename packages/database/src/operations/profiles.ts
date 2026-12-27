@@ -58,6 +58,7 @@ import {
   emailRecoveries,
   mailPreferences,
   phoneRecoveries,
+  proAutoRenew,
   profiles,
   sessions,
   emailCodeLockouts,
@@ -1233,6 +1234,8 @@ export function deleteAccount(
         // The bank holder's name is the person's own: it goes with the account. The bank rows stay
         // for the payouts that name them.
         await wipeAccountNamesIn(tx, row.id);
+        // The card saved for Pro is forgotten, so a closed account is never charged for another month.
+        await tx.delete(proAutoRenew).where(eq(proAutoRenew.profileId, row.id));
         if (input.deleteNotes) await deletePageNotesIn(tx, row.id);
         await tx
           .update(profiles)
