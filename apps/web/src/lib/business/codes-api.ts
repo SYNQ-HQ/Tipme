@@ -37,16 +37,17 @@ export function useWebOrigin(): string {
 export async function downloadCanvas(
   canvas: HTMLCanvasElement,
   filename: string,
-): Promise<void> {
+): Promise<boolean> {
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, 'image/png'),
   );
-  if (!blob) return;
+  if (!blob) return false;
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
   link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  return true;
 }
 
 // One load per logo for the page's life: the previews, the download and the print share it.

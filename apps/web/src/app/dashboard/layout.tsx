@@ -122,6 +122,7 @@ import '@/components/dashboard-redesign/dashboard-redesign-extras.css';
 import '@/components/dashboard-redesign/dashboard-redesign-work.css';
 import '@/components/dashboard-redesign/dashboard-redesign-business.css';
 import '@/components/dashboard-redesign/dashboard-redesign-giving.css';
+import '@/components/dashboard-redesign/dashboard-redesign-giving-lists.css';
 import '@/components/dashboard-redesign/dashboard-redesign-codes.css';
 import '@/components/dashboard-redesign/dashboard-redesign-developers.css';
 

@@ -240,7 +240,14 @@ export async function loadGivingCodes(
           : null;
         return branchSlug === undefined
           ? []
-          : [{ slug: category.slug, name: category.name, branchSlug }];
+          : [
+              {
+                slug: category.slug,
+                name: category.name,
+                icon: category.icon,
+                branchSlug,
+              },
+            ];
       }),
   );
   if (organisation.role !== 'branch_admin') return codes;

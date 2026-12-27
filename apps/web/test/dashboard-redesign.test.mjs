@@ -107,6 +107,7 @@ test('Giving is rebuilt, and a login that only runs an organisation has it too',
       '/gifts/abc',
       '/gifts/abc/receipt',
       '/register',
+      '/codes/print',
     ])
       assert.equal(
         drawsRedesign({
@@ -124,6 +125,7 @@ test('screens nobody has approved are never on the rebuilt list', () => {
     '/dashboard/business/other',
     '/dashboard/business/codes',
     '/dashboard/giving/gifts',
+    '/dashboard/giving/codes',
     '/dashboard/giving/register/other',
     '/dashboard/developers/other',
     '/dashboard/welcome/other',

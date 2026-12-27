@@ -1,4 +1,14 @@
-# Current handoff: the redesigned Giving, step 6 (27 December 2026)
+# Current handoff: the redesigned Giving, step 7 (27 December 2026)
+
+- Branch `feat/giving-redesign-lists`, on top of step 6; PR into `dev`. `giving-cats.tsx`, `giving-branches.tsx`, `giving-codes.tsx` with `giving-codes-print.tsx`, and `giving-people.tsx`; what they share is in `giving-list-parts.tsx`, words and rules in `lib/redesign-giving-lists.ts`.
+- Today's hooks do the reads. With `{ keep: true }`, which only the redesign passes, a later read that fails leaves the list on screen, and a first one fails if the branches can't be read (today's pages show none).
+- Each part is read again when it is shown again and after each change, so an earlier read still on its way can't put the old list back.
+- A sheet is dropped as soon as its part goes out of sight, also when a late answer asks for one: opened there it would show nothing and take every tap.
+- The one-time invitation link is only in the sheet that made it. What Copy says is in that sheet too, since the page's own line is behind it.
+- While paused, purposes and branches can't be changed, but someone can be removed, stopped from withdrawing, or have an invitation cancelled, as the API allows.
+- `drawGivingSign` (`lib/redesign-sign.ts`) gives a long branch and purpose three lines. `drawLogo` came out of the place sign, which draws as before.
+
+# Earlier handoff: the redesigned Giving, step 6 (27 December 2026)
 
 - Branch `feat/giving-redesign-details`, on top of step 5; PR into `dev`. `giving-details.tsx` is the list and the pages inside it, `giving-profile.tsx` the picture, words and contact, `giving-look.tsx` the look, `giving-asks.tsx` what people are asked, `giving-route.tsx` how gifts reach them; words are in `lib/redesign-giving-details.ts`.
 - Today's hooks still do the reads and saves, except what people are asked: `use-giving-asks.ts` sends each switch on its own and the amounts on theirs, one request at a time (`useInTurn`), because each answer is the whole organisation and an older one arriving last would put old values back.

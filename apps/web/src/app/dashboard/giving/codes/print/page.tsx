@@ -2,7 +2,11 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { PosterGivingCodes } from '@/components/dashboard-poster/giving/poster-giving-codes';
+import { RedesignGivingCodes } from '@/components/dashboard-redesign/giving-codes-print';
+import { RedesignOr } from '@/components/dashboard-redesign/redesign-or';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 import { GivingCodesPrintView } from './print-view';
 
 export const metadata: Metadata = { title: GIVING_COPY.setup.codes.printTitle };
@@ -12,19 +16,28 @@ export const metadata: Metadata = { title: GIVING_COPY.setup.codes.printTitle };
 export const instant = false;
 
 /**
- * Print your codes: the poster page while the dashboard_poster switch is on, or for a person on the
- * preview list (the Giving board's G10 on the lilac scene), today's page otherwise. Both call
- * useGivingCodesPrint() and draw the same printed sheets (Sheet), so the reads, the choices and the
- * paper are the same. The switch is read on the server for each request; a failed read is off.
+ * Print your codes: the redesigned page while the dashboard_redesign switch is on, else the poster's
+ * while dashboard_poster is on, or for a person on the preview list (the Giving board's G10 on the
+ * lilac scene), else the first one. All call useGivingCodesPrint(), so the reads and the choice of
+ * codes are the same. Each switch is read on the server for each request; a failed read is off.
  */
-export default async function GivingCodesPrintPage() {
+async function GivingCodesPrintPage() {
+  const [redesign, poster] = await Promise.all([
+    getDashboardRedesignOn(),
+    getDashboardPosterOn(),
+  ]);
+  const today = poster ? <PosterGivingCodes /> : <GivingCodesPrintView />;
   return (
     <Suspense>
-      {(await getDashboardPosterOn()) ? (
-        <PosterGivingCodes />
+      {redesign ? (
+        <RedesignOr today={today}>
+          <RedesignGivingCodes />
+        </RedesignOr>
       ) : (
-        <GivingCodesPrintView />
+        today
       )}
     </Suspense>
   );
 }
+
+export default drawnPage(GivingCodesPrintPage);

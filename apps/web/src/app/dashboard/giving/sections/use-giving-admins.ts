@@ -37,7 +37,14 @@ type Loaded = {
   branches: GivingBranchRow[];
 };
 
-export function useGivingAdmins(organisation: GivingOrganisationDetail) {
+export function useGivingAdmins(
+  organisation: GivingOrganisationDetail,
+  /**
+   * The redesign reads again behind what is shown: a later read that fails leaves it there, and a
+   * first one needs the branches too, or none would be told as fact.
+   */
+  { keep = false } = {},
+) {
   const id = useId();
   const pro = organisation.plan === 'pro';
   const [loaded, setLoaded] = useState<Loaded | null | undefined>(undefined);
@@ -61,6 +68,8 @@ export function useGivingAdmins(organisation: GivingOrganisationDetail) {
       listGivingBranches(organisation.id),
     ]).then(([admins, invitations, branches]) => {
       if (!live) return;
+      if (keep && !(admins.ok && invitations.ok && branches.ok))
+        return setLoaded((shown) => shown ?? null);
       setLoaded(
         admins.ok && invitations.ok
           ? {
@@ -74,7 +83,7 @@ export function useGivingAdmins(organisation: GivingOrganisationDetail) {
     return () => {
       live = false;
     };
-  }, [organisation.id, attempt]);
+  }, [organisation.id, attempt, keep]);
 
   const branchName = (branch?: string) =>
     loaded?.branches.find((entry) => entry.id === branch)?.name ?? '';
