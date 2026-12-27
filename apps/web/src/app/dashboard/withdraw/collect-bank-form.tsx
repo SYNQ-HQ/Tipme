@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type {
   CollectBankAddResponse,
@@ -112,20 +112,15 @@ export function CollectBankForm({
   // A refusal the person can recover from, on a slip under the form.
   const [error, setError] = useState('');
   const [resent, setResent] = useState(false);
-  // What the last add answered, with the latest read shown when it answered: kept only until the
-  // page's next read arrives, which always wins. usePanel drops a read started before the add's own
-  // re-read, so a newer read is never older than the answer.
+  // What the last add answered, over the read it was first drawn with: kept only until the page's
+  // next read arrives, which always wins. usePanel drops a read started before the add's own re-read,
+  // so a newer read is never older than the answer. `over` is null until that first draw, not the
+  // read last drawn when the answer came: a read answered in the same instant is drawn with it, and
+  // is older than it, never newer (re-review N1; 27 Dec 2026).
   const [added, setAdded] = useState<{
     state: CollectBankState;
-    over: object;
+    over: object | null;
   } | null>(null);
-  // The latest status read the page has shown, for pinning the add's answer when it arrives: a read
-  // answered while the add was on its way is older than the answer, never newer (re-review N1).
-  const latestRead = useRef(read);
-  // Before paint, not after: an answer can't arrive between a read's commit and this (R2-M1).
-  useLayoutEffect(() => {
-    latestRead.current = read;
-  }, [read]);
   // One request per tap: a second tap while one is on its way does nothing.
   const inFlight = useRef(false);
   const [checkingAgain, setCheckingAgain] = useState(false);
@@ -148,7 +143,8 @@ export function CollectBankForm({
       ?.focus();
   }, [refused]);
 
-  if (added && read !== added.over) {
+  if (added && added.over === null) setAdded({ ...added, over: read });
+  else if (added && read !== added.over) {
     setAdded(null);
     // Answered as being checked, and now no bank at all: our payment partner refused it, and a
     // refused bank is never kept. Said at the account number, as a mismatch at the add is.
@@ -295,7 +291,7 @@ export function CollectBankForm({
       },
     );
     if (result.ok) {
-      setAdded({ state: result.data.state, over: latestRead.current });
+      setAdded({ state: result.data.state, over: null });
       window.dispatchEvent(new Event(COLLECT_BANK_CHANGED));
       onAdded(result.data.state);
       return;

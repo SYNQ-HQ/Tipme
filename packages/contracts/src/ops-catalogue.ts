@@ -678,6 +678,8 @@ export const SERIOUS_ACTIONS = [
   'referral.reassign',
   // You collect bank-name check (spec 2026-12-09): approving a bank name that did not match.
   'collect_bank_name.approve',
+  // The same check on a business's bank (27 Dec 2026).
+  'business_bank_name.approve',
   // Giving phase 2: each slice adds its actions in its own file, never in this list.
   ...GIVING_ROUTE_SERIOUS_ACTIONS,
   ...GIVING_SETTLEMENT_SERIOUS_ACTIONS,
@@ -735,6 +737,8 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'referral.exclude': 'Exclude a referral from the counts',
   'referral.reassign': 'Change who a referral is credited to',
   'collect_bank_name.approve': 'Approve a bank name that didn’t match',
+  'business_bank_name.approve':
+    'Approve a business’s bank account for its bank-name check',
   ...GIVING_ROUTE_SERIOUS_ACTION_WORDS,
   ...GIVING_SETTLEMENT_SERIOUS_ACTION_WORDS,
   ...DEVELOPER_OPS_SERIOUS_ACTION_WORDS,
@@ -785,6 +789,7 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'referral.exclude': 'referrals.manage',
     'referral.reassign': 'referrals.manage',
     'collect_bank_name.approve': 'bank_names.review',
+    'business_bank_name.approve': 'bank_names.review',
     ...GIVING_ROUTE_SERIOUS_ACTION_PERMISSIONS,
     ...GIVING_SETTLEMENT_SERIOUS_ACTION_PERMISSIONS,
     ...DEVELOPER_OPS_SERIOUS_ACTION_PERMISSIONS,

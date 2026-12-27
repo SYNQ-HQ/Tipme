@@ -143,8 +143,8 @@ export function noticeHref(
 export type NoticeIcon = 'tips' | 'withdraw' | 'cal' | 'user2' | 'bell';
 
 export function noticeIcon(kind: string): NoticeIcon {
-  if (kind.startsWith('business_') && kind !== 'business_share_held_back')
-    return 'user2';
   const icon = notifIcon(kind);
+  // A business's money (a share held back, its bank) is the money arrow; the rest is people.
+  if (kind.startsWith('business_') && icon !== 'withdraw') return 'user2';
   return icon === 'heart' ? 'tips' : icon;
 }
