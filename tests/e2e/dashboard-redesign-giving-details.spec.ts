@@ -367,7 +367,12 @@ test('Giving Free: any style can be looked at, and only Classic is theirs', asyn
 test('not verified yet: the page is drawn as it will be, and says when people see it', async ({
   page,
 }, testInfo) => {
-  await running(page, testInfo, { status: 'pending' });
+  await running(page, testInfo, {
+    status: 'pending',
+    plan: 'pro',
+    // Its type is the widest.
+    studioStyle: 'professional',
+  });
   await page.goto('/dashboard/giving#look');
   const at = details(page);
   await expect(
