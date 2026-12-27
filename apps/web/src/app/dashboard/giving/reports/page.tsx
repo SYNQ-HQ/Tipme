@@ -2,7 +2,11 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { PosterGivingReports } from '@/components/dashboard-poster/giving/poster-giving-reports';
+import { RedesignGivingAddress } from '@/components/dashboard-redesign/giving-addresses';
+import { RedesignOr } from '@/components/dashboard-redesign/redesign-or';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
+import { drawnPage } from '@/lib/drawn-page';
 import { GivingReportsView } from './reports-view';
 
 export const metadata: Metadata = {
@@ -14,19 +18,29 @@ export const metadata: Metadata = {
 export const instant = false;
 
 /**
+ * With the dashboard_redesign switch on, the redesigned Giving with this part open; else as before:
  * Reports: the poster Reports while the dashboard_poster switch is on, or for a person on the preview
  * list (the Giving board's G5 on the purple scene), today's page otherwise. Both call
  * useGivingOrganisation() and useGivingReports(), so every period rule, role check and download is
  * the same. The switch is read on the server for each request; a failed read is off.
  */
-export default async function GivingReportsPage() {
+async function GivingReportsPage() {
+  const [redesign, poster] = await Promise.all([
+    getDashboardRedesignOn(),
+    getDashboardPosterOn(),
+  ]);
+  const today = poster ? <PosterGivingReports /> : <GivingReportsView />;
   return (
     <Suspense>
-      {(await getDashboardPosterOn()) ? (
-        <PosterGivingReports />
+      {redesign ? (
+        <RedesignOr today={today}>
+          <RedesignGivingAddress part="reports" />
+        </RedesignOr>
       ) : (
-        <GivingReportsView />
+        today
       )}
     </Suspense>
   );
 }
+
+export default drawnPage(GivingReportsPage);

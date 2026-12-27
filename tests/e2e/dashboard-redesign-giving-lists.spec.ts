@@ -653,6 +653,58 @@ test('inviting by email, then for a branch by a link shown once', async ({
   ]);
 });
 
+test('a link made as they leave, or left on screen, is there on the way back', async ({
+  page,
+}, testInfo) => {
+  await running(page, testInfo);
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const INVITE = '**/v1/me/giving/organisations/*/invitations';
+  await page.route(INVITE, async (route) => {
+    if (route.request().method() === 'POST') await held;
+    return route.continue();
+  });
+  const hash = (to: string) =>
+    page.evaluate((next) => {
+      location.hash = next;
+    }, to);
+  await page.goto('/dashboard/giving#people');
+  const at = part(page, 'People');
+  await at.getByRole('button', { name: 'Invite someone' }).click();
+  const invite = sheet(page, 'Invite someone');
+  await invite.getByRole('button', { name: 'Link', exact: true }).click();
+  const answer = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/invitations') &&
+      response.request().method() === 'POST',
+  );
+  await invite.getByRole('button', { name: 'Make a link' }).click();
+  // Back while it is being made: nothing opens over the other part.
+  await hash('details');
+  await expect(part(page, 'Details')).toBeVisible();
+  release();
+  await answer;
+  const link = sheet(page, 'Your link is ready');
+  await expect(link).toHaveCount(0);
+  await hash('people');
+  await expect(link).toContainText(/\/dashboard\/giving#join=/);
+  const shown = await link.locator('.dr-biz__url').textContent();
+  await hash('details');
+  await expect(part(page, 'Details')).toBeVisible();
+  await expect(link).toHaveCount(0);
+  await hash('people');
+  await expect(link.locator('.dr-biz__url')).toHaveText(shown!);
+  await link.getByRole('button', { name: 'Close' }).click();
+  await hash('details');
+  await hash('people');
+  await expect(
+    at.getByRole('region', { name: 'Waiting to join' }),
+  ).toBeVisible();
+  await expect(link).toHaveCount(0);
+});
+
 test('Giving Free covers one HQ admin: the next invitation says what to do', async ({
   page,
 }, testInfo) => {

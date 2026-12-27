@@ -81,6 +81,8 @@ export function GivingPeople({
   useReadAgain(shown, list.retry);
   // Out of sight, a sheet would show nothing and still take every tap.
   if (open && !shown) setOpen(null);
+  /** Shown only once, so it waits here: for a return to this part, or an answer that came after. */
+  const [link, setLink] = useState<string | null>(null);
   const { loaded, branchName, retry } = list;
   if (!loaded)
     return (
@@ -219,8 +221,15 @@ export function GivingPeople({
             retry();
             setOpen({ kind: 'full' });
           }}
+          onLink={(made) => {
+            close();
+            setLink(made);
+          }}
           onClose={close}
         />
+      )}
+      {link && shown && (
+        <LinkSheet link={link} name={name} onClose={() => setLink(null)} />
       )}
       {open?.kind === 'person' && (
         <Person
@@ -361,6 +370,7 @@ function InviteSheet({
   branches,
   onInvited,
   onFull,
+  onLink,
   onClose,
 }: {
   organisation: GivingOrganisationDetail;
@@ -368,6 +378,7 @@ function InviteSheet({
   branches: GivingBranchRow[];
   onInvited: () => void;
   onFull: () => void;
+  onLink: (link: string) => void;
   onClose: () => void;
 }) {
   const id = useId();
@@ -381,11 +392,8 @@ function InviteSheet({
     fields: {},
     form: '',
   });
-  const [made, setMade] = useState<{ sent: string } | { link: string } | null>(
-    null,
-  );
-  // Said here, not on the page: the page is behind this, and the link is shown only once.
-  const [said, setSaid] = useState('');
+  /** Who was just asked, by email. */
+  const [made, setMade] = useState<string | null>(null);
   // Each answer takes the place of what was pressed: the focus goes to what comes next.
   const next = useRef<HTMLButtonElement>(null);
   const first = useRef<HTMLFieldSetElement>(null);
@@ -421,11 +429,9 @@ function InviteSheet({
     if (result.ok) {
       onInvited();
       const { link } = result.data;
-      return setMade(
-        link
-          ? { link: new URL(link, window.location.origin).toString() }
-          : { sent: email.trim() },
-      );
+      return link
+        ? onLink(new URL(link, window.location.origin).toString())
+        : setMade(email.trim());
     }
     if (free && result.code === 'GIVING_ADMIN_LIMIT') return onFull();
     setTold(
@@ -436,11 +442,11 @@ function InviteSheet({
       }),
     );
   };
-  if (made && 'sent' in made)
+  if (made)
     return (
       <SetSheet title="Invitation sent" onClose={onClose}>
         <p className="dr-soft" role="status">
-          {made.sent} has 7 days to answer.
+          {made} has 7 days to answer.
         </p>
         <Main
           ref={next}
@@ -457,36 +463,6 @@ function InviteSheet({
         <Quiet onClick={onClose}>Done</Quiet>
       </SetSheet>
     );
-  if (made) {
-    const { link } = made;
-    const share = async () => {
-      if (!navigator.share) return void copyLink(link, setSaid);
-      try {
-        await navigator.share({
-          text: `${organisation.name} invites you to help run their giving on TipMe.`,
-          url: link,
-        });
-      } catch {
-        // Closed the share sheet.
-      }
-    };
-    return (
-      <SetSheet title="Your link is ready" onClose={onClose}>
-        <p className="dr-soft">
-          It works once, for 7 days. You won’t see it again after you close
-          this, so send it now.
-        </p>
-        <p className="dr-biz__url">{link.replace(/^https?:\/\//, '')}</p>
-        <Main ref={next} type="button" onClick={() => void share()}>
-          Share
-        </Main>
-        <Quiet onClick={() => void copyLink(link, setSaid)}>Copy link</Quiet>
-        <p className="dr-fine" role="status">
-          {said}
-        </p>
-      </SetSheet>
-    );
-  }
   return (
     <SetSheet title="Invite someone" busy={busy} onClose={onClose}>
       <form noValidate onSubmit={(event) => void send(event)}>
@@ -579,6 +555,49 @@ function InviteSheet({
           {by === 'link' ? 'Make a link' : 'Send invitation'}
         </Main>
       </form>
+    </SetSheet>
+  );
+}
+
+/** The link, shown this once. */
+function LinkSheet({
+  link,
+  name,
+  onClose,
+}: {
+  link: string;
+  name: string;
+  onClose: () => void;
+}) {
+  // Said here, not on the page: the page is behind this.
+  const [said, setSaid] = useState('');
+  const next = useRef<HTMLButtonElement>(null);
+  useEffect(() => next.current?.focus(), []);
+  const share = async () => {
+    if (!navigator.share) return void copyLink(link, setSaid);
+    try {
+      await navigator.share({
+        text: `${name} invites you to help run their giving on TipMe.`,
+        url: link,
+      });
+    } catch {
+      // Closed the share sheet.
+    }
+  };
+  return (
+    <SetSheet title="Your link is ready" onClose={onClose}>
+      <p className="dr-soft">
+        It works once, for 7 days. You won’t see it again after you close this,
+        so send it now.
+      </p>
+      <p className="dr-biz__url">{link.replace(/^https?:\/\//, '')}</p>
+      <Main ref={next} type="button" onClick={() => void share()}>
+        Share
+      </Main>
+      <Quiet onClick={() => void copyLink(link, setSaid)}>Copy link</Quiet>
+      <p className="dr-fine" role="status">
+        {said}
+      </p>
     </SetSheet>
   );
 }

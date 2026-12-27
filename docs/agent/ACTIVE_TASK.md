@@ -1,13 +1,16 @@
 # Current task: the redesigned Giving, for the people who run an organisation (27 December 2026)
 
 - The owner approved batch 9 on the review board (Your organisation, What was given, Gifts, Money) and the build plan: one pull request into `dev` for each, in that order, behind `dashboard_redesign`. On 27 December the owner said each Giving pull request may be merged into `dev` once its checks and review pass; none is deployed or switched on in production without them. The owner approved batch 10 (setting up, 13 screens) the same day, to follow in this order: the bank form with Money; adding an organisation with sending its details; details, look and what people are asked; what people give to with branches; codes and printing; people; reports with what changed; plan. Batch 11 (the giver's pages) is not drawn.
-- Step 1, branch `feat/giving-redesign-home`: `/dashboard/giving` in eleven parts. Reads, rules and requests are today's. Parts whose own screens come later hold today's sections (`giving-today.tsx`) or link to today's page (`ELSEWHERE` in `giving.tsx`).
+- Step 1, branch `feat/giving-redesign-home`: `/dashboard/giving` in eleven parts. Reads, rules and requests are today's.
 - Step 2, branch `feat/giving-redesign-given` on top of step 1: Given, from the same read as today's (`GET .../overview`). "3 months" is the last three months, as the owner's drawing has it; today's page keeps its calendar quarter.
 - Step 3, branch `feat/giving-redesign-gifts` on top of step 2: Gifts, one gift (`?gift=`) and its receipt. The old addresses `/transactions` and `/gifts/<id>` lead to them.
 - Step 4, branch `feat/giving-redesign-money` on top of step 3: Money, withdrawing and the bank form. `/dashboard/giving/settlement` leads to it. Reads, rules, codes and requests are today's hooks; no API or money change.
 - Step 5, branch `feat/giving-redesign-start` on top of step 4: Add your organisation (`/dashboard/giving/register`) and sending its details, a page inside Details at `#verification`. Reads, file checks, saving and sending are today's hooks; no API change.
 - Step 6, branch `feat/giving-redesign-details` on top of step 5: the rest of Details: its picture, words and contact, the look of the page (`#look`), what people are asked (`#settings`) and how gifts reach them (a sheet, `#route`). No API change.
 - Step 7, branch `feat/giving-redesign-lists` on top of step 6: What people give to (`#cats`), Branches, Codes with its print page (`/dashboard/giving/codes/print`) and People. No API change.
+- Step 8, the last, branch `feat/giving-redesign-running` on top of step 7: Reports, What changed (`#log`) and Plan. `/dashboard/giving/reports` and `/dashboard/giving/audit` lead to them. No API change.
+- Every part of Giving now has its own redesigned screen. Not drawn yet: the public pages (`/give/<organisation>` and the giver's receipt).
+- The drawing's fee line on Plan is left out: the API gives an organisation no fee, and `/v1/plan-fees` is the one for personal tips.
 - A Viewer has no Money part, as drawn and approved, so no longer sees which bank is paid (today's page shows it).
 - Known gaps, as the API has them today: a paused organisation isn't told why (the drawing gave a reason), an invitation link doesn't say whose it is, and only the owner reads what TipMe asked for.
 - Withdrawals keep the emailed code, not the PIN (owner, 27 December).

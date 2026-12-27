@@ -429,8 +429,15 @@ export async function apiDownload(
   }
   // The code, so a caller can tell "needs a fresh code" from a failed export.
   if (!response.ok) return refusalOf(response);
+  let file: Blob;
+  try {
+    file = await response.blob();
+  } catch {
+    // The connection went part way through the file.
+    return { ok: false, status: 0, code: 'NETWORK' };
+  }
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(await response.blob());
+  link.href = URL.createObjectURL(file);
   link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);

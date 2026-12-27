@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   GivingLapseKeep,
   GivingOrganisationDetail,
@@ -10,6 +10,7 @@ import {
   givingPlanView,
   keepChoices,
   keepRequest,
+  paidUntil,
   planRefusal,
   toggleKept,
 } from '@/lib/giving/pro-plan';
@@ -34,35 +35,64 @@ const WORDS = COPY.plan;
 export function useGivingPlan(
   organisation: GivingOrganisationDetail,
   onChange: (next: GivingOrganisationDetail) => void,
+  {
+    keep = false,
+  }: {
+    /**
+     * A plan already read stays when reading it again fails; and it is read again before a month is
+     * bought, as the one offered here may be paid for by now, in another tab or before Back.
+     */
+    keep?: boolean;
+  } = {},
 ) {
   const [state, setState] = useState<GivingPro | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState('');
 
-  const read = useCallback(async () => {
+  /** The latest read is the one that counts: an older answer may still say "waiting". */
+  const latest = useRef(0);
+  /** Whether a payment was open when last read: what was said about it goes with it. */
+  const wasOpen = useRef(false);
+  const readPro = useCallback(async () => {
+    const mine = ++latest.current;
     const result = await loadGivingPro(organisation.id);
-    setState(result.ok ? result.data : null);
+    if (mine !== latest.current) return result;
+    setState((now) => (result.ok ? result.data : keep && now ? now : null));
+    if (result.ok) {
+      const open = result.data.openPurchase !== null;
+      if (keep && wasOpen.current && !open) setLine('');
+      wasOpen.current = open;
+    }
     // The plan moved (a payment confirmed, or a lapse): every section re-reads the organisation.
     if (result.ok && result.data.plan !== organisation.plan) {
       const fresh = await loadGivingOrganisation(organisation.id);
       if (fresh.ok) onChange(fresh.data);
     }
-  }, [organisation.id, organisation.plan, onChange]);
+    return result;
+  }, [organisation.id, organisation.plan, onChange, keep]);
+  /** Whether it was read. */
+  const read = useCallback(async () => (await readPro()).ok, [readPro]);
 
   useEffect(() => {
-    void loadGivingPro(organisation.id).then((result) =>
-      setState(result.ok ? result.data : null),
-    );
+    const mine = ++latest.current;
+    void loadGivingPro(organisation.id).then((result) => {
+      if (mine !== latest.current) return;
+      setState(result.ok ? result.data : null);
+      wasOpen.current = result.ok && result.data.openPurchase !== null;
+    });
   }, [organisation.id]);
   // Back from our payment partner's page may restore this page from the back/forward cache, still
   // busy (as appreciation-form.tsx handles for tips): the buy button is ready again.
   useEffect(() => {
     const restored = (event: PageTransitionEvent) => {
-      if (event.persisted) setBusy(false);
+      if (!event.persisted) return;
+      if (!keep) return setBusy(false);
+      setBusy(true);
+      void read().then(() => setBusy(false));
     };
     addEventListener('pageshow', restored);
     return () => removeEventListener('pageshow', restored);
-  }, []);
+  }, [keep, read]);
 
   const view = state ? givingPlanView(state, organisation.status) : null;
 
@@ -70,6 +100,16 @@ export function useGivingPlan(
     if (busy) return;
     setBusy(true);
     setLine('');
+    if (keep && state) {
+      const now = await readPro();
+      if (!now.ok) setLine(planRefusal(now.code));
+      if (
+        !now.ok ||
+        now.data.openPurchase ||
+        paidUntil(now.data) !== paidUntil(state)
+      )
+        return setBusy(false);
+    }
     const result = await startGivingPro(organisation.id, priceMinor);
     if (result.ok && result.data.checkoutUrl) {
       window.location.assign(result.data.checkoutUrl);
@@ -81,6 +121,8 @@ export function useGivingPlan(
       return;
     }
     setLine(planRefusal(result.code));
+    // These words are about now, not about a payment seen open before.
+    wasOpen.current = false;
     if (result.code !== 'NETWORK') await read();
   };
 
@@ -143,8 +185,9 @@ export function useKeepChooser(organisationId: string) {
     setPicked((now) => toggleKept(now, categoryId, keep.limit));
   };
 
-  const save = async () => {
-    if (busy || !keep) return;
+  /** Whether it was saved. */
+  const save = async (): Promise<boolean> => {
+    if (busy || !keep) return false;
     setBusy(true);
     setLine({ tone: 'status', text: '' });
     const result = await saveGivingKeep(
@@ -155,17 +198,18 @@ export function useKeepChooser(organisationId: string) {
     if (result.ok) {
       take(result.data);
       setLine({ tone: 'status', text: WORDS.keepSaved });
-      return;
+      return true;
     }
     if (result.code === 'VALIDATION_FAILED') {
       setLine({ tone: 'error', text: WORDS.keepChanged });
       await read();
-      return;
+      return false;
     }
     setLine({
       tone: 'error',
       text: result.code === 'NETWORK' ? COPY.offline : WORDS.failed,
     });
+    return false;
   };
 
   return {

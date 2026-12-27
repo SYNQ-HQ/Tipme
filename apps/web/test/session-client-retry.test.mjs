@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import {
+  apiDownload,
   apiFetch,
   rateLimitWaitMs,
   readWorthRetrying,
@@ -414,4 +415,21 @@ test('a panel showing data keeps it when its refresh is refused twice', async ()
     ),
     { data: null, error: 'load', updatedAt: null },
   );
+});
+
+test('a file cut off part way is a failed download, not one that never ends', async () => {
+  globalThis.fetch = async () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array([80, 75]));
+          controller.error(new TypeError('network error'));
+        },
+      }),
+    );
+  assert.deepEqual(await apiDownload('/v1/file', 'file.pdf'), {
+    ok: false,
+    status: 0,
+    code: 'NETWORK',
+  });
 });

@@ -72,7 +72,7 @@ export function redesignPreview(
 type PathTest = (pathname: string) => boolean;
 
 const isGiving: PathTest = (pathname) =>
-  /^\/dashboard\/giving(\/(register|settlement|transactions|codes\/print|gifts\/[^/]+(\/receipt)?))?$/.test(
+  /^\/dashboard\/giving(\/(register|settlement|transactions|reports|audit|codes\/print|gifts\/[^/]+(\/receipt)?))?$/.test(
     pathname,
   );
 
