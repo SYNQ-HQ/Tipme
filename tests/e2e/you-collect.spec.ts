@@ -1561,6 +1561,89 @@ test('a status read answered while the add is on its way never says the account 
   expect(focused).not.toBe('numeric');
 });
 
+test('a status read answered in the same instant as the add never says the account isn’t in their name', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { email, handle } = await collectRecipient(page, testInfo);
+  await page.goto('/dashboard/withdraw');
+  const form = bankForm(page);
+  await enterDetails(page, form);
+  await confirmAndEnterCode(page, form, email);
+
+  // Both answers are held in the page. Let go, the older read is answered first and the add right
+  // behind it, before the page has drawn the read: no route can be that exact.
+  await page.evaluate((bankName) => {
+    const real = window.fetch.bind(window);
+    const answer = (data: unknown) =>
+      Object.assign(new Response(null, { status: 200 }), {
+        json: async () => ({ data }),
+        text: async () => JSON.stringify({ data }),
+      });
+    let status: Record<string, unknown> = {};
+    let letReadGo: (() => void) | null = null;
+    let letAddGo: (() => void) | null = null;
+    let added = false;
+    window.fetch = async (input, init) => {
+      const { pathname } = new URL(
+        input instanceof Request ? input.url : String(input),
+        location.href,
+      );
+      if (pathname.endsWith('/v1/me/collect/bank')) {
+        await new Promise<void>((resolve) => (letAddGo = resolve));
+        added = true;
+        return answer({ state: 'checking' });
+      }
+      if (!pathname.endsWith('/v1/me/collect')) return real(input, init);
+      status = (await (await real(input, init)).json()).data;
+      if (added)
+        return answer({
+          ...status,
+          bank: { state: 'checking', last4: '6789', bankName },
+        });
+      await new Promise<void>((resolve) => (letReadGo = resolve));
+      return answer({ ...status, bank: null });
+    };
+    const hooks = window as unknown as {
+      bothHeld: () => boolean;
+      letGo: () => Promise<void>;
+    };
+    hooks.bothHeld = () => letReadGo !== null && letAddGo !== null;
+    hooks.letGo = async () => {
+      letReadGo?.();
+      for (let turn = 0; turn < 50; turn += 1) await null;
+      letAddGo?.();
+    };
+  }, BANK);
+  await form.getByRole('button', { name: 'Add bank account' }).click();
+  const main = page.getByRole('main');
+  await expect(main.getByText(COPY.checking)).toBeVisible();
+  await tipAsVisitor(browser, handle);
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() =>
+          (window as unknown as { bothHeld: () => boolean }).bothHeld(),
+        ),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+
+  const said = await page.evaluate(async (words) => {
+    let seen = false;
+    new MutationObserver(() => {
+      if (document.querySelector('main')?.textContent?.includes(words))
+        seen = true;
+    }).observe(document.body, { subtree: true, childList: true });
+    await (window as unknown as { letGo: () => Promise<void> }).letGo();
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    return seen;
+  }, COPY.mismatch);
+  expect(said).toBe(false);
+  await expect(main.getByText(COPY.checking)).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Check again' })).toBeVisible();
+});
+
 test('with the switch on, an undecided recipient whose first tip would go to TipMe is shown You collect at once, and nothing is written @alone', async ({
   page,
 }, testInfo) => {
