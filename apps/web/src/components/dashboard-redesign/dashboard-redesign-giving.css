@@ -821,6 +821,12 @@
 .dr .dr-lookpage__see .giving-preview__page > * {
   zoom: 0.76;
 }
+/* On a computer the page takes its computer spacing, which leaves its names less room. */
+@media (min-width: 861px) {
+  .dr .dr-lookpage__see .giving-preview__page > * {
+    zoom: 0.68;
+  }
+}
 .dr[data-look='dark'] .dr-lookpage__see .giving-preview__page {
   border-color: #2f2e33;
 }

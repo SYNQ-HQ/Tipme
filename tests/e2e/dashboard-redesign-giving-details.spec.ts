@@ -376,6 +376,15 @@ test('not verified yet: the page is drawn as it will be, and says when people se
   const preview = at.getByTestId('giving-look-preview');
   await expect(preview).toContainText('Offering');
   await expect(preview).not.toContainText('Verified');
+  // The longest name TipMe starts them with is on one line, as on a phone.
+  const lines = await preview
+    .getByText('Thanksgiving', { exact: true })
+    .evaluate((name) => {
+      const words = document.createRange();
+      words.selectNodeContents(name);
+      return words.getClientRects().length;
+    });
+  expect(lines).toBe(1);
 });
 
 // ---------- what people are asked ----------
