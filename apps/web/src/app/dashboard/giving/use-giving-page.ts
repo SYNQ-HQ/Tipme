@@ -103,6 +103,16 @@ export function useGivingPage() {
     bank,
     logo,
     choose,
+    /** `?org=` changed while the page stayed open; only the redesign follows it. */
+    follow: (asked: string) => {
+      if (!roles) return;
+      const id = chooseOrganisation(
+        asked,
+        roles.organisations.map((entry) => entry.id),
+      );
+      setForeign(id === null);
+      setChosen(id);
+    },
     readRoles,
     retry: () => setAttempt((n) => n + 1),
     /** A write answered with the organisation: every section and the heading show it at once. */

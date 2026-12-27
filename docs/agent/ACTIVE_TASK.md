@@ -1,3 +1,11 @@
+# Current task: the redesigned Giving, for the people who run an organisation (27 December 2026)
+
+- The owner approved batch 9 on the review board (Your organisation, What was given, Gifts, Money) and the build plan: one pull request into `dev` for each, in that order, behind `dashboard_redesign`. None merged, deployed or switched on without the owner. The owner approved batch 10 (setting up, 13 screens) the same day, to follow in this order: the bank form with Money; adding an organisation with sending its details; details, look and what people are asked; what people give to with branches; codes and printing; people; reports with what changed; plan. Batch 11 (the giver's pages) is not drawn.
+- Step 1, branch `feat/giving-redesign-home`: `/dashboard/giving` in eleven parts. Reads, rules and requests are today's. Parts whose own screens come later hold today's sections (`giving-today.tsx`) or link to today's page (`ELSEWHERE` in `giving.tsx`).
+- A Viewer has no Money part, as drawn and approved, so no longer sees which bank is paid (today's page shows it).
+- Known gaps, as the API has them today: a paused organisation isn't told why, an invitation link doesn't say whose it is, and only the owner reads what TipMe asked for.
+- Withdrawals keep the emailed code, not the PIN (owner, 27 December).
+
 # Current task: the email maker, part 1 (25 December 2026)
 
 - Branch `feat/email-maker` from `origin/dev`; one PR into `dev`, not merged or deployed. Plan `docs/superpowers/plans/2026-12-25-email-maker.md`; owner-approved design and Christmas email; rulings in DECISION-LOG 2026-12-25.

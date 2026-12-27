@@ -98,11 +98,20 @@ test('every Developers screen is rebuilt', () => {
     assert.equal(isRebuilt(`/dashboard/developers${path}`), true, path);
 });
 
+test('Giving is rebuilt, and a login that only runs an organisation has it too', () => {
+  for (const hasPage of [true, false])
+    assert.equal(
+      drawsRedesign({ on: true, pathname: '/dashboard/giving', hasPage }),
+      true,
+    );
+});
+
 test('screens nobody has approved are never on the rebuilt list', () => {
   for (const path of [
     '/dashboard/business/other',
     '/dashboard/business/codes',
-    '/dashboard/giving',
+    '/dashboard/giving/transactions',
+    '/dashboard/giving/register',
     '/dashboard/developers/other',
     '/dashboard/welcome/other',
   ])

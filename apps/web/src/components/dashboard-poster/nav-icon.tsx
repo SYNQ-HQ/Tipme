@@ -53,6 +53,8 @@ const PATHS = {
   undo: 'M9 6L4 11l5 5M4 11h9a5 5 0 0 1 0 10h-2',
   // The redesigned Home's Edit page.
   pen: 'M4 20L5 15L16 4L20 8L9 19Z',
+  // The redesigned Giving's way out to the giving page.
+  out: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
   print: 'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z',
 } as const;
 
