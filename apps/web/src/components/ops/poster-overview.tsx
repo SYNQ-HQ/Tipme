@@ -21,6 +21,7 @@ import { HINT_WORDS } from '@/lib/dashboard-hints';
 import { Banner, Chip, Pill, Stamp, Tape } from '@/components/dashboard-poster';
 import { PosterStage } from '@/components/dashboard-poster/poster-stage';
 import type { TapeItem } from '@/components/dashboard-poster/tape';
+import { useOpsCalm } from '@/components/ops/ops-calm';
 import {
   OpsCard as Card,
   OpsTable as Table,
@@ -43,6 +44,7 @@ import {
   withdrawalsWhy,
   type WithdrawalsWord,
 } from '@/lib/ops-poster';
+import { calmWords } from '@/lib/ops-redesign';
 import { actionWords, opsFetch } from '@/lib/ops-staff-api';
 import { reserveView } from '@/lib/payment-reserve';
 
@@ -166,6 +168,7 @@ export function PosterOverview() {
   const mayRead = can(access, 'analytics.view');
   const mayAudit = can(access, 'audit.view');
   const root = useRef<HTMLDivElement>(null);
+  const calm = useOpsCalm();
   const { fire, stamp } = useSlam(root);
   const pending = useOpsRead<OpsApproval[]>(
     '/v1/ops/approvals?status=pending',
@@ -215,7 +218,7 @@ export function PosterOverview() {
 
   return (
     <div ref={root} className="dp ops-ov">
-      <h1 className="dp-sr">Overview</h1>
+      <h1 className={calm ? 'opr-h1' : 'dp-sr'}>Overview</h1>
       {mayStop ? (
         <SwitchHead waiting={waiting} health={metrics} onSlam={fire} />
       ) : (
@@ -253,6 +256,7 @@ export function PosterOverview() {
 
 /** The head's shared parts: the stage, the chip and the voice line. */
 function HeadTop({ hi }: { hi: string }) {
+  if (useOpsCalm()) return <p className="opr-hi">{hi}</p>;
   return (
     <>
       <div className="ops-stage">
@@ -341,6 +345,7 @@ function SwitchHead({
   health: OpsHealth | null;
   onSlam: (text: string) => void;
 }) {
+  const calm = useOpsCalm();
   const { state, change: changeSwitch } = useWithdrawalsSwitch();
   const [openedAt] = useState(() => Date.now());
   const [asking, setAsking] = useState(false);
@@ -366,11 +371,17 @@ function SwitchHead({
       <HeadTop hi="Withdrawals are" />
       {head ? (
         <>
-          <HeldWord
-            word={head.word}
-            label={head.label}
-            onDone={() => setAsking(true)}
-          />
+          {calm ? (
+            <div className="ops-word" data-testid="withdrawals-word">
+              {head.word}
+            </div>
+          ) : (
+            <HeldWord
+              word={head.word}
+              label={head.label}
+              onDone={() => setAsking(true)}
+            />
+          )}
           <Say text={head.say.text} highlight={head.say.highlight} />
           {state && state !== 'unknown' && state.paused && (
             // Today's detail, word for word: what stopping does and since when.
@@ -381,7 +392,18 @@ function SwitchHead({
               {state.changedAt ? ` Since ${when(state.changedAt)}.` : ''}
             </p>
           )}
-          <span className="ops-holdtip dp-rl">{head.holdTip}</span>
+          {calm ? (
+            <button
+              type="button"
+              className="dp-pill dp-pill-white opr-press"
+              aria-haspopup="dialog"
+              onClick={() => setAsking(true)}
+            >
+              {calmWords(head.holdTip)}
+            </button>
+          ) : (
+            <span className="ops-holdtip dp-rl">{head.holdTip}</span>
+          )}
         </>
       ) : (
         <p className="ops-mute" role="status">
@@ -402,7 +424,7 @@ function SwitchHead({
       >
         {asking && head && (
           <div className="ops-dps-page ops-confirm" ref={confirmBox}>
-            <p>{head.label}</p>
+            <p>{calm ? calmWords(head.label) : head.label}</p>
             <ReasonAction
               startOpen
               open={

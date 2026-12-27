@@ -12,6 +12,7 @@ import { CollectPausedBanner } from '@/components/ops/collect-paused-banner';
 import { FreshCodePrompt } from '@/components/ops/fresh-code';
 import { OpsFrame } from '@/components/ops/ops-frame';
 import { OpsPosterFrame } from '@/components/ops/ops-poster-frame';
+import { OpsRedesignFrame } from '@/components/ops/ops-redesign-frame';
 import { OpsCode, OpsEnrol } from '@/components/ops/ops-steps';
 import { PageUnavailable } from '@/components/page-unavailable';
 import { usePaymentMode } from '@/components/payment-mode-context';
@@ -109,9 +110,12 @@ function OpsRetry({
  * pages; everyone else → the same "isn't available" screen as a missing page.
  */
 export function OpsShell({
+  redesign = false,
   poster = false,
   children,
 }: {
+  /** The ops_redesign switch, read on the server: the redesigned admin, whatever `poster` says. */
+  redesign?: boolean;
   /** The dashboard_poster switch, read on the server: the poster frame once access is granted. */
   poster?: boolean;
   children: React.ReactNode;
@@ -203,6 +207,7 @@ export function OpsShell({
         <OpsGranted
           access={state.access}
           pathname={pathname}
+          redesign={redesign}
           poster={poster}
           onLeave={() => void signOut()}
         >
@@ -211,7 +216,11 @@ export function OpsShell({
       </LiveProvider>
     );
   return (
-    <main id="main" tabIndex={-1} className="dashboard-page ops-page">
+    <main
+      id="main"
+      tabIndex={-1}
+      className={`dashboard-page ops-page${redesign ? ' opr opr--steps' : ''}`}
+    >
       <Container>
         <div className="ops-banner" role="note">
           <strong>Admin</strong>
@@ -238,12 +247,14 @@ export function OpsShell({
 function OpsGranted({
   access,
   pathname,
+  redesign,
   poster,
   onLeave,
   children,
 }: {
   access: OpsAccess;
   pathname: string;
+  redesign: boolean;
   poster: boolean;
   onLeave: () => void;
   children: React.ReactNode;
@@ -271,9 +282,10 @@ function OpsGranted({
   // who may read the reserve.
   const mayViewCollect = can(access, 'collect.view');
   // The same gate, prompt, access and live updates either way: only the frame around them differs.
-  if (poster)
+  if (redesign || poster) {
+    const Frame = redesign ? OpsRedesignFrame : OpsPosterFrame;
     return (
-      <OpsPosterFrame
+      <Frame
         permissions={access.permissions}
         features={{ business, giving }}
         pathname={pathname}
@@ -290,8 +302,9 @@ function OpsGranted({
         <OpsAccessContext.Provider value={access}>
           {children}
         </OpsAccessContext.Provider>
-      </OpsPosterFrame>
+      </Frame>
     );
+  }
   return (
     <OpsFrame
       permissions={access.permissions}

@@ -157,6 +157,13 @@ const DONE: Record<Action, string> = {
   restore: 'RESTORED',
 };
 
+const DONE_WORDS: Record<Action, string> = {
+  approve: 'approved',
+  reject: 'rejected',
+  suspend: 'suspended',
+  restore: 'restored',
+};
+
 export function PosterApps() {
   const root = useRef<HTMLDivElement>(null);
   const { fire, stamp } = useSlam(root);
@@ -248,7 +255,10 @@ export function PosterApps() {
       setProblem(words);
       return words;
     }
-    fire(DONE[action]);
+    fire(
+      DONE[action],
+      detail ? `${detail.app.name} is ${DONE_WORDS[action]}.` : '',
+    );
     setAsking(null);
     setOpened(null);
     reload();
@@ -691,6 +701,9 @@ function Decide({
           <HoldPill
             label="Hold to approve"
             name={`Hold to approve ${app.name}`}
+            atOnce={`${app.name} can reach other people’s accounts straight away, and its developer is emailed.`}
+            yes="Yes, approve"
+            busy={busy}
             onDone={() => {
               if (!busy) void act('approve');
             }}

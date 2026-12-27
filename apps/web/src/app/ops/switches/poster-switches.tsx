@@ -11,6 +11,7 @@ import {
   useHintWatch,
 } from '@/components/dashboard-poster/hints';
 import { Banner } from '@/components/dashboard-poster';
+import { useOpsCalm } from '@/components/ops/ops-calm';
 import { useCountUp } from '@/components/dashboard-poster/lower/use-count-up';
 import { ActionOutcome } from '@/components/ops/action-outcome';
 import { DashboardPreviewEmails } from '@/components/ops/dashboard-preview-emails';
@@ -211,7 +212,8 @@ export function PosterSwitches() {
 
 /** The giant count with its "of N" (reference lbig + lunit), counting up as GiantCount does. */
 function SwitchedOn({ on, total }: { on: string; total: number | null }) {
-  const plain = /^\d+$/.test(on) ? Number(on) : null;
+  const calm = useOpsCalm();
+  const plain = !calm && /^\d+$/.test(on) ? Number(on) : null;
   const shown = useCountUp(plain);
   return (
     <div className="ops-big dp-num dp-rl">
@@ -271,16 +273,19 @@ function SwitchRow({
   const { outcome, change } = useSwitchChange(item, onChanged, (next) =>
     onSlam(hold.stamp(next.kind === 'waiting' ? 'waiting' : 'done')),
   );
-  const { attach, holding, handlers } = useHold(() => {
+  // Pressed, not held, in the redesigned admin: either way "Are you sure?" opens with today's Why.
+  const calm = useOpsCalm();
+  const ask = () => {
     hintDone('H16');
     onAsk({ item, change });
-  }, hold.canHold);
+  };
+  const { attach, holding, handlers } = useHold(ask, hold.canHold && !calm);
   const words = hold.to ? 'on' : 'off';
   // H16 (hints board): no words, the page line says it; the first switch's knob nudges towards the
   // other side twice.
   const self = useRef<HTMLButtonElement | null>(null);
   const first = useFirstOnPage('H16', self, hold.canHold);
-  const h16 = useHint('H16', first);
+  const h16 = useHint('H16', first && !calm);
   useHintWatch(self, 'H16', h16, {
     nudge: () => playOnce(self.current, 'dphx-knob', 1300),
   });
@@ -322,11 +327,11 @@ function SwitchRow({
           aria-describedby={hint}
           className={`ops-sw${holding ? ' ops-on' : ''}`}
           disabled={!hold.canHold}
-          {...handlers}
+          {...(calm ? { onClick: ask } : handlers)}
         />
         <span id={hint} className="dp-sr">
           {hold.canHold
-            ? `${item.on ? 'On' : 'Off'}. Hold to turn it ${words}.`
+            ? `${item.on ? 'On' : 'Off'}. ${calm ? 'Press' : 'Hold'} to turn it ${words}.`
             : 'Off. Nothing is built behind this switch yet, so it can’t be turned on.'}
         </span>
       </div>

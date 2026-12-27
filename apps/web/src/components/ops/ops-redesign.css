@@ -1,0 +1,1601 @@
+/*
+ * The admin in the redesigned dashboard's look (owner, 27 Dec 2026), behind the ops_redesign switch.
+ * It draws the poster admin's own pages (dashboard-poster-ops.css says how they are built) with the
+ * redesigned dashboard's values: a lilac ground, white cards for what staff change, one black card for
+ * the answer each page opens with, 28px corners, 44px targets, nothing under 13px. Every rule sits
+ * under .opr, the frame's <main>, so with the switch off nothing here applies.
+ */
+
+/* ---------- colours ---------- */
+.opr.dps,
+.opr.dps .dp,
+.opr.dps .ops-dps-page,
+.opr.dps.ops-dps:not([data-scene]) .dp {
+  --bg: #e7dbff;
+  --dps-page-bg: #e7dbff;
+  --fg: #0b0b0b;
+  --sub: #4a4358;
+  --mute: #5d5966;
+  --card: #ffffff;
+  --card2: #f7f5fb;
+  --line: #e8e6ee;
+  --chip: #f1eff5;
+  --hl: #6a24e0;
+  --p: #7a32f9;
+  --pl: #efe6ff;
+  --pbtn: #7a32f9;
+  --ok: #166534;
+  --okbg: #e3f5ea;
+  --warn: #92400e;
+  --warnbg: #fdf0dc;
+  --bad: #b3202a;
+  --badbg: #fbe3e4;
+}
+.opr {
+  --logo-ink: #0b0b0b;
+  --logo-accent: #7a32f9;
+}
+.opr.dps {
+  background: #e7dbff;
+  color: #0b0b0b;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.5;
+  transition: none;
+}
+.opr.dps:focus,
+.opr.dps:focus-visible {
+  outline: 0;
+}
+html:has(
+  .opr:not(
+    [style*='display: none'],
+    [style*='display:none'],
+    [style*='display: none'] *,
+    [style*='display:none'] *
+  )
+),
+html:has(
+    .opr:not(
+      [style*='display: none'],
+      [style*='display:none'],
+      [style*='display: none'] *,
+      [style*='display:none'] *
+    )
+  )
+  body {
+  background: #e7dbff;
+}
+.opr :focus-visible {
+  outline: 3px solid #0b0b0b;
+  outline-offset: 3px;
+}
+/* The page itself: no poster padding, no wide type, nothing waiting to slide in. */
+.opr.dps .dp {
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+.opr.dps :is(.dp-rl, .dp-rv) {
+  opacity: 1;
+  animation: none;
+  transform: none;
+}
+/* What the poster decorates with: the tape repeats rows the page lists below it. */
+.opr.dps :is(.dp-tape, .ops-slam, .ops-stage, .dp-stk) {
+  display: none;
+}
+
+/* ---------- frame ---------- */
+.opr .opr-in {
+  display: flex;
+  flex-direction: column;
+  max-width: 1240px;
+  min-height: 100vh;
+  margin: auto;
+  padding: 16px 24px 56px;
+}
+.opr .opr-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.opr .opr-logo {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 44px;
+  margin-right: 8px;
+  border-radius: 8px;
+}
+.opr .opr-logo .wordmark {
+  height: 32px;
+}
+.opr .opr-menu {
+  display: flex;
+  margin-right: auto;
+  padding: 4px;
+  border-radius: 99px;
+  background: #0b0b0b14;
+}
+.opr :is(.opr-menu, .opr-beside) a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 15px;
+  border-radius: 99px;
+  color: inherit;
+  font-weight: 700;
+  font-size: 14.5px;
+  line-height: 44px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.opr .opr-menu a[aria-current] {
+  background: #0b0b0b;
+  color: #ffffff;
+}
+/* Another page of this one's group is open. */
+.opr .opr-menu a[aria-current='true'] {
+  background: #0b0b0b1f;
+  color: inherit;
+}
+.opr .opr-count {
+  min-width: 22px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: #7a32f9;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 22px;
+  text-align: center;
+}
+.opr :is(.opr-all, .opr-leave) {
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 99px;
+  background: #0b0b0b14;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 14.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.opr .opr-bar .opr-leave {
+  background: none;
+  padding: 0 8px;
+}
+.opr .opr-strip {
+  margin: 14px 0 0;
+  color: #4a4358;
+  font-size: 14px;
+}
+/* The pages beside the open one. */
+.opr .opr-beside {
+  display: flex;
+  position: relative;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 10px 0 0;
+}
+.opr .opr-beside a[aria-current] {
+  background: #ffffff;
+}
+.opr .opr-page {
+  flex: 1;
+  min-width: 0;
+  padding-top: 26px;
+}
+.opr .opr-bottom {
+  display: none;
+}
+
+/* ---------- the head ---------- */
+.opr .opr-h1 {
+  margin: 0 0 18px;
+  color: #0b0b0b;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.opr .opr-head {
+  margin: 0 0 10px;
+}
+.opr :is(.opr-answer, .ops-ov .ops-head) {
+  --fg: #ffffff;
+  --sub: #c9c4d6;
+  --mute: #b3b3b3;
+  --card: #1f1d25;
+  --card2: #1f1d25;
+  --line: #ffffff1c;
+  --chip: #2b2932;
+  --hl: #b58cff;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 0;
+  padding: 26px 28px 28px;
+  border-radius: 28px;
+  background: #0b0b0b;
+  color: #ffffff;
+}
+.opr :is(.opr-answer, .ops-head) :focus-visible {
+  outline-color: #ffffff;
+}
+.opr .opr-hi {
+  margin: 0;
+  color: #b3b3b3;
+  font-size: 16px;
+}
+.opr .opr-answer .ops-big,
+.opr .ops-ov .ops-word,
+.opr .opr-answer .ops-word,
+.opr .opr-answer .ops-word.ops-word-long {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  font-weight: 700;
+  font-size: clamp(36px, 5vw, 56px);
+  letter-spacing: -0.05em;
+  line-height: 1.05;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.opr .opr-answer .ops-big .ops-cur {
+  margin-right: 0.02em;
+  font-weight: inherit;
+  font-size: 1em;
+  vertical-align: baseline;
+}
+.opr .opr-answer .ops-unit {
+  margin-left: 0.3em;
+  font-weight: 500;
+  font-size: 0.4em;
+  letter-spacing: -0.02em;
+}
+.opr .opr-answer .ops-fees-big {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5em;
+}
+.opr .opr-say {
+  max-width: 62ch;
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+.opr .opr-note {
+  margin: 0;
+  color: #b3b3b3;
+  font-size: 14px;
+}
+.opr .opr-headacts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  margin-top: 12px;
+}
+.opr .opr-headacts:empty {
+  display: none;
+}
+
+/* ---------- buttons ---------- */
+.opr.dps .dp-pill {
+  width: auto;
+  height: auto;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 99px;
+  box-shadow: none;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+  transform: none;
+  transition: background-color 0.15s;
+}
+.opr.dps .dp-pill:hover {
+  box-shadow: none;
+  transform: none;
+}
+.opr.dps .dp-pill:active {
+  transform: scale(0.98);
+}
+.opr.dps .dp-pill-purple,
+.opr.dps .dp-pill-purple:hover {
+  background: #7a32f9;
+  color: #ffffff;
+}
+.opr.dps .dp-pill-black {
+  background: #0b0b0b;
+  color: #ffffff;
+}
+/* On the black card black would not be seen. */
+.opr.dps .opr-answer .dp-pill-black {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+.opr.dps .dp-pill-white {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+.opr.dps .dp-pill-outline,
+.opr.dps .dp-pill.ops-pill-chip,
+.opr.dps .dp-pill.ops-pill-paper {
+  background: var(--chip);
+  color: var(--fg);
+}
+.opr.dps:not([data-scene='purple']) .ops-lacts .dp-pill-outline {
+  box-shadow: none;
+}
+.opr.dps .dp-pill.ops-pill-bad {
+  background: #b3202a;
+  color: #ffffff;
+}
+.opr.dps .dp-pill.ops-pill-sm {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 14.5px;
+}
+/* On the ground, not on a card, a quiet button is a white one. */
+.opr.dps .dp > :is(.ops-fil, .ops-pager) .dp-pill.ops-pill-chip {
+  background: #ffffff;
+}
+.opr.dps .dp-pill:disabled {
+  opacity: 1;
+  background: #e4e0ec;
+  color: #5d5966;
+  cursor: not-allowed;
+}
+.opr.dps :is(.ops-acts, .ops-lacts) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.opr.dps .ops-link {
+  color: inherit;
+  font-weight: 700;
+}
+
+/* ---------- small facts and filters in the head ---------- */
+.opr.dps .dp-stamps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+}
+.opr.dps .dp-stamp,
+.opr.dps .dp-stamp:nth-child(even) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: none;
+  color: var(--fg);
+  transform: none;
+  transition: none;
+}
+.opr.dps .dp-stamp:hover {
+  transform: none;
+}
+.opr.dps .dp-stamp > span {
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.opr.dps .dp-stamp b {
+  max-width: 100%;
+  font-weight: 700;
+  font-size: 24px;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.opr.dps .dp-stamp small,
+.opr.dps .dp-stamp:nth-child(even) small {
+  color: var(--mute);
+  opacity: 1;
+  font-weight: 500;
+  font-size: 14px;
+}
+.opr.dps .ops-hstamps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.opr.dps :is(.ops-kstamp, .ops-lstamp),
+.opr.dps :is(.ops-kstamp, .ops-lstamp):nth-child(even) {
+  flex: 0 1 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 99px;
+  background: var(--chip);
+  color: var(--fg);
+}
+.opr.dps :is(.ops-kstamp, .ops-lstamp) > span {
+  color: inherit;
+  font-weight: 700;
+  font-size: 14.5px;
+}
+.opr.dps :is(.ops-kstamp, .ops-lstamp) b {
+  font-size: 15px;
+  letter-spacing: 0;
+}
+/* A fact that opens a page, among plain ones: their tile, a little lighter. */
+.opr.dps .dp-stamps:not(.ops-hstamps) > .ops-lstamp,
+.opr.dps .dp-stamps:not(.ops-hstamps) > .ops-lstamp:nth-child(even) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 16px 18px;
+  border-radius: 20px;
+}
+.opr.dps .dp-stamps:not(.ops-hstamps) > .ops-lstamp > span {
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 14px;
+}
+.opr.dps .dp-stamps:not(.ops-hstamps) > .ops-lstamp b {
+  font-size: 24px;
+  letter-spacing: -0.035em;
+}
+/* "tap to filter", "tap to open": they look like buttons here. */
+.opr.dps :is(.ops-kstamp, .ops-lstamp) small {
+  display: none;
+}
+.opr.dps .ops-kstamp[aria-pressed='true'] {
+  background: #ffffff;
+  color: #0b0b0b;
+  transform: none;
+}
+
+/* ---------- sections and cards ---------- */
+.opr.dps .ops-sech {
+  margin: 34px 0 12px;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+.opr.dps .ops-sech em {
+  color: inherit;
+}
+.opr.dps .ops-card,
+.opr.dps[data-scene] .ops-card {
+  height: auto;
+  margin: 0 0 10px;
+  padding: 24px;
+  border-radius: 28px;
+  background: var(--card);
+  box-shadow: none;
+}
+.opr.dps .ops-grid {
+  align-items: start;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+.opr.dps .ops-grid .ops-card {
+  height: auto;
+  margin: 0;
+}
+.opr.dps .ops-grid + .ops-card,
+.opr.dps .ops-card + .ops-grid {
+  margin-top: 10px;
+}
+.opr.dps .ops-cardhead {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+}
+.opr.dps .ops-cardhead :is(h2, h3) {
+  margin: 0;
+  color: inherit;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.opr.dps :is(.ops-mute, .ops-hint, .ops-holdtip) {
+  color: var(--mute);
+  font-weight: 500;
+  font-size: 14px;
+  opacity: 1;
+}
+.opr.dps .dp > :is(.ops-mute, .ops-hint, .ops-holdtip, .ops-foot) {
+  margin: 12px 0;
+  color: #4a4358;
+}
+.opr.dps .ops-card-hint {
+  margin: -4px 0 12px;
+}
+.opr.dps .ops-dps-row {
+  gap: 14px;
+  padding: 13px 0;
+}
+/* A button straight under rows keeps its distance. */
+.opr.dps .ops-card > dl + .ops-acts {
+  margin-top: 14px;
+}
+.opr.dps .ops-swrow .ops-swtxt {
+  margin: 0;
+}
+.opr .ops-chart {
+  margin-top: 0;
+  margin-bottom: 28px;
+}
+.opr .ops-chart:last-child {
+  margin-bottom: 0;
+}
+.opr .ops-dps-page > p + .ops-chart {
+  margin-top: 20px;
+}
+/* A card above Developers' two columns keeps the same gap as every card. */
+.opr.dps * + .ops-dev-grid {
+  margin-top: 10px;
+}
+.opr.dps .ops-dps-row .ops-dps-txt b {
+  font-weight: 700;
+  font-size: 16px;
+}
+.opr.dps .ops-dps-row .ops-dps-txt small {
+  font-weight: 500;
+  font-size: 14px;
+}
+.opr.dps .ops-tag {
+  height: auto;
+  min-height: 26px;
+  font-weight: 700;
+}
+.opr.dps .ops-tag.ops-plain {
+  background: var(--chip);
+  color: var(--sub);
+}
+.opr.dps .ops-meter i {
+  background: #7a32f9;
+}
+.opr.dps .ops-meter.ops-over i {
+  background: #b3202a;
+}
+.opr.dps .ops-kpi b {
+  font-weight: 700;
+  font-size: 30px;
+}
+.opr.dps .ops-fun {
+  min-height: 150px;
+}
+/* The words under the bars take one line or two; the bars still stand on one line. */
+.opr.dps .ops-fun li {
+  display: grid;
+  grid-template-rows: 1fr auto minmax(2.6em, auto) auto;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  align-items: start;
+  align-self: stretch;
+  line-height: 1.3;
+}
+.opr.dps .ops-fun li > b {
+  align-self: end;
+}
+
+/* One issue fills the page like every other page. */
+.opr .ops-issue {
+  max-width: none;
+}
+
+/* Labels at the top of a person’s sheet keep clear of the first line under them. */
+.opr.dps .dps-sheet .ops-person > p:first-child {
+  margin-bottom: 14px;
+}
+
+/* ---------- tables ---------- */
+.opr.dps .ops-ot {
+  margin: 0 -24px -24px;
+  border-radius: 0 0 28px 28px;
+}
+.opr.dps .ops-ot table {
+  font-size: 15px;
+}
+.opr.dps .ops-ot th {
+  padding: 8px 14px;
+  color: var(--mute);
+  font-weight: 500;
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.opr.dps .ops-ot td,
+.opr.dps .ops-staff-poster .ops-ot tbody th {
+  padding: 13px 14px;
+  font-weight: 500;
+  font-size: 15px;
+}
+/* Long words take a second line, so the last columns are never off the side. Amounts stay whole. */
+.opr.dps .ops-ot :is(th, td) {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+/* A tablet has less room: only there may a long code break inside. */
+@media (max-width: 1000px) {
+  .opr.dps .ops-ot td {
+    overflow-wrap: anywhere;
+  }
+  .opr.dps .ops-ot td :is(.ops-num, .money, .ops-tag) {
+    overflow-wrap: normal;
+  }
+}
+.opr.dps .ops-ot :is(.ops-num, .money, .ops-tag) {
+  white-space: nowrap;
+}
+.opr.dps .ops-ot :is(th, td):first-child {
+  padding-left: 24px;
+}
+.opr.dps .ops-ot :is(th, td):last-child {
+  padding-right: 24px;
+}
+.opr.dps .ops-ot td:first-child {
+  font-weight: 700;
+}
+.opr.dps .ops-ot tbody tr:hover {
+  background: #f7f5fb;
+}
+/* A finger's height without making the row taller. */
+.opr.dps .ops-rowbtn {
+  min-height: 44px;
+  margin: -11px 0;
+}
+
+/* ---------- filters and fields ---------- */
+.opr.dps .ops-fil {
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.opr.dps .ops-seg {
+  background: #0b0b0b14;
+}
+.opr.dps :is(.ops-card, .ops-dps-page, .dps-sheet) .ops-seg {
+  background: var(--chip);
+}
+.opr.dps .ops-seg button {
+  color: inherit;
+  font-size: 14.5px;
+}
+.opr.dps .ops-seg button[aria-pressed='true'] {
+  background: #0b0b0b;
+  box-shadow: none;
+  color: #ffffff;
+}
+.opr.dps .ops-inp,
+.opr.dps .ops-field .ops-inp {
+  min-height: 48px;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1.5px #8b8696;
+  color: #0b0b0b;
+  font-weight: 500;
+  font-size: 16px;
+}
+.opr.dps .ops-inp::placeholder {
+  color: #5d5966;
+}
+.opr.dps .ops-inp:is(:focus, :focus-visible) {
+  outline: 0;
+  box-shadow: inset 0 0 0 2.5px #7a32f9;
+}
+.opr.dps .ops-inp[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 2.5px #b3202a;
+}
+.opr.dps .ops-field > label,
+.opr.dps .ops-field .ops-lab {
+  font-weight: 700;
+  font-size: 15px;
+}
+.opr.dps :is(.ops-search, .ops-keysearch) {
+  gap: 10px;
+  max-width: 760px;
+  margin: 0;
+}
+.opr.dps .ops-search input,
+.opr.dps .ops-keysearch :is(input, select) {
+  height: 56px;
+  min-width: 0;
+  padding: 0 18px;
+  border-radius: 16px;
+  box-shadow: none;
+  font-size: 16px;
+}
+.opr.dps .ops-search input:focus-visible {
+  outline-color: #ffffff;
+}
+.opr.dps :is(.ops-search, .ops-keysearch) .dp-pill {
+  height: 56px;
+  padding: 0 26px;
+  font-size: 16px;
+}
+.opr.dps :is(.ops-search, .ops-keysearch) .dp-pill {
+  background: #7a32f9;
+  color: #ffffff;
+}
+.opr.dps .ops-search input::placeholder {
+  color: #5d5966;
+}
+
+/* ---------- notes: requests waiting for a second person ---------- */
+.opr.dps .ops-notes,
+.opr .opr-notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 0;
+}
+.opr.dps .ops-note,
+.opr.dps .ops-note:nth-child(even),
+.opr.dps .ops-rcard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: none;
+  margin: 0;
+  padding: 22px 24px 24px;
+  border-radius: 28px;
+  background: #ffffff;
+  box-shadow: none;
+  color: #0b0b0b;
+  transform: none;
+}
+.opr.dps :is(.ops-note, .ops-rcard) h3,
+.opr.dps .ops-pcard .ops-pcard-name {
+  margin: 0;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.opr.dps :is(.ops-note, .ops-rcard) :is(small, p) {
+  color: #5d5966;
+  font-weight: 500;
+  font-size: 15px;
+}
+.opr.dps :is(.ops-note, .ops-rcard) > b {
+  font-weight: 500;
+  font-size: 16px;
+}
+.opr.dps .ops-rcard .ops-note-say {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #f1eff5;
+  color: #0b0b0b;
+  font-weight: 500;
+}
+.opr.dps .ops-note-acts {
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+/* ---------- notices ---------- */
+.opr .opr-said {
+  margin: 0 0 10px;
+  padding: 16px 20px;
+  border-radius: 22px;
+  background: #ffffff;
+  font-weight: 700;
+}
+.opr .opr-said:empty {
+  margin: 0;
+  padding: 0;
+}
+.opr.dps .dp-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 10px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: #ffffff;
+  box-shadow: none;
+  color: #0b0b0b;
+}
+.opr.dps .dp-banner-ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #f1eff5;
+  color: #0b0b0b;
+}
+.opr.dps .dp-banner-txt b {
+  font-weight: 700;
+  font-size: 16px;
+}
+.opr.dps .dp-banner-txt small {
+  color: #4a4358;
+  font-weight: 500;
+  font-size: 15px;
+}
+.opr.dps .dp-banner-pill {
+  flex: none;
+  min-height: 44px;
+  border-radius: 99px;
+  background: #0b0b0b;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 14.5px;
+}
+.opr.dps .ops-banners {
+  gap: 10px;
+  margin: 0 0 10px;
+}
+.opr.dps .ops-banners:empty {
+  display: none;
+}
+.opr.dps .ops-banners .dp-banner {
+  margin: 0;
+}
+
+/* ---------- forms and lists that kept their own markup ---------- */
+.opr.dps .ops-dps-page {
+  margin: 0 0 10px;
+  padding: 24px;
+  border-radius: 28px;
+  background: #ffffff;
+}
+.opr.dps .ops-dps-page.ops-outcome {
+  padding: 0;
+  background: none;
+}
+.opr.dps .ops-dps-page.ops-outcome:empty {
+  display: none;
+}
+.opr.dps .ops-dps-page :focus-visible {
+  outline-color: #0b0b0b;
+}
+.opr.dps .ops-today :is(h2, h3) {
+  margin: 28px 0 6px;
+  color: #0b0b0b;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.opr.dps .dp .ops-today > :is(h2, h3):first-child,
+.opr.dps .dp .ops-today > :first-child > :is(h2, h3):first-child {
+  margin-top: 0;
+}
+.opr.dps .ops-today a:not([class]) {
+  color: inherit;
+  font-weight: 700;
+}
+/* A form reads and fills at a comfortable width, and its button is only as wide as its words. */
+@media (min-width: 641px) {
+  .opr.dps
+    :is(.ops-card, .ops-today, .opr-today .tm-card)
+    :is(form, .ops-fields, .ops-reason) {
+    max-width: 680px;
+  }
+  .opr.dps
+    :is(.ops-card, .ops-today, .opr-today)
+    :is(form, .ops-reason)
+    > :is(.tm-button, .dp-pill),
+  .opr :is(.tm-card, .ops-dps-page, .ops-paper, section) > .tm-button {
+    justify-self: start;
+    align-self: flex-start;
+    width: fit-content;
+  }
+}
+
+/* ---------- sheets ---------- */
+.opr.dps .dps-sheet {
+  width: 520px;
+  max-width: calc(100vw - 24px);
+  max-height: 94vh;
+  padding: 0;
+  border: 0;
+  border-radius: 30px;
+  background: #ffffff;
+  box-shadow: none;
+  color: #0b0b0b;
+}
+.opr.dps .dps-sheet::backdrop {
+  background: #0b0b0b8c;
+}
+.opr.dps .dps-sh {
+  align-items: center;
+  padding: 22px 24px 6px;
+}
+.opr.dps .dps-sh h2 {
+  color: inherit;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 23px;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.opr.dps .dps-sheet .dps-icon {
+  background: #f1eff5;
+  color: #0b0b0b;
+}
+.opr.dps .dps-sb {
+  padding: 6px 24px 26px;
+}
+.opr.dps .dps-sheet .ops-dps-page {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+.opr.dps .dps-sheet .ops-dps-page + .ops-dps-page {
+  margin-top: 20px;
+}
+.opr.dps .ops-confirm p {
+  color: #0b0b0b;
+  font-weight: 500;
+  font-size: 16px;
+}
+
+/* Every page. */
+.opr .opr-more section {
+  padding: 12px 0 8px;
+  border-top: 1px solid #e8e6ee;
+}
+.opr .opr-more section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.opr .opr-more h3 {
+  margin: 0;
+  color: #5d5966;
+  font-weight: 500;
+  font-size: 14px;
+}
+.opr .opr-more ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 14px;
+  margin: 0 -12px;
+  padding: 0;
+  list-style: none;
+}
+.opr .opr-more a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: 14px;
+  color: inherit;
+  font-weight: 700;
+  line-height: 1.25;
+  text-decoration: none;
+}
+.opr .opr-more a[aria-current] {
+  background: #f1eff5;
+}
+.opr .opr-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid #e8e6ee;
+}
+
+/* ---------- pages, forms and steps still drawn with the shared parts (tm-*, ops.css) ---------- */
+.opr.opr--steps {
+  --logo-ink: #0b0b0b;
+  --fg: #0b0b0b;
+  --sub: #4a4358;
+  --mute: #5d5966;
+  --card: #ffffff;
+  --line: #e8e6ee;
+  --chip: #f1eff5;
+  background: #e7dbff;
+  color: #0b0b0b;
+}
+/* Before access the site's own header stays, on this ground; its footer has nothing to do here. */
+html:has(
+    .opr.opr--steps:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  .site-footer {
+  display: none;
+}
+html:has(
+    .opr.opr--steps:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+  )
+  .site-header {
+  border-color: transparent;
+  background: #e7dbff;
+}
+.opr.opr--steps .ops-banner {
+  justify-content: center;
+  max-width: 32rem;
+  margin: 0 auto 18px;
+  padding: 0;
+  background: none;
+  color: #4a4358;
+  font-size: 14px;
+}
+.opr.opr--steps .ops-banner strong {
+  display: none;
+}
+.opr.opr--steps .ops-step {
+  gap: 14px;
+}
+.opr:is(.opr--steps, .dps) :is(.ops-step, .ops-page-body) h1 {
+  margin: 0;
+  color: #0b0b0b;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.opr .ops-qr {
+  max-width: 100%;
+  border-radius: 20px;
+}
+.opr .ops-secret {
+  overflow-wrap: anywhere;
+}
+.opr .ops-page-body {
+  gap: 10px;
+}
+.opr .ops-page-body h1 {
+  margin-bottom: 8px;
+}
+.opr .ops-page-body > h1 + :is(p:not([class]), p.tm-hint) {
+  margin: 0 0 12px;
+  color: #4a4358;
+  font-size: 16px;
+}
+.opr :is(.opr-today, .ops-step) :is(h2, h3):not([class]) {
+  margin: 0;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.opr :is(.tm-card, .opr-today .ops-paper, .opr-today .ops-row) {
+  padding: 24px;
+  border: 0;
+  border-radius: 28px;
+  background: #ffffff;
+  box-shadow: none;
+  color: #0b0b0b;
+}
+.opr .ops-dps-page .tm-card {
+  padding: 0;
+  border-radius: 0;
+}
+.opr .ops-dps-page > .tm-card + .tm-card {
+  margin-top: 28px;
+}
+.opr .opr-today .ops-list {
+  gap: 10px;
+}
+.opr .opr-today :is(.tm-card, .ops-paper) :is(.ops-row, .ops-list > li) {
+  padding: 13px 0;
+  border: 0;
+  border-top: 1px solid #e8e6ee;
+  border-radius: 0;
+  background: none;
+}
+.opr .opr-today :is(.tm-card, .ops-paper) .ops-list {
+  gap: 0;
+}
+.opr .opr-today :is(.tm-card, .ops-paper) .ops-list > li:first-child {
+  border-top: 0;
+}
+.opr .ops-tiles {
+  gap: 10px;
+}
+.opr .ops-tile {
+  padding: 18px 20px;
+  border-radius: 22px;
+  background: #ffffff;
+  box-shadow: none;
+}
+.opr :is(.tm-card, .ops-paper, .ops-dps-page, .ops-card) .ops-tile {
+  background: #f1eff5;
+}
+.opr .ops-tile :is(.ops-tile__label, .ops-tile__previous) {
+  color: #5d5966;
+  font-weight: 500;
+  font-size: 14px;
+}
+.opr .ops-tile .ops-tile__value {
+  font-weight: 700;
+  font-size: 26px;
+  letter-spacing: -0.035em;
+}
+.opr :is(.tm-hint, .tm-field .tm-hint, .ops-page .tm-hint) {
+  color: #5d5966;
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.opr .ops-facts dt {
+  color: #5d5966;
+  font-weight: 500;
+}
+.opr .ops-facts dd {
+  font-weight: 700;
+}
+.opr .ops-bank-name__names {
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: #f1eff5;
+}
+.opr .ops-table {
+  font-size: 15px;
+}
+.opr .ops-table :is(th, td) {
+  padding: 12px 14px 12px 0;
+  border-color: #e8e6ee;
+}
+.opr .ops-table th {
+  color: #5d5966;
+  font-weight: 500;
+  font-size: 14px;
+}
+.opr .ops-mono {
+  font-size: 14px;
+}
+/* Nothing here yet: words in the card, not a box in a box. */
+.opr :is(.tm-empty-slip, .tm-empty, .tm-empty-well, .tm-empty-well__well) {
+  justify-items: start;
+  gap: 4px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  align-items: flex-start;
+  text-align: left;
+}
+.opr
+  :is(.tm-empty-slip__blank, .tm-empty-mark, .tm-empty-well__well > .tm-lamp) {
+  display: none;
+}
+.opr .tm-empty-well__body,
+.opr .tm-empty-well__body p {
+  margin: 0;
+  color: #5d5966;
+  font-size: 15px;
+  text-align: left;
+}
+.opr :is(.tm-empty-slip__title, .tm-empty-well__title) {
+  margin: 0;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+/* A sheet of rows inside a card is the card. */
+.opr .ops-dps-page .ops-paper {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+/* One changelog entry: each part its own card. */
+.opr .ops-changelog > :is(.ops-facts, .ops-section, section, form) {
+  padding: 24px;
+  border-radius: 28px;
+  background: #ffffff;
+}
+.opr .ops-changelog__dev {
+  border: 0;
+  background: #f1eff5;
+}
+/* A page's own tabs: a second row under its group's. */
+.opr :is(.ops-collect-tabs, .ops-giving-tabs) ul {
+  gap: 8px;
+  margin: 0 0 18px;
+}
+.opr :is(.ops-collect-tabs, .ops-giving-tabs) a,
+.opr :is(.ops-collect-tabs, .ops-giving-tabs) a[aria-current='page'] {
+  padding: 0 16px;
+  border: 0;
+  border-radius: 99px;
+  background: #0b0b0b14;
+  color: #0b0b0b;
+  font-weight: 700;
+  font-size: 14.5px;
+}
+.opr :is(.ops-collect-tabs, .ops-giving-tabs) a[aria-current='page'] {
+  background: #0b0b0b;
+  color: #ffffff;
+}
+.opr .tm-button {
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 99px;
+  background: #f1eff5;
+  box-shadow: none;
+  color: #0b0b0b;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.opr .tm-button:is(:hover, :active) {
+  box-shadow: none;
+  transform: none;
+}
+.opr .tm-button:is(.tm-button--primary, .tm-button--continue) {
+  background: #7a32f9;
+  color: #ffffff;
+}
+.opr .tm-button--quiet {
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.opr .tm-button:disabled {
+  opacity: 1;
+  background: #e4e0ec;
+  color: #5d5966;
+}
+.opr .ops-step .tm-button {
+  min-height: 56px;
+  font-size: 16px;
+}
+.opr :is(.tm-input, .tm-field select, .tm-field textarea) {
+  min-height: 48px;
+  padding-inline: 16px;
+  border: 0;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1.5px #8b8696;
+  color: #0b0b0b;
+  font-family: inherit;
+  font-weight: 500;
+  font-size: 16px;
+}
+.opr
+  :is(.tm-input, .tm-field select, .tm-field textarea):is(
+    :focus,
+    :focus-visible
+  ) {
+  outline: 0;
+  box-shadow: inset 0 0 0 2.5px #7a32f9;
+}
+.opr .tm-input[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 2.5px #b3202a;
+}
+.opr .tm-field label {
+  font-weight: 700;
+  font-size: 15px;
+}
+.opr .tm-slip {
+  padding: 16px 18px;
+  border: 0;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: none;
+  color: #0b0b0b;
+}
+.opr :is(.tm-card, .ops-paper, .ops-card, .ops-dps-page, .dps-sheet) .tm-slip {
+  background: #f1eff5;
+}
+.opr .tm-slip::before,
+.opr .tm-slip::after {
+  content: none;
+}
+.opr .tm-slip__title {
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+
+/* ---------- phones and small tablets ---------- */
+@media (max-width: 1100px) {
+  .opr .opr-bar {
+    gap: 6px;
+  }
+  .opr .opr-menu a {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 1040px) {
+  .opr .opr-in {
+    padding-bottom: calc(118px + env(safe-area-inset-bottom));
+  }
+  .opr .opr-menu,
+  .opr .opr-all {
+    display: none;
+  }
+  .opr .opr-logo {
+    margin-right: auto;
+  }
+  .opr .opr-logo .wordmark {
+    height: 26px;
+  }
+  /* The row of pages slides by itself; the page never does. */
+  .opr .opr-beside {
+    flex-wrap: nowrap;
+    margin: 10px -24px 0;
+    padding: 0 24px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .opr .opr-bottom {
+    position: fixed;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 12px;
+    z-index: 10;
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    max-width: 560px;
+    margin: auto;
+    padding: 6px 5px;
+    border-radius: 30px;
+    background: #0b0b0b;
+    box-shadow: 0 0 0 1px #ffffff26;
+    color: #ffffff;
+  }
+  .opr .opr-bottom > * {
+    position: relative;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 4px;
+    height: 54px;
+    padding: 0;
+    border: 0;
+    border-radius: 28px;
+    background: none;
+    color: #ffffffc4;
+    font: inherit;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .opr .opr-bottom .dps-i {
+    width: 22px;
+    height: 22px;
+  }
+  .opr .opr-bottom [aria-current] {
+    color: #ffffff;
+  }
+  .opr .opr-bottom [aria-current] .dps-i {
+    stroke: #b58cff;
+  }
+  .opr .opr-bottom :focus-visible {
+    outline-color: #ffffff;
+    outline-offset: -3px;
+  }
+  .opr .opr-bottom .opr-count {
+    position: absolute;
+    top: 2px;
+    left: calc(50% + 6px);
+    min-width: 18px;
+    padding: 0 5px;
+    line-height: 18px;
+  }
+}
+@media (max-width: 640px) {
+  .opr .opr-in {
+    padding: 12px 16px calc(118px + env(safe-area-inset-bottom));
+  }
+  .opr .opr-beside {
+    margin: 8px -16px 0;
+    padding: 0 16px;
+  }
+  .opr .opr-page {
+    padding-top: 18px;
+  }
+  .opr :is(.opr-answer, .ops-ov .ops-head) {
+    padding: 22px 20px 24px;
+  }
+  .opr.dps .ops-card,
+  .opr.dps .ops-dps-page,
+  .opr.dps .ops-note,
+  .opr.dps .ops-note:nth-child(even),
+  .opr.dps .ops-rcard,
+  .opr :is(.tm-card, .opr-today .ops-paper, .opr-today .ops-row) {
+    padding: 20px;
+    border-radius: 24px;
+  }
+  .opr .ops-dps-page .tm-card,
+  .opr .opr-today :is(.tm-card, .ops-paper) .ops-row {
+    padding: 0;
+    border-radius: 0;
+  }
+  .opr .opr-today :is(.tm-card, .ops-paper) .ops-row {
+    padding: 13px 0;
+  }
+  .opr .ops-table--stack tr {
+    padding: 14px 0;
+    border: 0;
+    border-top: 1px solid #e8e6ee;
+    border-radius: 0;
+    background: none;
+  }
+  .opr .ops-table--stack tr + tr {
+    margin-top: 0;
+  }
+  .opr .ops-table--stack td {
+    padding: 3px 0;
+  }
+  .opr.dps .dps-sheet {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 92vh;
+    margin: 0;
+    border-radius: 30px 30px 0 0;
+  }
+  /* Each row a small list: its first cell its name, then what the others are. */
+  .opr.dps .ops-ot {
+    margin: 0;
+    overflow: visible;
+    border-radius: 0;
+  }
+  .opr.dps .ops-ot:not(:has(tbody th)) :is(table, tbody, tr, td) {
+    display: block;
+    width: auto;
+  }
+  .opr.dps .ops-ot:not(:has(tbody th)) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .opr.dps .ops-ot:not(:has(tbody th)) tr {
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+  }
+  .opr.dps .ops-ot:not(:has(tbody th)) td,
+  .opr.dps .ops-ot:not(:has(tbody th)) td:is(:first-child, :last-child) {
+    display: block;
+    padding: 3px 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .opr.dps .ops-ot:not(:has(tbody th)) td[data-label]:not(:first-child) {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    gap: 12px;
+  }
+  .opr.dps
+    .ops-ot:not(:has(tbody th))
+    td[data-label]:not(:first-child)::before {
+    content: attr(data-label);
+    color: var(--mute);
+    font-weight: 500;
+    font-size: 14px;
+  }
+  .opr.dps .ops-ot td .ops-wrap {
+    min-width: 0;
+  }
+  .opr.dps .ops-ot td > .ops-tag {
+    justify-self: start;
+  }
+  .opr.dps .ops-search input {
+    flex: 1 1 100%;
+  }
+  .opr.dps .ops-search .dp-pill {
+    width: 100%;
+  }
+  /* Two facts beside each other, one alone across. */
+  .opr.dps .dp-stamps:not(.ops-hstamps) {
+    grid-template-columns: 1fr 1fr;
+  }
+  .opr.dps .dp-stamps:not(.ops-hstamps) .dp-stamp {
+    padding: 14px;
+  }
+  .opr.dps .dp-stamps:not(.ops-hstamps) .dp-stamp:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .opr.dps .dp-stamp b {
+    font-size: 21px;
+  }
+  .opr.dps .ops-seg {
+    flex-wrap: wrap;
+    border-radius: 26px;
+  }
+  .opr .ops-changelog > :is(.ops-facts, .ops-section, section, form) {
+    padding: 20px;
+    border-radius: 24px;
+  }
+  /* The name and its number on one line, the bar under them. */
+  .opr .ops-funnel li {
+    grid-template-columns: 1fr auto;
+    gap: 6px 12px;
+  }
+  .opr .ops-funnel li > :nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  /* The roles' grid stays a grid: it slides inside its card. */
+  .opr.dps .ops-ot:has(tbody th) {
+    margin: 0 -20px -20px;
+    overflow-x: auto;
+  }
+}
+@media (max-width: 374px) {
+  .opr .opr-bottom {
+    right: 8px;
+    left: 8px;
+  }
+  .opr .opr-more ul {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opr.dps :is(.dp-pill, .dps-sheet) {
+    transition: none;
+  }
+}
+
+/* The system's own colours: the open page keeps an edge. */
+@media (forced-colors: active) {
+  .opr :is(.opr-menu, .opr-beside, .opr-more) a[aria-current] {
+    outline: 2px solid Highlight;
+  }
+}

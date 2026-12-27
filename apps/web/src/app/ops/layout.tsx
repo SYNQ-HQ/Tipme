@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { Container, Skeleton } from '@tipme/ui';
 import { PaymentModeScope } from '@/components/payment-mode-slot';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getOpsRedesignOn } from '@/lib/ops-redesign-api';
 import { OpsShell } from './ops-shell';
 import './ops.css';
 // The poster frame and its pieces (plan 2026-12-14-ops-poster-shell), behind the dashboard_poster
@@ -16,6 +17,9 @@ import '@/components/landing/styles/wordmark.css';
 import '@/components/dashboard-poster/dashboard-poster-ops.css';
 // The hints (H14–H16), as the dashboard's layout links them: all under .dphx.
 import '@/components/dashboard-poster/dashboard-poster-hints.css';
+// The admin in the redesigned dashboard's look (owner, 27 Dec 2026), behind ops_redesign: every rule
+// sits under .opr, which only that frame draws. Last, so it wins over the poster's.
+import '@/components/ops/ops-redesign.css';
 
 export const metadata: Metadata = {
   title: { default: 'Admin', template: '%s · Admin | TipMe' },
@@ -40,14 +44,19 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The shell, with the dashboard_poster switch read on the server for this request (a failed read
- * is off: today's admin). Inside the Suspense boundary, so the read never holds the fallback back.
+ * The shell, with the ops_redesign and dashboard_poster switches read on the server for this request (a
+ * failed read is off: today's admin). Inside the Suspense boundary, so the read never holds the fallback back.
  */
 async function OpsFrame({ children }: { children: React.ReactNode }) {
-  const poster = await getDashboardPosterOn();
+  const [redesign, poster] = await Promise.all([
+    getOpsRedesignOn(),
+    getDashboardPosterOn(),
+  ]);
   return (
     <PaymentModeScope>
-      <OpsShell poster={poster}>{children}</OpsShell>
+      <OpsShell redesign={redesign} poster={poster}>
+        {children}
+      </OpsShell>
     </PaymentModeScope>
   );
 }
