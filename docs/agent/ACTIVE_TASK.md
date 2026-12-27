@@ -1,10 +1,15 @@
+# Current task: four chance failures, the bank details list, and approving your own switch (28 December 2026)
+
+- Branch `fix/small-fixes`, on top of #663; one PR into `dev`, not merged. The owner asked for each. No migration, no new route, no permission change.
+- A plan only, nothing built: `docs/superpowers/specs/2026-12-28-abroad-invites-gift-page-plan.md`. It has four decisions for the owner.
+
 # Current task: an invite link asks before it is remembered (27 December 2026)
 
-- Branch `feat/invite-link-asks` from `dev`; one PR into `dev`, not merged. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration.
+- Branch `feat/invite-link-asks`, #663 into `dev`. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration.
 
 # Current task: what a refund gives back, said before paying (27 December 2026)
 
-- Branch `feat/refund-line` from `dev`; one PR into `dev`, not merged. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration, no money rule.
+- Branch `feat/refund-line`, #662, merged into `dev`. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration, no money rule.
 
 # Current task: the website, the tip card and the admin, redesigned (27 December 2026)
 

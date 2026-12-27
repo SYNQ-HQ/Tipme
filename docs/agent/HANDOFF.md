@@ -1,4 +1,12 @@
-# Current handoff: an invite link asks first (27 December 2026)
+# Current handoff: small fixes (28 December 2026)
+
+- Branch `fix/small-fixes`, on top of #663; one PR into `dev`.
+- **Chance failures.** Tests of a limit per minute call `clearOfMinuteEnd()` (`tests/integration/helpers.mjs`) just before they count. The live stack's API is started again when another test file took its port. An altered ticket is altered inside its seal, never at its last character. The sign-in check's waits use a clock the test moves.
+- **Bank details** (`pay-pieces.tsx`): the Copy button is in a `dd` of its own, because a list's rows may hold only names and values. It looks the same.
+- **Switches, on staging only:** `useOwnApprovals` reads which waiting requests the reader may approve (`canApproveOwn`, which the API sends only on a test copy), and the button calls the approve-own route Approvals uses. All three looks of the page have it.
+- Still open: the poster admin's green and amber tags are under 4.5 to 1 on light cards. The redesigned admin's are not.
+
+# Earlier handoff: an invite link asks first (27 December 2026)
 
 - Branch `feat/invite-link-asks` from `dev`; one PR into `dev`. `/r/<code>` used to save `tipme_ref` as it opened. The redesigned page asks, and saves nothing and reads nothing about the device before Yes (`referral-ask.tsx`). Yes is today's visit (`runReferralVisit`), with the settings already read.
 - Asked the same for every code. Not asked when `referrals` is off or the browser already holds a valid cookie (`savedUntil` on `GET /v1/referrals/config`, which never says which code).
