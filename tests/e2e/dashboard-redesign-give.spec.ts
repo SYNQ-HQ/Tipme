@@ -185,21 +185,22 @@ test.describe('with the switch on', () => {
     await expect(h1(page, 'Grace Assembly')).toBeVisible();
     await expect(page.getByText('Verified', { exact: true })).toBeVisible();
     await sound(page, 'give');
-    // The default purposes sit two to a row on a phone, and no word of theirs is broken.
-    for (const width of [360, 390]) {
+    // The default purposes sit two to a row on a phone, and the longest word is whole with room to
+    // spare: other systems draw the same letters a few pixels wider.
+    for (const width of [360, 375, 390, 412]) {
       await page.setViewportSize({ width, height: 844 });
-      const tall = await page
-        .locator('.pub-purposes span')
-        .evaluateAll((all) =>
-          all
-            .filter(
-              (one) =>
-                !one.textContent!.includes(' ') &&
-                one.getBoundingClientRect().height > 25,
-            )
-            .map((one) => one.textContent),
-        );
-      expect(tall, `${width}`).toEqual([]);
+      const spare = await page
+        .locator('.pub-purposes label')
+        .filter({ hasText: 'Thanksgiving' })
+        .evaluate((tile) => {
+          const word = document.createRange();
+          word.selectNodeContents(tile.querySelector('span')!);
+          const { right, height } = word.getBoundingClientRect();
+          if (height > 25) return -1;
+          const edge = parseFloat(getComputedStyle(tile).paddingRight);
+          return tile.getBoundingClientRect().right - edge - right;
+        });
+      expect(spare, `${width}`).toBeGreaterThanOrEqual(8);
     }
     await purpose(page, 'Offering').check();
     await amount(page, '₦5,000').check();

@@ -280,11 +280,11 @@
     padding-top: 4px;
   }
 }
-/* Two to a row on a phone, a longer word ("Thanksgiving") still whole. */
+/* Two to a row on a phone, a longer word ("Thanksgiving") whole in every style's letters. */
 @media (max-width: 420px) {
   .pub-purposes:not([data-long]) label {
-    gap: 7px;
-    padding: 10px;
+    gap: 6px;
+    padding: 10px 8px;
     font-size: 15.5px;
   }
   .pub-purposes:not([data-long]) .give-icon {
@@ -292,15 +292,13 @@
     height: 19px;
   }
 }
-@media (max-width: 380px) {
+@media (max-width: 389px) {
   .pub-purposes:not([data-long]) label {
-    gap: 6px;
-    padding: 10px 8px;
-    font-size: 15px;
-  }
-  .pub-purposes:not([data-long]) .give-icon {
-    width: 17px;
-    height: 17px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 3px;
+    padding: 10px 12px;
   }
 }
 @media (max-width: 355px) {
