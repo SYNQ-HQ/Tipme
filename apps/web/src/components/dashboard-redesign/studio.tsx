@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-html-link-for-pages -- leaving the editor is a full load, as it always was */
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
