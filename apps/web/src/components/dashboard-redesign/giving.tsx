@@ -289,6 +289,16 @@ function Open({
     taking,
   });
 
+  // Back can leave a part with a sheet open in it. Out of sight, it would still hold the page and take
+  // no tap: closed, each says so to its own part, as if by its button.
+  useEffect(() => {
+    document
+      .querySelectorAll<HTMLDialogElement>(
+        '.dr-setpart > [hidden] dialog[open]',
+      )
+      .forEach((sheet) => sheet.close());
+  }, [part]);
+
   const heading = useRef<HTMLHeadingElement>(null);
   const shown = useRef(part);
   useEffect(() => {

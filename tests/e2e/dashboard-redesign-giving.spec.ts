@@ -816,6 +816,26 @@ test('one gift opens over the list, says how far its money got, and has a receip
   await expect(sheet.getByRole('heading', { name: 'Tithe' })).toBeVisible();
 });
 
+test('Back with the filter open closes it: the page takes taps again @mobile', async ({
+  page,
+}, testInfo) => {
+  await fourGifts(page, testInfo);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/dashboard/giving');
+  const list = main(page).getByRole('navigation', { name: 'Giving' });
+  await list.getByRole('link', { name: /^Gifts/ }).click();
+  const gifts = main(page).getByRole('region', { name: 'Gifts', exact: true });
+  await gifts.getByRole('button', { name: 'Filter' }).click();
+  const filter = page.getByRole('dialog', { name: 'Filter gifts' });
+  await expect(filter).toBeVisible();
+  await page.goBack();
+  await expect(filter).toBeHidden();
+  await list.getByRole('link', { name: /^Gifts/ }).click({ timeout: 5000 });
+  await expect(gifts).toBeVisible();
+  // Not open again by itself either.
+  await expect(filter).toBeHidden();
+});
+
 test('a very large gift to a very long name stays inside its sheet on the narrowest phone', async ({
   page,
 }, testInfo) => {
