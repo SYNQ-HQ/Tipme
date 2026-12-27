@@ -30,6 +30,9 @@ test.describe('the tip card, redesigned', () => {
       for (const [width, amounts, frame] of [
         [380, '2000,5000,10000', 330],
         [320, '2000,5000,10000', 330],
+        // Four amounts take two rows, and the frame people paste for them is taller.
+        [380, '2000,5000,10000,20000', 390],
+        [320, '2000,5000,10000,20000', 390],
       ] as const) {
         await page.setViewportSize({ width, height: 700 });
         await page.goto(
@@ -45,7 +48,7 @@ test.describe('the tip card, redesigned', () => {
             44,
           );
         await expectAccessible(page);
-        await photo(page, `embed-${theme}-${width}`);
+        if (frame === 330) await photo(page, `embed-${theme}-${width}`);
       }
     });
 

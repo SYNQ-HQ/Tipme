@@ -133,7 +133,7 @@ export function EmbedWho({
 /**
  * The inline card's frame; `role` "status" for the thank-you, so it is announced. `fresh` is the
  * redesigned tip page's look (owner, 27 Dec 2026): the person on lilac, what you do on a white card
- * inside it. It is never taller than today's card, whose height people's websites already carry.
+ * inside it. It always fits the frame height people's websites already carry.
  */
 export function EmbedCard({
   dark,

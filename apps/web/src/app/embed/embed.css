@@ -309,7 +309,7 @@ html.tm-framed .be-ft {
  * The card in the redesigned tip page's look (owner, 27 Dec 2026; EmbedCard's `fresh`, the
  * public_redesign switch): the person on lilac, what you do on a white card inside it. People's
  * websites carry the frame's height already (330px, 390px with two rows of amounts), so this card
- * is never taller than the one above.
+ * always fits inside them.
  */
 .tmc.tmr {
   gap: 0;
