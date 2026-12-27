@@ -387,6 +387,16 @@ test('the hosted page shows the fee and total; Pay charges tip + fee; the paid c
     feeMinor: '15000',
     paidMinor: '515000',
   });
+  // What TipMe keeps of a refund is its own fee on the tip, never the app's.
+  const payPage = (
+    await (
+      await fetch(`${app.api}/v1/tips/${data.tipId}/payment`, {
+        headers: { authorization: `Bearer ${data.statusToken}` },
+      })
+    ).json()
+  ).data;
+  assert.equal(payPage.appFee.feeMinor, '15000');
+  assert.equal(payPage.refundFeeMinor, tipRead.fee);
   // The recipient's tip sheet (F7): Came through the app, its fee on top; what Ada keeps is unchanged.
   const detail = await myTipDetail(database.db, ADA.id, data.tipId);
   assert.deepEqual(detail.app, {

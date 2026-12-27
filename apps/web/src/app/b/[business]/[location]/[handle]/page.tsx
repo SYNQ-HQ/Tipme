@@ -162,6 +162,7 @@ export default async function BusinessStaffPage({
               {...(pilotShown ? { pilotNotice: <PilotNotice /> } : {})}
               recipient={firstName}
               handle={profile.handle}
+              refundFeeBps={profile.refundFeeBps}
               {...(profile.tipAmounts
                 ? { tipAmounts: profile.tipAmounts }
                 : {})}

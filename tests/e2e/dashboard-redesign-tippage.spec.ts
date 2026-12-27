@@ -68,6 +68,12 @@ test('someone says why, chooses their own amount and goes to pay exactly that @m
   await expect(guest.locator('header.site-header')).toBeHidden();
   await expect(guest.locator('body > .site-footer')).toBeHidden();
   await expect(tip(guest)).toHaveText('Tip ₦2,000');
+  // Paid on the partner's page here, where TipMe can't say it (approved 27 Dec 2026).
+  await expect(
+    guest
+      .locator('.pub-bar')
+      .getByText('If it’s refunded, TipMe keeps its 5% fee.'),
+  ).toBeVisible();
   await expectAccessible(guest);
 
   // The message comes before the amounts; asking to show it appears only with one.
@@ -352,6 +358,11 @@ test('at a business the agreed share is told before paying, and the tip says whe
   await expect(guest.getByTestId('tip-share')).toHaveText(
     'Of what Ime Udo receives, they keep 80% and 20% goes to Mama Put.',
   );
+  await expect(
+    guest
+      .locator('.pub-bar')
+      .getByText('If it’s refunded, TipMe keeps its 5% fee.'),
+  ).toBeVisible();
   await expect(
     guest.getByRole('link', { name: 'Someone else at Yaba' }),
   ).toHaveAttribute('href', `/b/${business.slug}/yaba`);
