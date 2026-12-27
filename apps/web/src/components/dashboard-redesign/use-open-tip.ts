@@ -8,9 +8,11 @@ const tipIdOf = (path: string) =>
 const addressOf = (id: string | null) =>
   id ? `/dashboard/tips/${id}` : '/dashboard/tips';
 
+const named = () => tipIdOf(location.pathname);
+
 /** Which tip's sheet is open: the address says it. */
 export function useOpenTip(linked?: string) {
   const path = usePathname();
   const tipId = path ? tipIdOf(path) : (linked ?? null);
-  return { tipId, ...useAddressSheet(tipId, addressOf) };
+  return { tipId, ...useAddressSheet(tipId, addressOf, named) };
 }

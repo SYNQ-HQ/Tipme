@@ -363,7 +363,10 @@
 .dr .dr-gifts__chips .dr-btn {
   min-width: 0;
   margin: 0;
+  padding-block: 8px;
+  white-space: normal;
   overflow-wrap: anywhere;
+  text-align: left;
 }
 .dr .dr-gifts__chips .dps-i {
   flex: none;

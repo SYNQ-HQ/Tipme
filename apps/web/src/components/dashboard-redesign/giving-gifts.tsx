@@ -39,6 +39,7 @@ import { apiDownload, apiFetch } from '@/lib/session-client';
 import { Heart } from './heart';
 import { Bone, LoadFailedCard, Money, Tag } from './parts';
 import { Field, Main, SetSheet } from './settings-parts';
+import { useLagosToday } from './use-lagos-today';
 
 const T = GIVING_COPY.dashboard.transactions;
 const EMPTY: GiftFilters = {
@@ -135,12 +136,16 @@ export function GivingGifts({
     setFilters(next);
     search.current?.focus();
   };
+  const downloading = useRef(false);
   const download = async () => {
+    if (downloading.current) return;
+    downloading.current = true;
     setFile(T.preparing);
     const { ok } = await apiDownload(
       giftsCsvPath(organisation.id, filters),
       `tipme-giving-${lagosToday()}.csv`,
     );
+    downloading.current = false;
     setFile(ok ? T.downloaded : T.downloadFailed);
   };
   const chips = filterChips(filters, lists);
@@ -277,17 +282,27 @@ function List({
   onClear: () => void;
   say: (words: string) => void;
 }) {
-  const { data, error, reload } = usePanel<GivingPage<GiftRow>>(path, {
-    // A list someone is reading deep into.
-    resync: false,
-  });
-  const [now] = useState(() => Date.now());
+  const today = useLagosToday();
   const [later, setLater] = useState<{
     rows: GiftRow[];
     next: string | null;
   } | null>(null);
+  const { data, error, reload } = usePanel<GivingPage<GiftRow>>(path, {
+    // Not once someone has read on: the first page moving would leave a gap before the next.
+    resync: later === null,
+  });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const list = useRef<HTMLElement>(null);
+  /** The first gift of the last page: "Show more" goes, so the keyboard goes on from there. */
+  const goOn = useRef<string | null>(null);
+  useEffect(() => {
+    if (!goOn.current) return;
+    list.current
+      ?.querySelector<HTMLElement>(`[data-gift="${goOn.current}"]`)
+      ?.focus();
+    goOn.current = null;
+  }, [later]);
   const rows = data && [...data.rows, ...(later?.rows ?? [])];
   const next = later ? later.next : (data?.next ?? null);
   const count = rows?.length;
@@ -304,12 +319,13 @@ function List({
     setBusy(true);
     setFailed(false);
     const result = await apiFetch<GivingPage<GiftRow>>(pathAfter(next));
-    if (result.ok)
+    if (result.ok) {
+      if (!result.data.next) goOn.current = result.data.rows[0]?.id ?? null;
       setLater((last) => ({
         rows: [...(last?.rows ?? []), ...result.data.rows],
         next: result.data.next,
       }));
-    else setFailed(true);
+    } else setFailed(true);
     setBusy(false);
   }, [next, busy, pathAfter]);
 
@@ -360,8 +376,8 @@ function List({
     );
   return (
     <>
-      <section className="dr-card" aria-label="Gifts, newest first">
-        {groupGifts(rows, now).map(({ title, gifts }) => (
+      <section ref={list} className="dr-card" aria-label="Gifts, newest first">
+        {groupGifts(rows, today).map(({ title, gifts }) => (
           <section key={title} className="dr-group">
             <div className="dr-group__top">
               <h2>{title}</h2>

@@ -8,7 +8,7 @@ import {
   groupGifts,
 } from '../src/lib/redesign-giving-gifts.ts';
 
-const NOW = Date.parse('2026-12-27T09:00:00Z');
+const NOW = '2026-12-27';
 const gift = (createdAt, more = {}) => ({
   id: createdAt,
   createdAt,
@@ -128,8 +128,8 @@ test('a paid gift says how far its money got', () => {
     'Paid to your bank',
   );
   assert.deepEqual(steps('successful', money())[1], {
-    label: 'On its way to you',
-    small: 'Not paid out yet',
+    label: 'Not paid out yet',
+    small: '',
     state: 'next',
   });
   // An older API gives no money part: nothing is said about it.

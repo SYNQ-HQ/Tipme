@@ -24,10 +24,12 @@ function addressOf(giftId: string | null): string {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
+const named = () => new URLSearchParams(location.search).get('gift');
+
 /** Which gift's sheet is open: the address says it (`?gift=`). */
 export function useOpenGift() {
   const giftId = useSearchParams().get('gift');
-  return { giftId, ...useAddressSheet(giftId, addressOf) };
+  return { giftId, ...useAddressSheet(giftId, addressOf, named) };
 }
 
 /** One gift (batch 9, approved 27 Dec 2026): who gave it, for what, and how far its money got. */

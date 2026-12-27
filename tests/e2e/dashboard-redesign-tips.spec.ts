@@ -102,6 +102,21 @@ test('One tip: opens at its own address, Back closes it, and focus returns @mobi
   await expect(page).toHaveURL(/\/dashboard\/tips$/);
 });
 
+test('One tip: a link in the sheet leads on, and the sheet left behind doesn’t go back', async ({
+  page,
+  browser,
+}, testInfo) => {
+  await withTips(page, browser, testInfo);
+  await page.locator('.dr-row').first().click();
+  await expect(page).toHaveURL(/\/dashboard\/tips\/.+/);
+  await page
+    .getByRole('link', { name: 'Something wrong with this tip?' })
+    .click();
+  await expect(page).toHaveURL(/\/dashboard\/help$/);
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/dashboard\/help$/);
+});
+
 test('One tip: hiding a note asks first, then the note is gone everywhere', async ({
   page,
   browser,

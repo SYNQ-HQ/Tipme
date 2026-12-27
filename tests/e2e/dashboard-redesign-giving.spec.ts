@@ -652,7 +652,7 @@ async function fourGifts(page: Page, testInfo: TestInfo) {
 test('gifts: every gift by day, found by reference, filtered and downloaded @mobile', async ({
   page,
 }, testInfo) => {
-  const { guest } = await fourGifts(page, testInfo);
+  const { guest, categories, branches } = await fourGifts(page, testInfo);
   await page.goto('/dashboard/giving#gifts');
   const gifts = main(page).getByRole('region', { name: 'Gifts', exact: true });
   const rows = gifts.locator('[data-gift]');
@@ -696,10 +696,19 @@ test('gifts: every gift by day, found by reference, filtered and downloaded @mob
   // The file has what is shown.
   const asked = page.waitForRequest('**/gifts.csv?*');
   const file = page.waitForEvent('download');
-  await gifts.getByRole('button', { name: 'Download' }).click();
-  expect((await asked).url()).toMatch(/branchId=.*status=successful/);
+  let files = 0;
+  page.on('request', (one) => {
+    if (one.url().includes('/gifts.csv')) files += 1;
+  });
+  // Pressed twice, one file.
+  await gifts.getByRole('button', { name: 'Download' }).dblclick();
+  const wanted = new URL((await asked).url()).searchParams;
+  expect(wanted.get('categoryId')).toBe(categories.tithe);
+  expect(wanted.get('branchId')).toBe(branches.yaba);
+  expect(wanted.get('status')).toBe('successful');
   expect((await file).suggestedFilename()).toMatch(/^tipme-giving-.*\.csv$/);
   await expect(gifts.getByText(/^Downloaded\./)).toBeVisible();
+  expect(files).toBe(1);
   await gifts.getByRole('button', { name: 'Yaba, remove' }).click();
   await gifts.getByRole('button', { name: 'Paid, remove' }).click();
   await expect(rows).toHaveCount(3);
@@ -727,7 +736,7 @@ test('one gift opens over the list, says how far its money got, and has a receip
     /TipMe’s fee.*₦600/,
     /To Bright Steps.*₦19,400/,
     /Example private note/,
-    /On its way to you/,
+    /Not paid out yet/,
   ])
     await expect(sheet).toContainText(line);
   await expect(page).toHaveURL(new RegExp(`gift=${paid.giftId}`));
@@ -738,6 +747,19 @@ test('one gift opens over the list, says how far its money got, and has a receip
   await expect(sheet).toBeHidden();
   await expect(page).not.toHaveURL(/gift=/);
   await expect(row).toBeFocused();
+  await expect(gifts).toBeVisible();
+
+  // Its receipt stays open: the sheet left behind doesn't go back over it.
+  await row.click();
+  await sheet.getByRole('link', { name: 'Get the receipt' }).click();
+  await expect(main(page).locator('.gkp')).toContainText('₦20,000');
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/receipt/);
+  await page.goBack();
+  await expect(sheet.getByRole('heading', { name: 'Tithe' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(page).not.toHaveURL(/gift=/);
   await expect(gifts).toBeVisible();
 
   // One that never arrived: no fee, no part, no receipt.
@@ -849,6 +871,16 @@ test('gifts: more pages, a page that fails, none yet, and a gift that is not the
   await gifts.getByRole('button', { name: 'Try again' }).click();
   await expect.poll(() => rows.count()).toBeGreaterThan(first);
   await expect(gifts.getByText('The rest didn’t load.')).toBeHidden();
+  // The last of them takes the button away: the keyboard goes on from the first new gift.
+  const more = gifts.getByRole('button', { name: 'Show more' });
+  let before = first;
+  while (await more.isVisible()) {
+    before = await rows.count();
+    await more.click();
+    await expect.poll(() => rows.count()).toBeGreaterThan(before);
+  }
+  await expect(rows).toHaveCount(55);
+  await expect(rows.nth(before)).toBeFocused();
 
   await page.goto(
     '/dashboard/giving?gift=00000000-0000-4000-8000-000000000009#gifts',
@@ -865,6 +897,78 @@ test('gifts: more pages, a page that fails, none yet, and a gift that is not the
   await page.route('**/gifts', (route) => route.abort());
   await page.reload();
   await expect(gifts.getByText('That didn’t load.')).toBeVisible();
+  await reads(page);
+});
+
+test('gifts left open: new ones come in, and yesterday’s stop saying Today', async ({
+  page,
+  context,
+}, testInfo) => {
+  const { organisationId, categories } = await fourGifts(page, testInfo);
+  await page.goto('/dashboard/giving#gifts');
+  const gifts = main(page).getByRole('region', { name: 'Gifts', exact: true });
+  const rows = gifts.locator('[data-gift]');
+  await expect(rows).toHaveCount(4);
+  await context.setOffline(true);
+  await seedGift({
+    organisationId,
+    categoryId: categories.tithe!,
+    status: 'successful',
+    giverName: 'Halima Yusuf',
+  });
+  await context.setOffline(false);
+  await expect(rows).toHaveCount(5, { timeout: 20_000 });
+  await expect(rows.first()).toContainText('Halima Yusuf');
+
+  await expect(gifts.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await page.clock.setFixedTime(new Date(Date.now() + 86_400_000));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(gifts.getByRole('heading', { name: 'Today' })).toBeHidden();
+  await expect(gifts.getByRole('heading', { name: 'Yesterday' })).toBeVisible();
+});
+
+test('a long branch name stays inside its filter button on the narrowest phone', async ({
+  page,
+}, testInfo) => {
+  const branch = 'Ikeja, beside the general hospital, upstairs, the back door';
+  const { organisationId, categories, branches } = await running(
+    page,
+    testInfo,
+    {
+      plan: 'pro',
+      branchesOn: true,
+      branches: [{ slug: 'ikeja', name: branch }],
+    },
+  );
+  await seedGift({
+    organisationId,
+    categoryId: categories.tithe!,
+    branchId: branches.ikeja!,
+    status: 'successful',
+  });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/dashboard/giving#gifts');
+  const gifts = main(page).getByRole('region', { name: 'Gifts', exact: true });
+  await gifts.getByRole('button', { name: 'Filter' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Filter gifts' });
+  await sheet.getByLabel('Branch').selectOption(branch);
+  await sheet.getByRole('button', { name: 'Show gifts' }).click();
+  const chip = gifts.getByRole('button', { name: `${branch}, remove` });
+  await expect(chip).toBeVisible();
+  expect(
+    await chip.evaluate((node) => {
+      const words = document.createRange();
+      words.selectNodeContents(node);
+      const [inside, box] = [words, node].map((one) =>
+        one.getBoundingClientRect(),
+      );
+      return (
+        inside!.left >= box!.left &&
+        inside!.right <= box!.right &&
+        box!.right <= innerWidth
+      );
+    }),
+  ).toBe(true);
   await reads(page);
 });
 

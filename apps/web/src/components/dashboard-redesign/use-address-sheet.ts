@@ -11,6 +11,8 @@ export function useAddressSheet(
   shown: string | null,
   /** The address with this one open, or with none. Read when it is needed. */
   addressOf: (id: string | null) => string,
+  /** What the address in the bar names this moment, which may already be another page's. */
+  named: () => string | null,
 ) {
   const opener = useRef<HTMLElement | null>(null);
   const wasOpen = useRef(false);
@@ -37,10 +39,12 @@ export function useAddressSheet(
     [addressOf],
   );
   const close = useCallback(() => {
-    if (closing.current) return;
+    // A link in the sheet was followed: the page left behind closes its sheet late, and must not
+    // take the next page back with it.
+    if (closing.current || !now.current || named() !== now.current) return;
     closing.current = true;
-    if (now.current && pushed.current.has(now.current)) history.back();
+    if (pushed.current.has(now.current)) history.back();
     else history.replaceState(null, '', addressOf(null));
-  }, [addressOf]);
+  }, [addressOf, named]);
   return { open, close };
 }

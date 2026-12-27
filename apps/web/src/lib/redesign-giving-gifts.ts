@@ -11,8 +11,7 @@ import type { TagTone, TipStep } from './redesign-tips.ts';
 
 const DAY = 86_400_000;
 
-function dayTitle(iso: string, now: number): string {
-  const today = dayKey(new Date(now).toISOString());
+function dayTitle(iso: string, today: string): string {
   const ago = Math.round((Date.parse(today) - Date.parse(dayKey(iso))) / DAY);
   // A browser clock a little behind the server's still says Today.
   if (ago <= 0) return 'Today';
@@ -24,11 +23,12 @@ function dayTitle(iso: string, now: number): string {
 /** The list under its Lagos days, in its own order. */
 export function groupGifts<T extends Pick<GiftRow, 'createdAt'>>(
   rows: readonly T[],
-  now: number,
+  /** The Lagos day it is, as 2026-12-27. */
+  today: string,
 ): { title: string; gifts: T[] }[] {
   const groups: { title: string; gifts: T[] }[] = [];
   for (const row of rows) {
-    const title = dayTitle(row.createdAt, now);
+    const title = dayTitle(row.createdAt, today);
     const last = groups.at(-1);
     if (last?.title === title) last.gifts.push(row);
     else groups.push({ title, gifts: [row] });
@@ -147,11 +147,8 @@ export function giftSteps({
           small: dateTimeOf(paidOutAt),
           state: 'done',
         }
-      : // Not "to your balance": some organisations' gifts go straight to their own account.
-        {
-          label: 'On its way to you',
-          small: 'Not paid out yet',
-          state: 'next',
-        },
+      : // No more than that: some organisations' gifts wait in their own account until they
+        // withdraw, and the answer doesn't say whose.
+        { label: 'Not paid out yet', small: '', state: 'next' },
   ];
 }

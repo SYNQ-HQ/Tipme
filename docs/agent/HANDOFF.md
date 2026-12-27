@@ -1,8 +1,8 @@
 # Current handoff: the redesigned Giving, step 3 (27 December 2026)
 
 - Branch `feat/giving-redesign-gifts`, on top of step 2; PR into `dev`, not merged. `giving-gifts.tsx` is the list, `giving-gift.tsx` one gift over it, `giving-receipt.tsx` the receipt on today's paper (`GiftReceiptPaper`); words, days, filters and steps are in `lib/redesign-giving-gifts.ts`.
-- `use-address-sheet.ts` keeps an open sheet in the address, so Back closes it. One tip (`use-open-tip.ts`) and one gift share it.
-- "On its way to you. Not paid out yet" is as much as the API can say: it doesn't tell whether a gift goes to the TipMe balance or straight to the organisation's bank, nor when a refund was made.
+- `use-address-sheet.ts` keeps an open sheet in the address, so Back closes it. One tip (`use-open-tip.ts`) and one gift share it. It closes only while the address still names that sheet: a page left by a link closes its sheet late.
+- "Not paid out yet" is as much as the API can say: some organisations' gifts wait in their own account until they withdraw, and the answer doesn't say whose. Nor does it say when a refund was made.
 - Which checks ran is in the pull request.
 
 # Current handoff: the redesigned Giving, step 2 (27 December 2026)
