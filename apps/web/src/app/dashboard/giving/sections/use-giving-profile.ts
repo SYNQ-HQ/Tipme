@@ -71,7 +71,8 @@ export type ProfileDraft = ReturnType<typeof draftOf>;
 
 /**
  * Profile's state and save (spec §6.2), shared by today's section and the poster Profile, moved out
- * of profile.tsx unchanged. Owners and HQ admins edit it; only the owner changes the name, address
+ * of profile.tsx. Text being typed stays when another save brings a newer organisation, on every
+ * design (27 Dec 2026; it used to be put back). Owners and HQ admins edit it; only the owner changes the name, address
  * and type, and only until TipMe has verified the organisation.
  */
 export function useGivingProfile({ organisation, onChange }: SectionProps) {

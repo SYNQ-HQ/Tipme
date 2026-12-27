@@ -4,6 +4,7 @@ import type { SectionProps } from '@/app/dashboard/giving/giving-shell';
 import {
   useGivingAmounts,
   useGivingSwitches,
+  useInTurn,
   type AskSwitch,
 } from '@/app/dashboard/giving/sections/use-giving-asks';
 import { useOnline } from '@/components/use-online';
@@ -20,7 +21,8 @@ const ORDER = ['First', 'Second', 'Third'];
  */
 export function GivingAsks({ say, ...props }: SectionProps & { say: Say }) {
   const { organisation } = props;
-  const { on, refused, turn } = useGivingSwitches(props);
+  const inTurn = useInTurn();
+  const { on, refused, turn } = useGivingSwitches({ ...props, inTurn });
   const toggle = (key: AskSwitch, title: string, small: string) => (
     <>
       <Switch
@@ -54,7 +56,7 @@ export function GivingAsks({ say, ...props }: SectionProps & { say: Say }) {
           'Only when they choose “Other”',
         )}
       </section>
-      <Amounts {...props} say={say} />
+      <Amounts {...props} inTurn={inTurn} say={say} />
       <section className="dr-panel dr-setlist">
         {organisation.plan === 'pro' ? (
           toggle(
@@ -80,7 +82,10 @@ export function GivingAsks({ say, ...props }: SectionProps & { say: Say }) {
   );
 }
 
-function Amounts({ say, ...props }: SectionProps & { say: Say }) {
+function Amounts({
+  say,
+  ...props
+}: Parameters<typeof useGivingAmounts>[0] & { say: Say }) {
   const { picks, type, errors, failed, busy, minimum, save } =
     useGivingAmounts(props);
   const online = useOnline();

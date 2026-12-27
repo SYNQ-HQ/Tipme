@@ -30,7 +30,12 @@ export function GivingLook({
   organisation,
   onChange,
   say,
-}: SectionProps & { say: (words: string) => void }) {
+  shown,
+}: SectionProps & {
+  say: (words: string) => void;
+  /** On the screen: what the preview draws is read again, as other parts may have changed it. */
+  shown: boolean;
+}) {
   const {
     id,
     pro,
@@ -42,12 +47,13 @@ export function GivingLook({
     busy,
     save,
     unchanged,
-  } = useGivingLook({ organisation, onChange });
+  } = useGivingLook({ organisation, onChange }, shown);
   const online = useOnline();
   const own = useId();
   const locked = !pro && choice.style !== 'classic';
+  const off = unchanged || !online;
   const submit = async () => {
-    if (!busy && (await save())) say('Saved. Your page shows it now');
+    if (!off && !busy && (await save())) say('Saved. Your page shows it now');
   };
   return (
     <div className="dr-lookpage">
@@ -156,7 +162,7 @@ export function GivingLook({
             type="button"
             className="dr-btn dr-btn--purple"
             aria-busy={busy}
-            disabled={unchanged || !online}
+            aria-disabled={off}
             onClick={() => void submit()}
           >
             Save look

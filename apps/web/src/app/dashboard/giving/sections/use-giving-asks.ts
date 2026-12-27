@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type {
   GivingOrganisationDetail,
   GivingOrganisationUpdate,
@@ -18,8 +18,27 @@ import type { SectionProps } from '../giving-shell';
 
 export type AskSwitch = 'askName' | 'otherAsksPurpose' | 'weeklySummary';
 
-/** Switches that save by themselves, in the order they were pressed. */
-export function useGivingSwitches({ organisation, onChange }: SectionProps) {
+type InTurn = <T>(send: () => Promise<T>) => Promise<T>;
+
+/**
+ * One request at a time, in the order they were pressed. Each answer is the whole organisation, so
+ * an older one arriving last would put back what a newer one changed.
+ */
+export function useInTurn(): InTurn {
+  const last = useRef<Promise<unknown>>(Promise.resolve());
+  return useCallback((send) => {
+    const sent = last.current.then(send);
+    last.current = sent;
+    return sent;
+  }, []);
+}
+
+/** Switches that save by themselves. */
+export function useGivingSwitches({
+  organisation,
+  onChange,
+  inTurn,
+}: SectionProps & { inTurn: InTurn }) {
   // What was pressed and not yet answered: shown until the last of its own answers is in.
   const [asked, setAsked] = useState<Partial<Record<AskSwitch, boolean>>>({});
   const [refused, setRefused] = useState<{
@@ -27,7 +46,6 @@ export function useGivingSwitches({ organisation, onChange }: SectionProps) {
     text: string;
   } | null>(null);
   const turns = useRef<Partial<Record<AskSwitch, number>>>({});
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   /** Answers whether it saved. */
   const turn = (key: AskSwitch, on: boolean): Promise<boolean> => {
@@ -35,18 +53,18 @@ export function useGivingSwitches({ organisation, onChange }: SectionProps) {
     turns.current[key] = mine;
     setAsked((was) => ({ ...was, [key]: on }));
     setRefused(null);
-    const sent = queue.current.then(async () => {
+    return inTurn(async () => {
       const result = await updateGivingOrganisation(organisation.id, {
         [key]: on,
       } satisfies GivingOrganisationUpdate);
       if (result.ok) onChange(result.data);
-      else setRefused({ key, text: refusalOf(result).form });
-      if (turns.current[key] === mine)
+      // Pressed again since: that press answers for the switch.
+      if (turns.current[key] === mine) {
+        if (!result.ok) setRefused({ key, text: refusalOf(result).form });
         setAsked((was) => ({ ...was, [key]: undefined }));
+      }
       return result.ok;
     });
-    queue.current = sent;
-    return sent;
   };
   return {
     on: (key: AskSwitch) => asked[key] ?? organisation[key],
@@ -62,7 +80,11 @@ const picksOf = (organisation: GivingOrganisationDetail) =>
   );
 
 /** The three amounts people can tap. The minimum is the fee policy's, read and never copied. */
-export function useGivingAmounts({ organisation, onChange }: SectionProps) {
+export function useGivingAmounts({
+  organisation,
+  onChange,
+  inTurn,
+}: SectionProps & { inTurn: InTurn }) {
   const [picks, setPicks] = useState(() => picksOf(organisation));
   const [errors, setErrors] = useState<string[]>(['', '', '']);
   const [failed, setFailed] = useState('');
@@ -83,13 +105,13 @@ export function useGivingAmounts({ organisation, onChange }: SectionProps) {
     setErrors(problems);
     if (problems.some(Boolean)) return false;
     setBusy(true);
-    const result = await updateGivingOrganisation(organisation.id, {
-      quickPicksMinor: picks.map((pick) => String(parseNaira(pick.trim()))) as [
-        string,
-        string,
-        string,
-      ],
-    });
+    const result = await inTurn(() =>
+      updateGivingOrganisation(organisation.id, {
+        quickPicksMinor: picks.map((pick) =>
+          String(parseNaira(pick.trim())),
+        ) as [string, string, string],
+      }),
+    );
     setBusy(false);
     if (!result.ok) {
       setFailed(refusalOf(result).form);

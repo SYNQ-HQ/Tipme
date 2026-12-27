@@ -61,6 +61,8 @@ export function GivingProfile({
         ?.focus();
   }, [refused]);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
     if (await save(event)) say('Saved');
     else setRefused((n) => n + 1);
   };

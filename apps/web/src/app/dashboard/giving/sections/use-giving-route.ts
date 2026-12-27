@@ -77,6 +77,16 @@ export function useGivingRoute(organisation: GivingOrganisationDetail) {
     setAttempt((n) => n + 1);
   };
 
+  // Back from our payment partner's page may restore this page from the back/forward cache, still
+  // busy (as use-plan.ts handles for Giving Pro): the buttons are ready again.
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) setBusy(false);
+    };
+    addEventListener('pageshow', restored);
+    return () => removeEventListener('pageshow', restored);
+  }, []);
+
   const card = view ? routeCard(view, organisation.role) : null;
 
   /** Answers how it stands now, when it was read again. */

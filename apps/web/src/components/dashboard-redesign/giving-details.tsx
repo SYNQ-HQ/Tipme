@@ -53,6 +53,13 @@ export function GivingDetails({
 }) {
   const [opened, setOpened] = useState<readonly GivingInside[]>([]);
   if (inside && !opened.includes(inside)) setOpened([...opened, inside]);
+  // Each time the address asks how gifts reach them, it is read again.
+  const [asks, setAsks] = useState(0);
+  const [wasAsked, setWasAsked] = useState(toRoute);
+  if (wasAsked !== toRoute) {
+    setWasAsked(toRoute);
+    if (toRoute) setAsks((n) => n + 1);
+  }
   const line = detailsLine(organisation);
   const section = { organisation, onChange, say };
   const pages: Record<GivingInside, () => ReactNode> = {
@@ -63,7 +70,7 @@ export function GivingDetails({
         refresh={refresh}
       />
     ),
-    look: () => <GivingLook {...section} />,
+    look: () => <GivingLook {...section} shown={shown && inside === 'look'} />,
     ask: () => <GivingAsks {...section} />,
   };
   return (
@@ -97,8 +104,10 @@ export function GivingDetails({
           />
           {organisation.status === 'verified' && (
             <GivingRoute
+              key={asks}
               organisation={organisation}
               asked={toRoute}
+              shown={shown && inside === null}
               needsYou={<NeedsYou />}
             />
           )}

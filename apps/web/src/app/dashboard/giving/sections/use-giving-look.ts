@@ -26,7 +26,11 @@ export const ACCENTS = Object.keys(STUDIO_ACCENTS) as StudioCuratedAccentId[];
  * and accent (Classic on Free whatever is stored), the choice, the categories and branches the
  * preview draws, and Save look.
  */
-export function useGivingLook({ organisation, onChange }: SectionProps) {
+export function useGivingLook(
+  { organisation, onChange }: SectionProps,
+  /** Kept while other parts are open, the redesign reads the preview's lists each time it is shown. */
+  shown = true,
+) {
   const id = useId();
   const pro = organisation.plan === 'pro';
   const stored = {
@@ -55,6 +59,7 @@ export function useGivingLook({ organisation, onChange }: SectionProps) {
   });
   const [busy, setBusy] = useState(false);
   useEffect(() => {
+    if (!shown) return;
     let live = true;
     void Promise.all([
       listGivingCategories(organisation.id),
@@ -67,7 +72,7 @@ export function useGivingLook({ organisation, onChange }: SectionProps) {
     return () => {
       live = false;
     };
-  }, [organisation.id]);
+  }, [organisation.id, shown]);
 
   /** Answers whether it saved. */
   const save = async (): Promise<boolean> => {

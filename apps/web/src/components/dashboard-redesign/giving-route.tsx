@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { GivingOrganisationDetail } from '@tipme/contracts';
 import { useGivingRoute } from '@/app/dashboard/giving/sections/use-giving-route';
 import { routeTold } from '@/lib/redesign-giving-details';
@@ -11,26 +11,33 @@ import { Main, Problem, Quiet, SetRow, SetSheet } from './settings-parts';
  * How gifts reach the organisation, a row in Details and its sheet (batch 10, approved 27 Dec 2026).
  * TipMe sets it; its own account's next step is the owner's. The read, the one refresh on the way
  * back from our payment partner, the set-up and Check again are today's (use-giving-route.ts).
+ * Details draws it afresh each time the address asks for it, so a notice opens how it stands now.
  */
 export function GivingRoute({
   organisation,
   asked,
+  shown,
   needsYou,
 }: {
   organisation: GivingOrganisationDetail;
   /** The address asks for it. */
   asked: boolean;
+  /** Details itself is on the screen, not a page inside it or another part. */
+  shown: boolean;
   needsYou: ReactNode;
 }) {
   const { view, line, busy, retry, act } = useGivingRoute(organisation);
   const [open, setOpen] = useState(asked);
-  // Asked for again, by another notice, while the page stayed open.
-  const [was, setWas] = useState(asked);
-  if (was !== asked) {
-    setWas(asked);
-    if (asked) setOpen(true);
-  }
+  // They moved on, perhaps before the answer came: a sheet opened behind another page would show
+  // nothing and still take every tap.
+  if (open && !shown) setOpen(false);
   const [same, setSame] = useState(false);
+  // Check again changed what can be pressed, so its own button is gone: the next one has the focus.
+  const next = useRef<HTMLButtonElement>(null);
+  const [moved, setMoved] = useState(0);
+  useEffect(() => {
+    if (moved) next.current?.focus();
+  }, [moved]);
   const title = 'How gifts reach you';
   if (view === null)
     return (
@@ -54,8 +61,9 @@ export function GivingRoute({
   };
   const again = async () => {
     setSame(false);
-    const next = await act('check_again');
-    setSame(next?.directAccount?.state === view?.directAccount?.state);
+    const now = await act('check_again');
+    setSame(now?.directAccount?.state === view?.directAccount?.state);
+    if (now && !routeTold(now, organisation.role).again) setMoved((n) => n + 1);
   };
   return (
     <>
@@ -79,6 +87,7 @@ export function GivingRoute({
           />
           {told.go && (
             <Main
+              ref={next}
               type="button"
               busy={busy}
               onClick={() => {
@@ -95,7 +104,7 @@ export function GivingRoute({
             </Quiet>
           )}
           {!told.go && (
-            <Main type="button" onClick={close}>
+            <Main ref={next} type="button" onClick={close}>
               Done
             </Main>
           )}

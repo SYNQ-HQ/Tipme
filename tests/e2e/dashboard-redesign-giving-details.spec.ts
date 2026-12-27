@@ -319,6 +319,7 @@ test('Giving Pro: the page changes with each tap, and is saved when they say @mo
   await save.click();
   await expect(toast(page, 'Saved. Your page shows it now')).toBeVisible();
   await expect(save).toBeDisabled();
+  await expect(save).toBeFocused();
   expect(await stored(organisationId)).toMatchObject({
     studio_style: 'journal',
     studio_accent: 'violet',
@@ -395,6 +396,7 @@ test('a switch saves by itself, and never loses the amounts being typed @mobile'
     name: 'Summary by email each week',
   });
   await expect(names).not.toBeChecked();
+  const summary = (await stored(organisationId)).weekly_summary;
   await expect(at.getByText('Each is at least ₦2,000.')).toBeVisible();
   await reads(page);
 
@@ -410,7 +412,7 @@ test('a switch saves by itself, and never loses the amounts being typed @mobile'
       const row = await stored(organisationId);
       return [row.ask_name, row.other_asks_purpose, row.weekly_summary];
     })
-    .toEqual([true, true, expect.any(Boolean)]);
+    .toEqual([true, true, !summary]);
   await expect(second).toHaveValue('7,000');
 
   // The amounts wait for their own button.
@@ -481,6 +483,71 @@ test('a switch that didn’t save goes back and says so; two quick ones both lan
   await expect(names).not.toBeChecked();
   await expect(purpose).toBeChecked();
   await expect(at.getByText('We couldn’t save that.')).toHaveCount(0);
+});
+
+test('pressed twice, only the last press is spoken for; a late answer never puts old amounts back', async ({
+  page,
+}, testInfo) => {
+  const { organisationId } = await running(page, testInfo, { plan: 'pro' });
+  const one = '**/v1/me/giving/organisations/*';
+  await page.goto('/dashboard/giving#settings');
+  const at = details(page);
+  const names = at.getByRole('switch', { name: 'Ask people their name' });
+  let presses = 0;
+  let release: () => void = () => {};
+  let held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route(one, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    presses += 1;
+    if (presses > 1) return route.fallback();
+    await held;
+    return route.abort();
+  });
+  await names.click();
+  await names.click();
+  const second = page.waitForResponse(
+    (response) => response.request().method() === 'PATCH',
+  );
+  release();
+  await second;
+  expect(presses).toBe(2);
+  await expect(names).not.toBeChecked();
+  await expect(at.getByText('We couldn’t save that.')).toHaveCount(0);
+  await page.unroute(one);
+
+  // The switch is stored first and answers last, after the amounts were saved.
+  held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route(one, async (route) => {
+    const sent = route.request();
+    if (sent.method() !== 'PATCH' || !sent.postData()?.includes('askName'))
+      return route.fallback();
+    const response = await route.fetch();
+    await held;
+    return route.fulfill({ response });
+  });
+  await names.click();
+  await expect
+    .poll(async () => (await stored(organisationId)).ask_name)
+    .toBe(true);
+  const amount = at.getByLabel('Second');
+  await amount.fill('7,000');
+  await at.getByRole('button', { name: 'Save amounts' }).click();
+  // Long enough for the amounts to go ahead of the switch, if they were going to.
+  await page.waitForTimeout(1500);
+  release();
+  await expect
+    .poll(async () => (await stored(organisationId)).picks)
+    .toEqual(['200000', '700000', '1000000']);
+  await expect(
+    at.getByRole('button', { name: 'Save amounts' }),
+  ).toHaveAttribute('aria-busy', 'false');
+  await page.waitForTimeout(500);
+  await expect(amount).toHaveValue('7,000');
+  await expect(names).toBeChecked();
 });
 
 test('Giving Free: the weekly email comes with Pro', async ({
@@ -629,6 +696,108 @@ test('back from the payment partner’s page, how it stands is open; a read that
   now = { route: 'collect', account: null };
   await row.click();
   await expect(row).toContainText('TipMe collects them, then you withdraw');
+});
+
+test('an answer that comes after they moved on opens nothing over the next page', async ({
+  page,
+}, testInfo) => {
+  await standIn(page, () => ({ route: 'direct', account: 'setting_up' }));
+  let release: () => void = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route('**/route/direct-account/refresh', async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const { organisationId } = await running(page, testInfo);
+  await page.goto(
+    `/dashboard/giving?org=${organisationId}&direct-account=return#route`,
+  );
+  const at = details(page);
+  await expect(at.getByRole('button', { name: ROW })).toContainText('Loading');
+  await at.getByRole('link', { name: /^The look of your page/ }).click();
+  const journal = at.getByRole('radio', { name: /^Journal/ });
+  await expect(journal).toBeVisible();
+  const answered = page.waitForResponse('**/route/direct-account/refresh');
+  release();
+  await answered;
+  // Told, behind this page: the row has it once they are back, and nothing opened by itself.
+  await expect(
+    main(page).locator('.dr-row', { hasText: 'How gifts reach you' }),
+  ).not.toContainText('Loading');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await journal.click({ timeout: 5000 });
+  await expect(journal).toBeChecked();
+  await main(page).getByRole('link', { name: 'Details' }).last().click();
+  await expect(at.getByRole('button', { name: ROW })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('Back from the payment partner’s page, the sheet can be closed or carried on with', async ({
+  page,
+}, testInfo) => {
+  await standIn(page, () => ({ route: 'direct', account: 'setting_up' }));
+  let started = 0;
+  await page.route('**/route/direct-account', (route) => {
+    started += 1;
+    return route.fulfill({
+      json: { data: { onboardingUrl: 'https://partner.example/set-up' } },
+    });
+  });
+  // Their page never opens here, so this one is left as it was: on its way out.
+  await page.route('https://partner.example/**', (route) => route.abort());
+  await running(page, testInfo);
+  await page.goto('/dashboard/giving#details');
+  await details(page).getByRole('button', { name: ROW }).click();
+  const sheet = page.getByRole('dialog', {
+    name: 'Finish setting up your account',
+  });
+  const carryOn = sheet.getByRole('button', { name: 'Carry on' });
+  await carryOn.click();
+  await expect.poll(() => started).toBe(1);
+  await expect(carryOn).toHaveAttribute('aria-busy', 'true');
+  // What a browser sends when Back brings a page it had kept.
+  await page.evaluate(() =>
+    dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })),
+  );
+  await expect(carryOn).toHaveAttribute('aria-busy', 'false');
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(sheet).toHaveCount(0);
+});
+
+test('a notice about the account opens how it stands now, not when the page opened', async ({
+  page,
+}, testInfo) => {
+  let now: Now = { route: 'direct', account: 'setting_up' };
+  await standIn(page, () => now);
+  await running(page, testInfo);
+  await page.goto('/dashboard/giving#details');
+  const row = details(page).getByRole('button', { name: ROW });
+  await expect(row).toContainText('Needs your attention');
+  now = { route: 'direct', account: 'ready' };
+  await page.evaluate(() => {
+    location.hash = '#route';
+  });
+  const sheet = page.getByRole('dialog');
+  await expect(sheet).toHaveAccessibleName('Your account is ready');
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(row).not.toContainText('Needs your attention');
+});
+
+test('Check again: ready at last, the way on has the focus', async ({
+  page,
+}, testInfo) => {
+  let now: Now = { route: 'direct', account: 'needs_action' };
+  await standIn(page, () => now);
+  await running(page, testInfo);
+  await page.goto('/dashboard/giving#details');
+  await details(page).getByRole('button', { name: ROW }).click();
+  now = { route: 'direct', account: 'ready' };
+  await page.getByRole('button', { name: 'Check again' }).press('Enter');
+  const sheet = page.getByRole('dialog', { name: 'Your account is ready' });
+  await expect(sheet.getByRole('button', { name: 'Done' })).toBeFocused();
 });
 
 test('an HQ admin is told the owner sets the account up', async ({
