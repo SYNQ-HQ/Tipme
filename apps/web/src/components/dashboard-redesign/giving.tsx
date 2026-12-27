@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from 'react';
 import type {
-  GiftRow,
   GivingOrganisationDetail,
   GivingOverview,
   MyGivingRoles,
@@ -37,6 +36,8 @@ import {
   roleLine,
   type GivingPart,
 } from '@/lib/redesign-giving';
+import { GiftSheet, useOpenGift } from './giving-gift';
+import { GiftButton, GivingGifts, seesBranches } from './giving-gifts';
 import { GivingGiven } from './giving-given';
 import { GivingNotices } from './giving-notices';
 import {
@@ -259,6 +260,7 @@ function Open({
   const [opened, setOpened] = useState<readonly GivingPart[]>([]);
   if (part && !opened.includes(part)) setOpened([...opened, part]);
   const [switching, setSwitching] = useState(false);
+  const gift = useOpenGift();
 
   const ownBank = bank.read.kind === 'ready' ? bank.read.bank : undefined;
   const gifts = useAnyGifts(organisation);
@@ -286,6 +288,16 @@ function Open({
     gifts,
     taking,
   });
+
+  // Back can leave a part with a sheet open in it. Out of sight, it would still hold the page and take
+  // no tap: closed, each says so to its own part, as if by its button.
+  useEffect(() => {
+    document
+      .querySelectorAll<HTMLDialogElement>(
+        '.dr-setpart > [hidden] dialog[open]',
+      )
+      .forEach((sheet) => sheet.close());
+  }, [part]);
 
   const heading = useRef<HTMLHeadingElement>(null);
   const shown = useRef(part);
@@ -398,7 +410,7 @@ function Open({
       )}
       {!part && (
         <>
-          {!none && <Glance organisation={organisation} />}
+          {!none && <Glance organisation={organisation} onGift={gift.open} />}
           <nav className="dr-panel dr-setlist" aria-label="Giving">
             {parts
               // The card above the list is the way to it.
@@ -454,11 +466,21 @@ function Open({
                 organisation={organisation}
                 bank={bank}
                 onChange={onChange}
+                onGift={gift.open}
+                onShare={status === 'pending' ? undefined : () => void share()}
               />
             </section>
           ))}
         </div>
       </div>
+      {gift.giftId && (
+        <GiftSheet
+          key={gift.giftId}
+          organisation={organisation}
+          giftId={gift.giftId}
+          onClose={gift.close}
+        />
+      )}
       {switching && (
         <Organisations
           here={id}
@@ -481,11 +503,6 @@ const ELSEWHERE: Partial<
     { href: (id: string) => string; words: string; go: string }
   >
 > = {
-  gifts: {
-    href: givingHref.transactions,
-    words: 'Every gift, newest first. Search by reference, filter or download.',
-    go: 'See the gifts',
-  },
   reports: {
     href: givingHref.reports,
     words: 'Any dates, to print or save.',
@@ -498,7 +515,18 @@ const ELSEWHERE: Partial<
   },
 };
 
-function Part({ part, ...handles }: SectionHandles & { part: GivingPart }) {
+type OpenGift = ReturnType<typeof useOpenGift>['open'];
+
+function Part({
+  part,
+  onGift,
+  onShare,
+  ...handles
+}: SectionHandles & {
+  part: GivingPart;
+  onGift: OpenGift;
+  onShare?: () => void;
+}) {
   const { organisation } = handles;
   const elsewhere = ELSEWHERE[part];
   if (elsewhere)
@@ -515,12 +543,26 @@ function Part({ part, ...handles }: SectionHandles & { part: GivingPart }) {
         </div>
       </section>
     );
+  if (part === 'gifts')
+    return (
+      <GivingGifts
+        organisation={organisation}
+        onOpen={onGift}
+        onShare={onShare}
+      />
+    );
   if (part === 'given') return <GivingGiven organisation={organisation} />;
   return <GivingToday part={part} {...handles} />;
 }
 
 /** This month and the newest gift, first on a phone. */
-function Glance({ organisation }: { organisation: GivingOrganisationDetail }) {
+function Glance({
+  organisation,
+  onGift,
+}: {
+  organisation: GivingOrganisationDetail;
+  onGift: OpenGift;
+}) {
   const [month] = useState(() => periodRange('month', lagosToday()));
   const { data, error, reload } = usePanel<GivingOverview>(
     overviewPath(organisation.id, month),
@@ -550,35 +592,16 @@ function Glance({ organisation }: { organisation: GivingOrganisationDetail }) {
           ? 'No gifts this month'
           : `${data.count.toLocaleString('en-NG')} ${data.count === 1 ? 'gift' : 'gifts'}`}
       </p>
-      {newest && <Gift organisationId={organisation.id} gift={newest} />}
+      {newest && (
+        <GiftButton
+          className="dr-give__gift"
+          gift={newest}
+          when={dateTimeOf(newest.createdAt)}
+          branches={seesBranches(organisation)}
+          onOpen={onGift}
+        />
+      )}
     </section>
-  );
-}
-
-function Gift({
-  organisationId,
-  gift,
-}: {
-  organisationId: string;
-  gift: GiftRow;
-}) {
-  return (
-    <Link
-      className="dr-row dr-give__gift"
-      href={givingHref.gift(organisationId, gift.id)}
-    >
-      <span className="dr-row__words">
-        <b>{gift.category}</b>
-        <small>
-          {[gift.giver, gift.branch, dateTimeOf(gift.createdAt)]
-            .filter(Boolean)
-            .join(', ')}
-        </small>
-      </span>
-      <strong>
-        <Money minor={gift.amountMinor} />
-      </strong>
-    </Link>
   );
 }
 

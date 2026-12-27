@@ -9,7 +9,7 @@ import { GIVING_FREE_RANGE_DAYS } from '@tipme/domain';
 import { useAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { overviewPath } from '@/lib/giving/dashboard-api';
-import { lagosToday, type PeriodKind } from '@/lib/giving/dashboard-period';
+import type { PeriodKind } from '@/lib/giving/dashboard-period';
 import { givingPartsFor } from '@/lib/redesign-giving';
 import {
   chartWords,
@@ -22,6 +22,7 @@ import {
 } from '@/lib/redesign-giving-given';
 import { Chart } from './chart';
 import { Bone, LoadFailedCard, Money } from './parts';
+import { useLagosToday } from './use-lagos-today';
 
 type Period = { from: string; to: string };
 const KINDS: readonly [PeriodKind, string][] = [
@@ -30,21 +31,6 @@ const KINDS: readonly [PeriodKind, string][] = [
   ['quarter', '3 months'],
   ['custom', 'Dates'],
 ];
-
-/** The Lagos day, looked at again whenever someone comes back to the page. */
-function useLagosToday() {
-  const [today, setToday] = useState(() => lagosToday());
-  useEffect(() => {
-    const look = () => setToday(lagosToday());
-    document.addEventListener('visibilitychange', look);
-    window.addEventListener('focus', look);
-    return () => {
-      document.removeEventListener('visibilitychange', look);
-      window.removeEventListener('focus', look);
-    };
-  }, []);
-  return today;
-}
 
 /** What was given (batch 9, approved 27 Dec 2026): how much, then what for, where and how. */
 export function GivingGiven({

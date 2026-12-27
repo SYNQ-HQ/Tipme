@@ -320,3 +320,186 @@
   min-height: 44px;
   padding: 0 14px;
 }
+
+/* ---------- gifts ---------- */
+.dr .dr-gifts__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+/* Nothing to search yet. */
+.dr .dr-gifts:has(.dr-gifts__none) .dr-gifts__tools {
+  display: none;
+}
+.dr .dr-gifts__tools .dr-search {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: none;
+  background: var(--dr-tile);
+}
+.dr .dr-gifts__tools .dr-search:focus-within {
+  outline-color: currentcolor;
+}
+.dr .dr-gifts__tools .dr-search input::placeholder {
+  color: inherit;
+}
+.dr .dr-gifts__tools input::-webkit-search-cancel-button {
+  filter: brightness(0) invert(1);
+}
+.dr[data-look='light'] .dr-gifts__tools input::-webkit-search-cancel-button {
+  filter: brightness(0);
+}
+.dr .dr-gifts__tools .dr-btn {
+  min-height: 50px;
+  margin: 0;
+}
+.dr .dr-gifts__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.dr .dr-gifts__chips .dr-btn {
+  min-width: 0;
+  margin: 0;
+  padding-block: 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.dr .dr-gifts__chips .dps-i {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.dr .dr-gifts .dr-group:first-child .dr-group__top {
+  padding-top: 4px;
+}
+.dr .dr-gift .dr-tag {
+  margin-top: 4px;
+}
+.dr .dr-gift .dr-row__words small {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: none;
+}
+.dr .dr-gift strong {
+  flex: none;
+  white-space: nowrap;
+}
+.dr .dr-gift .dr-gift__not {
+  color: var(--dr-card-quiet);
+}
+.dr .dr-gifts__rest {
+  margin: 12px 10px 0;
+  font-weight: 600;
+  text-align: center;
+}
+.dr .dr-gifts > .dr-btn--full {
+  margin-top: 10px;
+}
+.dr .dr-gifts__dates {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.dr .dr-gifts__dates .dr-input {
+  min-width: 0;
+}
+.dr .dr-gifts__dates + .dr-btn {
+  margin-top: 18px;
+}
+
+/* ---------- one gift, in the sheet ---------- */
+.dr .dr-gift__much {
+  margin-top: 4px;
+  font-weight: 700;
+  font-size: min(44px, 11.4vw);
+  letter-spacing: -0.05em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+/* A long name gives way, never the amount beside it. */
+.dr .dr-giftsheet .dr-pair dt {
+  flex: 0 1 auto;
+}
+.dr .dr-giftsheet .dr-pair dd:has(.money) {
+  flex: none;
+}
+.dr .dr-giftsheet .dr-pair .money {
+  white-space: nowrap;
+}
+.dr .dr-gift__note {
+  font-size: 20px;
+}
+
+/* ---------- a gift's receipt ---------- */
+.dr .dr-receipt {
+  max-width: 32rem;
+  margin: 0 auto;
+}
+.dr .dr-receipt .gkp {
+  /* Room for its clip. */
+  margin-top: 40px;
+  animation: none;
+}
+.dr .dr-receipt .dr-btn {
+  margin-top: 16px;
+}
+@media (max-width: 860px) {
+  .dr .dr-gifts__tools {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 480px) {
+  .dr .dr-gifts__tools {
+    flex-wrap: wrap;
+  }
+  .dr .dr-gifts__tools .dr-search {
+    flex-basis: 100%;
+  }
+  .dr .dr-gifts__tools .dr-btn {
+    flex: 1;
+  }
+  .dr .dr-gifts__dates {
+    gap: 8px;
+  }
+}
+@media (max-width: 359px) {
+  .dr .dr-gifts__dates {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+/* On paper: the receipt alone. */
+@media print {
+  .dr:has(.gkp) :not(:has(.gkp), .gkp, .gkp *) {
+    display: none !important;
+  }
+  .dr:has(.gkp),
+  .dr :is(.dr-in, .dr-page, .dr-receipt):has(.gkp) {
+    display: block;
+    width: auto;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    background: none;
+  }
+  .dr .dr-receipt .gkp {
+    margin: 0;
+  }
+  html:has(
+    .dr:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+      .gkp
+  ) {
+    background: none !important;
+  }
+}
