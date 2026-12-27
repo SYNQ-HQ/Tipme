@@ -35,14 +35,14 @@ export function useGivingAudit(
     rows: GivingAuditRow[];
     next: string | null;
   } | null>(null);
+  const [reading, setReading] = useState(false);
   const { data, error, reload } = usePanel<GivingPage<GivingAuditRow>>(path, {
-    resync: !holds || more === null,
+    resync: !holds || (more === null && !reading),
   });
   const rows = data ? [...data.rows, ...(more?.rows ?? [])] : null;
   const next = more ? more.next : (data?.next ?? null);
   // A later page that fails says so; the button stays, to try again.
   const [moreFailed, setMoreFailed] = useState(false);
-  const [reading, setReading] = useState(false);
   const showMore = async () => {
     if (!next) return;
     setMoreFailed(false);

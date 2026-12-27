@@ -182,6 +182,47 @@ test('reports: any dates, as PDF or Excel, from today’s address too @mobile', 
   await expect(excel).toBeEnabled();
 });
 
+test('reports: a file cut off part way can be asked for again, and says which dates it was', async ({
+  page,
+}, testInfo) => {
+  await running(page, testInfo, PLACES);
+  // The connection goes after the answer has begun: Playwright can't do that itself.
+  await page.addInitScript(() => {
+    const real = window.fetch;
+    window.fetch = async (input, init) => {
+      if (!String(input).includes('/reports/')) return real(input, init);
+      await new Promise((resolve) => {
+        window.addEventListener('cut', resolve, { once: true });
+      });
+      return new Response(
+        new ReadableStream({
+          start: (controller) => controller.error(new TypeError('cut')),
+        }),
+      );
+    };
+  });
+  await page.goto('/dashboard/giving#reports');
+  const at = part(page, 'Reports');
+  const dates = await at.getByRole('heading', { level: 2 }).textContent();
+  const pdf = at.getByRole('button', { name: 'Download PDF, Everything' });
+  const said = at.getByRole('status');
+  const cut = () => page.evaluate(() => window.dispatchEvent(new Event('cut')));
+  await pdf.click();
+  await expect(said).toHaveText('Preparing your report…');
+  await cut();
+  await expect(at.getByRole('alert')).toHaveText(
+    'We couldn’t prepare the report. Please try again.',
+  );
+  await pdf.click();
+  await expect(said).toHaveText('Preparing your report…');
+  await at.getByRole('button', { name: '3 months' }).click();
+  await cut();
+  await expect(at.getByRole('alert')).toHaveText(
+    `We couldn’t prepare the report for ${dates}. Please try again.`,
+  );
+  await reads(page);
+});
+
 test('reports: each person gets the ones they may have', async ({
   page,
 }, testInfo) => {
@@ -560,27 +601,149 @@ test('waiting for the payment: back to paying, check again, and it lands by itse
   await waiting.getByRole('button', { name: 'Check again' }).click();
   await expect(waiting.getByText('Still waiting.')).toBeVisible();
 
-  // Being looked at by TipMe: nowhere to pay.
+  // Our payment partner hasn't said yet: nowhere to pay.
   stand.now.plan = {
     ...FREE,
-    openPurchase: { ...WAITING, status: 'REVIEW', checkoutUrl: null },
+    openPurchase: { ...WAITING, status: 'UNKNOWN', checkoutUrl: null },
   };
   await waiting.getByRole('button', { name: 'Check again' }).click();
   await expect(
     waiting.getByRole('link', { name: 'Go back to paying' }),
   ).toHaveCount(0);
 
+  // Coming back before the phone's network does: the way back to paying stays.
+  const look = () =>
+    page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  stand.now.failing = true;
+  const failed = page.waitForResponse(/\/pro$/);
+  await look();
+  await failed;
+  await waiting.getByRole('button', { name: 'Check again' }).click();
+  await expect(
+    waiting.getByText('We couldn’t check. Try again.'),
+  ).toBeVisible();
+  await expect(at.getByText('That didn’t load.')).toHaveCount(0);
+  stand.now.failing = false;
+
   // It lands while they are in the bank's app: coming back is enough.
   await sql(`UPDATE giving_organisations SET plan = 'pro' WHERE id = $1`, [
     organisationId,
   ]);
   stand.now.plan = PRO;
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await look();
   await expect(at.getByRole('region', { name: 'Your plan now' })).toContainText(
     'Paid until',
   );
   await expect(waiting).toHaveCount(0);
   await expect(toast(page, 'Giving Pro is on')).toBeVisible();
+});
+
+const NOT_CONFIRMED =
+  'That payment wasn’t confirmed, so nothing was added. If money left your account, contact us before you pay again.';
+
+test('a payment that closes unpaid is never called on, for a renewal or on Free', async ({
+  page,
+}, testInfo) => {
+  const { organisationId } = await running(page, testInfo);
+  const stand = await standIn(page, organisationId, {
+    ...PRO,
+    openPurchase: WAITING,
+  });
+  await page.goto('/dashboard/giving#plan');
+  const at = part(page, 'Plan');
+  const waiting = at.getByRole('region', {
+    name: 'We’re waiting for your payment',
+  });
+  const look = () =>
+    page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(waiting).toContainText('Your next month is added');
+  stand.now.plan = PRO;
+  await look();
+  await expect(waiting).toHaveCount(0);
+  await expect(at.getByRole('alert')).toHaveText(NOT_CONFIRMED);
+  await expect(toast(page, 'Giving Pro is on')).toHaveCount(0);
+  await reads(page);
+
+  // Paid after all, a little late: the words go with it.
+  stand.now.plan = { ...PRO, next: { startsAt: iso(20), endsAt: iso(50) } };
+  await look();
+  await expect(at.getByRole('region', { name: 'Your plan now' })).toContainText(
+    'The next month is paid too',
+  );
+  await expect(at.getByText(NOT_CONFIRMED)).toHaveCount(0);
+
+  await sql(`UPDATE giving_organisations SET plan = 'free' WHERE id = $1`, [
+    organisationId,
+  ]);
+  stand.now.plan = { ...FREE, openPurchase: WAITING };
+  await page.reload();
+  await expect(waiting).toBeVisible();
+  stand.now.plan = FREE;
+  await look();
+  await expect(at.getByRole('alert')).toHaveText(NOT_CONFIRMED);
+  await expect(
+    at.getByRole('button', { name: 'Get Giving Pro' }),
+  ).toBeEnabled();
+});
+
+test('paid for in another tab, or before Back: the month isn’t offered again', async ({
+  page,
+}, testInfo) => {
+  const { organisationId } = await running(page, testInfo);
+  const stand = await standIn(page, organisationId, PRO);
+  await page.goto('/dashboard/giving#plan');
+  const at = part(page, 'Plan');
+  const renew = at.getByRole('button', { name: 'Renew Giving Pro' });
+  const paid = { ...PRO, next: { startsAt: iso(20), endsAt: iso(50) } };
+  await expect(renew).toBeEnabled();
+
+  // Another tab.
+  stand.now.plan = paid;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(renew).toHaveCount(0);
+
+  // The browser brings this page back as it was.
+  stand.now.plan = PRO;
+  await page.reload();
+  await expect(renew).toBeEnabled();
+  stand.now.plan = paid;
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent('pageshow', { persisted: true }),
+    ),
+  );
+  await expect(renew).toHaveCount(0);
+
+  // Another part and back.
+  stand.now.plan = PRO;
+  await page.reload();
+  await expect(renew).toBeEnabled();
+  stand.now.plan = paid;
+  await page.goto('/dashboard/giving#details');
+  await expect(part(page, 'Details')).toBeVisible();
+  await page.goto('/dashboard/giving#plan');
+  await expect(renew).toHaveCount(0);
+  expect(stand.bought).toEqual([]);
+});
+
+test('what was said about an open payment goes when it lands', async ({
+  page,
+}, testInfo) => {
+  const { organisationId } = await running(page, testInfo);
+  const stand = await standIn(page, organisationId, PRO);
+  await page.goto('/dashboard/giving#plan');
+  const at = part(page, 'Plan');
+  stand.now.refusal = { status: 409, code: 'PRO_PURCHASE_OPEN' };
+  const renew = at.getByRole('button', { name: 'Renew Giving Pro' });
+  await expect(renew).toBeEnabled();
+  stand.now.plan = { ...PRO, openPurchase: WAITING };
+  await renew.click();
+  await expect(at.getByRole('alert')).toContainText('is already open');
+  // The month it paid for has begun, so another can be bought.
+  stand.now.plan = { ...PRO, period: month(-1) };
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(renew).toBeEnabled();
+  await expect(at.getByRole('alert')).toHaveText('');
 });
 
 test('Giving Pro: paid until when, its last days, and a next month already paid', async ({

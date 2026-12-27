@@ -35,7 +35,7 @@ export function GivingReports({
   const reports = useGivingReports(organisation, { today, range: givenRange });
   const { id, kind, draft, setDraft, tooLong, period, status } = reports;
   const dates = reportDates(period);
-  /** The dates the last file was for: what became of it isn't said over other dates. */
+  /** The dates the last file was for: over other dates, only a failure is said, with its own. */
   const [askedFor, setAskedFor] = useState('');
 
   if (!reports.allowed)
@@ -63,7 +63,7 @@ export function GivingReports({
     );
 
   const busy = status === R.preparing;
-  const failed = status === R.failed && askedFor === dates;
+  const failed = status === R.failed;
   const day = (name: 'from' | 'to', label: string) => (
     <p>
       <label className="dr-field" htmlFor={`${id}-${name}`}>
@@ -151,11 +151,19 @@ export function GivingReports({
         <p className="dr-hint dr-rep__said" role="status">
           {busy
             ? R.preparing
-            : status && !failed && status !== R.failed && askedFor === dates
+            : status && !failed && askedFor === dates
               ? 'Downloaded.'
               : ''}
         </p>
-        <Problem text={failed ? R.failed : ''} />
+        <Problem
+          text={
+            !failed
+              ? ''
+              : askedFor === dates
+                ? R.failed
+                : `We couldn’t prepare the report for ${askedFor}. Please try again.`
+          }
+        />
       </section>
       <p className="dr-give__under dr-rep__under">
         Only gifts that were paid.{' '}

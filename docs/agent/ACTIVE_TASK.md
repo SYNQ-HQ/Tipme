@@ -8,6 +8,9 @@
 - Step 5, branch `feat/giving-redesign-start` on top of step 4: Add your organisation (`/dashboard/giving/register`) and sending its details, a page inside Details at `#verification`. Reads, file checks, saving and sending are today's hooks; no API change.
 - Step 6, branch `feat/giving-redesign-details` on top of step 5: the rest of Details: its picture, words and contact, the look of the page (`#look`), what people are asked (`#settings`) and how gifts reach them (a sheet, `#route`). No API change.
 - Step 7, branch `feat/giving-redesign-lists` on top of step 6: What people give to (`#cats`), Branches, Codes with its print page (`/dashboard/giving/codes/print`) and People. No API change.
+- Step 8, the last, branch `feat/giving-redesign-running` on top of step 7: Reports, What changed (`#log`) and Plan. `/dashboard/giving/reports` and `/dashboard/giving/audit` lead to them. No API change.
+- Every part of Giving now has its own redesigned screen. Not drawn yet: the public pages (`/give/<organisation>` and the giver's receipt). `giving-today.tsx` is no longer used; delete it once the owner agrees.
+- The drawing's fee line on Plan is left out: the API gives an organisation no fee, and `/v1/plan-fees` is the one for personal tips.
 - A Viewer has no Money part, as drawn and approved, so no longer sees which bank is paid (today's page shows it).
 - Known gaps, as the API has them today: a paused organisation isn't told why (the drawing gave a reason), an invitation link doesn't say whose it is, and only the owner reads what TipMe asked for.
 - Withdrawals keep the emailed code, not the PIN (owner, 27 December).

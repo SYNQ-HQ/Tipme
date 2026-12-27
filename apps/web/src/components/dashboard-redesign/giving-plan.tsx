@@ -19,13 +19,17 @@ import {
 import { unfinishedCheckout } from '@/lib/pro-buy';
 import {
   PLAN_PERKS,
+  UNCONFIRMED,
   buyWords,
   keptLongest,
+  landed,
+  paidUntil,
   planLine,
   planNeeds,
   planUse,
   refusalWords,
 } from '@/lib/redesign-giving-running';
+import { useReadAgain } from './giving-list-parts';
 import { useOnce, useShowing } from './giving-reads';
 import { Bone, LoadFailedCard } from './parts';
 import { Price } from './pro-pay';
@@ -57,14 +61,28 @@ export function GivingPlan({
   shown,
   say,
 }: SectionProps & { shown: boolean; say: (words: string) => void }) {
-  const model = useGivingPlan(organisation, onChange);
+  const model = useGivingPlan(organisation, onChange, { keep: true });
   const { state, view, read } = model;
   const card = useRef<HTMLParagraphElement>(null);
   const waiting = view?.kind === 'confirming';
 
-  // A payment is made on another page, often in a bank's app: look again on the way back.
+  /** What was paid for when a payment was first waited for, and whether it still is. */
+  const [since, setSince] = useState<{
+    until: string | null;
+    open: boolean;
+  } | null>(null);
+  if (state && waiting && !since?.open)
+    setSince({ until: paidUntil(state), open: true });
+  if (state && !waiting && since?.open) setSince({ ...since, open: false });
+  const unconfirmed =
+    !waiting && since !== null && state != null && !landed(since.until, state);
+
+  // A payment is made on another page, often in a bank's app or another tab: look again on the way
+  // back, so a month already paid for isn't offered again.
+  useReadAgain(shown, read);
+  const looks = waiting || shown;
   useEffect(() => {
-    if (!waiting) return;
+    if (!looks) return;
     const look = () => {
       if (document.visibilityState === 'visible' && navigator.onLine)
         void read();
@@ -75,19 +93,19 @@ export function GivingPlan({
       document.removeEventListener('visibilitychange', look);
       window.removeEventListener('focus', look);
     };
-  }, [waiting, read]);
+  }, [looks, read]);
 
-  // It landed, and what was pressed is gone: say so, and go on from the plan itself.
+  // It landed or closed, and what was pressed is gone: go on from the plan itself.
   const waited = useRef(false);
   useEffect(() => {
     if (!view) return;
     if (waited.current && !waiting) {
-      if (view.kind === 'pro') say('Giving Pro is on');
+      if (!unconfirmed) say('Giving Pro is on');
       if (document.activeElement === document.body)
         card.current?.focus({ preventScroll: true });
     }
     waited.current = waiting;
-  }, [view, waiting, say]);
+  }, [view, waiting, unconfirmed, say]);
 
   if (!state || !view)
     return state === undefined ? (
@@ -98,7 +116,7 @@ export function GivingPlan({
         <Bone height={44} />
       </div>
     ) : (
-      <LoadFailedCard onRetry={read} />
+      <LoadFailedCard onRetry={async () => void (await read())} />
     );
   return (
     <div className="dr-setcol dr-gplan">
@@ -121,6 +139,7 @@ export function GivingPlan({
         state={state}
         view={view}
         model={model}
+        problem={model.line || (unconfirmed ? UNCONFIRMED : '')}
       />
       {(view.kind === 'pro' || view.kind === 'grace') && (
         <Ends id={organisation.id} say={say} />
@@ -179,7 +198,7 @@ function Waiting({
   line,
 }: {
   state: GivingPro;
-  read: () => Promise<void>;
+  read: () => Promise<boolean>;
   line: string;
 }) {
   const online = useOnline();
@@ -211,9 +230,9 @@ function Waiting({
             if (busy) return;
             setBusy(true);
             setSaid('');
-            void read().then(() => {
+            void read().then((ok) => {
               setBusy(false);
-              setSaid('Still waiting.');
+              setSaid(ok ? 'Still waiting.' : 'We couldn’t check. Try again.');
             });
           }}
         >
@@ -231,12 +250,14 @@ function Buy({
   organisation,
   state,
   view,
-  model: { busy, line, buy },
+  model: { busy, buy },
+  problem,
 }: {
   organisation: GivingOrganisationDetail;
   state: GivingPro;
   view: GivingPlanView;
   model: ReturnType<typeof useGivingPlan>;
+  problem: string;
 }) {
   const online = useOnline();
   if (view.kind === 'confirming') return null;
@@ -251,7 +272,7 @@ function Buy({
     return (
       <>
         <p className="dr-give__under">{buyWords('pro', organisation)}</p>
-        <Problem text={refusalWords(line)} />
+        <Problem text={refusalWords(problem)} />
       </>
     );
   return (
@@ -270,7 +291,7 @@ function Buy({
           <b>It isn’t on sale yet.</b> This is what it adds.
         </p>
       )}
-      <Problem text={refusalWords(line)} />
+      <Problem text={refusalWords(problem)} />
       {price && open ? (
         <>
           <button

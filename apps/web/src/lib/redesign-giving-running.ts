@@ -148,6 +148,29 @@ export function planNeeds(state: GivingPro, now: number = Date.now()): boolean {
   return period ? ended(period, now) : state.lapsedAt !== null;
 }
 
+/** The last day paid for, the next month included; null when none is. */
+export const paidUntil = ({
+  period,
+  next,
+}: Pick<GivingPro, 'period' | 'next'>): string | null =>
+  next?.endsAt ?? period?.endsAt ?? null;
+
+/** Whether a payment waited for came to anything: more time is paid for than when it was opened. */
+export function landed(
+  before: string | null,
+  state: Pick<GivingPro, 'period' | 'next'>,
+): boolean {
+  const until = paidUntil(state);
+  return (
+    until !== null &&
+    (before === null || Date.parse(until) > Date.parse(before))
+  );
+}
+
+/** It closed without that: never paid, or paid wrongly and being checked. The API doesn't say which. */
+export const UNCONFIRMED =
+  'That payment wasn’t confirmed, so nothing was added. If money left your account, contact us before you pay again.';
+
 export function planUse(
   plan: 'free' | 'pro',
   /** Purposes people can choose now; null until read. */

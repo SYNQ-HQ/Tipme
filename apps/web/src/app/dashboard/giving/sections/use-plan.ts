@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   GivingLapseKeep,
   GivingOrganisationDetail,
@@ -34,35 +34,63 @@ const WORDS = COPY.plan;
 export function useGivingPlan(
   organisation: GivingOrganisationDetail,
   onChange: (next: GivingOrganisationDetail) => void,
+  {
+    keep = false,
+  }: {
+    /**
+     * A plan already read stays when reading it again fails; and a page the browser brings back is
+     * read before its button works, as the month it offers may be paid for by then.
+     */
+    keep?: boolean;
+  } = {},
 ) {
   const [state, setState] = useState<GivingPro | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState('');
 
-  const read = useCallback(async () => {
+  /** The latest read is the one that counts: an older answer may still say "waiting". */
+  const latest = useRef(0);
+  /** Whether a payment was open when last read: what was said about it goes with it. */
+  const wasOpen = useRef(false);
+  /** Whether it was read. */
+  const read = useCallback(async (): Promise<boolean> => {
+    const mine = ++latest.current;
     const result = await loadGivingPro(organisation.id);
-    setState(result.ok ? result.data : null);
+    if (mine !== latest.current) return result.ok;
+    setState((now) => (result.ok ? result.data : keep && now ? now : null));
+    if (result.ok) {
+      const open = result.data.openPurchase !== null;
+      if (keep && wasOpen.current && !open) setLine('');
+      wasOpen.current = open;
+    }
     // The plan moved (a payment confirmed, or a lapse): every section re-reads the organisation.
     if (result.ok && result.data.plan !== organisation.plan) {
       const fresh = await loadGivingOrganisation(organisation.id);
       if (fresh.ok) onChange(fresh.data);
     }
-  }, [organisation.id, organisation.plan, onChange]);
+    return result.ok;
+  }, [organisation.id, organisation.plan, onChange, keep]);
 
   useEffect(() => {
-    void loadGivingPro(organisation.id).then((result) =>
-      setState(result.ok ? result.data : null),
-    );
+    const mine = ++latest.current;
+    void loadGivingPro(organisation.id).then((result) => {
+      if (mine !== latest.current) return;
+      setState(result.ok ? result.data : null);
+      wasOpen.current = result.ok && result.data.openPurchase !== null;
+    });
   }, [organisation.id]);
   // Back from our payment partner's page may restore this page from the back/forward cache, still
   // busy (as appreciation-form.tsx handles for tips): the buy button is ready again.
   useEffect(() => {
     const restored = (event: PageTransitionEvent) => {
-      if (event.persisted) setBusy(false);
+      if (!event.persisted) return;
+      if (!keep) return setBusy(false);
+      setBusy(true);
+      void read().then(() => setBusy(false));
     };
     addEventListener('pageshow', restored);
     return () => removeEventListener('pageshow', restored);
-  }, []);
+  }, [keep, read]);
 
   const view = state ? givingPlanView(state, organisation.status) : null;
 

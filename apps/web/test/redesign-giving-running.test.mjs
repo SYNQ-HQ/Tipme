@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { GIVING_AUDIT_ACTIONS, GIVING_REPORT_KINDS } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
+import { GIVING_FREE_ADMIN_LIMIT, GIVING_PRO_RANGE_DAYS } from '@tipme/domain';
 import { planRefusal } from '../src/lib/giving/pro-plan.ts';
 import {
   LOG_WORDS,
@@ -9,8 +10,10 @@ import {
   REPORT_WORDS,
   buyWords,
   keptLongest,
+  landed,
   logDays,
   logLine,
+  paidUntil,
   planLine,
   planNeeds,
   planUse,
@@ -265,4 +268,29 @@ test('the HQ admin here longest is the one who stays when nobody is chosen', () 
     'a',
   );
   assert.equal(keptLongest([]), null);
+});
+
+test('a payment landed only when more time is paid for than when the wait began', () => {
+  const state = (period, next = null) => ({
+    period: period && { endsAt: period },
+    next: next && { endsAt: next },
+  });
+  const jan = '2027-01-14T10:00:00.000Z';
+  const feb = '2027-02-13T10:00:00.000Z';
+  assert.equal(paidUntil(state(null)), null);
+  assert.equal(paidUntil(state(jan)), jan);
+  assert.equal(paidUntil(state(jan, feb)), feb);
+  // Bought on Free, and a month renewed.
+  assert.equal(landed(null, state(jan)), true);
+  assert.equal(landed(jan, state(jan, feb)), true);
+  assert.equal(landed(jan, state(feb)), true);
+  // Closed without being paid.
+  assert.equal(landed(null, state(null)), false);
+  assert.equal(landed(jan, state(jan)), false);
+});
+
+test('the limits written as words are still the domain’s', () => {
+  // "you and one more", and "up to three years": change the words with these.
+  assert.equal(GIVING_FREE_ADMIN_LIMIT, 1);
+  assert.equal(GIVING_PRO_RANGE_DAYS, 3 * 365 + 1);
 });

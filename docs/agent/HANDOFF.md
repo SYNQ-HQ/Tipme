@@ -1,10 +1,19 @@
-# Current handoff: the redesigned Giving, step 7 (27 December 2026)
+# Current handoff: the redesigned Giving, step 8 (27 December 2026)
+
+- Branch `feat/giving-redesign-running`, on top of step 7; PR into `dev`. `giving-reports.tsx`, `giving-log.tsx` and `giving-plan.tsx`; words and rules in `lib/redesign-giving-running.ts`.
+- Today's hooks do the reads, with options only the redesign passes: `useGivingReports` takes the day and what a period is, `useGivingAudit({ holds })` stops re-reading the first page once someone reads on, `useGivingPlan({ keep })` keeps a plan already read when reading it again fails.
+- Plan reads itself again on focus, on the way back to the part, and when the browser restores the page: a month paid for in another tab must not be offered again, and the server would take a second one.
+- The API says only that a payment is no longer open, not how it ended. Plan compares the last day paid for with the one when the wait began: later means it landed, otherwise "wasn't confirmed".
+- `apiDownload` now answers "failed" when the connection goes part way through a file; it used to throw. This reaches every download, with the switch off too.
+- "you and one more" and "up to three years" are words, pinned to the domain's limits by a unit test.
+
+# Earlier handoff: the redesigned Giving, step 7 (27 December 2026)
 
 - Branch `feat/giving-redesign-lists`, on top of step 6; PR into `dev`. `giving-cats.tsx`, `giving-branches.tsx`, `giving-codes.tsx` with `giving-codes-print.tsx`, and `giving-people.tsx`; what they share is in `giving-list-parts.tsx`, words and rules in `lib/redesign-giving-lists.ts`.
 - Today's hooks do the reads. With `{ keep: true }`, which only the redesign passes, a later read that fails leaves the list on screen, and a first one fails if the branches can't be read (today's pages show none).
 - Each part is read again when it is shown again and after each change, so an earlier read still on its way can't put the old list back.
 - A sheet is dropped as soon as its part goes out of sight, also when a late answer asks for one: opened there it would show nothing and take every tap.
-- The one-time invitation link is only in the sheet that made it. What Copy says is in that sheet too, since the page's own line is behind it.
+- The one-time invitation link waits in `GivingPeople` until it is closed, so leaving the part, or an answer that comes after leaving, doesn't lose it. What Copy says is in its sheet, since the page's own line is behind it.
 - While paused, purposes and branches can't be changed, but someone can be removed, stopped from withdrawing, or have an invitation cancelled, as the API allows.
 - `drawGivingSign` (`lib/redesign-sign.ts`) gives a long branch and purpose three lines. `drawLogo` came out of the place sign, which draws as before.
 
