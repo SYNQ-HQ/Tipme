@@ -985,7 +985,7 @@ test("a business's bank under review is left to its own path, and never tells a 
   const database = await setUp(t);
   const owner = ops.DEMO_PROFILES[0].userId;
   const { businessId } = await seedBusiness(database.db, { owner });
-  await setPayoutDestination(database.db, {
+  await ops.setBusinessBank(database.db, {
     sealing,
     businessId,
     userId: owner,
@@ -995,6 +995,7 @@ test("a business's bank under review is left to its own path, and never tells a 
     bankName: 'Guaranty Trust Bank',
     last4: '0001',
     status: 'pending_review',
+    bankAccountName: 'THE YELLOW CHILLI',
   });
   const provider = fakeBachs({
     payoutDestinationStatus: async () => 'rejected',

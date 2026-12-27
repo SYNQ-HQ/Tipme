@@ -563,6 +563,8 @@ const BARE_RECORDS: Record<string, (c: Change) => string> = {
     `Refused the bank account on review ${short(c.reviewId)} (page ${short(c.profileId)})`,
   'giving_bank_name.refused': (c) =>
     `Refused the organisation’s bank account on review ${short(c.reviewId)} (organisation ${short(c.organisationId)})`,
+  'business_bank_name.refused': (c) =>
+    `Refused the business’s bank account on review ${short(c.reviewId)} (business ${short(c.businessId)})`,
 };
 
 /** Why staff revoked a key, as the log reads it. */
@@ -679,6 +681,8 @@ const ACTION_WORDS: Record<string, string> = {
   'collect_bank_name.refused': 'Refused a bank account whose name didn’t match',
   'giving_bank_name.refused':
     'Refused an organisation’s bank account whose name didn’t match',
+  'business_bank_name.refused':
+    'Refused a business’s bank account whose name didn’t match',
   // Preview emails for the new dashboard (owner, 13 Dec 2026): the subject is the entry's id.
   'dashboard_preview.email_added':
     'Added a preview email for the new dashboard',

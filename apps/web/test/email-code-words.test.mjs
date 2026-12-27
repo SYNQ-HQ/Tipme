@@ -215,3 +215,7 @@ test('sign-in: the bot check said no, or never ran, and no code was sent', () =>
     signInCodeWords({ code: 'RATE_LIMITED' }),
   );
 });
+
+test('an account the bank gives no name for asks to check the number, not to try the partner again', () => {
+  assert.match(bankFormMessage('BANK_NAME_UNKNOWN'), /account number/);
+});

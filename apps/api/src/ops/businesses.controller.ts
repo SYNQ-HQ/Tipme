@@ -22,12 +22,15 @@ import {
   type OpsBusinessDetail,
   type OpsBusinessListQuery,
   type OpsBusinessRow,
+  type OpsCollectActed,
   type OpsReasonRequest,
   type OpsSeriousPending,
 } from '@tipme/contracts';
 import {
   listOpsBusinesses,
+  BUSINESS_BANK_NAME_APPROVE_ACTION,
   opsBusinessDetail,
+  refuseBusinessBankNameReview,
   requestSeriousAction,
   restoreBusiness,
   revealBusinessContact,
@@ -63,6 +66,10 @@ const businessIdOf = (value: string) => {
  * with a reason (`private.view`), suspend and restore (`businesses.manage`, a reason, audited), and
  * verify one as a serious action (`business.verify`). Every change refreshes the public `/b/` pages.
  * Removing an owner is a serious action too (`business.owner_remove`).
+ *
+ * A business's rows in the Bank names queue (listed by You collect's own route) are decided here, on
+ * `bank_names.review` with a fresh code and a reason. Approving lets its withdrawals start, so it is a
+ * serious action (a second person); refusing only stops money, so one person does it.
  */
 @Controller('v1/ops/businesses')
 @UseGuards(BusinessEnabledGuard)
@@ -80,6 +87,63 @@ export class OpsBusinessesController {
     @Inject(LIVE_PUBLISHER)
     private readonly publishLive: PublishLive = async () => undefined,
   ) {}
+
+  /** Approve a business's bank whose name doesn't clearly match the business's: a second person. */
+  @Post('bank-name-reviews/:reviewId/approve')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('bank_names.review')
+  @Header('Cache-Control', 'private, no-store')
+  async approveBankName(
+    @CurrentOps() ops: OpsContext,
+    @Param('reviewId') reviewId: string,
+    @Body(new ZodValidationPipe(opsReasonSchema)) body: OpsReasonRequest,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<
+    ApiDataResponse<(OpsCollectActed & OpsActedAlone) | OpsSeriousPending>
+  > {
+    if (!UUID.test(reviewId)) throw new CodedHttpException(404, 'NOT_FOUND');
+    const answer = pendingOr<object>(
+      await requestSeriousAction(this.database.db, {
+        name: BUSINESS_BANK_NAME_APPROVE_ACTION,
+        payload: { reviewId },
+        actorId: ops.userId,
+        grantId: ops.grantId,
+        reason: body.reason,
+        services: this.services,
+      }),
+      response,
+    );
+    if ('pending' in answer) return { data: answer.pending };
+    return {
+      data: {
+        done: true,
+        ...(answer.result.actedAlone ? { actedAlone: true as const } : {}),
+      },
+    };
+  }
+
+  /** Refuse it: the bank is removed and an owner adds another. It only stops money, so one person does it. */
+  @Post('bank-name-reviews/:reviewId/refuse')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('bank_names.review')
+  @Header('Cache-Control', 'private, no-store')
+  async refuseBankName(
+    @CurrentOps() ops: OpsContext,
+    @Param('reviewId') reviewId: string,
+    @Body(new ZodValidationPipe(opsReasonSchema)) body: OpsReasonRequest,
+  ): Promise<ApiDataResponse<OpsCollectActed>> {
+    if (!UUID.test(reviewId)) throw new CodedHttpException(404, 'NOT_FOUND');
+    await refuseBusinessBankNameReview(this.database.db, {
+      reviewId,
+      staffUserId: ops.userId,
+      reason: body.reason,
+    });
+    return { data: { done: true } };
+  }
 
   @Get()
   @OpsPermission('search.view')

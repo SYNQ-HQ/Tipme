@@ -24,6 +24,7 @@ test('notifIcon: money leaving or arriving is the withdraw arrow', () => {
     'collect_verified',
     'collect_bank_refused',
     'giving_bank_approved',
+    'business_bank_approved',
     'business_share_held_back',
     'fee_waiver_started',
     'dispute_hold',
@@ -147,6 +148,8 @@ test('every link a notification can have says where it goes', () => {
     'giving_direct_account_action_needed',
     'giving_bank_approved',
     'giving_bank_refused',
+    'business_bank_approved',
+    'business_bank_refused',
     'giving_withdrawal_paid',
     'giving_withdrawal_failed',
   ];

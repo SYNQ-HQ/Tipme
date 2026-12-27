@@ -38,6 +38,15 @@ export function notificationLink(
             label: 'See the plan',
           }
         : null;
+    // Staff decided the name check on a business's bank (27 Dec 2026): that business's bank account.
+    case 'business_bank_approved':
+    case 'business_bank_refused':
+      return businessId
+        ? {
+            href: `/dashboard/business?business=${encodeURIComponent(businessId)}#business-bank`,
+            label: 'See the bank account',
+          }
+        : null;
     // Bank-name check (spec 2026-12-09 BC-9): staff refused the bank, so they add one in their name.
     // A You collect recipient adds a bank on Withdraw, the one place (owner, 17 Dec 2026).
     case 'collect_bank_refused':

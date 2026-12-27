@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import type { BusinessDetail } from '@tipme/contracts';
 import { WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
 import { withdrawalMinimumMinor } from '@tipme/domain';
@@ -29,16 +29,6 @@ export function BusinessMoney({ business }: { business: BusinessDetail }) {
   const online = useOnline();
   const [withdrawing, setWithdrawing] = useState(false);
   const { loaded, state, load, payoutSteps } = money;
-  // A bank added or changed here: what can be withdrawn is read again.
-  const bank = useRef<string | null>(null);
-  const onBank = useCallback(
-    (now: string) => {
-      const before = bank.current;
-      bank.current = now;
-      if (before !== null && before !== now && now !== 'failed') void load();
-    },
-    [load],
-  );
   if (loaded.kind === 'loading')
     return (
       <div role="status" className="dr-panel dr-bones">
@@ -178,9 +168,11 @@ export function BusinessMoney({ business }: { business: BusinessDetail }) {
             destinationPath={`${money.base}/payout-destination`}
             anchor="business-bank"
             title={null}
-            intro={`The business’s own account. Changing it takes a code from your email.`}
+            intro="The business’s own account, in the business’s name. Changing it takes a code from your email, and withdrawals wait 24 hours after a change."
             savedRow={savedRow}
-            onBank={onBank}
+            nameFromBank
+            bankWord={state.bankWord}
+            onSaved={() => void load()}
           />
         </div>
       )}
