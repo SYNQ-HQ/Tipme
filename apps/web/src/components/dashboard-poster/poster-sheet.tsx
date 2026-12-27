@@ -137,7 +137,14 @@ export function PosterSheet({
         if (!el || el.open) return;
         // Held or mid-send, and closed by the browser anyway (a second Escape or Android's Back can
         // skip cancel): open it again, as it was.
-        if ((held || busy) && open && !leaving.current && el.isConnected)
+        if (
+          (held || busy) &&
+          open &&
+          !leaving.current &&
+          el.isConnected &&
+          // Never out of sight, where it would still hold the page and take no tap.
+          !el.closest('[hidden]')
+        )
           el.showModal();
         else onClose();
       }}
