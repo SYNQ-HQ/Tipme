@@ -21,7 +21,7 @@ async function withTips(
   return handle;
 }
 
-test('off, Tips is as it is today; on, only rebuilt screens change', async ({
+test('off, Tips is as it is today; on, the menu leads from one rebuilt screen to another', async ({
   page,
 }, testInfo) => {
   await signUpRecipient(page, testInfo);
@@ -35,7 +35,6 @@ test('off, Tips is as it is today; on, only rebuilt screens change', async ({
   await expect(page.locator('main.dr')).toBeVisible();
   await expect(page.getByText('No tips yet')).toBeVisible();
 
-  // Following the menu to a screen that isn't rebuilt leaves the new frame, without a reload.
   await page
     .getByRole('button', { name: 'Your account and more pages' })
     .click();
@@ -44,7 +43,11 @@ test('off, Tips is as it is today; on, only rebuilt screens change', async ({
     .getByRole('link', { name: 'Register an organisation' })
     .click();
   await expect(page).toHaveURL(/\/dashboard\/giving/);
-  await expect(page.locator('main.dr')).toHaveCount(0);
+  await expect(
+    page
+      .locator('main.dr')
+      .getByRole('heading', { level: 1, name: 'Add your organisation' }),
+  ).toBeVisible();
 });
 
 test('Tips: groups with what was kept, search, and a way back from no match @mobile', async ({
