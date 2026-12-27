@@ -393,8 +393,10 @@ test('the frame: the menu, the open group’s pages, every page one press away, 
     page.locator('.opr-beside a[aria-current="page"]'),
   ).toBeInViewport({ ratio: 1 });
   await bar.getByRole('button', { name: 'More' }).click();
+  // Waited for from before the press: the dashboard sends this person, who has no page, on to sign-up.
+  const left = page.waitForURL(/\/dashboard/, { waitUntil: 'commit' });
   await all.getByRole('button', { name: 'Leave admin' }).click();
-  await expect(page).toHaveURL(/\/dashboard/);
+  await left;
 });
 
 test('switches: one press asks first, and Cancel changes nothing', async ({
