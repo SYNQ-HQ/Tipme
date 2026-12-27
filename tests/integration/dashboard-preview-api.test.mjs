@@ -9,6 +9,7 @@ import {
   signDashboardPreviewTicket,
 } from '../../apps/api/dist/dashboard/dashboard-preview-ticket.js';
 import {
+  clearOfMinuteEnd,
   AUTH_CODE_SECRET,
   WEB,
   browserHeaders,
@@ -392,6 +393,7 @@ test('the public route is rate-limited per address', async () => {
       (await fetch(`${limited.api}/health/ready`)).status !== 200
     )
       await new Promise((resolve) => setTimeout(resolve, 100));
+    await clearOfMinuteEnd();
     const statuses = [];
     for (let i = 0; i < 4; i++)
       statuses.push(
