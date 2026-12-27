@@ -3,7 +3,7 @@ import test from 'node:test';
 import { GIVING_AUDIT_ACTIONS, GIVING_REPORT_KINDS } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { GIVING_FREE_ADMIN_LIMIT, GIVING_PRO_RANGE_DAYS } from '@tipme/domain';
-import { planRefusal } from '../src/lib/giving/pro-plan.ts';
+import { paidUntil, planRefusal } from '../src/lib/giving/pro-plan.ts';
 import {
   LOG_WORDS,
   PLAN_PERKS,
@@ -13,7 +13,6 @@ import {
   landed,
   logDays,
   logLine,
-  paidUntil,
   planLine,
   planNeeds,
   planUse,

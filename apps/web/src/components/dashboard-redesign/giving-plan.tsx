@@ -10,7 +10,11 @@ import {
 } from '@/app/dashboard/giving/sections/use-plan';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { useOnline } from '@/components/use-online';
-import { keepChoices, type GivingPlanView } from '@/lib/giving/pro-plan';
+import {
+  keepChoices,
+  paidUntil,
+  type GivingPlanView,
+} from '@/lib/giving/pro-plan';
 import {
   listGivingAdmins,
   loadGivingKeep,
@@ -23,7 +27,6 @@ import {
   buyWords,
   keptLongest,
   landed,
-  paidUntil,
   planLine,
   planNeeds,
   planUse,
@@ -80,7 +83,8 @@ export function GivingPlan({
   // A payment is made on another page, often in a bank's app or another tab: look again on the way
   // back, so a month already paid for isn't offered again.
   useReadAgain(shown, read);
-  const looks = waiting || shown;
+  // Not while one is being opened: it would be taken for a payment waited for.
+  const looks = (waiting || shown) && !model.busy;
   useEffect(() => {
     if (!looks) return;
     const look = () => {

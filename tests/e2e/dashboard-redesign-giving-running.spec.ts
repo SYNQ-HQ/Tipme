@@ -661,7 +661,8 @@ test('a payment that closes unpaid is never called on, for a renewal or on Free'
   await look();
   await expect(waiting).toHaveCount(0);
   await expect(at.getByRole('alert')).toHaveText(NOT_CONFIRMED);
-  await expect(toast(page, 'Giving Pro is on')).toHaveCount(0);
+  // Counted once: a toast goes by itself, so waiting for none would always pass.
+  expect(await toast(page, 'Giving Pro is on').count()).toBe(0);
   await reads(page);
 
   // Paid after all, a little late: the words go with it.
@@ -723,25 +724,77 @@ test('paid for in another tab, or before Back: the month isn’t offered again',
   await expect(part(page, 'Details')).toBeVisible();
   await page.goto('/dashboard/giving#plan');
   await expect(renew).toHaveCount(0);
+
+  // Two windows side by side: the press itself is the first thing this one hears of.
+  stand.now.plan = PRO;
+  await page.reload();
+  await expect(renew).toBeEnabled();
+  stand.now.plan = paid;
+  await renew.click();
+  await expect(renew).toHaveCount(0);
+  await expect(at.getByRole('region', { name: 'Your plan now' })).toContainText(
+    'The next month is paid too',
+  );
+  // And one that can't be checked isn't opened.
+  stand.now.plan = PRO;
+  await page.reload();
+  await expect(renew).toBeEnabled();
+  stand.now.failing = true;
+  await renew.click();
+  await expect(at.getByRole('alert')).toHaveText(
+    'Something went wrong on our side. Please try again.',
+  );
+  await expect(renew).toBeEnabled();
   expect(stand.bought).toEqual([]);
 });
 
-test('what was said about an open payment goes when it lands', async ({
+test('what a refusal says stays while it is true, and goes with the payment it was about', async ({
   page,
 }, testInfo) => {
   const { organisationId } = await running(page, testInfo);
   const stand = await standIn(page, organisationId, PRO);
   await page.goto('/dashboard/giving#plan');
   const at = part(page, 'Plan');
-  stand.now.refusal = { status: 409, code: 'PRO_PURCHASE_OPEN' };
   const renew = at.getByRole('button', { name: 'Renew Giving Pro' });
+  const look = () =>
+    page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  /** Presses Renew; `meanwhile` happens while the answer is on its way. */
+  const press = async (meanwhile: () => Promise<void> | void) => {
+    let release: () => void = () => {};
+    stand.now.held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const before = stand.bought.length;
+    await renew.click();
+    await expect.poll(() => stand.bought.length).toBe(before + 1);
+    await meanwhile();
+    release();
+  };
   await expect(renew).toBeEnabled();
-  stand.now.plan = { ...PRO, openPurchase: WAITING };
-  await renew.click();
+
+  // Looked at while it was being opened, then refused: nothing was ever paid.
+  await press(async () => {
+    stand.now.plan = { ...PRO, openPurchase: WAITING };
+    const { reads: read } = stand.now;
+    await look();
+    await page.waitForTimeout(500);
+    expect(stand.now.reads).toBe(read);
+    stand.now.plan = PRO;
+  });
+  await expect(at.getByRole('alert')).toHaveText(
+    'We can’t take this payment right now. Try again in a few minutes.',
+  );
+  await expect(renew).toBeEnabled();
+
+  // Another tab opened one first.
+  stand.now.refusal = { status: 409, code: 'PRO_PURCHASE_OPEN' };
+  await press(() => {
+    stand.now.plan = { ...PRO, openPurchase: WAITING };
+  });
   await expect(at.getByRole('alert')).toContainText('is already open');
   // The month it paid for has begun, so another can be bought.
   stand.now.plan = { ...PRO, period: month(-1) };
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await look();
   await expect(renew).toBeEnabled();
   await expect(at.getByRole('alert')).toHaveText('');
 });

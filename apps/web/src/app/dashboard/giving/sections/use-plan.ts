@@ -10,6 +10,7 @@ import {
   givingPlanView,
   keepChoices,
   keepRequest,
+  paidUntil,
   planRefusal,
   toggleKept,
 } from '@/lib/giving/pro-plan';
@@ -38,8 +39,8 @@ export function useGivingPlan(
     keep = false,
   }: {
     /**
-     * A plan already read stays when reading it again fails; and a page the browser brings back is
-     * read before its button works, as the month it offers may be paid for by then.
+     * A plan already read stays when reading it again fails; and it is read again before a month is
+     * bought, as the one offered here may be paid for by now, in another tab or before Back.
      */
     keep?: boolean;
   } = {},
@@ -52,11 +53,10 @@ export function useGivingPlan(
   const latest = useRef(0);
   /** Whether a payment was open when last read: what was said about it goes with it. */
   const wasOpen = useRef(false);
-  /** Whether it was read. */
-  const read = useCallback(async (): Promise<boolean> => {
+  const readPro = useCallback(async () => {
     const mine = ++latest.current;
     const result = await loadGivingPro(organisation.id);
-    if (mine !== latest.current) return result.ok;
+    if (mine !== latest.current) return result;
     setState((now) => (result.ok ? result.data : keep && now ? now : null));
     if (result.ok) {
       const open = result.data.openPurchase !== null;
@@ -68,8 +68,10 @@ export function useGivingPlan(
       const fresh = await loadGivingOrganisation(organisation.id);
       if (fresh.ok) onChange(fresh.data);
     }
-    return result.ok;
+    return result;
   }, [organisation.id, organisation.plan, onChange, keep]);
+  /** Whether it was read. */
+  const read = useCallback(async () => (await readPro()).ok, [readPro]);
 
   useEffect(() => {
     const mine = ++latest.current;
@@ -98,6 +100,16 @@ export function useGivingPlan(
     if (busy) return;
     setBusy(true);
     setLine('');
+    if (keep && state) {
+      const now = await readPro();
+      if (!now.ok) setLine(planRefusal(now.code));
+      if (
+        !now.ok ||
+        now.data.openPurchase ||
+        paidUntil(now.data) !== paidUntil(state)
+      )
+        return setBusy(false);
+    }
     const result = await startGivingPro(organisation.id, priceMinor);
     if (result.ok && result.data.checkoutUrl) {
       window.location.assign(result.data.checkoutUrl);
@@ -109,6 +121,8 @@ export function useGivingPlan(
       return;
     }
     setLine(planRefusal(result.code));
+    // These words are about now, not about a payment seen open before.
+    wasOpen.current = false;
     if (result.code !== 'NETWORK') await read();
   };
 

@@ -64,6 +64,13 @@ export function givingPlanView(
   };
 }
 
+/** The last day paid for, the next month included; null when none is. */
+export const paidUntil = ({
+  period,
+  next,
+}: Pick<GivingPro, 'period' | 'next'>): string | null =>
+  next?.endsAt ?? period?.endsAt ?? null;
+
 const WORDS = GIVING_COPY.setup.plan;
 
 /**

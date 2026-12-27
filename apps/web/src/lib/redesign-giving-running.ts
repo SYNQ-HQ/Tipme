@@ -14,6 +14,7 @@ import {
   GIVING_FREE_RANGE_DAYS,
   GIVING_PRO_ADMIN_LIMIT,
 } from '@tipme/domain';
+import { paidUntil } from './giving/pro-plan.ts';
 import { longDateOf, timeOf } from './lagos-time.ts';
 import { periodWords } from './redesign-giving-given.ts';
 import { groupGifts } from './redesign-giving-gifts.ts';
@@ -147,13 +148,6 @@ export function planNeeds(state: GivingPro, now: number = Date.now()): boolean {
   const period = running(state, now);
   return period ? ended(period, now) : state.lapsedAt !== null;
 }
-
-/** The last day paid for, the next month included; null when none is. */
-export const paidUntil = ({
-  period,
-  next,
-}: Pick<GivingPro, 'period' | 'next'>): string | null =>
-  next?.endsAt ?? period?.endsAt ?? null;
 
 /** Whether a payment waited for came to anything: more time is paid for than when it was opened. */
 export function landed(

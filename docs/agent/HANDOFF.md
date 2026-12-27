@@ -2,7 +2,7 @@
 
 - Branch `feat/giving-redesign-running`, on top of step 7; PR into `dev`. `giving-reports.tsx`, `giving-log.tsx` and `giving-plan.tsx`; words and rules in `lib/redesign-giving-running.ts`.
 - Today's hooks do the reads, with options only the redesign passes: `useGivingReports` takes the day and what a period is, `useGivingAudit({ holds })` stops re-reading the first page once someone reads on, `useGivingPlan({ keep })` keeps a plan already read when reading it again fails.
-- Plan reads itself again on focus, on the way back to the part, and when the browser restores the page: a month paid for in another tab must not be offered again, and the server would take a second one.
+- Plan reads itself again on focus, on the way back to the part, when the browser restores the page, and before it opens a payment: a month paid for in another tab must not be offered again, and the server would take a second one. If that last read fails, no payment is opened.
 - The API says only that a payment is no longer open, not how it ended. Plan compares the last day paid for with the one when the wait began: later means it landed, otherwise "wasn't confirmed".
 - `apiDownload` now answers "failed" when the connection goes part way through a file; it used to throw. This reaches every download, with the switch off too.
 - "you and one more" and "up to three years" are words, pinned to the domain's limits by a unit test.
