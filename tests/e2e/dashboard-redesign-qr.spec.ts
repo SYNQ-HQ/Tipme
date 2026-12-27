@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { signUpRecipient } from './helpers';
+import { expectAccessible, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { redesignOn } from './redesign-preview';
 import { WEB_ORIGIN } from './stack';
@@ -193,6 +193,40 @@ test('on a computer the code stays in view while the styles scroll', async ({
     expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
     await expect(card).toBeInViewport({ ratio: 1 });
   }
+});
+
+test('on a phone a small code stays at the top while the styles scroll, and a tap goes back up', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await person(page, testInfo);
+  await page.goto('/dashboard/qr');
+  const card = theCard(page);
+  await expect(card.getByRole('img', { name: /^QR code for/ })).toBeVisible();
+  const pin = page.locator('.dr-qrpin');
+  await expect(pin).toHaveCount(0);
+  const night = page.getByRole('button', { name: 'Night', exact: true });
+  const colours = page.getByRole('group', { name: 'Card colour' });
+  await colours.getByRole('button').last().scrollIntoViewIfNeeded();
+  await expect(card.locator('.dr-square')).not.toBeInViewport();
+  await expect(pin).toBeInViewport({ ratio: 1 });
+  // It shows each style as it is picked, and what is being picked is never under it.
+  await night.click();
+  await expect(pin).toContainText('Night');
+  await expect(pin.locator('svg')).toBeVisible();
+  await night.focus();
+  const [under, over] = [await pin.boundingBox(), await night.boundingBox()];
+  expect(over!.y).toBeGreaterThanOrEqual(under!.y + under!.height);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBe(0);
+  await expectAccessible(page);
+  await pin.click();
+  await expect(card.locator('.dr-square')).toBeInViewport({ ratio: 1 });
+  await expect(pin).toHaveCount(0);
+  await expect(card).toBeFocused();
 });
 
 test('a design that won’t draw says sorry and draws when asked again; the mosaic asks for a photo', async ({
