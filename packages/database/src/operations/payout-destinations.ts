@@ -219,15 +219,12 @@ const NAME_CHECKS = new Set<string>(['matched', 'review']);
  * only one can be current and a payout never records an account replaced under it. The account
  * number never reaches here. Payouts keep the row they recorded, so old rows stay.
  *
- * A business's own bank (R2-B) is set the same way by one of its owners (`userId`): the business
- * row is the lock its withdrawals take, the owner must still be one under it, a takeover freeze on
- * any owner refuses, and the 72 hours after the acting owner's email moved hold it. Every owner is
- * told of a change.
+ * A person's bank only: a business's is saved through `setBusinessBank`, and an organisation's through
+ * `setOrganisationBank`, which check the name on it.
  */
 export function setPayoutDestination(
   db: Database,
-  input: DestinationInput &
-    ({ profileId: string } | { businessId: string; userId: string }),
+  input: DestinationInput & { profileId: string },
 ): Promise<{
   replaced: boolean;
   /**
@@ -242,7 +239,11 @@ export function setPayoutDestination(
 }
 
 /**
- * `setPayoutDestination`'s work, in the caller's transaction. @internal: an organisation's bank is
+ * `setPayoutDestination`'s work, in the caller's transaction. A business's own bank (R2-B) is set by
+ * one of its owners (`userId`): the business row is the lock its withdrawals take, the owner must
+ * still be one under it, a takeover freeze on any owner refuses, and the 72 hours after the acting
+ * owner's email moved hold it. Every owner is told of a change. @internal: a business's bank is saved
+ * only through `setBusinessBank` (business-bank.ts), which checks its name. An organisation's bank is
  * saved only through `setOrganisationBank` (giving-settlement-bank.ts), which takes the
  * organisation's row lock first, checks the seat and runs the bank-name review around this. For an
  * organisation `paymentAccountId` is the partner account the bank was registered on (null at an

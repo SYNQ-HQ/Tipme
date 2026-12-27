@@ -4,6 +4,7 @@ import {
   COLLECT_BANK_NAME_NOTICES,
   recordedProviderName,
   type OpsCollectBankName,
+  type OpsCollectBankNameBusiness,
   type OpsCollectBankNameOrganisation,
   type OpsCollectBankNamePage,
 } from '@tipme/contracts';
@@ -21,6 +22,7 @@ import {
 } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
+  businesses,
   collectBankNameReviews,
   givingOrganisations,
   givingVerifications,
@@ -538,7 +540,7 @@ export const BANK_NAME_QUEUE_LIMIT = 200;
 
 /**
  * The open reviews for staff, oldest first (spec §3.3): the bank's account name beside the typed legal
- * name, which is why this list exists. A person's page and an organisation (Giving slice 3) share the
+ * name, which is why this list exists. A person's page, an organisation and a business share the
  * queue, each row with its `kind`. The sealed name is opened here and goes nowhere else. A review
  * whose bank is gone (an account reset) is skipped: nothing is left to decide.
  */
@@ -548,11 +550,12 @@ export function bankNameReviewsForStaff(
 ): Promise<OpsCollectBankName[]> {
   return guarded(async () => {
     const limit = input.limit ?? BANK_NAME_QUEUE_LIMIT;
-    const [pages, organisations] = await Promise.all([
+    const [pages, organisations, fromBusinesses] = await Promise.all([
       pageBankNameRows(db, input.sealing, limit),
       organisationBankNameRows(db, input.sealing, limit),
+      businessBankNameRows(db, input.sealing, limit),
     ]);
-    return [...pages, ...organisations]
+    return [...pages, ...organisations, ...fromBusinesses]
       .sort(
         (a, b) =>
           a.openedAt.localeCompare(b.openedAt) ||
@@ -676,6 +679,57 @@ async function organisationBankNameRows(
     organisationId: row.organisationId,
     organisationName: row.organisationName,
     registeredName: row.registeredName?.trim() ? row.registeredName : null,
+    bankAccountName: row.sealed ? openBankName(sealing, row.sealed) : null,
+    bankName: row.bankName,
+    last4: row.last4,
+    outcome: row.outcome as 'partial' | 'none' | 'unavailable',
+    openedAt: row.openedAt.toISOString(),
+    withdrawalsHeld: row.nameCheck === 'review',
+  }));
+}
+
+/** A business's open reviews: the name it trades under, beside the bank's name. */
+async function businessBankNameRows(
+  db: Database,
+  sealing: MailSealing,
+  limit: number,
+): Promise<OpsCollectBankNameBusiness[]> {
+  const rows = await db
+    .select({
+      reviewId: collectBankNameReviews.id,
+      businessId: businesses.id,
+      businessName: businesses.name,
+      sealed: collectBankNameReviews.bankNameSealed,
+      bankName: payoutDestinations.bankName,
+      last4: payoutDestinations.accountLast4,
+      outcome: collectBankNameReviews.outcome,
+      openedAt: collectBankNameReviews.createdAt,
+      nameCheck: payoutDestinations.nameCheck,
+    })
+    .from(collectBankNameReviews)
+    .innerJoin(businesses, eq(businesses.id, collectBankNameReviews.businessId))
+    .innerJoin(
+      payoutDestinations,
+      and(
+        eq(payoutDestinations.businessId, collectBankNameReviews.businessId),
+        eq(
+          payoutDestinations.destinationReference,
+          collectBankNameReviews.destinationReference,
+        ),
+        isNull(payoutDestinations.replacedAt),
+      ),
+    )
+    .where(eq(collectBankNameReviews.status, 'open'))
+    .orderBy(
+      asc(collectBankNameReviews.createdAt),
+      asc(collectBankNameReviews.id),
+    )
+    .limit(limit);
+  return rows.map((row) => ({
+    kind: 'business' as const,
+    reviewId: row.reviewId,
+    businessId: row.businessId,
+    businessName: row.businessName,
     bankAccountName: row.sealed ? openBankName(sealing, row.sealed) : null,
     bankName: row.bankName,
     last4: row.last4,

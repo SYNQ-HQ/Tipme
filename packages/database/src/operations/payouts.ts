@@ -90,6 +90,7 @@ import {
   type PayoutRowOwner,
 } from './owner.js';
 import { recordGivingAudit } from './giving-audit.js';
+import { businessBankBlock, type BusinessBankBlock } from './business-bank.js';
 import {
   mayWithdrawUnderLock,
   organisationBalanceIn,
@@ -1315,7 +1316,8 @@ export type WithdrawalQuoteResult =
     }
   | { state: 'setup_needed'; requirementsDue: string[]; onboardingUrl?: string }
   | { state: 'no_destination' }
-  | { state: 'destination_pending' }
+  // A business's also says why (`businessBankBlock`).
+  | BusinessBankBlock
   | {
       state: 'paused';
       reason:
@@ -1969,6 +1971,18 @@ async function quoteGate(
   // provider's, so without it no other provider's part can be checked as the same bank.
   const block = routeBlock(route);
   if (block) return { block };
+  // A business's bank whose name is with staff, or that replaced another within 24 hours.
+  if ('businessId' in owner) {
+    const { businessId } = owner;
+    const waits = await guarded(() =>
+      businessBankBlock(db, {
+        businessId,
+        provider: recordedProviderName(active.name),
+        now,
+      }),
+    );
+    if (waits) return { block: waits };
+  }
   return { route };
 }
 
@@ -2846,6 +2860,16 @@ async function requestFor(
         (await organisationBankBlock(tx, {
           organisationId: ownerId(owner),
           provider: input.providers.active.name,
+          now,
+        }))
+      )
+        throw new OperationError('PAYOUT_DESTINATION_NEEDED');
+      // A business's bank the same: its name with staff, or in its 24 hours after a change.
+      if (
+        kind === 'business' &&
+        (await businessBankBlock(tx, {
+          businessId: ownerId(owner),
+          provider: recordedProviderName(input.providers.active.name),
           now,
         }))
       )

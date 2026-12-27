@@ -27,6 +27,7 @@ import {
   type PopupPrefs,
 } from '@/lib/popup-prefs';
 import { notificationLink } from '@/lib/notification-link';
+import { withArrivals } from '@/lib/notification-list';
 import { announce, type AnnouncerState } from '@/lib/tip-announcement';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { NotifRow } from '@/components/dashboard-poster/notifs/notif-row';
@@ -169,7 +170,10 @@ export function NotificationBell({
     window.addEventListener(RECOVERY_EMAIL_CHANGED, refresh);
     return () => window.removeEventListener(RECOVERY_EMAIL_CHANGED, refresh);
   }, [pathname, accountRound]);
-  const [all, setAll] = useState<NotificationView[] | null>(null);
+  // The list as it was read when the bell opened; what arrives after joins it (`all`, below).
+  const [listed, setListed] = useState<readonly NotificationView[] | null>(
+    null,
+  );
   const [listFailed, setListFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -230,6 +234,29 @@ export function NotificationBell({
     [speak, tipsTold],
   );
   const { data: unread, setData: setUnread } = useNotifications(onFresh);
+  const all = withArrivals(listed, unread);
+
+  // Seen in the open list, so read. Each is sent once an opening: a failed one stays unread.
+  const sent = useRef(new Set<string>());
+  const markRead = useCallback(
+    async (seen: readonly NotificationView[]) => {
+      for (const { id } of seen) sent.current.add(id);
+      await apiFetch('/v1/me/notifications/read', {
+        method: 'POST',
+        body: { ids: seen.map(({ id }) => id) },
+      });
+      // Kept in the list, as new, once they leave the unread ones.
+      setListed((now) => withArrivals(now, seen));
+      setUnread((now) => now.filter(({ id }) => !sent.current.has(id)));
+    },
+    [setUnread],
+  );
+  const loaded = listed !== null;
+  useEffect(() => {
+    if (!open || !loaded || document.visibilityState !== 'visible') return;
+    const arrived = unread.filter(({ id }) => !sent.current.has(id));
+    if (arrived.length > 0) void markRead(arrived);
+  }, [open, loaded, unread, markRead]);
 
   useEffect(() => {
     if (flushAt === null) return;
@@ -268,24 +295,19 @@ export function NotificationBell({
       return;
     }
     setOpen(true);
+    sent.current.clear();
     await readList();
   };
   const readList = async () => {
     setListFailed(false);
     // Not the last open's rows: they were read before the POST and would show the unread tint.
-    if (variant) setAll(null);
+    if (variant) setListed(null);
     const result = await apiFetch<NotificationView[]>('/v1/me/notifications');
-    if (result.ok) setAll(result.data);
+    if (result.ok) setListed(result.data);
     else setListFailed(true);
     // The redesign says the list failed: nobody has seen these, so they stay unread.
     if (!result.ok && variant === 'redesign') return;
-    if (unread.length > 0) {
-      await apiFetch('/v1/me/notifications/read', {
-        method: 'POST',
-        body: { ids: unread.map((n) => n.id) },
-      });
-      setUnread([]);
-    }
+    if (unread.length > 0) await markRead(unread);
   };
 
   const label = `Notifications, ${unread.length === 0 ? 'none' : unread.length} unread`;
