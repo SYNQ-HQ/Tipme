@@ -907,3 +907,18 @@ Settings"; sound and light or dark are set only in Settings; Business has eight 
 new, that a business was sent to TipMe, and that a place isn't taking tips, never on a failed payment or withdrawal. The
 same withdrawal PIN covers business and app withdrawals. When Business Pro ends everyone stays on the team, and the owner
 picks who Business Free lets take tips; a customer reads only that the person isn't taking tips there right now.
+
+## 2026-12-27 — The website's other pages, the tip card and the admin
+
+The owner asked for everything not redesigned yet to be built and drawn, then kept for review: "adapt them to use the
+landing page style" for the website's pages, "the dashboard style" for the ones in the dashboard. Built without a board
+first, on that request only; nothing is merged or switched on until the owner has looked.
+
+- **Pro, For creators, For businesses, Careers, a role, Privacy and Terms** take Home's own sheets, menu, footer and
+  moments, behind `public_redesign`. Home itself is unchanged. Facts, prices and rules are today's; the legal words are
+  word for word today's.
+- **The tip card on other people's websites** takes the redesigned tip page's lilac tray, behind the same switch. The
+  button and badge stay as they are. It is never taller than the 330px frame people have already pasted.
+- **The admin** takes the redesigned dashboard's frame, cards and sheets, behind its own switch, `ops_redesign`. Every page
+  and action is today's. Nothing is held any more: a press opens "Are you sure?" or the sheet that asks why. A second
+  person, a fresh code and a written reason are asked exactly where they are today. Light only, as today's admin is.

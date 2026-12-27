@@ -1,44 +1,13 @@
 'use client';
 import Image from 'next/image';
-import { useState } from 'react';
-import { STANDARD_TIP_PRESETS_MINOR } from '@tipme/domain';
 import { Button, Lever, Surface } from '@tipme/ui';
 import { ExampleQr } from './example-qr';
-import { formatNaira } from '@/lib/demo-amount';
-
-type Place = 'counter' | 'stream' | 'post';
-
-const places: { value: Place; label: string }[] = [
-  { value: 'counter', label: 'On a counter' },
-  { value: 'stream', label: 'On stream' },
-  { value: 'post', label: 'In a post' },
-];
-
-/** Made-up supporters and notes, labelled as examples on the page. */
-const pool: Record<Place, { who: string; note: string }[]> = {
-  counter: [
-    { who: 'Tolu', note: 'Cleanest fade in Lagos.' },
-    { who: 'Bisi', note: 'Thank you for squeezing me in.' },
-  ],
-  stream: [
-    { who: 'nightowl', note: 'That last round was unreal.' },
-    { who: 'Kemi', note: 'Staying up was worth it.' },
-  ],
-  post: [
-    { who: 'Seun', note: 'Your Friday edit made my week.' },
-    { who: 'Amara', note: 'Keep making these.' },
-  ],
-};
-
-// The smallest standard amount: the one the demo "tip" sends.
-const [TIP] = STANDARD_TIP_PRESETS_MINOR;
-const TIP_TEXT = formatNaira(Number(TIP));
-
-interface Slip {
-  id: number;
-  who: string;
-  note: string;
-}
+import {
+  MEET_PLACES,
+  TIP_TEXT,
+  useMeetPeople,
+  type Place,
+} from './use-meet-people';
 
 /**
  * The individuals hero's demo: where a creator puts their link, and what happens when someone
@@ -46,28 +15,13 @@ interface Slip {
  * the site), and it never talks to the API. The scene and the slip drop stop under reduced motion.
  */
 export function WhereYouMeetPeople() {
-  const [place, setPlace] = useState<Place>('counter');
-  const [slips, setSlips] = useState<Slip[]>([]);
-  const [sent, setSent] = useState(0);
-
-  const choose = (next: Place) => {
-    setPlace(next);
-    setSlips([]);
-    setSent(0);
-  };
-  const tip = () => {
-    const choices = pool[place];
-    const pick = choices[sent % choices.length];
-    if (!pick) return;
-    setSlips((current) => [{ id: sent, ...pick }, ...current].slice(0, 2));
-    setSent(sent + 1);
-  };
+  const { place, slips, choose, tip } = useMeetPeople();
 
   return (
     <Surface material="instrument" className="meet">
       <Lever<Place>
         label="Where you meet people"
-        options={places}
+        options={MEET_PLACES}
         value={place}
         onChange={choose}
       />

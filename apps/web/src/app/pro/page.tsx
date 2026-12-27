@@ -2,6 +2,7 @@ import { CURRENT_FEE_POLICY, WITHDRAWAL_FEE_COPY_MINOR } from '@tipme/domain';
 import { Container, ProBadge } from '@tipme/ui';
 import { ProOffer } from '@/components/marketing/pro-offer';
 import { ProPoster } from '@/components/public-poster/pro-poster';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
 import { formatNaira } from '@/lib/demo-amount';
 import { WITHDRAWAL_FEE_COPY, type PlanFeePercents } from '@/lib/fee-share';
@@ -78,9 +79,27 @@ const Tick = () => (
  * While the dashboard_poster switch is on (or for a person on the preview list who chose it), the
  * poster /pro (the public pages board's P1, 16 Dec 2026) draws the same offer and the same lists;
  * today's page otherwise, and on a failed read (getGivePosterOn, as /give).
+ * Before either, the public_redesign switch: the home page's look (owner, 27 Dec 2026).
  */
 export default async function ProPage() {
   const fees = await getPlanFees();
+  if (await getPublicRedesignOn()) {
+    const [{ SiteFrame }, { SitePro }] = await Promise.all([
+      import('@/components/site/site-frame'),
+      import('@/components/site/site-pro'),
+    ]);
+    return (
+      <SiteFrame>
+        <SitePro
+          freePercent={fees.freePercent}
+          proPercent={fees.proPercent}
+          groups={GROUPS}
+          keeps={freeKeeps(fees)}
+          faq={faq(fees)}
+        />
+      </SiteFrame>
+    );
+  }
   if (await getGivePosterOn())
     return (
       <ProPoster

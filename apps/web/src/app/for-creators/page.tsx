@@ -2,6 +2,7 @@ import { withdrawalMinimumMinor } from '@tipme/domain';
 import { ActionLink, Container } from '@tipme/ui';
 import { WhereYouMeetPeople } from '@/components/marketing/where-you-meet-people';
 import { PlanFeePercent } from '@/components/plan-fee-percent';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { formatNaira } from '@/lib/demo-amount';
 import { WITHDRAWAL_FEE_COPY } from '@/lib/fee-share';
 import { marketingMetadata } from '@/lib/metadata';
@@ -14,8 +15,34 @@ export const metadata = marketingMetadata(
 
 const MIN_WITHDRAWAL = formatNaira(Number(withdrawalMinimumMinor()));
 
-/** Individuals, built to the PageCreators board. The page is server HTML; only the demo is a client island. */
-export default function ForCreators() {
+// What it costs and what you get, with the live rate: one set of words for both looks.
+const TERMS = (
+  <>
+    Free to start. TipMe keeps <PlanFeePercent plan="free" />% of each tip,
+    payment processing included, and you withdraw to your bank from{' '}
+    <span className="money">{MIN_WITHDRAWAL}</span>, or take your whole balance
+    if it is less. {WITHDRAWAL_FEE_COPY}
+  </>
+);
+
+// The page waits for the public_redesign switch (kept 15 seconds per web instance), so it is rendered
+// for each visit rather than from a shell that would pick a look before it knows.
+export const instant = false;
+
+/** Individuals, built to the PageCreators board. The page is server HTML; only the demo is a client island. The
+ * public_redesign switch on: the home page's look (owner, 27 Dec 2026). */
+export default async function ForCreators() {
+  if (await getPublicRedesignOn()) {
+    const [{ SiteFrame }, { SiteCreators }] = await Promise.all([
+      import('@/components/site/site-frame'),
+      import('@/components/site/site-creators'),
+    ]);
+    return (
+      <SiteFrame>
+        <SiteCreators terms={TERMS} />
+      </SiteFrame>
+    );
+  }
   return (
     <main id="main" tabIndex={-1} className="marketing-page">
       <Container>
@@ -64,12 +91,7 @@ export default function ForCreators() {
         >
           <div>
             <h2 id="creators-band-title">Your name, your page.</h2>
-            <p>
-              Free to start. TipMe keeps <PlanFeePercent plan="free" />% of each
-              tip, payment processing included, and you withdraw to your bank
-              from <span className="money">{MIN_WITHDRAWAL}</span>, or take your
-              whole balance if it is less. {WITHDRAWAL_FEE_COPY}
-            </p>
+            <p>{TERMS}</p>
           </div>
           <ActionLink variant="secondary" href="/sign-up">
             Claim your username

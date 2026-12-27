@@ -1,5 +1,6 @@
 import { Container } from '@tipme/ui';
 import { ReleaseFlagsSlot } from '@/components/release-flags-slot';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { marketingMetadata } from '@/lib/metadata';
 import { BusinessInterestForm } from './business-interest-form';
 import { CreateBusiness } from './create-business';
@@ -46,8 +47,33 @@ function Open({ signup }: { signup: boolean }) {
   );
 }
 
-/** Businesses, built to the PageBusinesses board. Which version shows is read per request. */
-export default function ForBusinesses() {
+// The page waits for the public_redesign switch (kept 15 seconds per web instance), so it is rendered
+// for each visit rather than from a shell that would pick a look before it knows.
+export const instant = false;
+
+/** Businesses, built to the PageBusinesses board. Which version shows is read per request, and so is
+ * the look: the public_redesign switch on draws the home page's (owner, 27 Dec 2026). */
+export default async function ForBusinesses() {
+  if (await getPublicRedesignOn()) {
+    const [{ SiteFrame }, { SiteBusinessesOpen, SiteBusinessesSoon }] =
+      await Promise.all([
+        import('@/components/site/site-frame'),
+        import('@/components/site/site-businesses'),
+      ]);
+    return (
+      <SiteFrame>
+        <ReleaseFlagsSlot fallback={<SiteBusinessesSoon />}>
+          {(flags) =>
+            flags.business ? (
+              <SiteBusinessesOpen signup={flags.businessSignup} />
+            ) : (
+              <SiteBusinessesSoon />
+            )
+          }
+        </ReleaseFlagsSlot>
+      </SiteFrame>
+    );
+  }
   return (
     <main id="main" tabIndex={-1} className="marketing-page">
       <Container>

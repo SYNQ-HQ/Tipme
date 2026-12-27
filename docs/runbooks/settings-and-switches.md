@@ -205,7 +205,8 @@ a read fails, the website keeps the last answer it had; a web server that has ha
 
 `public_redesign` (not money, off by default, no variable) draws the redesigned pages anyone can open without signing
 in: tip pages, payment and receipt pages, people and business pages, giving pages and the giver's receipt, sign in
-and sign up, account recovery and the page-not-found screen. Turning it on takes a second person, since it changes what every supporter sees; turning it off
+and sign up, account recovery, the page-not-found screen, the website's pages beside Home (Pro, For creators, For
+businesses, Careers, Privacy, Terms) and the tip card on other people's websites. Turning it on takes a second person, since it changes what every supporter sees; turning it off
 takes one. The website reads it from `/health/release` (`publicRedesign`) and keeps the answer for 15 seconds.
 
 - **A failed read keeps the last answer.** Once it is on, public pages stay redesigned while the API can't answer within
