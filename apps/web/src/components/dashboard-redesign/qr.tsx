@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { useRef } from 'react';
 import { useQr } from '@/app/dashboard/qr/use-qr';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { developerHref } from '@/lib/developers/developer-paths';
@@ -10,6 +11,7 @@ import { PRO } from '@/lib/dashboard-nav';
 import { saidWords } from '@/lib/redesign-qr';
 import { CodePicture, SquareCard } from './qr-card';
 import { QrOptions } from './qr-options';
+import { PinnedCode } from './qr-pin';
 import { FullScreen, useQrCard } from './qr-show';
 import { Toast } from './toast';
 
@@ -29,6 +31,8 @@ function MyQr({ start }: { start: string }) {
   const { profile, design, previewing, saved, setSaved, target } = model;
   const developers = useDeveloperOpen();
   const { look, colour, card, wait, send, copy } = useQrCard(model);
+  const whole = useRef<HTMLElement>(null);
+  const square = useRef<HTMLDivElement>(null);
 
   return (
     <>
@@ -42,8 +46,13 @@ function MyQr({ start }: { start: string }) {
           dark={look === 'dark' && model.cardColour === null}
         />
         <div className="dr-qr__side">
-          <section className="dr-panel dr-qr__card" aria-label="Your code">
-            <div className="dr-square">
+          <section
+            ref={whole}
+            className="dr-panel dr-qr__card"
+            aria-label="Your code"
+            tabIndex={-1}
+          >
+            <div ref={square} className="dr-square">
               {wait ?? (
                 <SquareCard
                   card={card}
@@ -164,6 +173,7 @@ function MyQr({ start }: { start: string }) {
           )}
         </div>
       </div>
+      <PinnedCode model={model} card={card} square={square} whole={whole} />
       <FullScreen model={model} card={card} />
       <Toast text={saidWords(saved)} />
     </>

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { signUpRecipient } from './helpers';
+import { expectAccessible, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { redesignOn } from './redesign-preview';
 import { WEB_ORIGIN } from './stack';
@@ -172,6 +172,61 @@ test('on Free a Pro design is a preview that can’t be saved, and the way back 
   await expect(
     page.getByRole('button', { name: 'Save picture' }),
   ).toBeEnabled();
+});
+
+// Owner, 27 Dec 2026: the styles scrolled the code away, so nobody could see what they picked.
+test('on a computer the code stays in view while the styles scroll', async ({
+  page,
+}, testInfo) => {
+  await person(page, testInfo);
+  await page.goto('/dashboard/qr');
+  const card = theCard(page);
+  await expect(card.getByRole('img', { name: /^QR code for/ })).toBeVisible();
+  for (const height of [900, 640]) {
+    await page.setViewportSize({ width: 1280, height });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page
+      .getByRole('group', { name: 'Cards' })
+      .getByRole('button')
+      .last()
+      .scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+    await expect(card).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test('on a phone a small code stays at the top while the styles scroll, and a tap goes back up', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await person(page, testInfo);
+  await page.goto('/dashboard/qr');
+  const card = theCard(page);
+  await expect(card.getByRole('img', { name: /^QR code for/ })).toBeVisible();
+  const pin = page.locator('.dr-qrpin');
+  await expect(pin).toHaveCount(0);
+  const night = page.getByRole('button', { name: 'Night', exact: true });
+  const colours = page.getByRole('group', { name: 'Card colour' });
+  await colours.getByRole('button').last().scrollIntoViewIfNeeded();
+  await expect(card.locator('.dr-square')).not.toBeInViewport();
+  await expect(pin).toBeInViewport({ ratio: 1 });
+  // It shows each style as it is picked, and what is being picked is never under it.
+  await night.click();
+  await expect(pin).toContainText('Night');
+  await expect(pin.locator('svg')).toBeVisible();
+  await night.focus();
+  const [under, over] = [await pin.boundingBox(), await night.boundingBox()];
+  expect(over!.y).toBeGreaterThanOrEqual(under!.y + under!.height);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBe(0);
+  await expectAccessible(page);
+  await pin.click();
+  await expect(card.locator('.dr-square')).toBeInViewport({ ratio: 1 });
+  await expect(pin).toHaveCount(0);
+  await expect(card).toBeFocused();
 });
 
 test('a design that won’t draw says sorry and draws when asked again; the mosaic asks for a photo', async ({
