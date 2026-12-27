@@ -14,6 +14,7 @@ import {
 import { sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { managerOf } from './business-access.js';
+import { holdBusinessOfMember } from './business-free-limits.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { openIssue } from './issues.js';
@@ -606,6 +607,7 @@ export function reportBusiness(
 ): Promise<void> {
   return guarded(() =>
     db.transaction(async (tx) => {
+      if (UUID.test(memberId)) await holdBusinessOfMember(tx, memberId);
       const member = await lockMember(tx, memberId);
       if (!member || member.user_id !== userId)
         throw new OperationError('NO_MEMBERSHIP');

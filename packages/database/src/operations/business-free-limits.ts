@@ -337,8 +337,7 @@ async function lockedStanding(tx: Tx, businessId: string): Promise<Standing> {
 
 /**
  * FOR NO KEY UPDATE: waits for every other change to the business (each takes this or FOR UPDATE), but
- * not for a row that only refers to it. A shared tip or a report locks the membership and then, by its
- * foreign key, the business; under FOR UPDATE here, someone leaving at that moment deadlocks with it.
+ * not for a row that only refers to it (`holdBusinessOfMember`): a shared tip and a report.
  */
 export async function lockBusinessRow(
   tx: Tx,
@@ -360,6 +359,34 @@ export async function lockBusinessOfMember(
                    JOIN business_locations l ON l.id = bm.location_id
                   WHERE bm.id = ${memberId})
        FOR NO KEY UPDATE`);
+}
+
+/**
+ * What a row about to refer to a business takes first, before the membership it is about: the lock its
+ * foreign key would ask for at the end anyway, so the business comes before the membership here too.
+ * Asked for last, it queues behind anyone waiting to lock the business outright, who waits for someone
+ * leaving, who waits for that membership. It never waits for another tip or report.
+ */
+export async function holdBusinessOfMember(
+  tx: Tx,
+  memberId: string,
+): Promise<void> {
+  await tx.execute(sql`
+    SELECT 1 FROM businesses
+     WHERE id = (SELECT l.business_id FROM business_members bm
+                   JOIN business_locations l ON l.id = bm.location_id
+                  WHERE bm.id = ${memberId})
+       FOR KEY SHARE`);
+}
+
+/**
+ * The same for a tip about to refer to the membership too: the business, then the membership, so a
+ * split read after this can't end before the tip is made. Not before locking the membership outright.
+ */
+export async function holdMembership(tx: Tx, memberId: string): Promise<void> {
+  await holdBusinessOfMember(tx, memberId);
+  await tx.execute(sql`
+    SELECT 1 FROM business_members WHERE id = ${memberId} FOR KEY SHARE`);
 }
 
 /** Ends the open shifts of people paused there: nobody is on shift where they can't be tipped. */
