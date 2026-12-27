@@ -125,7 +125,7 @@ export function SitePro({
             <div className="faq">
               <FaqAccordion />
               {faq.map(({ q, a }, i) => (
-                <details key={q} open={i === 0} name="faq">
+                <details key={q} open={i === 0} name="pro-faq">
                   <summary>{q}</summary>
                   <div className="a">{a}</div>
                 </details>

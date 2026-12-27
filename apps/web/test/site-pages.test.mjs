@@ -39,6 +39,32 @@ test('the frame is the home page’s, and its links lead back to the home page�
   assert.match(out, /aria-label="Footer"/);
 });
 
+test('every page leads to the others, which Home’s menu and footer don’t', () => {
+  const out = html(h(SiteFrame, null, h('h1', null, 'Hello')));
+  const more = out.slice(out.indexOf('aria-label="More about TipMe"'));
+  assert.deepEqual(hrefs(more.slice(0, more.indexOf('</nav>'))), [
+    '/for-creators',
+    '/for-businesses',
+    '/pro',
+  ]);
+});
+
+// The page driver looks for its reveals once, when the page starts. A card that streams in after that
+// (it waits for the release flags) would stay invisible for good (review, 27 Dec 2026).
+test('nothing that waits for the release flags is hidden until it is revealed', () => {
+  for (const file of ['site-businesses', 'site-interest'])
+    assert.doesNotMatch(
+      source(`components/site/${file}.tsx`),
+      /className="[^"]*\br[sl]\b/,
+      file,
+    );
+});
+
+// Home stays in the document, hidden, after a link is followed: with its group's name, one closes the other.
+test('Pro’s questions are a group of their own', () => {
+  assert.doesNotMatch(source('components/site/site-pro.tsx'), /name="faq"/);
+});
+
 test('the home page’s own menu keeps its own links', () => {
   const out = html(h(MobileMenu));
   for (const href of ['#how', '#pricing', '#faq', '#business', '#claim'])

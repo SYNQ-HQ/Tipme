@@ -936,3 +936,26 @@
 .lp.st footer nav a {
   display: inline-block;
 }
+/* The other pages, above Home's footer. */
+.lp.st .st-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 28px;
+}
+.lp.st .st-more a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+}
+.lp.st .st-more a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

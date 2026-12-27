@@ -86,7 +86,7 @@ export function SiteBusinessesOpen({ signup }: { signup: boolean }) {
       lede="Customers scan one code at your place, find the person who served them, and tip them."
       chips
     >
-      <div className="st-card rs" data-testid="create-business">
+      <div className="st-card" data-testid="create-business">
         <p className="st-card__big">Create your business on TipMe.</p>
         <p>
           Add your business and its first location with your own TipMe account.

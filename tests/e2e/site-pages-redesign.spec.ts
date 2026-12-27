@@ -332,6 +332,24 @@ test.describe('the switch on', () => {
     }
   });
 
+  test('the pages lead to each other, and what waits for the server is seen', async ({
+    page,
+  }) => {
+    await page.goto('/legal/terms');
+    const more = page.getByRole('navigation', { name: 'More about TipMe' });
+    await more.getByRole('link', { name: 'For businesses' }).click();
+    await expect(page).toHaveURL(/\/for-businesses$/);
+    // Its card arrives after the page's own moments have started.
+    const card = page.locator('.lp.st:visible .st-card').first();
+    await expect(card).toBeVisible();
+    await expect(card).toHaveCSS('opacity', '1');
+    await page
+      .locator('.lp.st:visible')
+      .getByRole('link', { name: 'For creators', exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/for-creators$/);
+  });
+
   test('the phone menu leads back to the home page’s parts', async ({
     page,
   }) => {

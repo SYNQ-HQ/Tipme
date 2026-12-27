@@ -9,7 +9,7 @@ import {
 export function SiteInterest() {
   const { email, setEmail, draftUrl, clear, prepareEmail } = useInterestDraft();
   return (
-    <div className="st-card rs">
+    <div className="st-card">
       {draftUrl ? (
         <div role="status" data-testid="interest-done">
           <p className="st-card__big">Your email is ready to send.</p>
