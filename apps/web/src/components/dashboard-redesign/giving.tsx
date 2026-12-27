@@ -16,15 +16,10 @@ import type {
   OrganisationSettlement,
 } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
-import { GivingOverviewSection } from '@/app/dashboard/giving/overview';
 import type { SectionHandles } from '@/app/dashboard/giving/giving-shell';
 import { useGivingPage } from '@/app/dashboard/giving/use-giving-page';
 import { useJoinInvitation } from '@/app/dashboard/giving/use-join-invitation';
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
-import {
-  useAmountsHidden,
-  writeAmountsHidden,
-} from '@/components/dashboard-poster/hidden-amount';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { givingHref, overviewPath } from '@/lib/giving/dashboard-api';
@@ -42,6 +37,7 @@ import {
   roleLine,
   type GivingPart,
 } from '@/lib/redesign-giving';
+import { GivingGiven } from './giving-given';
 import { GivingNotices } from './giving-notices';
 import {
   useAnyGifts,
@@ -402,7 +398,7 @@ function Open({
       )}
       {!part && (
         <>
-          {!none && <Glance organisation={organisation} more />}
+          {!none && <Glance organisation={organisation} />}
           <nav className="dr-panel dr-setlist" aria-label="Giving">
             {parts
               // The card above the list is the way to it.
@@ -519,51 +515,12 @@ function Part({ part, ...handles }: SectionHandles & { part: GivingPart }) {
         </div>
       </section>
     );
-  if (part === 'given') return <Given organisation={organisation} />;
+  if (part === 'given') return <GivingGiven organisation={organisation} />;
   return <GivingToday part={part} {...handles} />;
 }
 
-/** Today's Given, until its own screen is built. Its charts can't hide amounts, so hidden, it waits. */
-function Given({ organisation }: { organisation: GivingOrganisationDetail }) {
-  if (!useAmountsHidden())
-    return (
-      <div className="dr-give__today">
-        <div className="dr-panel">
-          <GivingOverviewSection organisation={organisation} />
-        </div>
-      </div>
-    );
-  return (
-    <>
-      <Glance organisation={organisation} />
-      <section className="dr-panel">
-        <p className="dr-soft">
-          You’ve hidden amounts. Show them to see other dates, and what gifts
-          were for.
-        </p>
-        <div className="dr-acts">
-          <button
-            type="button"
-            className="dr-btn dr-btn--black"
-            onClick={() => writeAmountsHidden(false)}
-          >
-            Show amounts
-          </button>
-        </div>
-      </section>
-    </>
-  );
-}
-
 /** This month and the newest gift, first on a phone. */
-function Glance({
-  organisation,
-  more = false,
-}: {
-  organisation: GivingOrganisationDetail;
-  /** With the way to the rest. */
-  more?: boolean;
-}) {
+function Glance({ organisation }: { organisation: GivingOrganisationDetail }) {
   const [month] = useState(() => periodRange('month', lagosToday()));
   const { data, error, reload } = usePanel<GivingOverview>(
     overviewPath(organisation.id, month),
@@ -583,7 +540,7 @@ function Glance({
     <section className="dr-card">
       <div className="dr-card__top">
         <h2>Given this month</h2>
-        {more && <a href="#given">See more</a>}
+        <a href="#given">See more</a>
       </div>
       <p className="dr-biz__big">
         <Money minor={data.totalMinor} />

@@ -371,23 +371,177 @@ test('a notice opens its own organisation and part, from the very page it is par
   await expect(name).toHaveText('Hope House');
 });
 
-test('with amounts hidden, Given shows none until they are shown', async ({
+/** The Lagos day some days ago, as a date field takes it. */
+const dayAgo = (days: number) =>
+  new Date(Date.now() + 3_600_000 - days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+
+test('what was given: how much, what for, where and how, for any length of time @mobile', async ({
+  page,
+}, testInfo) => {
+  const { organisationId, categories, branches } = await running(
+    page,
+    testInfo,
+    {
+      plan: 'pro',
+      branchesOn: true,
+      branches: [
+        { slug: 'yaba', name: 'Yaba' },
+        { slug: 'ikeja', name: 'Ikeja' },
+      ],
+    },
+  );
+  const gift = (more: Partial<Parameters<typeof seedGift>[0]>) =>
+    seedGift({
+      organisationId,
+      categoryId: categories.tithe!,
+      status: 'successful',
+      ...more,
+    });
+  await gift({
+    amountMinor: 2_000_000,
+    branchId: branches.yaba!,
+    method: 'card',
+    source: 'qr',
+  });
+  await gift({
+    amountMinor: 500_000,
+    categoryId: categories.offering!,
+    branchId: branches.ikeja!,
+    method: 'bank_transfer',
+  });
+  await gift({
+    amountMinor: 1_000_000,
+    branchId: branches.yaba!,
+    method: 'card',
+    createdAt: new Date(Date.now() - 80 * 86_400_000),
+  });
+  // Not paid: in no total.
+  await gift({ amountMinor: 9_900_000, status: 'failed' });
+
+  await page.goto('/dashboard/giving#given');
+  const given = main(page).getByRole('region', { name: 'Given', exact: true });
+  const card = (title: string) =>
+    given.locator('.dr-card').filter({
+      has: page.getByRole('heading', { name: title, exact: true }),
+    });
+  await expect(given.getByText('Given this month')).toBeVisible();
+  await expect(given.getByText('₦25,000', { exact: true })).toBeVisible();
+  await expect(given.getByText('2 gifts, ₦12,500 each')).toBeVisible();
+  await expect(
+    given.getByRole('img', { name: /^Given this month, one bar for each day/ }),
+  ).toBeVisible();
+  await expect(card('What it was for').getByRole('listitem')).toContainText([
+    /Tithe.*₦20,000.*1 gift/,
+    /Offering.*₦5,000.*1 gift/,
+  ]);
+  await expect(card('Where')).toContainText(/Yaba.*₦20,000/);
+  await expect(card('How people gave')).toContainText(
+    /QR code₦20,0001 gift.*Bank transfer₦5,0001 gift/,
+  );
+  await reads(page);
+
+  await given.getByRole('button', { name: '3 months' }).click();
+  await expect(given.getByText('Given in the last 3 months')).toBeVisible();
+  await expect(given.getByText('₦35,000', { exact: true })).toBeVisible();
+  await reads(page);
+
+  await given.getByRole('button', { name: 'Dates' }).click();
+  await given
+    .getByRole('textbox', { name: 'From', exact: true })
+    .fill(dayAgo(80));
+  await given
+    .getByRole('textbox', { name: 'To', exact: true })
+    .fill(dayAgo(80));
+  await given.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(given.getByText(/^Given on /)).toBeVisible();
+  await expect(
+    given.getByText('₦10,000', { exact: true }).first(),
+  ).toBeVisible();
+  await reads(page);
+  // Days with nothing.
+  await given
+    .getByRole('textbox', { name: 'From', exact: true })
+    .fill(dayAgo(60));
+  await given
+    .getByRole('textbox', { name: 'To', exact: true })
+    .fill(dayAgo(50));
+  await given.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(given.getByText('No gifts on those dates.')).toBeVisible();
+  await reads(page);
+});
+
+test('Giving Free: too many days is refused beside the dates, with the way to the plan', async ({
+  page,
+}, testInfo) => {
+  await running(page, testInfo);
+  await page.goto('/dashboard/giving#given');
+  const given = main(page).getByRole('region', { name: 'Given', exact: true });
+  await given.getByRole('button', { name: 'Dates' }).click();
+  await given
+    .getByRole('textbox', { name: 'From', exact: true })
+    .fill(dayAgo(120));
+  await given.getByRole('textbox', { name: 'To', exact: true }).fill(dayAgo(1));
+  await given.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(given.getByRole('alert')).toContainText(
+    'Giving Free shows up to 92 days at a time.',
+  );
+  await reads(page);
+  await given.getByRole('link', { name: 'see the plan' }).click();
+  await expect(
+    main(page).getByRole('region', { name: 'Plan', exact: true }),
+  ).toBeVisible();
+});
+
+test('a very large amount stays on one line on the narrowest phone', async ({
   page,
 }, testInfo) => {
   const { organisationId, categories } = await running(page, testInfo);
-  await seedOrganisationBank(organisationId);
   await seedGift({
     organisationId,
     categoryId: categories.tithe!,
     status: 'successful',
-    amountMinor: 123_456_700,
+    amountMinor: 1_234_567_890_00,
   });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/dashboard/giving#given');
+  const given = main(page).getByRole('region', { name: 'Given', exact: true });
+  const how = given.locator('.dr-given__how b');
+  await expect(how).toHaveText(['₦0', '₦1,234,567,890']);
+  const heights = await how.evaluateAll((all) =>
+    all.map((amount) => amount.getBoundingClientRect().height),
+  );
+  expect(heights[1]).toBe(heights[0]);
+  await reads(page);
+});
+
+test('with amounts hidden Given shows none, not even as the length of a bar', async ({
+  page,
+}, testInfo) => {
+  const { organisationId, categories } = await running(page, testInfo);
+  for (const [key, amountMinor] of [
+    ['tithe', 123_456_700],
+    ['offering', 1_000_000],
+  ] as const)
+    await seedGift({
+      organisationId,
+      categoryId: categories[key]!,
+      status: 'successful',
+      amountMinor,
+    });
   await page.evaluate(() => localStorage.setItem('tm-hide-balance', '1'));
   await page.goto('/dashboard/giving');
-  const at = main(page);
-  await expect(at.getByText('Amount hidden').first()).toBeAttached();
-  await expect(at).not.toContainText('1,234,567');
+  const given = main(page).getByRole('region', { name: 'Given', exact: true });
+  await expect(given.getByText('Amount hidden').first()).toBeAttached();
+  await expect(given.getByText('What it was for')).toBeVisible();
+  await expect(given).not.toContainText(/₦\s?\d/);
+  await expect(given.getByRole('img')).not.toHaveAttribute('aria-label', /₦/);
+  const lengths = await given
+    .locator('.dr-chart i, .dr-shares i i')
+    .evaluateAll((bars) => [
+      ...new Set(bars.map((bar) => (bar as HTMLElement).style.cssText)),
+    ]);
+  expect(lengths.sort()).toEqual(['height: 3px;', 'width: 0%;']);
   await reads(page);
-  await at.getByRole('button', { name: 'Show amounts' }).click();
-  await expect(at.getByText('₦1,234,567').first()).toBeVisible();
 });

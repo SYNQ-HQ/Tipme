@@ -100,15 +100,18 @@ export function RecentGifts({
 /**
  * The Giving view's period and its read, shared by today's overview and the poster Giving home
  * (moved out of GivingOverviewSection unchanged): the period kinds, the custom range and its 92-day
- * Free check, and the overview read for the period.
+ * Free check, and the overview read for the period. `rangeOf` is which days a period covers.
  */
-export function useGivingOverview(organisation: GivingOrganisationDetail) {
+export function useGivingOverview(
+  organisation: GivingOrganisationDetail,
+  rangeOf: typeof periodRange = periodRange,
+) {
   const [today] = useState(() => lagosToday());
   const [kind, setKind] = useState<PeriodKind>('month');
   const [custom, setCustom] = useState(() => periodRange('month', today));
   const [draft, setDraft] = useState(custom);
   const [tooLong, setTooLong] = useState(false);
-  const period = kind === 'custom' ? custom : periodRange(kind, today);
+  const period = kind === 'custom' ? custom : rangeOf(kind, today);
   const { data, error, reload, failedStatus } = usePanel<GivingOverview>(
     overviewPath(organisation.id, period),
   );

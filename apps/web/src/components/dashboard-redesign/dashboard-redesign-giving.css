@@ -121,6 +121,147 @@
   background: var(--dr-sheet-tile);
 }
 
+/* ---------- what was given ---------- */
+.dr .dr-given .dr-seg {
+  margin: 0 0 10px;
+}
+.dr .dr-given__dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0 12px;
+  align-items: end;
+  margin: 0 0 10px;
+}
+.dr .dr-given__dates p {
+  min-width: 0;
+}
+.dr .dr-given__dates .dr-field {
+  margin-top: 0;
+}
+.dr .dr-given__dates .dr-btn {
+  min-height: 54px;
+  margin: 0;
+}
+.dr .dr-given__dates .dr-problem {
+  grid-column: 1 / -1;
+  margin-top: 12px;
+}
+.dr .dr-given__dates .dr-problem a {
+  color: inherit;
+  text-decoration: underline;
+}
+.dr .dr-given__bars {
+  margin-top: 6px;
+}
+/* A month of bars, and names wider than theirs: each name is centred under its own. */
+.dr .dr-given__bars[data-many] .dr-chart {
+  gap: 3px;
+}
+.dr .dr-given__bars[data-many] .dr-chart i {
+  border-radius: 4px;
+}
+.dr .dr-given__bars[data-many] .dr-chart span {
+  display: flex;
+  justify-content: center;
+  width: 0;
+  margin: auto;
+}
+.dr .dr-given__pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-block: 10px;
+}
+.dr .dr-given__pair > .dr-card {
+  margin: 0;
+}
+.dr .dr-given__shares small {
+  display: block;
+  margin-top: 6px;
+  color: var(--dr-card-quiet);
+  font-size: 14px;
+}
+/* Side by side, until an amount needs the whole line. */
+.dr .dr-given__how {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 20px;
+  margin: 4px 0 0;
+}
+.dr .dr-given__how > div {
+  flex: 1 1 130px;
+}
+.dr .dr-given__how :is(dt, small) {
+  display: block;
+  color: var(--dr-card-quiet);
+  font-weight: 600;
+  font-size: 14px;
+}
+.dr .dr-given__how dd {
+  margin: 0;
+}
+.dr .dr-given__how b {
+  display: block;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.035em;
+  line-height: 1.35;
+}
+.dr .dr-given__how + .dr-quiet {
+  margin-top: 12px;
+}
+@media (min-width: 1100px) {
+  .dr .dr-given__pair[data-two] {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 860px) {
+  .dr .dr-given .dr-seg {
+    margin-top: 8px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .dr .dr-given .dr-seg button {
+    justify-content: center;
+    min-width: 0;
+    padding: 0 4px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .dr .dr-given__dates {
+    grid-template-columns: 1fr 1fr;
+  }
+  .dr .dr-given__dates .dr-btn {
+    grid-column: 1 / -1;
+    margin-top: 14px;
+  }
+}
+@media (max-width: 359px) {
+  .dr .dr-given .dr-seg {
+    grid-template-columns: repeat(4, auto);
+    gap: 4px;
+  }
+  .dr .dr-given .dr-seg button {
+    padding: 0 8px;
+    font-size: 14px;
+  }
+  .dr .dr-given__dates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dr .dr-given__dates p + p {
+    margin-top: 12px;
+  }
+  .dr .dr-given__how {
+    gap: 16px 10px;
+  }
+  .dr .dr-given__how > div {
+    flex-basis: 100px;
+  }
+  .dr .dr-given__how b {
+    font-size: 18px;
+  }
+}
+
 /* Parts left open behind the one shown. */
 .dr .dr-give .dr-set[hidden],
 .dr .dr-give .dr-setpart > [hidden] {
@@ -178,12 +319,4 @@
   width: auto;
   min-height: 44px;
   padding: 0 14px;
-}
-.dr .dr-give__today .giving-overview {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.dr .dr-give__today .giving-overview > h2:first-child {
-  display: none;
 }
