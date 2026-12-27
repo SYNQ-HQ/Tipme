@@ -430,7 +430,7 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
   public_redesign: {
     label: 'Redesigned public pages',
     description:
-      'Everyone, signed in or not, sees the redesigned tip, campaign, business, giving, payment and receipt pages, sign in, sign up, account recovery, and the page for an address that isn’t open. Off, they all stay as they are today.',
+      'Everyone, signed in or not, sees the redesigned tip, campaign, business, giving, payment and receipt pages, sign in, sign up, account recovery, the page for an address that isn’t open, the website’s pages beside Home, and the tip card on other people’s websites. Off, they all stay as they are today.',
     // No money moves and no payment rule changes: it is how the pages look. But supporters see it at
     // once, on the pages they pay on, so turning it on takes a second person; off is one person's.
     money: false,

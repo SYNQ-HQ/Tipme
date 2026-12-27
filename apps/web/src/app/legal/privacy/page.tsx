@@ -7,6 +7,10 @@ export const metadata = previewMetadata(
   '/legal/privacy',
 );
 
+// The page waits for the public_redesign switch (kept 15 seconds per web instance), so it is rendered
+// for each visit rather than from a shell that would pick a look before it knows.
+export const instant = false;
+
 export default function PrivacyPlaceholder() {
   return (
     <LegalPlaceholder

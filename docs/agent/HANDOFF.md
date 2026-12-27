@@ -1,4 +1,12 @@
-# Current handoff: the public giving page and the giver's receipt (27 December 2026)
+# Current handoff: the website's other pages (27 December 2026)
+
+- Branch `feat/site-pages-redesign` from `dev`; one PR into `dev`. `components/site/*`: the frame, menu and footer are Home's own, the pages are new, and every rule in `site.css` sits under `.lp.st`. Each page asks `getPublicRedesignOn()` and draws today's page otherwise.
+- `components/marketing/sheets/site.tsx` imports Home's four sheets in Home's order, then its own. Leave one out and the build splits Home's file in two, and Home downloads more than its budget (`test/route-css.test.mjs`).
+- What Pro asks and starts, the interest form and where people meet you are today's hooks, shared (`use-meet-people.ts`, `use-interest-draft.ts`).
+- The legal pages render the same sections; `site-legal.tsx` only adds the list of them.
+- The browser tests' accessibility checks run only with `TIPME_UI_CHECKS=enforce`. Earlier redesign runs set another name and skipped them, so PR descriptions before this one that say axe was on are wrong. Run again with it on, 354 of 362 passed. Five failures were real and are fixed here: a paused organisation's note was white on near-white, an address that can't change was faded below 4.5:1, and a bank transfer's details were not a well-formed list. Three were the test's own: a page's title arrives a moment after a link is followed, and axe can't see what is behind the partner's clear card boxes.
+
+# Earlier handoff: the public giving page and the giver's receipt (27 December 2026)
 
 - Branch `feat/giving-public-redesign` from `dev`; one PR into `dev`. Both pages draw the redesign while `public_redesign` is on, else the poster or today's page, as before. `components/pub/give-page.tsx`, `give-form.tsx`, `gift-receipt.tsx`; styles in `pub-give.css`.
 - One form in place of the steps. Its rules are pure and tested in `lib/giving/give-one.ts`, over the steps' own (`give-flow.ts`, `give-api.ts`); starting the gift is shared with today's form (`lib/giving/start-gift.ts`). Which branch stays its own step, because each branch has its own address and purposes.

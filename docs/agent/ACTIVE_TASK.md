@@ -1,3 +1,11 @@
+# Current task: the website, the tip card and the admin, redesigned (27 December 2026)
+
+- The owner asked for these to be built and drawn in one long session and kept for review: three pull requests into `dev`, none merged, deployed or switched on without them.
+- `feat/site-pages-redesign`: Pro, For creators, For businesses, Careers, a role, Privacy and Terms in Home's look, behind `public_redesign`. It also fixes what the accessibility checks found on pages already redesigned.
+- `feat/tip-box-redesign`: the tip card on other people's websites, behind `public_redesign`.
+- `feat/ops-redesign`: the admin, behind a new switch, `ops_redesign`.
+- No API answer changes except the new switch in `/health/release`; no migration; no money rule.
+
 # Current task: the redesigned Giving, for the people who run an organisation (27 December 2026)
 
 - The owner approved batch 9 on the review board (Your organisation, What was given, Gifts, Money) and the build plan: one pull request into `dev` for each, in that order, behind `dashboard_redesign`. On 27 December the owner said each Giving pull request may be merged into `dev` once its checks and review pass; none is deployed or switched on in production without them. The owner approved batch 10 (setting up, 13 screens) the same day, to follow in this order: the bank form with Money; adding an organisation with sending its details; details, look and what people are asked; what people give to with branches; codes and printing; people; reports with what changed; plan. On 27 December the owner approved batch 11 too, the giver's two pages, with the receipt in the organisation's style.

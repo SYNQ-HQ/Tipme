@@ -62,9 +62,16 @@ function inertOutside(keep: Element) {
  * Escape, the close button or the phone's Back close it and hand focus back to the button.
  * html.menu-open locks the page scroll; the nav stays raised (menu-closing) until the slide out
  * ends. A section link closes the menu, then scrolls to its section; a link opened in a new tab
- * leaves the menu as it is.
+ * leaves the menu as it is. `links` and `claimHref` are for the website's other pages
+ * (components/site), whose links lead back to Home's sections; Home passes neither.
  */
-export function MobileMenu() {
+export function MobileMenu({
+  links = LINKS,
+  claimHref = '#claim',
+}: {
+  links?: readonly (readonly [href: string, label: string])[];
+  claimHref?: string;
+}) {
   const hydrated = useSyncExternalStore(noSubscribe, isClient, isServer);
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -305,14 +312,14 @@ export function MobileMenu() {
           )}
         </div>
         <ul className="menul">
-          {LINKS.map(([href, label], i) => (
+          {links.map(([href, label], i) => (
             <li key={href} style={{ '--i': i } as CSSProperties}>
               <a href={href}>{label}</a>
             </li>
           ))}
           <li
             className="for-guest"
-            style={{ '--i': LINKS.length } as CSSProperties}
+            style={{ '--i': links.length } as CSSProperties}
           >
             {/* A plain link: the menu takes its history entry back first, then navigates. */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
@@ -324,7 +331,7 @@ export function MobileMenu() {
             <span>Theme</span>
             <ThemeToggle id="themeBtnMenu" />
           </div>
-          <a className="pill pill-purple for-guest" href="#claim">
+          <a className="pill pill-purple for-guest" href={claimHref}>
             Claim your handle →
           </a>
           {/* Signed in (owner, 15 Dec 2026): the dashboard instead of Sign in and Claim. A plain

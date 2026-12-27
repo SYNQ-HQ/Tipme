@@ -315,6 +315,7 @@
   padding: 12px 14px;
   border-radius: 16px;
   background: var(--dr-sheet-tile);
+  color: var(--dr-sheet-ink);
   font-weight: 600;
   font-size: 15px;
 }
