@@ -284,6 +284,13 @@ test('Giving Pro: the page changes with each tap, and is saved when they say @mo
   await expect(heading).toBeFocused();
   const preview = at.getByTestId('giving-look-preview');
   await expect(preview).toHaveAttribute('data-look', 'classic');
+  // Drawn as wide as a real phone and shrunk to fit, so no name breaks where a phone's wouldn't.
+  expect(
+    await preview.evaluate(
+      (el) =>
+        (el.querySelector('main, section, div') as HTMLElement).offsetWidth,
+    ),
+  ).toBeGreaterThanOrEqual(360);
   await expect(
     at.getByText('The top of your page, as people see it.'),
   ).toBeVisible();

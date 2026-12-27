@@ -817,6 +817,10 @@
   border: 7px solid #0b0b0b;
   border-radius: 38px;
 }
+/* Drawn as wide as a real phone, then shrunk to fit, so names wrap as they do for people. */
+.dr .dr-lookpage__see .giving-preview__page > * {
+  zoom: 0.76;
+}
 .dr[data-look='dark'] .dr-lookpage__see .giving-preview__page {
   border-color: #2f2e33;
 }
