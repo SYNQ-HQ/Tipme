@@ -489,7 +489,7 @@
     margin: 0;
   }
   html:has(
-    .dr-receipt:not(
+    .dr:not(
         [style*='display: none'],
         [style*='display:none'],
         [style*='display: none'] *,
