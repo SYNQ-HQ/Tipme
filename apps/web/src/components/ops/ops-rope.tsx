@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
+import { useOpsCalm } from '@/components/ops/ops-calm';
 import { ropeRow, type RopeRow } from '@/lib/ops-poster';
 
 // Paper clipped to a rope (reference docRope and drawRopes): `per` notes a row on a wide screen,
@@ -37,15 +38,27 @@ function Strands({ d }: { d: string }) {
   );
 }
 
-export function OpsRope({
-  items,
-  per,
-  label,
-}: {
+type OpsRopeProps = {
   items: { key: string; label: string; content: ReactNode }[];
   per: number;
   label: string;
-}) {
+};
+
+/** The same notes, on plain cards in the redesigned admin. */
+export function OpsRope(props: OpsRopeProps) {
+  if (!useOpsCalm()) return <RopeOfNotes {...props} />;
+  return (
+    <section className="opr-notes" aria-label={props.label}>
+      {props.items.map((item) => (
+        <article key={item.key} aria-label={item.label} className="ops-rcard">
+          {item.content}
+        </article>
+      ))}
+    </section>
+  );
+}
+
+function RopeOfNotes({ items, per, label }: OpsRopeProps) {
   const box = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(0);
   const [rows, setRows] = useState<(RopeRow | null)[]>([]);

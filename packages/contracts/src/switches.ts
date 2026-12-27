@@ -83,6 +83,9 @@ export const FEATURE_SWITCHES = [
   // The same redesign on the pages anyone can open (25 Dec 2026), split from dashboard_redesign so
   // the dashboard can change, or be tried by a few people, with nothing new for supporters.
   'public_redesign',
+  // The admin in the redesigned dashboard's look (owner, 27 Dec 2026): staff only, so it is apart from
+  // both, and staff can go back to today's admin without touching what anyone else sees.
+  'ops_redesign',
   'withdrawal_pin',
   // Business Free's limits once Business Pro has ended (owner, 24 Dec 2026): who can take tips there.
   'business_free_limits',
@@ -439,6 +442,14 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     default: false,
     env: null,
     // It needs no other switch, nor any it: each page only draws what it already reads.
+  },
+  ops_redesign: {
+    label: 'Redesigned admin',
+    description:
+      'Staff see every admin page in the redesigned dashboard’s look, with a menu for each group of pages. What each page shows and lets you do stays the same. Nobody else sees a change. Off, the admin stays as it is today.',
+    money: false,
+    default: false,
+    env: null,
   },
   getting_started_emails: {
     label: 'Getting started emails',

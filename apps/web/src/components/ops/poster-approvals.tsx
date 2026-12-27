@@ -355,6 +355,7 @@ function WaitingNote({
             <HoldPill
               label="Hold to approve it myself"
               name={`Hold to approve it myself: ${what}`}
+              atOnce={`Approve it yourself: ${what}. ${row.summary}`}
               onDone={onApproveOwn}
             />
           )}

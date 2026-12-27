@@ -221,6 +221,13 @@ The rebuilt screens are listed in `apps/web/src/lib/dashboard-redesign.ts` (`REB
 pull request that builds it, once the owner has approved it on the review board. **Keep it off in production until every
 batch is approved** (owner, 24 Dec 2026).
 
+`ops_redesign` (not money, off by default, no variable) draws Ops itself in the redesigned dashboard's look (27 Dec
+2026). It needs no other switch, and one person can turn it on or off. The website reads it from `/health/release`
+(`opsRedesign`) on each page opened; if it can't be read, Ops shows today's look. Every page and action is today's. The
+difference in use: nothing is held any more. A press opens "Are you sure?" or the sheet that asks why, and a written
+reason, a fresh code and a second person are asked exactly where they are today. If anything looks wrong, turn it off on
+Ops → Switches and reload.
+
 Tests draw it in one browser without the switch: `DASHBOARD_REDESIGN_PREVIEW=1` on the web server (set only by
 `playwright.config.ts`, never in a deploy file) and the cookie `tm-redesign=1`. Without the setting the cookie does
 nothing.

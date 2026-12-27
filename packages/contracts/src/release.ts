@@ -54,6 +54,11 @@ export interface ReleaseInfo {
    */
   publicRedesign?: boolean;
   /**
+   * The redesigned admin is switched on (the `ops_redesign` switch, 27 Dec 2026). Older APIs send
+   * nothing: read as off.
+   */
+  opsRedesign?: boolean;
+  /**
    * The live developer API is open (the `developer_api` switch). The web's /embed/<handle> frame
    * (public API step 7) answers 404 while it is off. Older APIs send nothing: read as off.
    */

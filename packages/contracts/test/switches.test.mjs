@@ -39,6 +39,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'giving_collect',
     'live_payments',
     'oauth_apps',
+    'ops_redesign',
     'own_checkout',
     'page_studio',
     'pro_auto_renew',
@@ -63,7 +64,8 @@ test('the registered switches, page_studio and refund_fee_return included for th
     // live_payments replaced no variable (spec 2026-12-14): it has none.
     // developer_api and developer_test_mode (spec 2026-12-16) replaced none either, nor oauth_apps,
     // nor business_pro_billing, own_checkout or sign_in_bot_check (owner, 22 Dec 2026), nor
-    // dashboard_redesign and business_free_limits (owner, 24 Dec 2026), nor public_redesign (25 Dec).
+    // dashboard_redesign and business_free_limits (owner, 24 Dec 2026), nor public_redesign (25 Dec), nor
+    // ops_redesign (27 Dec).
     if (
       key === 'sign_in_bot_check' ||
       key === 'business_pro_billing' ||
@@ -74,6 +76,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
       key === 'own_checkout' ||
       key === 'dashboard_redesign' ||
       key === 'public_redesign' ||
+      key === 'ops_redesign' ||
       key === 'getting_started_emails' ||
       key === 'withdrawal_pin' ||
       key === 'business_free_limits' ||
@@ -591,6 +594,25 @@ test('public_redesign is its own switch, off by default, moves no money, and nee
     assert.match(entry.description, page);
   assert.match(entry.description, /sign in, sign up/);
   assert.match(entry.description, /Off,/);
+});
+
+// The admin in the redesigned dashboard's look (owner, 27 Dec 2026). Staff only, so one person's.
+test('ops_redesign is its own switch, off by default, moves no money, and one person may turn it on', async () => {
+  const { featureSwitchNeeds, featureSwitchNeededBy, featureSwitchBuilt } =
+    await import('../dist/index.js');
+  const entry = FEATURE_SWITCH_CATALOGUE.ops_redesign;
+  assert.equal(entry.label, 'Redesigned admin');
+  assert.equal(entry.money, false);
+  assert.equal(entry.secondPerson, undefined);
+  assert.equal(entry.default, false);
+  assert.equal(entry.seed, undefined);
+  assert.equal(entry.env, null);
+  assert.equal(featureSwitchBuilt('ops_redesign'), true);
+  assert.equal(featureSwitchNeeds('ops_redesign'), null);
+  assert.deepEqual(featureSwitchNeededBy('ops_redesign'), []);
+  // Staff must know it is only their own pages, and that nothing they can do changes.
+  assert.match(entry.description, /Staff/);
+  assert.match(entry.description, /Nobody else/);
 });
 
 test('a second person: money switches, and public_redesign and getting_started_emails to turn on only', async () => {

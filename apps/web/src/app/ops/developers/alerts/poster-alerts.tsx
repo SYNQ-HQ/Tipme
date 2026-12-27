@@ -120,7 +120,7 @@ export function PosterAlerts() {
       return;
     }
     setOpened(null);
-    fire('HANDLED');
+    fire('HANDLED', `${opened.key.name} is marked handled.`);
     reload();
   };
 
@@ -378,6 +378,9 @@ export function PosterAlerts() {
                 <HoldPill
                   label="Hold to mark handled"
                   name={`Hold to mark handled: ${opened.key.name}`}
+                  atOnce={`${opened.key.name} leaves the alerts still to handle. It is recorded as you.`}
+                  yes="Yes, mark handled"
+                  busy={busy}
                   onDone={() => void handled()}
                 />
               )}

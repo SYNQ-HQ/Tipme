@@ -5,6 +5,7 @@ import { NOW, ok, refuse } from './developer-stubs';
 import { expectAccessible, fitsViewport } from './helpers';
 import { enrolOwner, sql, takeGrantedOwners } from './ops-helpers';
 import { posterOn } from './poster-preview';
+import { WEB_ORIGIN } from './stack';
 
 // Ops → Developers → Apps (public API step 8, boards A7–A8, plan Task 9): the review queue and one
 // app's sheet, behind the dashboard_poster switch. The ops developer routes are answered by the test
@@ -221,6 +222,38 @@ test.describe('ops → developer apps', () => {
     );
     await expect(page.locator('.ops-slam')).toHaveText('ACCEPTED');
     await expect(page.getByText('Nothing waiting.')).toBeVisible();
+    expect(state.asked).toEqual([{ action: 'approve', body: {} }]);
+  });
+
+  test('in the redesigned admin, one press asks first, approves once, and says so', async ({
+    page,
+    context,
+  }, testInfo) => {
+    // OPS_REDESIGN_COOKIE in apps/web/src/lib/ops-redesign.ts.
+    await context.addCookies([
+      { name: 'tm-redesign-ops', value: '1', url: WEB_ORIGIN },
+    ]);
+    const state = await holdApps(page, [app()]);
+    await enrolOwner(page, testInfo);
+    await page.goto('/ops/developers/apps');
+    await page.getByRole('button', { name: 'Example Books' }).click();
+    const approve = page
+      .getByTestId('ops-app-sheet')
+      .getByRole('button', { name: 'Approve Example Books' });
+    await approve.click();
+    const ask = page.getByRole('dialog', { name: 'Are you sure?' });
+    await expect(ask).toContainText('Example Books');
+    expect(state.asked).toEqual([]);
+    await ask.getByRole('button', { name: 'Cancel' }).click();
+    await expect(ask).toBeHidden();
+    expect(state.asked).toEqual([]);
+
+    await approve.click();
+    await page.waitForTimeout(500);
+    await ask.getByRole('button', { name: 'Yes, approve' }).click();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Example Books is approved' }),
+    ).toBeVisible();
     expect(state.asked).toEqual([{ action: 'approve', body: {} }]);
   });
 

@@ -12,6 +12,7 @@ import { PosterSheet } from '@/components/dashboard-poster/poster-sheet';
 import { DevelopersTabs } from '@/components/ops/developers-tabs';
 import {
   HoldPill,
+  HoldTip,
   OpsCard,
   OpsTable,
   PosterHead,
@@ -582,11 +583,10 @@ export function PosterKeys() {
                 label="Hold to revoke"
                 name={`Hold to revoke ${revoking.name}`}
                 tone="bad"
+                busy={sending}
                 onDone={() => void doRevoke()}
               />
-              <span className="ops-holdtip">
-                Hold for a second, or press Enter
-              </span>
+              <HoldTip />
               <button
                 type="button"
                 className="dp-pill ops-pill-chip"

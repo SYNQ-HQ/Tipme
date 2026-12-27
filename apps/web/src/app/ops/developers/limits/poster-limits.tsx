@@ -24,6 +24,7 @@ import { DevelopersTabs } from '@/components/ops/developers-tabs';
 import {
   GiantCount,
   HoldPill,
+  HoldTip,
   OpsCard,
   PosterHead,
   useSlam,
@@ -477,6 +478,7 @@ export function PosterLimits() {
                       return (
                         <td
                           key={p}
+                          data-label={DEVELOPER_PLAN_LABELS[p]}
                           className={`ops-num${r.changed ? ' ops-changed' : ''}`}
                         >
                           {r.changed && <i aria-hidden="true" />}
@@ -525,7 +527,11 @@ export function PosterLimits() {
                     </span>
                   </td>
                   {DEVELOPER_PLANS.map((p) => (
-                    <td key={p} className="ops-num">
+                    <td
+                      key={p}
+                      data-label={DEVELOPER_PLAN_LABELS[p]}
+                      className="ops-num"
+                    >
                       {TEST_MODE_REQUESTS_PER_MINUTE}
                     </td>
                   ))}
@@ -733,11 +739,10 @@ export function PosterLimits() {
               <HoldPill
                 label="Hold to send for approval"
                 name={`Hold to send for approval: ${DEVELOPER_PLAN_LABELS[plan]} ${lower(DEVELOPER_LIMIT_LABELS[name])}`}
+                busy={busy}
                 onDone={() => void send()}
               />
-              <span className="ops-holdtip">
-                Hold for a second, or press Enter
-              </span>
+              <HoldTip />
               <button
                 type="button"
                 className="dp-pill ops-pill-chip"
