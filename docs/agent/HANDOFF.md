@@ -1,9 +1,15 @@
+# Current handoff: the redesigned Giving, step 2 (27 December 2026)
+
+- Branch `feat/giving-redesign-given`, on top of step 1; PR into `dev`, not merged. `giving-given.tsx` draws it; dates, bars and words are in `lib/redesign-giving-given.ts`. The same `GET .../overview` as today's page, read afresh for each set of days so one period's total is never under another's words; today's `useGivingOverview` is untouched.
+- With amounts hidden, bars and meters are flat, so their lengths tell nothing either.
+- Paid out, the newest gifts and the quick links are no longer in Given, as drawn: they are in Money, Gifts and the menu.
+- Which checks ran is in the pull request.
+
 # Current handoff: the redesigned Giving, step 1 (27 December 2026)
 
 - Branch `feat/giving-redesign-home`; PR into `dev`, not merged. `components/dashboard-redesign/giving*.ts(x)`, one stylesheet, and the words and rules in `lib/redesign-giving.ts`. With `dashboard_redesign` off, `/dashboard/giving` is today's.
 - A part stays in the page once opened (`hidden`), so typed work and a one-time invitation link survive looking at another part. The address says the organisation (`?org=`) and the part (`#`), and the screen follows both; `useGivingPage().follow` is only for this design.
 - To replace one of today's sections with its new screen: take it out of `HOLDS` (`giving-today.tsx`) or `ELSEWHERE` (`giving.tsx`) and draw it in `Part`.
-- Today's Given can't hide amounts, so while they are hidden it shows this month and a button to show them. Step 2 replaces it.
 - Which checks ran is in the pull request.
 
 # Current handoff: the email maker, part 1 (25 December 2026)
