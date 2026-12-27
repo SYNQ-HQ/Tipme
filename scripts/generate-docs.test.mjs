@@ -98,6 +98,8 @@ const PUBLIC_REVIEWED = [
   'GET /v1/referrals/config',
   'GET /v1/referrals/r/{code}',
   'POST /v1/referrals/check',
+  // Clears the caller's own cookie and the marks of the device whose signals it sends: CSRF-guarded.
+  'POST /v1/referrals/forget',
   'POST /v1/referrals/pending',
   'POST /v1/referrals/visit',
   // Public API test mode (step 2): the pretend pay page for test checkouts. Test tables only, 404
