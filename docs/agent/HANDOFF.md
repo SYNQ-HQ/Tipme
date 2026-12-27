@@ -1,4 +1,13 @@
-# Current handoff: a closed account's card (27 December 2026)
+# Current handoff: what a refund gives back (27 December 2026)
+
+- Branch `feat/refund-line` from `dev`; one PR into `dev`. A refund has always kept TipMe's fee (`tipRefundParts`); the redesigned pages now say so first.
+- TipMe's own payment page, by card, above Pay: `GET /v1/tips/:tipId/payment` sends `refundFeeMinor`, the fee on that tip's quote, left out when it is 0. An app's own fee is never part of it.
+- When the partner's own page has to be used, the redesigned page waits to be pressed (`usePayPage({ waits: true })`, `flow.leave()`). Today's page, and a tip with no fee, leave by themselves as before.
+- A tip page whose tips aren't paid on TipMe's page has no amount yet, so it says the percent: `refundFeeBps` on the public profile and the staff page, from `tipFeeBpsNow`, which follows the quote's own rules and writes nothing.
+- Bank transfer says nothing about refunds: the owner doesn't want a line there.
+- Not covered, because it wasn't drawn: a page in a Page Studio style, and a checkout started from another app, when TipMe's own payment page is off.
+
+# Earlier handoff: a closed account's card (27 December 2026)
 
 - Branch `fix/closed-account-card` from `dev`; one PR into `dev`. Closing an account left `pro_auto_renew` on, so the saved card was charged for the next month of Pro. `deleteAccount` now deletes the row, and the renewal sweep skips a closed page, which covers accounts closed before this.
 - Business Pro was already safe: a card is charged only while its owner is still an open owner.

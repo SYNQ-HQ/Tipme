@@ -39,7 +39,7 @@ import { PubQuiet } from './pub-quiet';
 type Props = { flow: PayFlow; state: PayState };
 
 export function PayScreens() {
-  const { tipId, root, flow, state } = usePayPage();
+  const { tipId, root, flow, state } = usePayPage({ waits: true });
   const { stage, view } = state;
   const handle = view?.recipient.handle ?? null;
   // The creator's page style, but for a tip made at a business: those pages are lilac.
@@ -243,6 +243,20 @@ function OnCard({
   );
 }
 
+/** What a refund gives back, said before paying: nothing when TipMe takes no fee on this tip. */
+function RefundLine({ view }: { view: TipPaymentView }) {
+  const { amountMinor, refundFeeMinor: fee, appFee } = view;
+  if (!fee) return null;
+  return (
+    <p className="pub-pay__refund">
+      If this tip is refunded, you get back{' '}
+      <Money minor={BigInt(amountMinor) - BigInt(fee)} />. TipMe keeps its{' '}
+      <Money minor={fee} /> fee{appFee && `, and ${appFee.appName} keep theirs`}
+      .
+    </p>
+  );
+}
+
 const backTo = (view: TipPaymentView) =>
   `Back to ${firstNameOf(view.recipient.displayName)}’s page`;
 
@@ -384,6 +398,7 @@ function Paying({ flow, state, view }: Props & { view: TipPaymentView }) {
           )}
         </div>
       )}
+      {byCard && !step && <RefundLine view={view} />}
       <div className="pub-acts">
         {step ? (
           // While the bank may still take this payment, no other way is offered.
@@ -701,6 +716,33 @@ function Around({ flow, state, tipId }: Props & { tipId: string }) {
         </PubQuiet>
       );
     case 'fallback':
+      // Something to say first, so the page waits to be pressed (`waits`).
+      if (view?.refundFeeMinor)
+        return (
+          <PubQuiet
+            title="Pay on our payment partner’s page"
+            after={tip}
+            actions={
+              <>
+                <RefundLine view={view} />
+                <PayButton
+                  go
+                  busy={
+                    state.away === null
+                      ? 'One moment'
+                      : state.away === 'going' && 'Taking you there'
+                  }
+                  onPress={flow.leave}
+                >
+                  Go there and pay
+                </PayButton>
+              </>
+            }
+          >
+            The payment form didn’t load here, so you’ll pay on their secure
+            page instead. It’s the same tip and the same amount.
+          </PubQuiet>
+        );
       return (
         <PubQuiet
           heart={carry()}

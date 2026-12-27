@@ -462,6 +462,8 @@ test('the page reads the tip, the total and the ways to pay, before and after op
     currency: 'NGN',
     amountMinor: '200000',
     totalMinor: '200000',
+    // TipMe's 5% of the tip, which a refund doesn't give back.
+    refundFeeMinor: '10000',
     supporterLabel: 'Bola',
     methods: ['bank_transfer', 'card'],
     now: before.now,

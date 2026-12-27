@@ -210,6 +210,12 @@ export interface PublicProfile {
    */
   tippingOpen?: boolean;
   /**
+   * TipMe's fee on a tip here in basis points, which it keeps if the tip is refunded. Sent only when
+   * the tip would be paid away from TipMe's own payment page, which says it in naira instead, and
+   * only when a fee is taken.
+   */
+  refundFeeBps?: number;
+  /**
    * Present (true) only when this page is Pro and supporter recognition is switched on: the tip form
    * may then offer "Let {name} recognise me next time". Older APIs send nothing (no tick box).
    */

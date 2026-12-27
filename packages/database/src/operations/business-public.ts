@@ -36,6 +36,8 @@ import { tipAmountsOf } from './profiles.js';
 export interface PublicReadOptions extends TipReadiness {
   /** The `business_shares` switch: the staff page then tells the agreed split before any amount. */
   sharesOn?: boolean;
+  /** The staff page's `refundFeeBps`, as publicProfile's. */
+  refundFeeBps?: (profileId: string) => Promise<number | null>;
   /**
    * The business_free_limits switch: people and places whose tips are paused are left out of the
    * lists, and their own code says only that they aren't taking tips here right now.
@@ -422,6 +424,10 @@ export function publicStaffTipPage(
       options.sharesOn && !paused
         ? await shareInForce(db, profile.id, row.memberId)
         : null;
+    const taking = !paused && (await acceptingTips(db, profile.id, options));
+    const refundFeeBps = taking
+      ? await options.refundFeeBps?.(profile.id)
+      : null;
     return {
       ...(share
         ? {
@@ -440,9 +446,9 @@ export function publicStaffTipPage(
         handle: profile.handle,
         displayName: profile.displayName,
         tipAmounts: tipAmountsOf(profile),
-        acceptingTips:
-          !paused && (await acceptingTips(db, profile.id, options)),
+        acceptingTips: taking,
         plan: profile.plan as PagePlan,
+        ...(refundFeeBps ? { refundFeeBps } : {}),
       },
     };
   });
