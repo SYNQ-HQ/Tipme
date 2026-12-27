@@ -8,7 +8,7 @@ import {
   type GivingOrganisationDetail,
 } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
-import { GIVING_FREE_CATEGORY_LIMIT } from '@tipme/domain';
+import { branchesInForce, GIVING_FREE_CATEGORY_LIMIT } from '@tipme/domain';
 import {
   useGivingCategories,
   type AddCategoryProps,
@@ -55,6 +55,8 @@ type Open =
 
 const { icons: PICTURES } = GIVING_COPY.setup.categories;
 const NAME = 'Enter a name, up to 40 characters.';
+const CLOSED =
+  'Its branch isn’t open to people who give, so it can’t be shown.';
 const ADDRESS = 'Use up to 30 small letters, numbers and hyphens.';
 
 /**
@@ -71,13 +73,15 @@ export function GivingCats({
   say: Say;
 }) {
   const base = useId();
-  const list = useGivingCategories(organisation);
+  const list = useGivingCategories(organisation, { keep: true });
   const online = useOnline();
   const [open, setOpen] = useState<Open | null>(null);
   const [ordering, setOrdering] = useState(false);
   const [problem, setProblem] = useState('');
   const { place, land } = useLanding<HTMLButtonElement>();
   useReadAgain(shown, list.retry);
+  // Out of sight, a sheet would show nothing and still take every tap.
+  if (open && !shown) setOpen(null);
 
   // A moved line takes its button with it: the focus goes back to it, or to the other one at an end.
   const [moved, setMoved] = useState<{ id: string; way: -1 | 1 } | null>(null);
@@ -102,7 +106,10 @@ export function GivingCats({
     );
   const { branchAdmin, own, showing } = list;
   const paused = organisation.status === 'suspended';
-  const mayAdd = list.canAdd && !paused;
+  // A branch admin's own branch has to be open to people who give.
+  const closedOff =
+    branchAdmin && (!branchesInForce(organisation) || !own || own.closed);
+  const mayAdd = list.canAdd && !paused && !closedOff;
   const lines = list
     .rowProps(list.live)
     // A branch admin can't change the organisation's own, so a hidden one is nothing to them.
@@ -116,6 +123,12 @@ export function GivingCats({
       ? [...lines, ...old].find(({ category }) => category.id === open.id)
       : undefined;
 
+  /** Read again after each change: an earlier read, still on its way, would put the old list back. */
+  const changed = (words: string) => {
+    setProblem('');
+    list.retry();
+    say(words);
+  };
   const move = async (line: CategoryRowProps, way: -1 | 1) => {
     if (moving.current) return;
     moving.current = true;
@@ -124,11 +137,11 @@ export function GivingCats({
     moving.current = false;
     if (tone === 'error') return setProblem(FAILED);
     setMoved({ id: line.category.id, way });
-    say('Saved');
+    changed('Saved');
   };
   const gone = (words: string) => {
     close();
-    say(words);
+    changed(words);
     land();
   };
   const remove = async ({ category, onGone, onArchived }: CategoryRowProps) => {
@@ -139,7 +152,7 @@ export function GivingCats({
     else {
       const kept = await archiveGivingCategory(organisation.id, category.id);
       if (!kept.ok) return whyRefused(kept);
-      onArchived(category);
+      onArchived({ ...category, archived: true });
     }
     gone('Removed');
   };
@@ -207,7 +220,7 @@ export function GivingCats({
   return (
     <div className="dr-setcol">
       {paused ? (
-        <Paused what="this" name={organisation.name} />
+        <Paused what="change this" name={organisation.name} />
       ) : (
         <div className="dr-biz__acts">
           {mayAdd && (
@@ -234,7 +247,10 @@ export function GivingCats({
             <button
               type="button"
               className="dr-btn dr-biz__print"
-              onClick={() => setOrdering(!ordering)}
+              onClick={() => {
+                setProblem('');
+                setOrdering(!ordering);
+              }}
             >
               {reordering ? 'Done' : 'Reorder'}
             </button>
@@ -261,7 +277,11 @@ export function GivingCats({
         </section>
       )}
       {branchAdmin && (
-        <p className="dr-biz__cap">The owner and HQ admins look after these.</p>
+        <p className="dr-biz__cap">
+          The owner and HQ admins look after these.
+          {closedOff &&
+            ' Your branch isn’t open to people who give, so you can’t add a purpose now.'}
+        </p>
       )}
       {lines.length === 0 && (
         <section className="dr-card">
@@ -313,7 +333,7 @@ export function GivingCats({
           onAdded={(added) => {
             list.addProps.onAdded(added);
             close();
-            say('Added');
+            changed('Added');
           }}
         />
       )}
@@ -327,7 +347,7 @@ export function GivingCats({
           onSaved={(saved) => {
             chosen.onSaved(saved);
             close();
-            say('Saved');
+            changed('Saved');
           }}
         />
       )}
@@ -541,7 +561,17 @@ function EditSheet({
     });
     setBusy(false);
     if (result.ok) return onSaved(result.data);
-    setTold(refusedBy(result, { name: NAME, slug: ADDRESS }));
+    const next = refusedBy(result, {
+      name: NAME,
+      slug: ADDRESS,
+      branchId: CLOSED,
+    });
+    setTold(
+      next.fields['branchId'] ||
+        (category.branchId && result.code === 'GIVING_PRO_REQUIRED')
+        ? { fields: {}, form: CLOSED }
+        : next,
+    );
   };
   return (
     <SetSheet title={category.name} busy={busy} onClose={onClose}>

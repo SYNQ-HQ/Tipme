@@ -121,7 +121,6 @@ const REFUSED: Partial<Record<string, string>> = {
     'That purpose isn’t here any more. Go back and open this again.',
   GIVING_BRANCH_NOT_FOUND:
     'That branch isn’t here any more. Go back and open this again.',
-  GIVING_BRANCH_UNAVAILABLE: 'That branch is closed. Choose another.',
   GIVING_ORGANISATION_SUSPENDED:
     'You can’t change this while TipMe has paused your organisation.',
   GIVING_ORGANISATION_NOT_FOUND:

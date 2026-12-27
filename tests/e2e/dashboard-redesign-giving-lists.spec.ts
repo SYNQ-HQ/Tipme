@@ -90,10 +90,14 @@ const jsQR = createRequire(resolve('apps/web/package.json'))('jsqr') as (
 ) => { data: string } | null;
 async function scan(canvas: Locator): Promise<string | undefined> {
   const { data, width, height } = await canvas.evaluate((element) => {
-    const target = element as HTMLCanvasElement;
-    const image = target
-      .getContext('2d')!
-      .getImageData(0, 0, target.width || 1, target.height || 1);
+    // Print size is millions of dots: made smaller first, still far more than a scanner needs.
+    const drawn = element as HTMLCanvasElement;
+    const target = document.createElement('canvas');
+    target.width = 480;
+    target.height = Math.round((480 * drawn.height) / (drawn.width || 1)) || 1;
+    const context = target.getContext('2d')!;
+    if (drawn.width) context.drawImage(drawn, 0, 0, 480, target.height);
+    const image = context.getImageData(0, 0, target.width, target.height);
     return {
       data: Array.from(image.data),
       width: image.width,
@@ -590,18 +594,42 @@ test('inviting by email, then for a branch by a link shown once', async ({
   await invite.getByRole('button', { name: 'Send invitation' }).click();
   const sent = sheet(page, 'Invitation sent');
   await expect(sent).toContainText('ngozi@example.com has 7 days to answer.');
-  await sent.getByRole('button', { name: 'Invite someone else' }).click();
+  const another = sent.getByRole('button', { name: 'Invite someone else' });
+  await expect(another).toBeFocused();
+  await another.click();
+  await expect(invite.getByRole('radio', { name: /^Viewer/ })).toBeFocused();
 
   await invite.getByRole('radio', { name: /^Branch admin/ }).check();
   await invite.getByRole('button', { name: 'Link', exact: true }).click();
   await invite.getByRole('button', { name: 'Make a link' }).click();
   await expect(invite.getByText('Choose a branch.')).toBeVisible();
   await invite.getByLabel('Which branch').selectOption('Ikeja');
+  // Reading the list again fails: the link is shown only once, so it stays.
+  await page.route('**/v1/me/giving/organisations/*/admins', (route) =>
+    route.abort(),
+  );
+  const read = page.waitForRequest('**/v1/me/giving/organisations/*/admins');
   await invite.getByRole('button', { name: 'Make a link' }).click();
+  await read;
   const link = sheet(page, 'Your link is ready');
   await expect(link).toContainText(/\/dashboard\/giving#join=/);
+  await expect(link.getByRole('button', { name: 'Share' })).toBeFocused();
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: () => Promise.reject(new Error('no')) },
+    }),
+  );
+  await link.getByRole('button', { name: 'Copy link' }).click();
+  await expect(link.getByRole('status')).toHaveText(
+    'We couldn’t copy it. Please try again.',
+  );
+  await page.unroute('**/v1/me/giving/organisations/*/admins');
   await reads(page);
   await link.getByRole('button', { name: 'Close' }).click();
+  // The part is read again when it is opened again.
+  await page.goto('/dashboard/giving#branches');
+  await expect(part(page, 'Branches').getByText('Ikeja').first()).toBeVisible();
+  await page.goto('/dashboard/giving#people');
   const waiting = at.getByRole('region', { name: 'Waiting to join' });
   await expect(waiting).toContainText('A link you made');
   await expect(waiting).toContainText('Branch admin at Ikeja');
@@ -636,9 +664,152 @@ test('Giving Free covers one HQ admin: the next invitation says what to do', asy
   );
 });
 
+test('branches kept but not in use: nobody is invited or added to one', async ({
+  page,
+}, testInfo) => {
+  await running(page, testInfo, { plan: 'pro', branches: BRANCHES });
+  await page.goto('/dashboard/giving#people');
+  await part(page, 'People')
+    .getByRole('button', { name: 'Invite someone' })
+    .click();
+  const invite = sheet(page, 'Invite someone');
+  await invite.getByRole('radio', { name: /^Branch admin/ }).check();
+  await expect(
+    invite.getByText('Turn on “People choose a branch” in Branches first.'),
+  ).toBeVisible();
+  await reads(page);
+});
+
+test('a branch admin whose branch isn’t open to givers can’t add a purpose', async ({
+  page,
+}, testInfo) => {
+  await running(page, testInfo, {
+    role: 'branch_admin',
+    plan: 'pro',
+    branches: BRANCHES,
+  });
+  await page.goto('/dashboard/giving#cats');
+  const at = part(page, 'What people give to');
+  await expect(
+    at.getByText('Your branch isn’t open to people who give', { exact: false }),
+  ).toBeVisible();
+  await expect(at.getByRole('button', { name: 'Add a purpose' })).toHaveCount(
+    0,
+  );
+});
+
+test('a hidden purpose of a closed branch says why it can’t be shown', async ({
+  page,
+}, testInfo) => {
+  await running(page, testInfo, {
+    plan: 'pro',
+    branchesOn: true,
+    branches: [BRANCHES[0]!, { ...BRANCHES[1]!, closed: true }],
+    categories: [
+      PURPOSES[0],
+      {
+        slug: 'reading',
+        name: 'Reading room',
+        icon: 'leaf',
+        branch: 'ikeja',
+        hidden: true,
+      },
+    ],
+  });
+  await page.goto('/dashboard/giving#cats');
+  await part(page, 'What people give to')
+    .getByRole('button', { name: /^Reading room/ })
+    .click();
+  const room = sheet(page, 'Reading room');
+  await room.getByRole('switch', { name: 'Show it to people' }).click();
+  await room.getByRole('button', { name: 'Save' }).click();
+  await expect(room.getByRole('alert')).toContainText(
+    'Its branch isn’t open to people who give, so it can’t be shown.',
+  );
+});
+
 // ---------- all four ----------
 
-test('paused by TipMe: everything can be seen and nothing changed', async ({
+test('a list already on screen stays when reading it again fails', async ({
+  page,
+}, testInfo) => {
+  await running(page, testInfo, {
+    plan: 'pro',
+    branchesOn: true,
+    branches: BRANCHES,
+  });
+  const lists = [
+    ['cats', 'What people give to', 'School fees', 'categories'],
+    ['branches', 'Branches', 'Ikeja', 'branches'],
+    ['people', 'People', 'Owner', 'admins'],
+  ] as const;
+  for (const [hash, name, seen] of lists) {
+    await page.goto(`/dashboard/giving#${hash}`);
+    await expect(part(page, name).getByText(seen).first()).toBeVisible();
+  }
+  for (const [hash, name, seen, path] of lists) {
+    const url = `**/v1/me/giving/organisations/*/${path}`;
+    await page.route(url, (route) => route.abort());
+    const failed = page.waitForEvent('requestfailed');
+    await page.goto(`/dashboard/giving#${hash}`);
+    await failed;
+    await page.waitForTimeout(300);
+    await expect(part(page, name).getByText(seen).first()).toBeVisible();
+    await expect(part(page, name).getByText('didn’t load')).toHaveCount(0);
+    await page.unroute(url);
+  }
+});
+
+test('an answer that comes after they went back opens nothing', async ({
+  page,
+}, testInfo) => {
+  await running(page, testInfo);
+  await page.goto('/dashboard/giving');
+  const here = main(page).getByRole('link', { name: /^What people give to/ });
+  await here.click();
+  let release: () => void = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route(
+    '**/v1/me/giving/organisations/*/categories',
+    async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      await held;
+      return route.fulfill({
+        status: 409,
+        json: {
+          error: {
+            code: 'GIVING_CATEGORY_LIMIT',
+            message: 'x',
+            reference: 'r',
+          },
+        },
+      });
+    },
+  );
+  await part(page, 'What people give to')
+    .getByRole('button', { name: 'Add a purpose' })
+    .click();
+  const add = sheet(page, 'Add a purpose');
+  await add.getByLabel('Name').fill('Transport');
+  await add.getByRole('button', { name: 'Add it' }).click();
+  await page.goBack();
+  await page.goto('/dashboard/giving#branches');
+  await expect(part(page, 'Branches')).toBeVisible();
+  const answered = page.waitForResponse(
+    (response) => response.request().method() === 'POST',
+  );
+  release();
+  await answered;
+  await page.waitForTimeout(300);
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await part(page, 'Branches')
+    .getByRole('link', { name: 'See Giving Pro' })
+    .click({ timeout: 5000 });
+});
+
+test('paused by TipMe: everything can be seen, and only people can be stopped', async ({
   page,
 }, testInfo) => {
   const { organisationId } = await running(page, testInfo, {
@@ -650,7 +821,6 @@ test('paused by TipMe: everything can be seen and nothing changed', async ({
   for (const [hash, name, seen] of [
     ['cats', 'What people give to', 'School fees'],
     ['branches', 'Branches', 'Ikeja'],
-    ['people', 'People', 'Owner'],
   ] as const) {
     await page.goto(`/dashboard/giving#${hash}`);
     const at = part(page, name);
@@ -662,6 +832,26 @@ test('paused by TipMe: everything can be seen and nothing changed', async ({
     await expect(at.getByRole('switch', { disabled: false })).toHaveCount(0);
     await reads(page);
   }
+  // Nobody new, but someone can still be stopped, as the API has it.
+  await seedPerson(organisationId, { name: 'Kemi Adebisi', role: 'hq_admin' });
+  await page.goto('/dashboard/giving#people');
+  const people = part(page, 'People');
+  await expect(
+    people.getByText(
+      'You can’t invite people while TipMe has paused Bright Steps.',
+    ),
+  ).toBeVisible();
+  await expect(
+    people.getByRole('button', { name: 'Invite someone' }),
+  ).toHaveCount(0);
+  await people.getByRole('button', { name: /^Kemi Adebisi/ }).click();
+  await sheet(page, 'Kemi Adebisi')
+    .getByRole('button', { name: 'Remove' })
+    .click();
+  await sheet(page, 'Remove Kemi Adebisi?')
+    .getByRole('button', { name: 'Remove them' })
+    .click();
+  await expect(people.getByText('Kemi Adebisi')).toHaveCount(0);
   await page.goto('/dashboard/giving#codes');
   await expect(
     part(page, 'Codes').getByText('No codes while you’re paused'),

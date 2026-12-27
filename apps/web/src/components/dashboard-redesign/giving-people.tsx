@@ -1,13 +1,17 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type {
   GivingAdminRow,
   GivingBranchRow,
   GivingInvitationRow,
   GivingOrganisationDetail,
 } from '@tipme/contracts';
-import { GIVING_FREE_ADMIN_LIMIT, GIVING_PRO_ADMIN_LIMIT } from '@tipme/domain';
+import {
+  branchesInForce,
+  GIVING_FREE_ADMIN_LIMIT,
+  GIVING_PRO_ADMIN_LIMIT,
+} from '@tipme/domain';
 import {
   useGivingAdmins,
   type InvitedRole,
@@ -70,11 +74,13 @@ export function GivingPeople({
   say: Say;
 }) {
   const router = useRouter();
-  const list = useGivingAdmins(organisation);
+  const list = useGivingAdmins(organisation, { keep: true });
   const online = useOnline();
   const [open, setOpen] = useState<Open | null>(null);
   const { place, land } = useLanding<HTMLButtonElement>();
   useReadAgain(shown, list.retry);
+  // Out of sight, a sheet would show nothing and still take every tap.
+  if (open && !shown) setOpen(null);
   const { loaded, branchName, retry } = list;
   if (!loaded)
     return (
@@ -105,7 +111,7 @@ export function GivingPeople({
   const row = (person: GivingAdminRow) => {
     const title = `${person.name}${person.you ? ', you' : ''}`;
     const now = whoLine(person, branchName(person.branchId));
-    return person.role === 'owner' || paused ? (
+    return person.role === 'owner' ? (
       <div key={person.adminId} className="dr-row">
         <span className="dr-row__words">
           <b>{title}</b>
@@ -124,7 +130,8 @@ export function GivingPeople({
   return (
     <div className="dr-setcol">
       {paused ? (
-        <Paused what="people" name={name} />
+        // Nobody new, but anyone can still be stopped.
+        <Paused what="invite people" name={name} />
       ) : (
         <div className="dr-biz__acts">
           <button
@@ -171,16 +178,14 @@ export function GivingPeople({
                     <b>{who}</b>
                     <small>{words}</small>
                   </span>
-                  {!paused && (
-                    <button
-                      type="button"
-                      className="dr-btn dr-btn--quiet dr-btn--small"
-                      onClick={() => setOpen({ kind: 'cancel', row: entry })}
-                    >
-                      Cancel
-                      <span className="sr-only"> the invitation: {who}</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="dr-btn dr-btn--quiet dr-btn--small"
+                    onClick={() => setOpen({ kind: 'cancel', row: entry })}
+                  >
+                    Cancel
+                    <span className="sr-only"> the invitation: {who}</span>
+                  </button>
                 </li>
               );
             })}
@@ -209,7 +214,6 @@ export function GivingPeople({
           organisation={organisation}
           roles={list.roles}
           branches={list.openBranches}
-          say={say}
           onInvited={retry}
           onFull={() => {
             retry();
@@ -219,22 +223,17 @@ export function GivingPeople({
         />
       )}
       {open?.kind === 'person' && (
-        <SetSheet title={open.person.name} onClose={close}>
-          <Person
-            organisation={organisation}
-            person={open.person}
-            branch={branchName(open.person.branchId)}
-            onSaved={() => {
-              say('Saved');
-              retry();
-            }}
-          />
-          <Quiet
-            onClick={() => setOpen({ kind: 'remove', person: open.person })}
-          >
-            {open.person.you ? 'Stop helping here' : 'Remove'}
-          </Quiet>
-        </SetSheet>
+        <Person
+          organisation={organisation}
+          person={open.person}
+          branch={branchName(open.person.branchId)}
+          onSaved={() => {
+            say('Saved');
+            retry();
+          }}
+          onRemove={() => setOpen({ kind: 'remove', person: open.person })}
+          onClose={close}
+        />
       )}
       {open?.kind === 'remove' && (
         <Ask
@@ -256,7 +255,8 @@ export function GivingPeople({
             const result = await removeGivingAdmin(id, adminId);
             // 404: someone else had already removed them.
             if (!result.ok && result.status !== 404) return whyRefused(result);
-            if (!you) return gone('Removed');
+            if (!you)
+              return gone(result.ok ? 'Removed' : 'They aren’t here any more');
             close();
             announceGivingRolesChanged();
             router.push('/dashboard');
@@ -273,10 +273,10 @@ export function GivingPeople({
           run={async () => {
             const result = await revokeGivingInvitation(id, open.row.id);
             if (result.ok) return gone('Invitation cancelled');
-            // Answered while this was open: the list says what became of it.
+            // Answered, cancelled or too late while this was open.
             if (result.status !== 404 && result.status !== 409)
               return whyRefused(result);
-            gone('That invitation was already answered');
+            gone('That invitation isn’t open any more');
           }}
         />
       )}
@@ -290,11 +290,15 @@ function Person({
   person,
   branch,
   onSaved,
+  onRemove,
+  onClose,
 }: {
   organisation: GivingOrganisationDetail;
   person: GivingAdminRow;
   branch: string;
   onSaved: () => void;
+  onRemove: () => void;
+  onClose: () => void;
 }) {
   const [on, setOn] = useState(person.mayWithdraw);
   const [busy, setBusy] = useState(false);
@@ -317,7 +321,7 @@ function Person({
     setProblem(whyRefused(result));
   };
   return (
-    <>
+    <SetSheet title={person.name} busy={busy} onClose={onClose}>
       <p className="dr-soft">{whoLine({ role, mayWithdraw: false }, branch)}</p>
       <p className="dr-soft">
         {person.paused
@@ -341,7 +345,10 @@ function Person({
             <Pair label="Can withdraw">{on ? 'Yes' : 'No'}</Pair>
           </dl>
         ))}
-    </>
+      <Quiet disabled={busy} onClick={onRemove}>
+        {person.you ? 'Stop helping here' : 'Remove'}
+      </Quiet>
+    </SetSheet>
   );
 }
 
@@ -352,7 +359,6 @@ function InviteSheet({
   organisation,
   roles,
   branches,
-  say,
   onInvited,
   onFull,
   onClose,
@@ -360,7 +366,6 @@ function InviteSheet({
   organisation: GivingOrganisationDetail;
   roles: readonly InvitedRole[];
   branches: GivingBranchRow[];
-  say: Say;
   onInvited: () => void;
   onFull: () => void;
   onClose: () => void;
@@ -379,12 +384,33 @@ function InviteSheet({
   const [made, setMade] = useState<{ sent: string } | { link: string } | null>(
     null,
   );
+  // Said here, not on the page: the page is behind this, and the link is shown only once.
+  const [said, setSaid] = useState('');
+  // Each answer takes the place of what was pressed: the focus goes to what comes next.
+  const next = useRef<HTMLButtonElement>(null);
+  const first = useRef<HTMLFieldSetElement>(null);
+  const wasMade = useRef(false);
+  useEffect(() => {
+    if (made) next.current?.focus();
+    else if (wasMade.current)
+      first.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
+    wasMade.current = made !== null;
+  }, [made]);
+  const inForce = branchesInForce(organisation);
+  const noBranch = !branches.length
+    ? 'You have no open branch yet. Add one in Branches first.'
+    : !inForce
+      ? 'Turn on “People choose a branch” in Branches first.'
+      : '';
   const send = async (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
     setTold({ fields: {}, form: '' });
-    if (role === 'branch_admin' && !branchId)
-      return setTold({ fields: { branchId: 'Choose a branch.' }, form: '' });
+    if (role === 'branch_admin' && (noBranch || !branchId))
+      return setTold({
+        fields: { branchId: noBranch || 'Choose a branch.' },
+        form: '',
+      });
     setBusy(true);
     const result = await inviteGivingAdmin(organisation.id, {
       role,
@@ -402,12 +428,13 @@ function InviteSheet({
       );
     }
     if (free && result.code === 'GIVING_ADMIN_LIMIT') return onFull();
-    const next = refusedBy(result, {
-      'target.email': EMAIL,
-      email: EMAIL,
-      branchId: 'That branch isn’t open. Choose another.',
-    });
-    setTold(next);
+    setTold(
+      refusedBy(result, {
+        'target.email': EMAIL,
+        email: EMAIL,
+        branchId: 'That branch isn’t open. Choose another.',
+      }),
+    );
   };
   if (made && 'sent' in made)
     return (
@@ -416,6 +443,7 @@ function InviteSheet({
           {made.sent} has 7 days to answer.
         </p>
         <Main
+          ref={next}
           type="button"
           onClick={() => {
             // Giving Free has one place, and that invitation holds it.
@@ -432,7 +460,7 @@ function InviteSheet({
   if (made) {
     const { link } = made;
     const share = async () => {
-      if (!navigator.share) return void copyLink(link, say);
+      if (!navigator.share) return void copyLink(link, setSaid);
       try {
         await navigator.share({
           text: `${organisation.name} invites you to help run their giving on TipMe.`,
@@ -449,17 +477,20 @@ function InviteSheet({
           this, so send it now.
         </p>
         <p className="dr-biz__url">{link.replace(/^https?:\/\//, '')}</p>
-        <Main type="button" onClick={() => void share()}>
+        <Main ref={next} type="button" onClick={() => void share()}>
           Share
         </Main>
-        <Quiet onClick={() => void copyLink(link, say)}>Copy link</Quiet>
+        <Quiet onClick={() => void copyLink(link, setSaid)}>Copy link</Quiet>
+        <p className="dr-fine" role="status">
+          {said}
+        </p>
       </SetSheet>
     );
   }
   return (
     <SetSheet title="Invite someone" busy={busy} onClose={onClose}>
       <form noValidate onSubmit={(event) => void send(event)}>
-        <fieldset className="dr-choices dr-people__roles">
+        <fieldset ref={first} className="dr-choices dr-people__roles">
           <legend>They’ll be</legend>
           {roles.map((option) => (
             <label key={option}>
@@ -501,9 +532,9 @@ function InviteSheet({
                 </option>
               ))}
             </select>
-            {branches.length === 0 && (
+            {noBranch && !told.fields['branchId'] && (
               <p id={`${id}-branch-hint`} className="dr-hint">
-                You have no open branch yet. Add one in Branches first.
+                {noBranch}
               </p>
             )}
             <Problem

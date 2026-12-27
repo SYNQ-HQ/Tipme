@@ -28,7 +28,7 @@
   grid-template-columns: repeat(6, minmax(44px, 1fr));
   gap: 6px;
   min-width: 0;
-  margin: 0 0 14px;
+  margin: 14px 0;
   padding: 0;
   border: 0;
 }

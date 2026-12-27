@@ -359,7 +359,14 @@ export function useAddCategory({
  * The section: the reads (categories and branches), who may change which row, the count, the
  * swap with the nearest movable row, and where focus goes when a row leaves.
  */
-export function useGivingCategories(organisation: GivingOrganisationDetail) {
+export function useGivingCategories(
+  organisation: GivingOrganisationDetail,
+  /**
+   * The redesign reads again behind what is shown: a later read that fails leaves it there, and a
+   * first one needs the branches too, or none would be told as fact.
+   */
+  { keep = false } = {},
+) {
   const [rows, setRows] = useState<GivingCategoryRow[] | null | undefined>(
     undefined,
   );
@@ -374,13 +381,15 @@ export function useGivingCategories(organisation: GivingOrganisationDetail) {
       listGivingBranches(organisation.id),
     ]).then(([categories, branchList]) => {
       if (!live) return;
+      if (keep && !(categories.ok && branchList.ok))
+        return setRows((shown) => shown ?? null);
       setRows(categories.ok ? categories.data : null);
       setBranches(branchList.ok ? branchList.data : []);
     });
     return () => {
       live = false;
     };
-  }, [organisation.id, attempt]);
+  }, [organisation.id, attempt, keep]);
   const host = typeof window === 'undefined' ? '' : window.location.host;
 
   const branchAdmin = organisation.role === 'branch_admin';

@@ -45,13 +45,15 @@ export function GivingBranches({
   shown,
   say,
 }: SectionProps & { shown: boolean; say: (words: string) => void }) {
-  const list = useGivingBranches({ organisation, onChange });
+  const list = useGivingBranches({ organisation, onChange }, { keep: true });
   const online = useOnline();
   const [open, setOpen] = useState<Open | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const { place, land } = useLanding<HTMLButtonElement>();
   useReadAgain(shown, list.retry);
+  // Out of sight, a sheet would show nothing and still take every tap.
+  if (open && !shown) setOpen(null);
   if (!list.pro)
     return (
       <WithPro role={organisation.role} title="Branches come with Giving Pro">
@@ -84,7 +86,7 @@ export function GivingBranches({
   return (
     <div className="dr-setcol">
       {paused ? (
-        <Paused what="branches" name={organisation.name} />
+        <Paused what="change branches" name={organisation.name} />
       ) : (
         <div className="dr-biz__acts">
           <button
@@ -167,7 +169,8 @@ export function GivingBranches({
           onCloseIt={(branch) => setOpen({ kind: 'close', branch })}
           onSaved={(branch) => {
             if (open.kind === 'edit') list.rowProps(branch).onSaved(branch);
-            else list.retry();
+            // Read again: an earlier read, still on its way, would put the old list back.
+            list.retry();
             close();
             say(open.kind === 'edit' ? 'Saved' : 'Added');
           }}
@@ -185,6 +188,7 @@ export function GivingBranches({
             const result = await closeGivingBranch(organisation.id, branch.id);
             if (!result.ok) return whyRefused(result);
             list.rowProps(branch).onSaved({ ...branch, closed: true });
+            list.retry();
             close();
             say(`${branch.name} is closed`);
             land();

@@ -62,7 +62,7 @@ export function ListWait({
 export const Paused = ({ what, name }: { what: string; name: string }) => (
   <div className="dr-slip" role="status">
     <b>
-      You can’t change {what} while TipMe has paused {name}.
+      You can’t {what} while TipMe has paused {name}.
     </b>
   </div>
 );

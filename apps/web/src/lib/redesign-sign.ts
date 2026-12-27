@@ -290,7 +290,8 @@ export function drawGivingSign(
     x: middle,
     y: foot - width * 0.085,
     width: room,
-    lines: 2,
+    // A long branch and a long purpose, both in full.
+    lines: 3,
     font,
     size: width * 0.07,
     least: width * 0.05,

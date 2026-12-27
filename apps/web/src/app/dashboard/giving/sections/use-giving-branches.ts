@@ -110,7 +110,11 @@ export function useBranchRow({
  * The section: the Pro-only read, the on/off switch (off keeps every branch and branch admin), and
  * the Add form (it needs Pro, not branches on, so a branch can be prepared before givers see it).
  */
-export function useGivingBranches({ organisation, onChange }: SectionProps) {
+export function useGivingBranches(
+  { organisation, onChange }: SectionProps,
+  /** The redesign reads again behind what is shown: a later read that fails leaves it there. */
+  { keep = false } = {},
+) {
   const id = useId();
   const [rows, setRows] = useState<GivingBranchRow[] | null | undefined>(
     undefined,
@@ -130,12 +134,15 @@ export function useGivingBranches({ organisation, onChange }: SectionProps) {
     if (!pro) return;
     let live = true;
     void listGivingBranches(organisation.id).then((result) => {
-      if (live) setRows(result.ok ? result.data : null);
+      if (live)
+        setRows((shown) =>
+          result.ok ? result.data : keep ? (shown ?? null) : null,
+        );
     });
     return () => {
       live = false;
     };
-  }, [organisation.id, pro, attempt]);
+  }, [organisation.id, pro, attempt, keep]);
   const host = typeof window === 'undefined' ? '' : window.location.host;
   const pathOf = (slug: string) =>
     `${host}/give/${organisation.slug}/${slug || 'branch'}`;

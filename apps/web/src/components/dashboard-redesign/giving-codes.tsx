@@ -109,6 +109,8 @@ function Codes({
   const { codes, logo, retry } = useGivingCodes(organisation);
   const [place, setPlace] = useState('');
   const [open, setOpen] = useState<GivingCode | null>(null);
+  // One purpose's sheet covers the page's own line, so it has one.
+  const [said, setSaid] = useState('');
   if (!codes)
     return (
       <ListWait
@@ -127,7 +129,7 @@ function Codes({
       </section>
     );
   const { main, purposes } = group;
-  const download = async (code: GivingCode) => {
+  const download = async (code: GivingCode, tell: typeof say) => {
     const canvas = document.createElement('canvas');
     drawCodeSign(canvas, code, {
       organisation,
@@ -136,8 +138,11 @@ function Codes({
       logo: logo ?? null,
     });
     const name = code.path.replace(/^\/give\//, '').replace(/\//g, '-');
-    await downloadCanvas(canvas, `tipme-give-${name}.png`);
-    say('Code saved');
+    tell(
+      (await downloadCanvas(canvas, `tipme-give-${name}.png`))
+        ? 'Code saved'
+        : 'We couldn’t save it. Please try again.',
+    );
   };
   return (
     <div className="dr-setcol">
@@ -188,7 +193,7 @@ function Codes({
               type="button"
               className="dr-btn dr-btn--white dr-btn--small"
               disabled={logo === undefined}
-              onClick={() => void download(main)}
+              onClick={() => void download(main, say)}
             >
               Download
               <span className="sr-only"> the code for {codesTitle(main)}</span>
@@ -211,7 +216,10 @@ function Codes({
               key={code.path}
               type="button"
               className="dr-row dr-row--go"
-              onClick={() => setOpen(code)}
+              onClick={() => {
+                setSaid('');
+                setOpen(code);
+              }}
             >
               {icon && <Picture icon={icon} />}
               <span className="dr-row__words">
@@ -241,7 +249,7 @@ function Codes({
             type="button"
             className="dr-btn dr-btn--black dr-btn--full"
             disabled={logo === undefined}
-            onClick={() => void download(open)}
+            onClick={() => void download(open, setSaid)}
           >
             Download
           </button>
@@ -254,12 +262,15 @@ function Codes({
             </Link>
             <Quiet
               onClick={() =>
-                void copyLink(`${location.origin}${open.path}`, say)
+                void copyLink(`${location.origin}${open.path}`, setSaid)
               }
             >
               Copy link
             </Quiet>
           </div>
+          <p className="dr-fine" role="status">
+            {said}
+          </p>
         </SetSheet>
       )}
     </div>
