@@ -55,10 +55,12 @@ export type AxeViolation = Awaited<
 >['violations'][number];
 
 /** axe's WCAG 2.x A/AA violations on the page as it is now (shared with the release check). */
-export async function axeViolations(page: Page): Promise<AxeViolation[]> {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(wcag)
-    .analyze();
+export async function axeViolations(
+  page: Page,
+  exclude?: string,
+): Promise<AxeViolation[]> {
+  const axe = new AxeBuilder({ page }).withTags(wcag);
+  const { violations } = await (exclude ? axe.exclude(exclude) : axe).analyze();
   return violations;
 }
 
@@ -70,9 +72,11 @@ export const violationLines = (violations: AxeViolation[]) =>
   );
 
 /** No axe violations, when TIPME_UI_CHECKS=enforce (./ui-checks.ts); otherwise skipped with a note. */
-export async function expectAccessible(page: Page) {
+export async function expectAccessible(page: Page, exclude?: string) {
   if (UI_CHECKS !== 'enforce') return noteSkipped('axe');
-  expect(violationLines(await axeViolations(page))).toEqual([]);
+  // Next sends a page's title a moment after the page when someone follows a link to it.
+  await expect(page).toHaveTitle(/\S/);
+  expect(violationLines(await axeViolations(page, exclude))).toEqual([]);
 }
 const engine = (page: Page) => page.context().browser()?.browserType().name();
 

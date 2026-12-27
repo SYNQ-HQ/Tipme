@@ -1,7 +1,18 @@
 import { mkdirSync } from 'node:fs';
 import { randomBytes, randomInt } from 'node:crypto';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type BrowserContext,
+  type Page,
+} from '@playwright/test';
+import type {
+  OpsAppEarnings,
+  OpsCollectDisputeDetail,
+} from '../../packages/contracts/src';
 import { seedBusiness } from './business-fixtures';
+import { NOW, ok } from './developer-stubs';
 import { seedOrganisation, seedOwner } from './giving-fixtures';
 import {
   UI_CHECKS,
@@ -11,7 +22,7 @@ import {
   signInWithEmail,
   violationLines,
 } from './helpers';
-import { enrolOwner, grantOwner, sql } from './ops-helpers';
+import { enrolOwner, grantOwner, mismatchedTip, sql } from './ops-helpers';
 import { WEB_ORIGIN } from './stack';
 
 // The admin in the redesigned dashboard's look (owner, 27 Dec 2026), behind the ops_redesign switch,
@@ -72,6 +83,18 @@ async function fits(page: Page, name: string) {
             );
           })
           .map(say),
+        // A table wider than its card hides its last columns. Only the roles' grid slides on purpose.
+        hidden: shown
+          .filter(
+            (one) =>
+              one.matches('.ops-ot') &&
+              !one.querySelector('tbody th') &&
+              one.scrollWidth > one.clientWidth + 1,
+          )
+          .map(
+            (one) =>
+              `${one.querySelector('table')?.getAttribute('aria-label')} +${one.scrollWidth - one.clientWidth}`,
+          ),
         small: shown
           .filter((one) => {
             if (!one.matches('button, select, summary, input, .dp-pill'))
@@ -102,6 +125,7 @@ async function fits(page: Page, name: string) {
     expect.soft(found, `${name} at ${width}`).toEqual({
       sideways: 0,
       cut: [],
+      hidden: [],
       small: [],
       tiny: [],
     });
@@ -136,22 +160,21 @@ async function look(page: Page, path: string, name: string) {
       .toEqual([]);
 }
 
-const GROUPS: Record<string, () => Promise<[string, string][]>> = {
-  'Now and People': async () => {
+const GROUPS: Record<
+  string,
+  (request: APIRequestContext) => Promise<[string, string][]>
+> = {
+  'Now and People': async (request) => {
     const { businessId } = await seedBusiness({ owner: await seedOwner() });
     const { organisationId } = await seedOrganisation({
       name: 'Bright Steps',
     });
-    const [issue] = await sql<{ id: string }>(
-      `SELECT id FROM issues ORDER BY id DESC LIMIT 1`,
-    );
+    const issueId = await mismatchedTip(request, 'tobi');
     return [
       ['/ops', 'overview'],
       ['/ops/approvals', 'approvals'],
       ['/ops/issues', 'issues'],
-      ...(issue
-        ? ([[`/ops/issues/${issue.id}`, 'issue']] as [string, string][])
-        : []),
+      [`/ops/issues/${issueId}`, 'issue'],
       ['/ops/search', 'search'],
       ['/ops/users', 'people'],
       ['/ops/businesses', 'businesses'],
@@ -219,13 +242,98 @@ for (const [group, pages] of Object.entries(GROUPS))
   test(`${group}: every page opens in the new look, reads well and fits`, async ({
     page,
     context,
+    request,
   }, testInfo) => {
     test.setTimeout(300_000);
     await redesigned(context);
     await enrolOwner(page, testInfo);
-    for (const [path, name] of await pages())
+    for (const [path, name] of await pages(request))
       await test.step(name, () => look(page, path, name));
   });
+
+// Two pages about one thing, answered here in the server's shapes: nothing in the lane has a dispute
+// or an app that took a fee. The real answers are proven by the integration tests.
+test('one dispute, one app’s fees and one person open in the new look', async ({
+  page,
+  context,
+}, testInfo) => {
+  const id = '0193f000-0000-7000-8000-0000000000a1';
+  const dispute: OpsCollectDisputeDetail = {
+    id,
+    handle: 'oluwadamilola_adebayo_ogunlesi',
+    amountMinor: '123456700',
+    currency: 'NGN',
+    status: 'open',
+    reason: 'fraudulent',
+    respondBy: NOW,
+    evidenceState: 'draft',
+    heldMinor: '123456700',
+    settledAt: null,
+    createdAt: NOW,
+    partnerDisputeId: 'dsp_e2e_1',
+    shareStep: 'balance',
+    decidedAt: null,
+    feeMinor: null,
+    feeCurrency: null,
+    evidence: {
+      state: 'draft',
+      files: [{ contentType: 'application/pdf', bytes: 20_480 }],
+      askedAt: null,
+      submittedAt: null,
+      canSubmit: true,
+      late: false,
+      maxFiles: 1,
+    },
+    holdRelease: {
+      possible: false,
+      why: 'Only a dispute closed without a ruling keeps its hold for a refund.',
+    },
+  };
+  const app: OpsAppEarnings = {
+    app: {
+      appId: id,
+      clientId: 'app_abcdefghijklmnopqrstuvwx',
+      name: 'Example Books and Bindery of Victoria Island',
+      ownerHandle: 'tobi',
+    },
+    balanceMinor: '123456700',
+    belowZero: false,
+    totals: { readyMinor: '123456700', waitingMinor: '0', heldMinor: '0' },
+    issueId: null,
+    lines: (['refund_kept', 'fee'] as const).map((kind) => ({
+      at: NOW,
+      kind,
+      tip: '0193f000-0000-7000-8000-0000000000b2',
+      payout: null,
+      amountMinor: kind === 'fee' ? '123456700' : '0',
+      direction: 'credit',
+    })),
+  };
+  await page.route(`**/v1/ops/collect/disputes/${id}`, (route) =>
+    ok(route, dispute),
+  );
+  await page.route(`**/v1/ops/developers/app-fees/${id}`, (route) =>
+    ok(route, app),
+  );
+  await redesigned(context);
+  await enrolOwner(page, testInfo);
+  await look(page, `/ops/collect/disputes/${id}`, 'collect-dispute');
+  await expect(main(page)).toContainText('@oluwadamilola_adebayo_ogunlesi');
+  await look(page, `/ops/developers/app-fees/${id}`, 'developer-app-earnings');
+  await expect(main(page)).toContainText('Example Books and Bindery');
+
+  await page.goto('/ops/users');
+  await page
+    .getByTestId('ops-people')
+    .getByRole('row')
+    .getByRole('button')
+    .first()
+    .click();
+  await expect(page.getByTestId('person-sheet')).toBeVisible();
+  await photo(page, 'person-sheet', false);
+  await fits(page, 'person-sheet');
+  await expectAccessible(page);
+});
 
 test('the frame: the menu, the open group’s pages, every page one press away, and the way out', async ({
   page,

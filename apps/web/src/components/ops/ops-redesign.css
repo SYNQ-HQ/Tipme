@@ -608,6 +608,16 @@ html:has(
   align-self: end;
 }
 
+/* One issue fills the page like every other page. */
+.opr .ops-issue {
+  max-width: none;
+}
+
+/* Labels at the top of a person’s sheet keep clear of the first line under them. */
+.opr.dps .dps-sheet .ops-person > p:first-child {
+  margin-bottom: 14px;
+}
+
 /* ---------- tables ---------- */
 .opr.dps .ops-ot {
   margin: 0 -24px -24px;
@@ -629,6 +639,23 @@ html:has(
   padding: 13px 14px;
   font-weight: 500;
   font-size: 15px;
+}
+/* Long words take a second line, so the last columns are never off the side. Amounts stay whole. */
+.opr.dps .ops-ot :is(th, td) {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+/* A tablet has less room: only there may a long code break inside. */
+@media (max-width: 1000px) {
+  .opr.dps .ops-ot td {
+    overflow-wrap: anywhere;
+  }
+  .opr.dps .ops-ot td :is(.ops-num, .money, .ops-tag) {
+    overflow-wrap: normal;
+  }
+}
+.opr.dps .ops-ot :is(.ops-num, .money, .ops-tag) {
+  white-space: nowrap;
 }
 .opr.dps .ops-ot :is(th, td):first-child {
   padding-left: 24px;
