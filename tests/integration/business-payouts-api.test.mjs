@@ -145,6 +145,50 @@ const call = async (method, path, { cookie, body, headers } = {}) => {
 };
 const base = () => `/v1/me/businesses/${shared.businessId}`;
 
+/** Sets the name the pretend bank holds for an account number. */
+async function nameAtBank(accountNumber, name) {
+  const redis = new Redis(REDIS_URL);
+  await createMockProvider({ redis, prefix: stack.prefix }).markResolvedName(
+    accountNumber,
+    name,
+  );
+  await redis.quit();
+}
+
+/** Asks for a code and answers it: the newest one in Ada's inbox. */
+async function bankCode(at) {
+  await q('DELETE FROM email_codes');
+  const inbox = async () =>
+    (await (await fetch(`${stack.api}/v1/dev/inbox`)).json()).data.filter(
+      (mail) => mail.subject?.toLowerCase().includes('bank account'),
+    );
+  const seen = new Set((await inbox()).map((mail) => mail.body));
+  const asked = await call('POST', `${at}/payout-destination/code`, {
+    cookie: ada.cookie,
+  });
+  assert.equal(asked.status, 202);
+  for (let i = 0; i < 100; i++) {
+    const mail = (await inbox()).find(
+      (m) => !seen.has(m.body) && /\b\d{6}\b/.test(m.body),
+    );
+    if (mail) return /\b(\d{6})\b/.exec(mail.body)[1];
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error('no code arrived');
+}
+
+/** Ada saves a bank for a business, claiming a name the server must not believe. */
+const saveBank = async (at, accountNumber) =>
+  call('PUT', `${at}/payout-destination`, {
+    cookie: ada.cookie,
+    body: {
+      bankCode: '058',
+      accountNumber,
+      accountName: 'THE YELLOW CHILLI',
+      emailCode: await bankCode(at),
+    },
+  });
+
 test('without a session every route is 401', async () => {
   for (const [method, path] of [
     ['GET', '/balance'],
@@ -302,6 +346,7 @@ test("an owner sets the business's bank with a code sent to their own address", 
     }
     throw new Error('no code arrived');
   };
+  await nameAtBank('0123456789', 'THE YELLOW CHILLI LTD');
   const banks = await call('GET', '/v1/payout-banks', { cookie: ada.cookie });
   const [bank] = banks.body.data;
   const resolved = await call('POST', `${base()}/payout-destination/resolve`, {
@@ -509,28 +554,8 @@ test("changing bank registers it at every connected provider in the owner's set 
   assert.equal(asking.state, 'ready');
   assert.notEqual(asking.ledgerMinor, '0');
   assert.equal(asking.bankDetailsNeeded, true);
-  await q('DELETE FROM email_codes');
-  const inbox = async () =>
-    (await (await fetch(`${stack.api}/v1/dev/inbox`)).json()).data.filter(
-      (mail) => mail.subject?.toLowerCase().includes('bank account'),
-    );
-  const seen = new Set((await inbox()).map((mail) => mail.body));
-  assert.equal(
-    (
-      await call('POST', `${base()}/payout-destination/code`, {
-        cookie: ada.cookie,
-      })
-    ).status,
-    202,
-  );
-  let code;
-  for (let i = 0; i < 100 && !code; i++) {
-    const mail = (await inbox()).find(
-      (m) => !seen.has(m.body) && /\b\d{6}\b/.test(m.body),
-    );
-    if (mail) code = /\b(\d{6})\b/.exec(mail.body)[1];
-    else await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  await nameAtBank('0123456790', 'THE YELLOW CHILLI LTD');
+  const code = await bankCode(base());
   const put = await call('PUT', `${base()}/payout-destination`, {
     cookie: ada.cookie,
     body: {
@@ -554,6 +579,17 @@ test("changing bank registers it at every connected provider in the owner's set 
     ],
   );
   assert.deepEqual(adds, [{ reference: 'acct_biz_stand_in', bankCode: '101' }]);
+  // Owner, 27 Dec 2026: this bank replaced another, so withdrawals to it wait 24 hours.
+  const waiting = await quoteNow();
+  assert.equal(waiting.state, 'destination_pending');
+  assert.equal(waiting.reason, 'new_bank');
+  const wait = new Date(waiting.until).getTime() - Date.now();
+  assert.ok(wait > 23.9 * 3_600_000 && wait <= 24 * 3_600_000, waiting.until);
+  await q(
+    `UPDATE payout_destinations SET created_at = now() - interval '25 hours'
+      WHERE business_id = $1 AND replaced_at IS NULL`,
+    [shared.businessId],
+  );
   // Saving the bank again fixed it: nothing needs the bank details now, and all of it can go.
   const fixed = await quoteNow();
   assert.equal(fixed.bankDetailsNeeded, false);
@@ -614,4 +650,44 @@ test('with the withdrawal PIN on, an owner with no page sets one and withdraws w
   assert.equal(wrong.status, 400);
   assert.equal(wrong.body.error.triesLeft, 4);
   assert.equal((await withdraw('4826')).status, 201);
+});
+
+// Owner, 27 Dec 2026: the bank's own name for the account is compared with the business's name, as an
+// organisation's is, and a name that doesn't clearly match waits for staff.
+test("a bank not clearly in the business's name can't be withdrawn to, whatever name the browser sends", async () => {
+  const { businessId } = await seedBusiness(database);
+  const at = `/v1/me/businesses/${businessId}`;
+  await nameAtBank('0123456001', 'FUNKE ADEYEMI');
+  const put = await saveBank(at, '0123456001');
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  const [bank] = await q(
+    `SELECT name_check FROM payout_destinations WHERE business_id = $1 AND replaced_at IS NULL`,
+    [businessId],
+  );
+  assert.equal(bank.name_check, 'review');
+  const quote = await call('GET', `${at}/withdrawal-quote`, {
+    cookie: ada.cookie,
+  });
+  assert.equal(quote.body.data.state, 'destination_pending');
+  assert.equal(quote.body.data.reason, 'name_check');
+  const asked = await call('POST', `${at}/withdrawals`, {
+    headers: { ...browserHeaders(ada.cookie), 'idempotency-key': randomUUID() },
+    body: { amountMinor: '200000' },
+  });
+  assert.equal(asked.status, 409);
+  assert.equal(asked.body.error.code, 'PAYOUT_DESTINATION_NEEDED');
+});
+
+test('an account the bank gives no name for is not saved', async () => {
+  const { businessId } = await seedBusiness(database);
+  // The pretend bank gives no name for a number ending 0000.
+  const put = await saveBank(`/v1/me/businesses/${businessId}`, '0123450000');
+  assert.equal(put.status, 422);
+  assert.equal(put.body.error.code, 'BANK_NAME_UNKNOWN');
+  assert.deepEqual(
+    await q('SELECT id FROM payout_destinations WHERE business_id = $1', [
+      businessId,
+    ]),
+    [],
+  );
 });

@@ -123,6 +123,7 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   username_take_back_overdue: 'account',
   business_waiting: 'info',
   business_note_reported: 'account',
+  business_bank_name: 'account',
   share_report: 'account',
   balance_below_zero: 'money',
   pro_amount_mismatch: 'money',
@@ -270,6 +271,8 @@ function summaryOf(
       return 'An organisation is waiting to be verified. Check its documents and contact before its giving page goes live.';
     case 'business_note_reported':
       return 'A note a supporter wrote about someone at a business was reported. Read it only through Reveal.';
+    case 'business_bank_name':
+      return 'A business’s bank account name didn’t match the business’s name. Its withdrawals wait until staff approve or refuse it.';
     case 'share_report':
       return 'Someone who works at a business reported it over a share of their tips. The business is never told.';
     case 'balance_below_zero':

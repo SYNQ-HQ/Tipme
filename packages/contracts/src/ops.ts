@@ -260,6 +260,8 @@ export const ISSUE_KINDS = [
   'username_take_back_overdue',
   'business_waiting',
   'business_note_reported',
+  // A business's bank account name didn't match the business's name (27 Dec 2026): staff decide.
+  'business_bank_name',
   // Business release 2 (R2-0): a staff member reported their business over a share (never shown
   // to the business), and a reversal left a person's or a business's balance below zero (Q8).
   'share_report',

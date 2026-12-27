@@ -49,7 +49,7 @@ export const payoutDestinationChanged = defineMailType({
             kind: 'text',
             // The first text is the preview line: the business's name stays in the facts below.
             text: data.businessName
-              ? 'The business’s next withdrawal goes to the new account. One already under way still goes to the account it started with.'
+              ? 'The business’s next withdrawal goes to the new account, once the 24 hour wait after a change has passed. One already under way still goes to the account it started with.'
               : data.organisationName
                 ? 'The organisation’s next withdrawal goes to the new account, once the 24 hour wait after a change has passed. One already under way still goes to the account it started with.'
                 : 'Your next withdrawal goes to the new account. One already under way still goes to the account it started with.',

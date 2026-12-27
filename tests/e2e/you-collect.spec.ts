@@ -1,7 +1,12 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { chooseBank } from './bank-fixtures';
+import {
+  bankNameIs,
+  chooseBank,
+  freshNumber,
+  withPartnerRedis,
+} from './bank-fixtures';
 import {
   expectAccessible,
   fitsViewport,
@@ -106,62 +111,6 @@ async function partnerAnswers(
     ),
   );
 }
-
-/**
- * The name the pretend partner's bank holds for this account number (the mock's markResolvedName),
- * read by "Is this you?" and by TipMe's own name check on add. Set before each add: the name is per
- * number, for the whole lane, so a test never relies on a name another test left.
- */
-async function bankNameIs(accountNumber: string, name: string) {
-  await withPartnerRedis((redis) =>
-    redis.set(
-      `mockprovider:${LANE.queuePrefix}:resolved-name:${accountNumber}`,
-      name,
-      'PX',
-      3_600_000,
-    ),
-  );
-}
-
-/** The lane's Redis, where the pretend partner reads what a test scripts. */
-async function withPartnerRedis(
-  task: (redis: {
-    set(
-      key: string,
-      value: string,
-      ...expiry: [string, number] | []
-    ): Promise<unknown>;
-  }) => Promise<unknown>,
-) {
-  // ioredis is the payments package's own dependency, as scripts/mock-pay.mjs loads it.
-  const { Redis } = createRequire(
-    join(__dirname, '../../packages/payments/package.json'),
-  )('ioredis') as {
-    Redis: new (url: string) => {
-      set(
-        key: string,
-        value: string,
-        ...expiry: [string, number] | []
-      ): Promise<unknown>;
-      disconnect(): void;
-    };
-  };
-  const redis = new Redis(E2E_REDIS_URL);
-  try {
-    await task(redis);
-  } finally {
-    redis.disconnect();
-  }
-}
-
-/**
- * An account number of this add's own, ending in `last4` (the ••6789 the screens show). The pretend
- * partner's names are per number and shared by every spec in the lane, and other specs read
- * 0123456789's default name (PRETEND ACCOUNT HOLDER) at the same time, so a scripted name never goes
- * on that one. Never ends 0000, which the pretend partner can't resolve.
- */
-const freshNumber = (last4 = '6789') =>
-  `${String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0')}${last4}`;
 
 const hintOf = (email: string) => {
   const [local = '', domain = ''] = email.toLowerCase().split('@');

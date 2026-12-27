@@ -76,7 +76,22 @@ export const BUSINESS_NOTIFICATION_KINDS = [
   'business_pro_ending',
   'business_pro_renewal_failed',
   'business_pro_ended',
+  // The bank-name check (27 Dec 2026), to its owners: staff approved or refused the business's bank.
+  'business_bank_approved',
+  'business_bank_refused',
 ] as const;
+
+/** What staff decided about a business's bank account, to each of its owners. */
+export const BUSINESS_BANK_NOTICES = {
+  approved: (businessName: string) => ({
+    title: `${businessName}’s bank account is approved`,
+    body: 'The business can be paid to it. A bank account you just changed still waits out its 24 hours.',
+  }),
+  refused: (businessName: string) => ({
+    title: `${businessName}’s bank account wasn’t approved`,
+    body: 'We removed it. Add one in the business’s name. Questions: support@usetipme.xyz',
+  }),
+} as const;
 
 /** Those notices' words. The dates and the business's name are put in already formatted. */
 export const BUSINESS_PRO_NOTICES = {

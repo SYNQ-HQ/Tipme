@@ -20,6 +20,33 @@ import { opsAct, opsFetch } from '@/lib/ops-staff-api';
 const PATH = '/v1/ops/collect/bank-names';
 /** An organisation's rows are decided on Giving's own routes (reviews of a page keep theirs). */
 const ORGANISATION_PATH = '/v1/ops/giving/bank-name-reviews';
+/** So are a business's, on the businesses routes. */
+const BUSINESS_PATH = '/v1/ops/businesses/bank-name-reviews';
+
+/** What differs by who the bank belongs to: the route that decides it, and the words. */
+const KINDS = {
+  page: {
+    path: PATH,
+    badge: null,
+    nameLabel: 'Legal name',
+    missing: 'legal',
+    told: 'They’re told to add one in their own name.',
+  },
+  organisation: {
+    path: ORGANISATION_PATH,
+    badge: 'Organisation',
+    nameLabel: 'Registered name',
+    missing: 'registered',
+    told: 'The owner is told to add one in the registered name.',
+  },
+  business: {
+    path: BUSINESS_PATH,
+    badge: 'Business',
+    nameLabel: 'Business name',
+    missing: 'business',
+    told: 'Each owner is told to add one in the business’s name.',
+  },
+} as const;
 
 /** What the page says above the list after a decision: the decided row has left the list. */
 type PageNote =
@@ -28,8 +55,9 @@ type PageNote =
 /**
  * The bank-name review queue (spec 2026-12-09 §3.3): the bank's account name beside the legal name,
  * the one place staff see both. A Giving organisation's bank waits here too, marked Organisation, with
- * its registered name. Approving lets money leave, so a second person agrees; refusing only stops it,
- * so one person does it. Each asks for a reason and, through the fetch, a fresh code.
+ * its registered name, and a business's, marked Business, with the name it trades under. Approving lets
+ * money leave, so a second person agrees; refusing only stops it, so one person does it. Each asks for
+ * a reason and, through the fetch, a fresh code.
  */
 export default function CollectBankNamesPage() {
   const [rows, setRows] = useState<OpsCollectBankName[] | null>(null);
@@ -68,10 +96,11 @@ export default function CollectBankNamesPage() {
       <h1>Bank names</h1>
       <p className="tm-hint">
         A bank account whose name doesn’t clearly match the person’s legal name
-        (or an organisation’s registered name) waits here, and their withdrawals
-        are held. Approve it (a second person has to agree) or refuse it (the
-        bank account is removed and they’re asked to add one in their own name,
-        or the registered name).
+        (or an organisation’s registered name, or a business’s name) waits here,
+        and their withdrawals are held. Approve it (a second person has to
+        agree) or refuse it (the bank account is removed and they’re asked to
+        add another). A business gives us only the name it trades under, so its
+        bank account may be in its company’s or its owner’s name.
       </p>
       {notice?.kind === 'outcome' && <ActionOutcome outcome={notice.outcome} />}
       {notice?.kind === 'stale' && (
@@ -101,25 +130,17 @@ export default function CollectBankNamesPage() {
             >
               <span className="ops-row__head">
                 <Badge>{BANK_NAME_OUTCOME_WORDS[row.outcome]}</Badge>
-                {row.kind === 'organisation' ? (
-                  <>
-                    <Badge>Organisation</Badge>
-                    <strong>{row.organisationName}</strong>
-                  </>
-                ) : (
-                  <strong>@{row.handle}</strong>
+                {KINDS[row.kind].badge && (
+                  <Badge>{KINDS[row.kind].badge}</Badge>
                 )}
+                <strong>{subjectOf(row)}</strong>
                 {row.withdrawalsHeld && (
                   <span className="tm-hint">Withdrawals held</span>
                 )}
               </span>
               <dl className="ops-facts ops-bank-name__names">
                 <div>
-                  <dt>
-                    {row.kind === 'organisation'
-                      ? 'Registered name'
-                      : 'Legal name'}
-                  </dt>
+                  <dt>{KINDS[row.kind].nameLabel}</dt>
                   <dd>
                     {nameOnRecord(row) ?? (
                       <span className="tm-hint">Not on record</span>
@@ -159,15 +180,18 @@ export default function CollectBankNamesPage() {
   );
 }
 
-/** The legal name a person typed, or the registered name an organisation gave; null when none is on record. */
+/** The person's legal name, the organisation's registered name or the business's; null when none is on record. */
 function nameOnRecord(row: OpsCollectBankName): string | null {
   if (row.kind === 'organisation') return row.registeredName;
+  if (row.kind === 'business') return row.businessName;
   return row.legalName ? `${row.legalName.first} ${row.legalName.last}` : null;
 }
 
 /** Who a decision is about, in the words of its notices. */
-const subjectOf = (row: OpsCollectBankName) =>
-  row.kind === 'organisation' ? row.organisationName : `@${row.handle}`;
+const subjectOf = (row: OpsCollectBankName) => {
+  if (row.kind === 'organisation') return row.organisationName;
+  return row.kind === 'business' ? row.businessName : `@${row.handle}`;
+};
 
 /**
  * Approve or refuse, one form at a time: the other button steps aside while a reason is written, so
@@ -180,7 +204,7 @@ function Decide({
   onStale,
 }: {
   row: OpsCollectBankName;
-  /** No legal or registered name on record: an approval could only fail, so only Refuse is offered. */
+  /** No name on record: an approval could only fail, so only Refuse is offered. */
   canApprove: boolean;
   onDecided: (
     row: OpsCollectBankName,
@@ -195,7 +219,7 @@ function Decide({
     done: string,
     meanwhile?: string,
   ): Promise<string | null> => {
-    const base = row.kind === 'organisation' ? ORGANISATION_PATH : PATH;
+    const base = KINDS[row.kind].path;
     const answer = await opsAct(`${base}/${row.reviewId}/${decision}`, {
       method: 'POST',
       body: { reason },
@@ -240,7 +264,7 @@ function Decide({
           send(
             'refuse',
             reason,
-            `${subjectOf(row)}’s bank account is refused and removed. ${row.kind === 'organisation' ? 'The owner is' : 'They’re'} told to add one in ${row.kind === 'organisation' ? 'the registered name' : 'their own name'}.`,
+            `${subjectOf(row)}’s bank account is refused and removed. ${KINDS[row.kind].told}`,
           )
         }
       />
@@ -257,8 +281,7 @@ function Decide({
       </Button>
       {!canApprove && (
         <span className="tm-hint">
-          No {row.kind === 'organisation' ? 'registered' : 'legal'} name is on
-          record, so this review can only be refused.
+          {`No ${KINDS[row.kind].missing} name is on record, so this review can only be refused.`}
         </span>
       )}
     </div>

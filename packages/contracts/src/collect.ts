@@ -351,9 +351,29 @@ export interface OpsCollectBankNameOrganisation {
   withdrawalsHeld: boolean;
 }
 
-/** A row of the Bank names queue: a person's page, or an organisation. */
+/**
+ * The same wait for a business's bank (27 Dec 2026): its account name beside the business's name, the
+ * only name TipMe has for it. A name with no words in common waits here too: a business may bank
+ * under its company's or its owner's name.
+ */
+export interface OpsCollectBankNameBusiness {
+  kind: 'business';
+  reviewId: string;
+  businessId: string;
+  businessName: string;
+  bankAccountName: string | null;
+  bankName: string;
+  last4: string;
+  outcome: 'partial' | 'none' | 'unavailable';
+  openedAt: string;
+  withdrawalsHeld: boolean;
+}
+
+/** A row of the Bank names queue: a person's page, an organisation or a business. */
 export type OpsCollectBankName =
-  OpsCollectBankNamePage | OpsCollectBankNameOrganisation;
+  | OpsCollectBankNamePage
+  | OpsCollectBankNameOrganisation
+  | OpsCollectBankNameBusiness;
 
 /**
  * A page a shared bank account holds (`collect_same_bank`): the page that saved an account another

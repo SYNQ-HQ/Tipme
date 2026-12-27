@@ -18,7 +18,7 @@ import {
   requestWithdrawal,
   requestWithdrawalPinCode,
   reverseTip,
-  setPayoutDestination,
+  setBusinessBank,
   setWithdrawalPin,
   setWithdrawalsPaused,
   startPayout,
@@ -829,7 +829,7 @@ test('a business balance and its withdrawals', async (t) => {
       // The business's own bank can't be changed either.
       assert.equal(
         await codeOf(
-          setPayoutDestination(db, {
+          setBusinessBank(db, {
             businessId: shared.businessId,
             userId: OWNER,
             provider: 'mock',
@@ -838,6 +838,7 @@ test('a business balance and its withdrawals', async (t) => {
             bankName: 'Pretend Guaranty Bank',
             last4: '1234',
             status: 'usable',
+            bankAccountName: 'THE YELLOW CHILLI',
             sealing,
           }),
         ),
@@ -959,8 +960,10 @@ test('a business balance and its withdrawals', async (t) => {
       );
       const shared = await atBusiness();
       await paidTip(shared);
+      // Before the 24 hours a changed bank waits (business-bank.test.mjs has the wait itself).
+      const twoDaysAgo = new Date(Date.now() - 2 * 24 * 3_600_000);
       const set = (last4, userId = OWNER) =>
-        setPayoutDestination(db, {
+        setBusinessBank(db, {
           businessId: shared.businessId,
           userId,
           provider: 'mock',
@@ -969,17 +972,18 @@ test('a business balance and its withdrawals', async (t) => {
           bankName: 'Pretend Guaranty Bank',
           last4,
           status: 'usable',
+          bankAccountName: 'THE YELLOW CHILLI',
           sealing,
+          now: twoDaysAgo,
         });
       assert.equal(await codeOf(set('1111', TOBI.userId)), 'NOT_A_MANAGER');
-      // A business's bank is never a recipient's shared You collect bank (final review M5).
       assert.deepEqual(await set('1111'), {
         replaced: false,
-        sharedBank: false,
+        nameCheck: 'matched',
       });
       assert.deepEqual(await set('2222'), {
         replaced: true,
-        sharedBank: false,
+        nameCheck: 'matched',
       });
       const quote = await businessWithdrawalQuote(db, {
         businessId: shared.businessId,

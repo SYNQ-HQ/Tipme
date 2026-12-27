@@ -904,6 +904,20 @@ test('the bank change email strikes through the old account', () => {
   assert.doesNotMatch(preheaderOf(out.html), /Bank|\d{4}/);
 });
 
+test('the bank change email tells a business’s owners about the 24 hour wait', () => {
+  const out = renderMail(
+    'payout_destination_changed',
+    {
+      ...MAIL_TYPES.payout_destination_changed.sample,
+      businessName: 'The Yellow Chilli',
+    },
+    ctx,
+  );
+  assert.equal(out.subject, 'Your business’s TipMe bank account changed');
+  assert.match(out.text, /Business: The Yellow Chilli\n/);
+  assert.match(out.text, /24 hour wait/);
+});
+
 test('the bank change email names the organisation when it is an organisation’s bank', () => {
   const out = renderMail(
     'payout_destination_changed',

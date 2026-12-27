@@ -20,6 +20,19 @@ const ready = (over = {}) => ({
   ...over,
 });
 
+// The bank's checks (owner, 27 Dec 2026), as the quote names them.
+const wait = (reason, until) => ({
+  state: 'destination_pending',
+  reason,
+  ...(until ? { until } : {}),
+  inReview: false,
+});
+const WAITS = [
+  wait('name_check'),
+  wait('name_changed'),
+  wait('new_bank', '2026-12-28T13:05:00.000Z'),
+];
+
 test('ready: the owner can withdraw up to what the quote allows, to the business’s bank', () => {
   const state = businessMoneyState(ready());
   assert.equal(state.canWithdraw, true);
@@ -67,6 +80,7 @@ test('copy never names the payment provider or implies approval', () => {
     { state: 'paused', reason: 'review', inReview: false },
     { state: 'setup_needed', requirementsDue: [], inReview: false },
     { state: 'destination_pending', inReview: false },
+    ...WAITS,
     null,
   ];
   for (const quote of states) {
@@ -221,4 +235,30 @@ test('no steps once the bank is added, or when no account is needed, or when pau
 test('the steps never name the provider', () => {
   const text = JSON.stringify(businessPayoutSteps('needed', null));
   assert.doesNotMatch(text, /bachs|paystack|flutterwave|bank details/i);
+});
+
+test('a bank that can’t be paid to yet says why, and when or how that ends', () => {
+  const [check, renamed, fresh] = WAITS.map(businessMoneyState);
+  for (const state of [check, renamed, fresh])
+    assert.equal(state.canWithdraw, false);
+  assert.match(check.notice.body, /doesn’t clearly match the business’s name/);
+  assert.equal(check.bankWord, 'Being checked');
+  // Renamed since the check: adding the bank again checks it against the new name.
+  assert.match(renamed.notice.body, /Add the bank account again/);
+  assert.equal(renamed.notice.href, '#business-bank');
+  assert.equal(renamed.bankWord, 'Add it again');
+  // The time comes from the server, on Lagos time.
+  assert.match(fresh.notice.body, /from 28 Dec, 14:05/);
+  assert.match(fresh.notice.body, /support@usetipme\.xyz/);
+  assert.equal(fresh.bankWord, 'From 28 Dec, 14:05');
+});
+
+test('a bank with nothing to wait for keeps its own word', () => {
+  assert.equal(businessMoneyState(ready()).bankWord, null);
+  assert.equal(businessMoneyState(null).bankWord, null);
+  assert.equal(
+    businessMoneyState({ state: 'destination_pending', inReview: false })
+      .bankWord,
+    null,
+  );
 });
