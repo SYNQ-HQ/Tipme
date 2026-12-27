@@ -745,8 +745,10 @@ test('Back from the payment partner’s page, the sheet can be closed or carried
       json: { data: { onboardingUrl: 'https://partner.example/set-up' } },
     });
   });
-  // Their page never opens here, so this one is left as it was: on its way out.
-  await page.route('https://partner.example/**', (route) => route.abort());
+  // No page comes back, so the browser stays on this one, left as it was: on its way out.
+  await page.route('https://partner.example/**', (route) =>
+    route.fulfill({ status: 204 }),
+  );
   await running(page, testInfo);
   await page.goto('/dashboard/giving#details');
   await details(page).getByRole('button', { name: ROW }).click();
