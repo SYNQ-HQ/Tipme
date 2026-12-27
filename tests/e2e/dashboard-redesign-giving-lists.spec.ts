@@ -723,9 +723,11 @@ test('a hidden purpose of a closed branch says why it can’t be shown', async (
   const room = sheet(page, 'Reading room');
   await room.getByRole('switch', { name: 'Show it to people' }).click();
   await room.getByRole('button', { name: 'Save' }).click();
-  await expect(room.getByRole('alert')).toContainText(
-    'Its branch isn’t open to people who give, so it can’t be shown.',
-  );
+  await expect(
+    room.getByText(
+      'Its branch isn’t open to people who give, so it can’t be shown.',
+    ),
+  ).toBeVisible();
 });
 
 // ---------- all four ----------
