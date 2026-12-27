@@ -36,7 +36,6 @@
   - `useGivingPage` has `refresh`, and ignores an answer for an organisation that is no longer open.
 - `#verification` is a page inside the Details part (`givingInside`), so today's mails and notices still lead to it. Once opened it stays in the page, so what was typed is kept. While TipMe is checking it is read again on a live notice, on coming back to it and when the window is looked at again.
 - Send can always be pressed: what is missing is marked beside its own field or paper, by the same rule the API has (`whatIsMissing`).
-- The rest of Details is still today's sections (`HOLDS` in `giving-today.tsx`).
 
 # Earlier handoff: the redesigned Giving, step 4 (27 December 2026)
 
@@ -66,7 +65,6 @@
 
 - Branch `feat/giving-redesign-home`; PR into `dev`, not merged. `components/dashboard-redesign/giving*.ts(x)`, one stylesheet, and the words and rules in `lib/redesign-giving.ts`. With `dashboard_redesign` off, `/dashboard/giving` is today's.
 - A part stays in the page once opened (`hidden`), so typed work and a one-time invitation link survive looking at another part. The address says the organisation (`?org=`) and the part (`#`), and the screen follows both; `useGivingPage().follow` is only for this design.
-- To replace one of today's sections with its new screen: take it out of `HOLDS` (`giving-today.tsx`) or `ELSEWHERE` (`giving.tsx`) and draw it in `Part`.
 - Which checks ran is in the pull request.
 
 # Current handoff: the email maker, part 1 (25 December 2026)
