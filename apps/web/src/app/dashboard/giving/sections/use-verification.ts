@@ -24,7 +24,8 @@ export function useOwnerVerification(
   const [attempt, setAttempt] = useState(0);
   // Send replaces the form with "TipMe is checking": focus follows, so it is heard and not lost.
   const justSent = useRef(false);
-  const sentLine = useRef<HTMLParagraphElement>(null);
+  // Today's is a paragraph, the redesign's a heading.
+  const sentLine = useRef<HTMLParagraphElement & HTMLHeadingElement>(null);
   useEffect(() => {
     if (!justSent.current || view?.state !== 'submitted') return;
     justSent.current = false;
@@ -34,7 +35,8 @@ export function useOwnerVerification(
   useEffect(() => {
     let live = true;
     void loadGivingVerification(organisation.id).then((result) => {
-      if (live) setView(result.ok ? result.data : null);
+      // Read again and failed: what was known stays.
+      if (live) setView((was) => (result.ok ? result.data : (was ?? null)));
     });
     return () => {
       live = false;
@@ -44,11 +46,16 @@ export function useOwnerVerification(
   /** Try again after a failed read. */
   const retry = async () => setAttempt((n) => n + 1);
 
+  // An answer can come after something else about the organisation was saved.
+  const latest = useRef(organisation);
+  useEffect(() => {
+    latest.current = organisation;
+  });
   /** The form was sent: the organisation's verification moves with it, everywhere on the page. */
   const onSent = (next: GivingVerificationView) => {
     justSent.current = true;
     setView(next);
-    onChange({ ...organisation, verification: next.state });
+    onChange({ ...latest.current, verification: next.state });
   };
 
   return { view, setView, retry, sentLine, onSent };

@@ -327,3 +327,33 @@ export async function signOutOfDashboard(page: Page) {
     .getByRole('menuitem', { name: 'Sign out' })
     .click();
 }
+
+/** How well the words of one element stand out from what is painted behind them. */
+export const contrast = (locator: Locator) =>
+  locator.evaluate((node) => {
+    const paint = document.createElement('canvas').getContext('2d', {
+      willReadFrequently: true,
+    })!;
+    const rgba = (colour: string) => {
+      paint.clearRect(0, 0, 1, 1);
+      paint.fillStyle = colour;
+      paint.fillRect(0, 0, 1, 1);
+      return [...paint.getImageData(0, 0, 1, 1).data];
+    };
+    const light = ([r, g, b]: number[]) => {
+      const part = (value: number) => {
+        const s = value / 255;
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * part(r!) + 0.7152 * part(g!) + 0.0722 * part(b!);
+    };
+    let behind = [255, 255, 255];
+    for (let up: Element | null = node; up; up = up.parentElement) {
+      const under = rgba(getComputedStyle(up).backgroundColor);
+      if (under[3]! < 255) continue;
+      behind = under;
+      break;
+    }
+    const [a, b] = [light(rgba(getComputedStyle(node).color)), light(behind)];
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  });

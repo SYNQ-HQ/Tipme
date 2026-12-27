@@ -67,6 +67,10 @@ export function givingPartOf(hash: string): GivingPart | null {
   );
 }
 
+/** The page inside a part that an address opens: sending your details to TipMe, inside Details. */
+export const givingInside = (hash: string): 'check' | null =>
+  hash === '#verification' ? 'check' : null;
+
 /** Said beside the name to everyone but the owner. */
 export const roleLine = (role: GivingRole): string | null =>
   ({

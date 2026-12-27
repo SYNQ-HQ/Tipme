@@ -94,27 +94,43 @@ export function useVerificationForm({
     );
   };
 
+  /** Sent from another tab, or its answer was lost on the way back: show it as sent. */
+  const alreadySent = async (): Promise<boolean> => {
+    const now = await loadGivingVerification(organisation.id);
+    if (!now.ok) return false;
+    if (now.data.state === 'submitted') onSent(now.data);
+    else if (now.data.state === 'approved') onView(now.data);
+    else return false;
+    return true;
+  };
+
   const save = async (): Promise<GivingVerificationView | null> => {
     const result = await saveGivingVerification(
       organisation.id,
       verificationInput(draft),
     );
     if (result.ok) return result.data;
-    refuse(result);
+    if (result.code !== 'GIVING_VERIFICATION_CLOSED' || !(await alreadySent()))
+      refuse(result);
     return null;
   };
 
-  const onSave = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy) return;
+  /** True once saved. */
+  const onSave = async (
+    event?: FormEvent<HTMLFormElement>,
+  ): Promise<boolean> => {
+    event?.preventDefault();
+    if (busy) return false;
     setBusy(true);
     setErrors({});
     setLine(quiet);
     const saved = await save();
     setBusy(false);
-    if (!saved) return;
+    if (!saved) return false;
+    setRereadFailed(false);
     onView(saved);
     setLine({ tone: 'status', text: COPY.saved });
+    return true;
   };
 
   const send = async () => {
@@ -125,9 +141,11 @@ export function useVerificationForm({
     const saved = await save();
     if (!saved) return setBusy(false);
     const result = await submitGivingVerification(organisation.id);
+    const lost = !result.ok && result.code === 'NETWORK';
+    const arrived = lost && (await alreadySent());
     setBusy(false);
     if (result.ok) onSent(result.data);
-    else {
+    else if (!arrived) {
       onView(saved);
       refuse(result);
     }
@@ -139,15 +157,19 @@ export function useVerificationForm({
     if (again.ok) onView(again.data);
   };
 
-  const upload = async (kind: GivingDocumentKind, file: File | undefined) => {
-    if (!file || busy) return;
+  /** True once added. */
+  const upload = async (
+    kind: GivingDocumentKind,
+    file: File | undefined,
+  ): Promise<boolean> => {
+    if (!file || busy) return false;
     const checked = await checkPickedDocument(file);
     if (!checked.ok) {
       setFileErrors((e) => ({
         ...e,
         [kind]: checked.problem === 'type' ? WORDS.wrongType : WORDS.tooBig,
       }));
-      return;
+      return false;
     }
     setFileErrors((e) => ({ ...e, [kind]: '' }));
     setBusy(true);
@@ -170,10 +192,12 @@ export function useVerificationForm({
     });
     if (!sent.ok) {
       setBusy(false);
-      return refuse(sent);
+      refuse(sent);
+      return false;
     }
     setBusy(false);
     setLine(quiet);
+    return true;
   };
 
   /** Each document's hidden file input, kept so its button can open it. */
