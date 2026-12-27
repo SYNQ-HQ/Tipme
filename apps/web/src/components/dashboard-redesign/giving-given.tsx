@@ -1,10 +1,15 @@
 'use client';
-import { useId } from 'react';
-import type { GiftTally, GivingOrganisationDetail } from '@tipme/contracts';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import type {
+  GiftTally,
+  GivingOrganisationDetail,
+  GivingOverview,
+} from '@tipme/contracts';
 import { GIVING_FREE_RANGE_DAYS } from '@tipme/domain';
-import { useGivingOverview } from '@/app/dashboard/giving/overview';
 import { useAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
-import type { PeriodKind } from '@/lib/giving/dashboard-period';
+import { usePanel } from '@/components/dashboard/use-panel';
+import { overviewPath } from '@/lib/giving/dashboard-api';
+import { lagosToday, type PeriodKind } from '@/lib/giving/dashboard-period';
 import { givingPartsFor } from '@/lib/redesign-giving';
 import {
   chartWords,
@@ -13,10 +18,12 @@ import {
   givenRange,
   periodWords,
   shareRows,
+  tooManyDays,
 } from '@/lib/redesign-giving-given';
 import { Chart } from './chart';
 import { Bone, LoadFailedCard, Money } from './parts';
 
+type Period = { from: string; to: string };
 const KINDS: readonly [PeriodKind, string][] = [
   ['week', 'Week'],
   ['month', 'Month'],
@@ -24,15 +31,35 @@ const KINDS: readonly [PeriodKind, string][] = [
   ['custom', 'Dates'],
 ];
 
+/** The Lagos day, looked at again whenever someone comes back to the page. */
+function useLagosToday() {
+  const [today, setToday] = useState(() => lagosToday());
+  useEffect(() => {
+    const look = () => setToday(lagosToday());
+    document.addEventListener('visibilitychange', look);
+    window.addEventListener('focus', look);
+    return () => {
+      document.removeEventListener('visibilitychange', look);
+      window.removeEventListener('focus', look);
+    };
+  }, []);
+  return today;
+}
+
 /** What was given (batch 9, approved 27 Dec 2026): how much, then what for, where and how. */
 export function GivingGiven({
   organisation,
 }: {
   organisation: GivingOrganisationDetail;
 }) {
-  const overview = useGivingOverview(organisation, givenRange);
-  const { today, kind, choose, period, data, error, reload, longRefused } =
-    overview;
+  const today = useLagosToday();
+  const [kind, setKind] = useState<PeriodKind>('month');
+  const [dates, setDates] = useState(() => givenRange('month', today));
+  const [refused, setRefused] = useState(false);
+  const [said, say] = useState('');
+  const period = kind === 'custom' ? dates : givenRange(kind, today);
+  const path = overviewPath(organisation.id, period);
+  const tooMany = <TooMany organisation={organisation} />;
   return (
     <div className="dr-given">
       <div className="dr-seg dr-seg--ground" role="group" aria-label="How long">
@@ -41,51 +68,86 @@ export function GivingGiven({
             key={option}
             type="button"
             aria-pressed={kind === option}
-            onClick={() => choose(option)}
+            onClick={() => {
+              setRefused(false);
+              setKind(option);
+            }}
           >
             {words}
           </button>
         ))}
       </div>
+      <p className="sr-only" role="status">
+        {said}
+      </p>
       {kind === 'custom' && (
         <Dates
-          overview={overview}
-          seesPlan={givingPartsFor(organisation.role).some(
-            ({ id }) => id === 'plan',
-          )}
-        />
+          today={today}
+          shown={dates}
+          onShow={(chosen) => {
+            const no = tooManyDays(organisation.plan, chosen);
+            setRefused(no);
+            if (!no) setDates(chosen);
+          }}
+        >
+          {refused && tooMany}
+        </Dates>
       )}
-      {longRefused ? null : data ? (
-        <Figures
+      {!refused && (
+        <Answer
+          // Its own reads for its own days: never the last ones' total under these words.
+          key={path}
+          path={path}
           organisation={organisation}
-          data={data}
           kind={kind}
           when={periodWords(kind, period, today)}
+          say={say}
+          tooMany={tooMany}
         />
-      ) : error === 'load' ? (
-        <LoadFailedCard onRetry={reload} />
-      ) : (
-        <section className="dr-card dr-bones" role="status">
-          <span className="sr-only">Loading what was given</span>
-          <Bone height={28} width="40%" />
-          <Bone height={54} width="70%" />
-          <Bone height={118} />
-        </section>
       )}
     </div>
   );
 }
 
-type Overview = ReturnType<typeof useGivingOverview>;
+function TooMany({
+  organisation: { plan, role },
+}: {
+  organisation: GivingOrganisationDetail;
+}) {
+  if (plan === 'pro')
+    return (
+      <p className="dr-problem" role="alert">
+        That’s more than 3 years. Choose closer dates.
+      </p>
+    );
+  return (
+    <p className="dr-problem" role="alert">
+      Giving Free shows up to {GIVING_FREE_RANGE_DAYS} days at a time. Choose
+      closer dates
+      {givingPartsFor(role).some(({ id }) => id === 'plan') ? (
+        <>
+          , or <a href="#plan">see the plan</a>.
+        </>
+      ) : (
+        '.'
+      )}
+    </p>
+  );
+}
 
 function Dates({
-  overview: { today, draft, setDraft, showCustom, longRefused },
-  seesPlan,
+  today,
+  shown,
+  onShow,
+  children,
 }: {
-  overview: Overview;
-  seesPlan: boolean;
+  today: string;
+  shown: Period;
+  onShow: (dates: Period) => void;
+  children: ReactNode;
 }) {
   const id = useId();
+  const [draft, setDraft] = useState(shown);
   const field = (name: 'from' | 'to', label: string) => (
     <p>
       <label className="dr-field" htmlFor={`${id}-${name}`}>
@@ -104,26 +166,64 @@ function Dates({
     </p>
   );
   return (
-    <form className="dr-panel dr-given__dates" onSubmit={showCustom}>
+    <form
+      className="dr-panel dr-given__dates"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onShow(draft);
+      }}
+    >
       {field('from', 'From')}
       {field('to', 'To')}
       <button type="submit" className="dr-btn dr-btn--purple">
         Show
       </button>
-      {longRefused && (
-        <p className="dr-problem" role="alert">
-          Giving Free shows up to {GIVING_FREE_RANGE_DAYS} days at a time.
-          Choose closer dates
-          {seesPlan ? (
-            <>
-              , or <a href="#plan">see the plan</a>.
-            </>
-          ) : (
-            '.'
-          )}
-        </p>
-      )}
+      {children}
     </form>
+  );
+}
+
+function Answer({
+  path,
+  organisation,
+  kind,
+  when,
+  say,
+  tooMany,
+}: {
+  path: string;
+  organisation: GivingOrganisationDetail;
+  kind: PeriodKind;
+  when: string;
+  say: (words: string) => void;
+  tooMany: ReactNode;
+}) {
+  const { data, error, failedStatus, reload } = usePanel<GivingOverview>(path);
+  const count = data?.count;
+  useEffect(() => {
+    // The amount is on the screen, where it can be hidden.
+    if (count !== undefined) say(`Given ${when}: ${giftCount(count)}.`);
+  }, [count, when, say]);
+  if (data)
+    return (
+      <Figures
+        organisation={organisation}
+        data={data}
+        kind={kind}
+        when={when}
+      />
+    );
+  // The plan ended while this page was open.
+  if (failedStatus === 409)
+    return <section className="dr-panel dr-given__dates">{tooMany}</section>;
+  if (error) return <LoadFailedCard onRetry={reload} />;
+  return (
+    <section className="dr-card dr-bones" role="status">
+      <span className="sr-only">Loading what was given</span>
+      <Bone height={28} width="40%" />
+      <Bone height={54} width="70%" />
+      <Bone height={118} />
+    </section>
   );
 }
 
@@ -134,7 +234,7 @@ function Figures({
   when,
 }: {
   organisation: GivingOrganisationDetail;
-  data: NonNullable<Overview['data']>;
+  data: GivingOverview;
   kind: PeriodKind;
   when: string;
 }) {
