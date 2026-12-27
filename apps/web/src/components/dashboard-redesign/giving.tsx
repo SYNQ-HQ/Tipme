@@ -40,12 +40,16 @@ import {
   type GivingPart,
 } from '@/lib/redesign-giving';
 import { insideTitle } from '@/lib/redesign-giving-details';
+import { GivingBranches } from './giving-branches';
+import { GivingCats } from './giving-cats';
+import { GivingCodes } from './giving-codes';
 import { GivingDetails } from './giving-details';
 import { GiftSheet, useOpenGift } from './giving-gift';
 import { GiftButton, GivingGifts, seesBranches } from './giving-gifts';
 import { GivingGiven } from './giving-given';
 import { GivingMoney } from './giving-money';
 import { GivingNotices } from './giving-notices';
+import { GivingPeople } from './giving-people';
 import {
   useAnyGifts,
   usePeople,
@@ -624,6 +628,12 @@ function Part({
         {...handles}
       />
     );
+  const list = { organisation, shown, say };
+  if (part === 'cats') return <GivingCats {...list} />;
+  if (part === 'branches')
+    return <GivingBranches {...list} onChange={handles.onChange} />;
+  if (part === 'codes') return <GivingCodes {...list} />;
+  if (part === 'people') return <GivingPeople {...list} />;
   return <GivingToday part={part} {...handles} />;
 }
 

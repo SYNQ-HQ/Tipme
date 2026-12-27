@@ -1,0 +1,137 @@
+/*
+ * What people give to, Branches, Codes and People in the redesigned Giving (batch 10, approved on
+ * the review board, 27 Dec 2026). Behind dashboard_redesign: every rule sits under .dr. The lists are
+ * Settings', the code's card is Business's and the printed pages are its codes'.
+ */
+
+/* ---------- a purpose's picture ---------- */
+.dr .dr-purpose__pic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #ece3ff;
+  color: #6a24e0;
+}
+.dr .dr-purpose__pic svg {
+  width: 22px;
+  height: 22px;
+}
+.dr[data-look='dark'] .dr-purpose__pic {
+  background: #33274d;
+  color: #cdb2ff;
+}
+.dr .dr-purpose__pics {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(44px, 1fr));
+  gap: 6px;
+  min-width: 0;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+.dr .dr-purpose__pics legend {
+  padding: 0;
+}
+.dr .dr-purpose__pics label {
+  position: relative;
+  cursor: pointer;
+}
+.dr .dr-purpose__pics input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.dr .dr-purpose__pics .dr-purpose__pic {
+  width: 100%;
+  height: 46px;
+}
+.dr .dr-purpose__pics input:checked + .dr-purpose__pic {
+  background: #7a32f9;
+  color: #ffffff;
+}
+.dr .dr-purpose__pics input:focus-visible + .dr-purpose__pic {
+  outline: 3px solid currentcolor;
+  outline-offset: 2px;
+}
+.dr .dr-purpose__pics input:checked:focus-visible + .dr-purpose__pic {
+  outline-color: #7a32f9;
+}
+.dr[data-look='dark']
+  .dr-purpose__pics
+  input:checked:focus-visible
+  + .dr-purpose__pic {
+  outline-color: #cdb2ff;
+}
+@media (max-width: 359px) {
+  .dr .dr-purpose__pics {
+    grid-template-columns: repeat(4, minmax(44px, 1fr));
+  }
+}
+
+/* ---------- its order ---------- */
+.dr .dr-setlist .dr-purpose__move {
+  flex: none;
+  background: var(--dr-sheet-tile);
+}
+.dr .dr-setlist .dr-purpose__move:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.dr .dr-purpose__move[data-way='up'] .dps-i {
+  transform: rotate(-90deg);
+}
+.dr .dr-purpose__move[data-way='down'] .dps-i {
+  transform: rotate(90deg);
+}
+
+/* ---------- codes ---------- */
+.dr .dr-purpose__where {
+  max-width: 420px;
+}
+.dr .dr-purpose__where .dr-field {
+  margin-top: 0;
+}
+.dr .dr-purpose__code {
+  max-width: 260px;
+  margin: 14px auto 18px;
+  font-weight: 600;
+  font-size: 15px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.dr .dr-purpose__code > span {
+  display: block;
+  padding: 10px;
+  border-radius: 18px;
+  background: #ffffff;
+}
+.dr .dr-purpose__code svg {
+  display: block;
+  width: 100%;
+}
+.dr .dr-codes .dr-purpose__all {
+  margin-top: 8px;
+}
+
+/* ---------- people ---------- */
+.dr .dr-people__roles label {
+  align-items: flex-start;
+  padding: 8px 0;
+}
+.dr .dr-people__roles input {
+  flex: none;
+}
+.dr .dr-people__roles small {
+  display: block;
+  color: var(--dr-sheet-quiet);
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 1.4;
+}

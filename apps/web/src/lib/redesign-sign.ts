@@ -144,6 +144,33 @@ function write(
   return at.up ? first : first + step * (lines.length - 1);
 }
 
+/** The logo at the top, in the middle; answers where the words under it start. */
+function drawLogo(
+  ctx: Ctx,
+  logo: SignLogo | null,
+  middle: number,
+  width: number,
+  height: number,
+): number {
+  const y = height * 0.075;
+  if (!logo) return y;
+  const side = width * 0.14;
+  const scale = Math.max(side / logo.width, side / logo.height);
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(middle - side / 2, y, side, side, side * 0.27);
+  ctx.clip();
+  ctx.drawImage(
+    logo,
+    middle - (logo.width * scale) / 2,
+    y + (side - logo.height * scale) / 2,
+    logo.width * scale,
+    logo.height * scale,
+  );
+  ctx.restore();
+  return y + side + height * 0.015;
+}
+
 /** A place's sign or table card, in A5's shape. */
 export function drawPlaceSign(
   canvas: HTMLCanvasElement,
@@ -165,24 +192,7 @@ export function drawPlaceSign(
   if (!ctx) return;
   const middle = width / 2;
   const room = width * 0.86;
-  let y = height * 0.075;
-  if (logo) {
-    const side = width * 0.14;
-    const scale = Math.max(side / logo.width, side / logo.height);
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(middle - side / 2, y, side, side, side * 0.27);
-    ctx.clip();
-    ctx.drawImage(
-      logo,
-      middle - (logo.width * scale) / 2,
-      y + (side - logo.height * scale) / 2,
-      logo.width * scale,
-      logo.height * scale,
-    );
-    ctx.restore();
-    y += side + height * 0.015;
-  }
+  const y = drawLogo(ctx, logo, middle, width, height);
   ctx.textAlign = 'center';
   const top = write(ctx, 'Tip your server', {
     x: middle,
@@ -228,6 +238,67 @@ export function drawPlaceSign(
   });
   const from = top + height * 0.025;
   const space = names - width * 0.064 - height * 0.02 - from;
+  const side = Math.min(width * 0.74, space);
+  drawCode(ctx, input.url, middle - side / 2, from + (space - side) / 2, side);
+}
+
+/** An organisation's giving sign or table card, in A5's shape: whose it is, the code, what it is for. */
+export function drawGivingSign(
+  canvas: HTMLCanvasElement,
+  input: {
+    url: string;
+    organisation: string;
+    /** "Yaba, Books", or an invitation to choose. */
+    purpose: string;
+    /** Under it: what to do with the code. */
+    scan: string;
+    logo: SignLogo | null;
+    ink: SignInk;
+    font: string;
+    width: number;
+  },
+): void {
+  const { width, font } = input;
+  const height = Math.round((width * 210) / 148);
+  const ctx = begin(canvas, width, height, input.ink);
+  if (!ctx) return;
+  const middle = width / 2;
+  const room = width * 0.86;
+  const y = drawLogo(ctx, input.logo, middle, width, height);
+  ctx.textAlign = 'center';
+  const top = write(ctx, input.organisation, {
+    x: middle,
+    y: y + width * 0.075,
+    width: room,
+    lines: 2,
+    font,
+    size: width * 0.09,
+    least: width * 0.05,
+    weight: 800,
+  });
+  const foot = height * 0.94;
+  write(ctx, input.scan, {
+    x: middle,
+    y: foot,
+    width: room,
+    lines: 1,
+    font,
+    size: width * 0.05,
+    weight: 600,
+  });
+  const names = write(ctx, input.purpose, {
+    x: middle,
+    y: foot - width * 0.085,
+    width: room,
+    lines: 2,
+    font,
+    size: width * 0.07,
+    least: width * 0.05,
+    weight: 700,
+    up: true,
+  });
+  const from = top + height * 0.025;
+  const space = names - width * 0.07 - height * 0.02 - from;
   const side = Math.min(width * 0.74, space);
   drawCode(ctx, input.url, middle - side / 2, from + (space - side) / 2, side);
 }

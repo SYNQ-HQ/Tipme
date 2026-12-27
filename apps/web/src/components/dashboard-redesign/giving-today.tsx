@@ -10,10 +10,6 @@ import type { GivingPart } from '@/lib/redesign-giving';
 const HOLDS: Partial<
   Record<GivingPart, readonly (keyof typeof SECTION_TITLES)[]>
 > = {
-  cats: ['categories'],
-  branches: ['branches'],
-  codes: ['codes'],
-  people: ['admins'],
   plan: ['plan'],
 };
 

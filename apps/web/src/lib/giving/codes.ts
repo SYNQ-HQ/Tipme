@@ -1,3 +1,4 @@
+import type { GivingIcon } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 
 // TipMe Giving, Task 10 (spec §6.1, §6.4): the codes an organisation prints. Pure, so unit tests load
@@ -10,7 +11,15 @@ export interface GivingCode {
   path: string;
   /** The web's origin, the path and `?src=qr`, so a scan is told from a link (Task 9). */
   url: string;
+  /** The branch it is for; none for the whole organisation's. */
+  branch?: string;
+  /** The category it goes straight to; none where givers choose. */
+  purpose?: string;
+  icon?: GivingIcon;
 }
+
+type Part = { slug: string; name: string };
+type CodeCategory = Part & { branchSlug: string | null; icon?: GivingIcon };
 
 /**
  * One code for the organisation, then one per organisation-wide category; then, per branch, the
@@ -22,25 +31,33 @@ export interface GivingCode {
 export function givingCodes(
   origin: string,
   org: { slug: string; name?: string },
-  branches: { slug: string; name: string }[] | null,
-  categories: { slug: string; name: string; branchSlug: string | null }[],
+  branches: Part[] | null,
+  categories: CodeCategory[],
 ): GivingCode[] {
-  const code = (label: string, ...parts: string[]): GivingCode => {
-    const path = `/give/${[org.slug, ...parts].map(encodeURIComponent).join('/')}`;
-    return { label, path, url: `${origin}${path}?src=qr` };
+  const code = (branch?: Part, category?: CodeCategory): GivingCode => {
+    const parts = [branch, category].filter((part) => part !== undefined);
+    const path = `/give/${[org, ...parts].map(({ slug }) => encodeURIComponent(slug)).join('/')}`;
+    return {
+      label:
+        parts.map(({ name }) => name).join(' · ') || (org.name ?? org.slug),
+      path,
+      url: `${origin}${path}?src=qr`,
+      ...(branch && { branch: branch.name }),
+      ...(category && { purpose: category.name, icon: category.icon }),
+    };
   };
   const everywhere = categories.filter((c) => c.branchSlug === null);
   const codes = [
-    code(org.name ?? org.slug),
-    ...everywhere.map((c) => code(c.name, c.slug)),
+    code(),
+    ...everywhere.map((category) => code(undefined, category)),
   ];
   for (const branch of branches ?? []) {
-    codes.push(code(branch.name, branch.slug));
+    codes.push(code(branch));
     for (const c of [
       ...everywhere,
       ...categories.filter((c) => c.branchSlug === branch.slug),
     ])
-      codes.push(code(`${branch.name} · ${c.name}`, branch.slug, c.slug));
+      codes.push(code(branch, c));
   }
   return codes;
 }
