@@ -14,9 +14,11 @@ import { Banner } from '@/components/dashboard-poster';
 import { useOpsCalm } from '@/components/ops/ops-calm';
 import { useCountUp } from '@/components/dashboard-poster/lower/use-count-up';
 import { ActionOutcome } from '@/components/ops/action-outcome';
+import { useOwnApprovals } from '@/components/ops/approval-actions';
 import { DashboardPreviewEmails } from '@/components/ops/dashboard-preview-emails';
 import { DashboardTrialPeople } from '@/components/ops/dashboard-trial-people';
 import {
+  HoldPill,
   OpsCard,
   PosterHead,
   useSlam,
@@ -27,6 +29,7 @@ import { switchesOn, switchHold } from '@/lib/ops-poster';
 import {
   BotCheckState,
   DisplayCard,
+  OwnApproval,
   useSwitchChange,
   useSwitches,
   who,
@@ -43,6 +46,9 @@ export function PosterSwitches() {
   const root = useRef<HTMLDivElement>(null);
   const { fire, stamp } = useSlam(root);
   const { state, failed, read } = useSwitches();
+  const ownApprovals = useOwnApprovals(
+    state?.switches.map((item) => item.waitingRequestId) ?? [],
+  );
   const [opened, setOpened] = useState<OpsFeatureSwitch['key'] | null>(null);
   const counts = switchesOn(failed ? null : (state?.switches ?? null));
   const openedItem = state?.switches.find((item) => item.key === opened);
@@ -105,6 +111,7 @@ export function PosterSwitches() {
                 key={item.key}
                 item={item}
                 check={state.signInCheck}
+                ownApprovals={ownApprovals}
                 onChanged={read}
                 onSlam={fire}
                 onAsk={setAsking}
@@ -256,6 +263,7 @@ type Ask = {
 function SwitchRow({
   item,
   check,
+  ownApprovals,
   onChanged,
   onSlam,
   onAsk,
@@ -263,6 +271,8 @@ function SwitchRow({
 }: {
   item: OpsFeatureSwitch;
   check: OpsFeatureSwitches['signInCheck'];
+  /** Staging only: the waiting requests this reader may approve themselves. */
+  ownApprovals: ReadonlySet<string>;
   onChanged: () => Promise<void>;
   onSlam: (text: string) => void;
   onAsk: (ask: Ask) => void;
@@ -270,8 +280,10 @@ function SwitchRow({
 }) {
   const hint = useId();
   const hold = switchHold(item);
-  const { outcome, change } = useSwitchChange(item, onChanged, (next) =>
-    onSlam(hold.stamp(next.kind === 'waiting' ? 'waiting' : 'done')),
+  const { outcome, change, approve, approving, refused } = useSwitchChange(
+    item,
+    onChanged,
+    (next) => onSlam(hold.stamp(next.kind === 'waiting' ? 'waiting' : 'done')),
   );
   // Pressed, not held, in the redesigned admin: either way "Are you sure?" opens with today's Why.
   const calm = useOpsCalm();
@@ -344,6 +356,17 @@ function SwitchRow({
         <div className="ops-outcome">
           <ActionOutcome outcome={outcome} />
         </div>
+      )}
+      {item.waitingRequestId && ownApprovals.has(item.waitingRequestId) && (
+        <OwnApproval item={item} refused={refused}>
+          <HoldPill
+            label="Hold to approve it myself"
+            name={`Hold to approve it myself: ${item.label}`}
+            atOnce={`Approve it yourself: turn ${item.label} ${words}, for everyone.`}
+            busy={approving}
+            onDone={() => void approve()}
+          />
+        </OwnApproval>
       )}
     </>
   );

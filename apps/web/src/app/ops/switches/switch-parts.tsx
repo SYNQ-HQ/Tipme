@@ -1,5 +1,12 @@
 'use client';
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import type {
   OpsDisplaySetting,
   OpsFeatureSwitch,
@@ -12,6 +19,11 @@ import {
   outcomeOf,
   type ActionOutcomeState,
 } from '@/components/ops/action-outcome';
+import {
+  approveOwn,
+  OWN_APPROVAL_NOTE,
+  type Said,
+} from '@/components/ops/approval-actions';
 import { ReasonAction } from '@/components/ops/reason-action';
 import { when } from '@/lib/ops-client';
 import { outcomeIsUnknown, refusalWords } from '@/lib/ops-answers';
@@ -99,6 +111,8 @@ export function useSwitchChange(
   onOutcome?: (outcome: ActionOutcomeState) => void,
 ) {
   const [outcome, setOutcome] = useState<ActionOutcomeState | null>(null);
+  const [approving, setApproving] = useState(false);
+  const [refused, setRefused] = useState<Said | null>(null);
   const to = !item.on;
   const words = to ? 'on' : 'off';
 
@@ -123,7 +137,53 @@ export function useSwitchChange(
     return null;
   };
 
-  return { outcome, change };
+  /** Staging only: approves the change waiting on this switch, for the person who asked for it. */
+  const approve = async () => {
+    if (!item.waitingRequestId) return;
+    setApproving(true);
+    const said = await approveOwn(item.waitingRequestId);
+    const done = said.tone === 'success';
+    setRefused(done ? null : said);
+    // Refused: what was sent before isn't the news any more, and the page reads what is true.
+    const next: ActionOutcomeState | null = done
+      ? {
+          kind: 'done',
+          title: said.title,
+          text: `${item.label} is now ${words}.`,
+          actedAlone: false,
+        }
+      : null;
+    setOutcome(next);
+    if (next) onOutcome?.(next);
+    await onChanged();
+    setApproving(false);
+  };
+
+  return { outcome, change, approve, approving, refused };
+}
+
+/** Under a switch whose waiting change its reader may approve: says it is staging, then the button. */
+export function OwnApproval({
+  item,
+  refused,
+  children,
+}: {
+  item: OpsFeatureSwitch;
+  refused: Said | null;
+  /** The button, in the page's own look. */
+  children: ReactNode;
+}) {
+  return (
+    <div className="ops-own-approval" data-testid={`own-approval-${item.key}`}>
+      {refused && (
+        <Slip dense tone="error" title={refused.title}>
+          {refused.text}
+        </Slip>
+      )}
+      <p className="tm-hint">{OWN_APPROVAL_NOTE}</p>
+      {children}
+    </div>
+  );
 }
 
 export const DISPLAY_PATH = '/v1/ops/switches/display';
