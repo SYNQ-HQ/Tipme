@@ -36,6 +36,10 @@ const file = (filePath) => ({ type: 'sourceFile', filePath });
 
 config.resolver.resolveRequest = (context, name, platform) => {
   if (STAND_INS[name]) return file(STAND_INS[name]);
+  if (name.startsWith('~/')) {
+    const found = find(path.join(__dirname, 'src', name.slice(2)));
+    if (found) return file(found);
+  }
   if (name.startsWith('@web/')) {
     const found = find(path.join(web, name.slice(5)));
     if (found) return file(found);

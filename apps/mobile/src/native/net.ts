@@ -1,5 +1,5 @@
 import { fetch as streamingFetch } from 'expo/fetch';
-import { demoAnswer } from '~/demo/answer';
+import { demoAnswer } from '~/demo';
 import { demoOn } from '~/demo/mode';
 import { API_ORIGIN, DEMO_ORIGIN, WEB_ORIGIN } from './config';
 

@@ -40,7 +40,8 @@ const config: ExpoConfig = {
     predictiveBackGestureEnabled: true,
   },
   plugins: [
-    'expo-router',
+    // No address of Expo's own: the app stands in the website's (src/native/window.ts).
+    ['expo-router', { origin: false }],
     'expo-font',
     'expo-sqlite',
     'expo-sharing',
@@ -63,7 +64,8 @@ const config: ExpoConfig = {
       },
     ],
   ],
-  experiments: { typedRoutes: false },
+  // tsconfig's paths are for types only; metro.config.js finds the files.
+  experiments: { typedRoutes: false, tsconfigPaths: false },
   extra: { api, web },
 };
 
