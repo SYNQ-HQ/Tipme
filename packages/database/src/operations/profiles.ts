@@ -1082,6 +1082,8 @@ export function publicProfile(
     requiredAccount?: TipReadiness['requiredAccount'];
     /** You collect: the mode a quote would fix now; a collect recipient needs no account of their own. */
     modeOf?: TipReadiness['modeOf'];
+    /** TipMe's fee to say beside the Tip button, or null for none (`refundFeeBps`). */
+    refundFeeBps?: (profileId: string) => Promise<number | null>;
     /** False while ADULT_PLATFORM_LINKS is off: OnlyFans and Fansly links don't show. */
     adultLinks?: boolean;
     /** True while SUPPORTER_RECOGNITION is on: a Pro page then offers the recognition tick box. */
@@ -1116,6 +1118,9 @@ export function publicProfile(
     });
     const celebration = await publicCelebration(db, profile.id);
     const acceptingTips = await readyForNewTips(db, profile.id, options);
+    const refundFeeBps = acceptingTips
+      ? await options.refundFeeBps?.(profile.id)
+      : null;
     const studio = options.studio
       ? await publicStudioFor(db, studioPageFacts(profile))
       : undefined;
@@ -1135,6 +1140,7 @@ export function publicProfile(
       ...(celebration ? { celebration } : {}),
       tipAmounts: tipAmountsOf(profile),
       acceptingTips,
+      ...(refundFeeBps ? { refundFeeBps } : {}),
       cover: resolveCover({
         ...profile,
         ...(profile.coverPath ? await coverWidthsOf(db, profile.id) : {}),

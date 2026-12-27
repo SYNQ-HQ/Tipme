@@ -192,9 +192,12 @@ test('API: responses carry no display name, bio, phone, email or links', async (
     'displayName',
     'handle',
     'plan',
+    'refundFeeBps',
     'tipAmounts',
     'tippingOpen',
   ]);
+  // This copy pays on the partner's page, so the form says what TipMe keeps of a refund.
+  assert.equal(staff.profile.refundFeeBps, 500);
   const staffText = JSON.stringify(staff);
   for (const secret of [
     'Barista',

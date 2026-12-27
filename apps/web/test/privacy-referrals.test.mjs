@@ -26,6 +26,14 @@ test('the privacy page has a section on referral links', () => {
     assert.match(section, fact);
 });
 
+test('where the link asks first, the page says so, and where it doesn’t, it doesn’t claim to', () => {
+  assert.match(
+    section,
+    /linkAsks \? 'If you open a TipMe referral link, TipMe asks if it can remember it\. If you say no, nothing is saved\. If you say yes, TipMe saves' : 'If you open a TipMe referral link, TipMe saves'/,
+  );
+  assert.match(page, /linkAsks = await getPublicRedesignOn\(\)/);
+});
+
 test('the cookie is said to hold the code, when it was first opened and a signature', () => {
   assert.match(
     section,

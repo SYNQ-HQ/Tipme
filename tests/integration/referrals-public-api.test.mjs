@@ -115,6 +115,59 @@ test('config reports deviceMatch from the switch', async () => {
   assert.deepEqual(await response.json(), { data: { deviceMatch: true } });
 });
 
+// Approved 27 Dec 2026 (board batch 16): the link asks first, so the page must know what is saved.
+test('config says a link is saved, and until when, only for a valid cookie', async () => {
+  await setSwitches(true, false);
+  const link = await newCode();
+  const seen = Date.now() - 3 * 86_400_000;
+  const saved = async (cookie) =>
+    (await (await get('/v1/referrals/config', cookie ? { cookie } : {})).json())
+      .data.savedUntil;
+  assert.equal(
+    await saved(cookieFor(link.code, seen)),
+    new Date(seen + 30 * 86_400_000).toISOString(),
+  );
+  assert.equal(await saved(null), undefined);
+  assert.equal(await saved('tipme_ref=made.up'), undefined);
+  assert.equal(
+    await saved(cookieFor(link.code, Date.now() - 31 * 86_400_000)),
+    undefined,
+  );
+});
+
+test('forget clears the cookie and this device’s marks, and nobody else’s', async () => {
+  await setSwitches(true, true);
+  const link = await newCode();
+  await post('/v1/referrals/visit', { code: link.code, signals: SIGNALS(71) });
+  await post('/v1/referrals/visit', { code: link.code, signals: SIGNALS(72) });
+  assert.equal(await marksFor(link.id), 2);
+  const response = await post(
+    '/v1/referrals/forget',
+    { signals: SIGNALS(71) },
+    cookieFor(link.code),
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { data: { ok: true } });
+  assert.match(refCookie(response), /^tipme_ref=;.*Expires=Thu, 01 Jan 1970/);
+  assert.equal(await marksFor(link.id), 1);
+  const pending = await post('/v1/referrals/pending', { signals: SIGNALS(71) });
+  assert.deepEqual(await pending.json(), { data: { code: null } });
+});
+
+test('forget needs the CSRF header, and works with device matching off', async () => {
+  await setSwitches(true, false);
+  const link = await newCode();
+  const bare = await fetch(`${stack.api}/v1/referrals/forget`, {
+    method: 'POST',
+    headers: { origin: WEB, 'content-type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(bare.status, 403);
+  const response = await post('/v1/referrals/forget', {}, cookieFor(link.code));
+  assert.equal(response.status, 200);
+  assert.match(refCookie(response), /^tipme_ref=;/);
+});
+
 test('the link with navigate/document headers sets a signed 30-day cookie and redirects', async () => {
   await setSwitches(true, false);
   const link = await newCode();

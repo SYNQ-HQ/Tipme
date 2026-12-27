@@ -307,6 +307,11 @@ export interface TipPaymentView {
   amountMinor: string;
   appFee?: { appName: string; feeMinor: string };
   totalMinor: string;
+  /**
+   * What TipMe keeps if this tip is refunded: its fee on the tip, fixed by the quote. The supporter
+   * gets back `amountMinor` minus this. Absent when no fee is taken.
+   */
+  refundFeeMinor?: string;
   supporterLabel: string | null;
   /** The ways to pay this amount, in order. */
   methods: ('card' | 'bank_transfer')[];

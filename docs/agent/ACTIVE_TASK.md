@@ -1,3 +1,11 @@
+# Current task: an invite link asks before it is remembered (27 December 2026)
+
+- Branch `feat/invite-link-asks` from `dev`; one PR into `dev`, not merged. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration.
+
+# Current task: what a refund gives back, said before paying (27 December 2026)
+
+- Branch `feat/refund-line` from `dev`; one PR into `dev`, not merged. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration, no money rule.
+
 # Current task: the website, the tip card and the admin, redesigned (27 December 2026)
 
 - The owner asked for these to be built and drawn in one long session and kept for review: three pull requests into `dev`, none merged, deployed or switched on without them.

@@ -157,7 +157,9 @@ test('an invite link shows its code; without one the field opens on a press', as
   await expect(page.getByLabel('Invite code')).toBeFocused();
   await expectAccessible(page);
 
+  // The link asks first, and saves nothing until Yes.
   await page.goto(`/r/${code}`);
+  await page.getByRole('button', { name: 'Yes, remember it' }).click();
   await page.waitForURL((url) => url.pathname === '/');
   await page.goto('/sign-up?handle=somebody');
   await expect(page.getByText(`Invite code: ${code}`)).toBeVisible();

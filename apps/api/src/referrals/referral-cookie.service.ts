@@ -4,6 +4,7 @@ import { findLiveCode } from '@tipme/database';
 import type { Request, Response } from 'express';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import {
+  clearReferralCookie,
   readCookie,
   REFERRAL_COOKIE,
   setReferralCookie,
@@ -45,6 +46,11 @@ export class ReferralCookies {
         firstSeenMs: Date.now(),
       }),
     );
+  }
+
+  /** Takes the cookie away, whatever it holds. */
+  clear(response: Response): void {
+    clearReferralCookie(response, this.config);
   }
 
   /** Sets the cookie for a live code; an unknown or switched-off code sets nothing. */

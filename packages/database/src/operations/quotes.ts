@@ -366,6 +366,59 @@ export function findQuoteCharge(
 }
 
 /**
+ * TipMe's fee on a tip to this page if it were quoted now, in basis points; null when none would be
+ * taken. The quote's own rules (waiver, fee-free credits, plan or custom rate), read and never
+ * written or reserved, so a public page can say it before an amount is chosen.
+ */
+export function tipFeeBpsNow(
+  db: Database,
+  input: { profileId: string; activeProvider: string; now?: Date },
+): Promise<number | null> {
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      const now = input.now ?? new Date();
+      const [page] = await tx
+        .select({
+          plan: profiles.plan,
+          customFeeBps: profiles.customFeeBps,
+          credits: feeFreeCredits.remaining,
+        })
+        .from(profiles)
+        .leftJoin(feeFreeCredits, eq(feeFreeCredits.profileId, profiles.id))
+        .where(eq(profiles.id, input.profileId));
+      if (!page) return null;
+      const { bps } = planShareBps(
+        page.plan === 'pro' ? 'pro' : 'free',
+        page.customFeeBps === null ? null : BigInt(page.customFeeBps),
+        await planFeeRatesInForce(tx, now),
+      );
+      if (bps === 0n) return null;
+      const waiver = await feeWaiverFor(tx, {
+        owner: { profileId: input.profileId },
+        fee: 'tip',
+        now,
+      });
+      if (
+        waiver.payer === 'tipme' &&
+        waiver.ruleId !== null &&
+        !(await tipWaiversPausedNow(tx, input.activeProvider))
+      )
+        return null;
+      const credits = page.credits ?? 0;
+      if (credits > 0) {
+        const open = await openFeeFreeQuotes(
+          tx,
+          input.profileId,
+          now.getTime(),
+        );
+        if (credits > open.count) return null;
+      }
+      return Number(bps);
+    }),
+  );
+}
+
+/**
  * Fee-free quotes still open (not expired, not paid, not failed): each holds a credit. A waived
  * quote (W7) holds none.
  */

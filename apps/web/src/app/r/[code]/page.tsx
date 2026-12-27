@@ -3,11 +3,11 @@ import { Suspense, type ReactNode } from 'react';
 import { safeNextPath } from '@tipme/contracts';
 import { HeartButton } from '@/components/dashboard-redesign/heart-button';
 import { PubFrame } from '@/components/pub/pub-frame';
-import { pubButton } from '@/components/pub/pub-parts';
 import { AccountPosterFrame } from '@/components/account-poster/account-poster';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { referralLinkThrough } from '@/lib/referral-flow';
+import { ReferralAsk } from './referral-ask';
 import { ReferralVisit } from './referral-visit';
 
 export const metadata: Metadata = {
@@ -26,6 +26,7 @@ const API_ORIGIN =
  * and footer stepping aside) is shown, and the page is the same for every code. Without
  * JavaScript a meta refresh sends the browser through the API's own link, which sets the cookie
  * and redirects; with it, the page uses that same link when the visit could not be confirmed.
+ * The redesigned page asks first and saves nothing before Yes (ReferralAsk; owner, 27 Dec 2026).
  */
 type Params = Promise<{ code: string }>;
 type Query = Promise<{ next?: string | string[] }>;
@@ -64,27 +65,20 @@ function PosterStage({ children }: { children?: ReactNode }) {
 }
 
 /**
- * The same, redesigned (approved on the review board, 25 Dec 2026): a welcome, with the heart. The
- * same for every code, so it never says whether one is real.
+ * The same, redesigned (approved on the review board, 25 and 27 Dec 2026): a welcome, with the
+ * heart, then the question (ReferralAsk). Until the address is read, the welcome alone.
  */
 function RedesignStage({ children }: { children?: ReactNode }) {
   return (
-    <PubFrame tone="join" label="referral" bare>
-      <div className="pub-hello">
-        <HeartButton mood="glad" />
-        <div role="status">
-          <h1>Welcome to TipMe</h1>
-          <p>
-            Come on in{' '}
-            <span className="pub-dots" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
-          </p>
+    <PubFrame tone="join" label="referral">
+      {children ?? (
+        <div className="pub-hello">
+          <HeartButton mood="glad" />
+          <div role="status">
+            <h1>Welcome to TipMe</h1>
+          </div>
         </div>
-        {children}
-      </div>
+      )}
     </PubFrame>
   );
 }
@@ -106,14 +100,17 @@ async function LinkBody({
   const next = safeNextPath(typeof asked === 'string' ? asked : null);
   const through = referralLinkThrough(API_ORIGIN, code, next);
   const Frame = STAGES[look];
+  if (look === 'redesign')
+    return (
+      <Frame>
+        <ReferralAsk code={code} next={next} through={through} />
+      </Frame>
+    );
   return (
     <Frame>
       <noscript>
         <meta httpEquiv="refresh" content={`0;url=${through}`} />
-        <a
-          className={look === 'redesign' ? pubButton() : 'referral-visit__link'}
-          href={through}
-        >
+        <a className="referral-visit__link" href={through}>
           Continue to TipMe
         </a>
       </noscript>
@@ -129,7 +126,8 @@ export const instant = false;
 /**
  * The poster hand-off while the dashboard_poster switch is on, or for a person on the preview list
  * who chose it; today's otherwise, and on a failed read (getGivePosterOn, as /give). The redesign
- * comes first while its own public_redesign switch is on. The visit, the device script, the cookie link and the move on are the same in all (ReferralVisit).
+ * comes first while its own public_redesign switch is on, and asks before the visit; the other two
+ * make it by themselves, as before (ReferralVisit).
  */
 export default async function ReferralLinkPage({
   params,
