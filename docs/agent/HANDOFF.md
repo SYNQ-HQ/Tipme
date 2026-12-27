@@ -3,6 +3,12 @@
 - Branch `fix/closed-account-card` from `dev`; one PR into `dev`. Closing an account left `pro_auto_renew` on, so the saved card was charged for the next month of Pro. `deleteAccount` now deletes the row, and the renewal sweep skips a closed page, which covers accounts closed before this.
 - Business Pro was already safe: a card is charged only while its owner is still an open owner.
 
+# Earlier handoff: deleting old data (27 December 2026)
+
+- Branch `feat/data-deletion` from `dev`; one draft PR into `dev`. Two switches, off everywhere until a lawyer answers: `delete_closed_notes` and `delete_expired_records`. No migration.
+- `packages/database/src/operations/record-retention.ts` does the deleting, `packages/domain/src/record-retention.ts` holds the periods, `apps/worker/src/handlers/record-retention.ts` reads the switches on the 01:00 Lagos job. `deleteAccount` takes `deleteNotes`; the API passes the switch.
+- The ledger and status history refuse changes, so a payment past its time loses its names and partner references and keeps its amount.
+
 # Earlier handoff: the website's other pages (27 December 2026)
 
 - Branch `feat/site-pages-redesign` from `dev`; one PR into `dev`. `components/site/*`: the frame, menu and footer are Home's own, the pages are new, and every rule in `site.css` sits under `.lp.st`. Each page asks `getPublicRedesignOn()` and draws today's page otherwise.

@@ -268,6 +268,27 @@ one.
   "Ideas for a first tip" invites them.
 - **The username isn't held.** If someone takes it first, sign-up says so and they pick another.
 
+#### Deleting old data (27 Dec 2026)
+
+Two switches, neither money, both off by default with no variable. **Leave both off until a lawyer has confirmed the
+periods.** Nothing brings deleted data back except a backup, so turning either on takes a second person; turning it off
+takes one and stops the next run. The worker runs them last on the 01:00 Lagos analytics job.
+
+- **`delete_closed_notes`**: closing an account deletes the notes supporters sent with its tips, and each night the notes
+  of accounts closed earlier (the first night after turning it on clears all of those). A developer's checkout loses its
+  copy too. A note stays while its tip has an undecided dispute or refund, or an open issue names the tip.
+- **`delete_expired_records`**, two parts:
+  - Five years after an account closes: its bank rows, bank-name reviews and partner accounts. Its withdrawals stay and
+    name no bank. An account with money still moving is left whole.
+  - From 1 January, eight calendar years on (a 2026 payment: 1 January 2034): supporters' names, dispute evidence, staff's
+    refund reasons and the partner's references go from tips, withdrawals, refunds and Pro payments, whether or not the
+    account is still open. Amounts, dates and results stay. Anything unfinished is left whole.
+
+What can't be deleted: the ledger, the status history and partner events nobody could match refuse every change
+(`0001_invariants.sql`, `0007_unmatched_events_append_only.sql`). They name tips and withdrawals by id, never a person.
+Not covered: a business's or an organisation's own bank, and gifts (Giving has its own periods in the privacy register).
+The log lines are `retention.closed_notes` and `retention.expired_records`, with counts only.
+
 #### Withdrawal PIN (24 Dec 2026)
 
 `withdrawal_pin` (money, off by default, no variable) makes a person enter a 4-digit PIN on each withdrawal of

@@ -91,6 +91,9 @@ export const FEATURE_SWITCHES = [
   'business_free_limits',
   // The four automatic emails for people getting started (owner-approved, 26 Dec 2026). Off everywhere.
   'getting_started_emails',
+  // Deleting old data (owner, 27 Dec 2026). Off everywhere until a lawyer has answered.
+  'delete_closed_notes',
+  'delete_expired_records',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -102,7 +105,8 @@ export interface FeatureSwitchEntry {
   money: boolean;
   /**
    * Moves no money, but a change is that same serious action, because everyone sees it at once
-   * (public_redesign) or it mails people by itself (getting_started_emails). Never set with `money`, which already asks. Turning off: see `closesAlone`.
+   * (public_redesign), it mails people by itself (getting_started_emails), or it deletes for good
+   * (delete_closed_notes, delete_expired_records). Never set with `money`, which already asks. Turning off: see `closesAlone`.
    */
   secondPerson?: true;
   /**
@@ -457,6 +461,27 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
       'TipMe emails people by itself: finish your page, share it, ideas for a first tip, and what to do after it. Each goes to a person once, only if they haven’t done it, at most one a week, and only if the moment was in the last 10 days, so older accounts aren’t emailed. They use the announcements’ daily limit. Off, none is sent.',
     // It mails people with nobody pressing send, so turning it on takes a second person, as an
     // announcement does; off is one person's.
+    money: false,
+    secondPerson: true,
+    closesAlone: true,
+    default: false,
+    env: null,
+  },
+  delete_closed_notes: {
+    label: 'Delete notes when an account closes',
+    description:
+      'When a person closes their account, the notes supporters sent with their tips are deleted, and each night the notes left by accounts closed earlier. A note stays while its tip is disputed or staff are looking at a report about it. Tips and amounts stay. Deleting can’t be undone. Wait for the lawyer’s answer before turning this on.',
+    // Nothing brings the notes back, so on takes a second person; stopping is one person's.
+    money: false,
+    secondPerson: true,
+    closesAlone: true,
+    default: false,
+    env: null,
+  },
+  delete_expired_records: {
+    label: 'Delete records when their time is up',
+    description:
+      'Each night, two things. Five years after a person closes their account, their bank details and identity checks are deleted. Six years after the tax year a payment belongs to, supporters’ names and our payment partner’s references are removed from it. Amounts, dates and results stay. Deleting can’t be undone. Wait for the lawyer’s answer before turning this on.',
     money: false,
     secondPerson: true,
     closesAlone: true,

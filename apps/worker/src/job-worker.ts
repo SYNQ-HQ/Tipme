@@ -155,6 +155,7 @@ import { handleWithdrawalsSwitchChanged } from './handlers/withdrawals-switch.js
 import { handleGivingWeekly } from './handlers/giving-weekly.js';
 import { handleReferralNotices } from './handlers/referral-notices.js';
 import { handleGivingRetention } from './handlers/giving-retention.js';
+import { handleRecordRetention } from './handlers/record-retention.js';
 import { handleGivingGifts } from './handlers/giving-gifts.js';
 import { handleUsernameTakeBacks } from './handlers/username-take-backs.js';
 import {
@@ -1311,6 +1312,13 @@ export async function startJobWorker(
               sealing,
               now: () => now,
               referralsOn,
+              log: (entry) => logger.info(entry),
+            });
+            // Old notes and records (27 Dec 2026), last: each half only while its own switch is on.
+            await handleRecordRetention({
+              db: database.db,
+              now: () => now,
+              switchOn: (key) => featureOn(database.db, key),
               log: (entry) => logger.info(entry),
             });
             logger.info({
