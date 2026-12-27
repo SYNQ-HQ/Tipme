@@ -426,7 +426,7 @@ test('what was typed is still there after looking at Details or another part @mo
   await field.fill('Bright Steps Foundation');
   await at.getByRole('link', { name: 'Details', exact: true }).first().click();
   await expect(field).toBeHidden();
-  await expect(at.locator('#profile')).toBeVisible();
+  await expect(at.getByLabel('About, if you like')).toBeVisible();
   await page.evaluate(() => (location.hash = '#gifts'));
   await expect(at.getByRole('region', { name: 'Gifts' })).toBeVisible();
   await page.goBack();

@@ -7,6 +7,7 @@ import {
   type PickerOutcome,
 } from '@/components/image-picker/image-picker';
 import { usePrivateLogo } from '@/lib/business/logo';
+import { keepTyped } from '@/lib/keep-typed';
 import { PHOTO_LIMIT_BYTES, photoErrors } from '@/lib/photo-errors';
 import { shrinkPhoto } from '@/lib/shrink-photo';
 import {
@@ -85,17 +86,20 @@ export function useGivingProfile({ organisation, onChange }: SectionProps) {
     text: '',
   });
   const [busy, setBusy] = useState(false);
-  // A newer organisation from the page (a save here or elsewhere) resets the fields to it.
+  // A newer organisation from the page (a logo, a switch, a save) updates what isn't being typed.
   const [shown, setShown] = useState(organisation);
   if (shown !== organisation) {
     setShown(organisation);
-    setDraft(draftOf(organisation));
+    setDraft((typed) =>
+      keepTyped(typed, draftOf(shown), draftOf(organisation)),
+    );
   }
   const host = typeof window === 'undefined' ? '' : window.location.host;
 
-  const save = async (event: FormEvent<HTMLFormElement>) => {
+  /** Answers whether it saved. */
+  const save = async (event: FormEvent<HTMLFormElement>): Promise<boolean> => {
     event.preventDefault();
-    if (busy) return;
+    if (busy) return false;
     setBusy(true);
     setErrors({});
     setLine({ tone: 'status', text: '' });
@@ -114,12 +118,15 @@ export function useGivingProfile({ organisation, onChange }: SectionProps) {
     setBusy(false);
     if (result.ok) {
       onChange(result.data);
+      // As it was saved (trimmed), unless it was typed in again meanwhile.
+      setDraft((typed) => keepTyped(typed, draft, draftOf(result.data)));
       setLine({ tone: 'status', text: COPY.saved });
-      return;
+      return true;
     }
     const told = refusalOf(result, COPY.fields);
     setErrors(told.fields);
     if (told.form) setLine({ tone: 'error', text: told.form });
+    return false;
   };
 
   return {

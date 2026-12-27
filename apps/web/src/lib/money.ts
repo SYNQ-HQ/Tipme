@@ -1,4 +1,4 @@
-import { formatDemoAmount, formatNaira } from './demo-amount';
+import { formatDemoAmount, formatNaira } from './demo-amount.ts';
 
 /** Naira from the API's decimal strings of minor units: ₦1,800. The one format recipients see. */
 export const naira = formatNaira;

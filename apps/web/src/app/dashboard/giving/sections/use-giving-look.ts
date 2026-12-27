@@ -69,7 +69,8 @@ export function useGivingLook({ organisation, onChange }: SectionProps) {
     };
   }, [organisation.id]);
 
-  const save = async () => {
+  /** Answers whether it saved. */
+  const save = async (): Promise<boolean> => {
     setBusy(true);
     setLine({ tone: 'status', text: '' });
     const result = await updateGivingLook(organisation.id, choice);
@@ -78,6 +79,7 @@ export function useGivingLook({ organisation, onChange }: SectionProps) {
       onChange(result.data);
       setLine({ tone: 'status', text: COPY.saved });
     } else setLine({ tone: 'error', text: refusalOf(result).form });
+    return result.ok;
   };
 
   return {
