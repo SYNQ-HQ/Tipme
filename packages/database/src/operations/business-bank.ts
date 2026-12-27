@@ -214,57 +214,64 @@ export type BusinessBankBlock = {
 };
 
 /**
- * Whether withdrawals to the business's current bank at `provider` must wait: its name is with staff,
- * the business was renamed since the check, or it replaced another bank less than 24 hours ago. Null
- * when nothing here holds it. A bank saved before the check existed has none (`name_check` null) and
- * keeps working; the next save checks it. The first bank is never held, nor one that replaced a bank
- * refused by our partner or by staff.
+ * Whether withdrawals to the business's current bank at `provider` must wait: the business was renamed
+ * since its name was checked, the name is with staff, or it took another bank's place less than 24
+ * hours ago. Null when nothing here holds it. A bank saved before the check existed has none
+ * (`name_check` null) and keeps working; the next save checks it. The first bank is never held, nor one
+ * that replaced a bank refused by our partner or by staff.
  */
 export async function businessBankBlock(
   db: Database | Tx,
   input: { businessId: string; provider: string; now: Date },
 ): Promise<BusinessBankBlock | null> {
-  const [bank] = await db
+  const rows = await db
     .select({
+      provider: payoutDestinations.provider,
+      bankCode: payoutDestinations.bankCode,
+      last4: payoutDestinations.accountLast4,
       nameCheck: payoutDestinations.nameCheck,
       nameDigest: payoutDestinations.nameDigest,
       createdAt: payoutDestinations.createdAt,
+      replacedAt: payoutDestinations.replacedAt,
       name: businesses.name,
     })
     .from(payoutDestinations)
     .innerJoin(businesses, eq(businesses.id, payoutDestinations.businessId))
     .where(
       and(
-        currentBanksOf(input.businessId),
-        eq(payoutDestinations.provider, input.provider),
+        eq(payoutDestinations.businessId, input.businessId),
+        // Our partner's or staff's refusal: nothing was ever paid to it.
+        ne(payoutDestinations.status, 'rejected'),
       ),
-    )
-    .limit(1);
+    );
+  const bank = rows.find(
+    (row) => row.replacedAt === null && row.provider === input.provider,
+  );
   if (!bank) return null;
-  if (bank.nameCheck === 'review')
-    return { state: 'destination_pending', reason: 'name_check' };
+  // Before the review: staff can't approve a bank checked against a name the business no longer has.
   if (
     bank.nameCheck !== null &&
     bank.nameDigest !== registeredNameDigest(bank.name)
   )
     return { state: 'destination_pending', reason: 'name_changed' };
-  const until = new Date(
-    bank.createdAt.getTime() + BUSINESS_BANK_CHANGE_HOLD_MS,
+  if (bank.nameCheck === 'review')
+    return { state: 'destination_pending', reason: 'name_check' };
+  const same = (row: (typeof rows)[number]) =>
+    row.bankCode === bank.bankCode && row.last4 === bank.last4;
+  // The bank may be in use at another provider already: saving it here too changes nothing.
+  const since = Math.min(
+    ...rows
+      .filter((row) => row.replacedAt === null && same(row))
+      .map((row) => row.createdAt.getTime()),
   );
+  const until = new Date(since + BUSINESS_BANK_CHANGE_HOLD_MS);
   if (until <= input.now) return null;
-  const [before] = await db
-    .select({ id: payoutDestinations.id })
-    .from(payoutDestinations)
-    .where(
-      and(
-        eq(payoutDestinations.businessId, input.businessId),
-        eq(payoutDestinations.provider, input.provider),
-        isNotNull(payoutDestinations.replacedAt),
-        ne(payoutDestinations.status, 'rejected'),
-      ),
-    )
-    .limit(1);
-  return before
+  // Another bank at any provider counts, so a first save at a newly chosen one is a change too.
+  const changed = rows.some(
+    (row) =>
+      !same(row) || (row.replacedAt !== null && row.provider === bank.provider),
+  );
+  return changed
     ? {
         state: 'destination_pending',
         reason: 'new_bank',

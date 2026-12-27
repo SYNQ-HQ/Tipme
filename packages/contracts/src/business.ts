@@ -85,7 +85,7 @@ export const BUSINESS_NOTIFICATION_KINDS = [
 export const BUSINESS_BANK_NOTICES = {
   approved: (businessName: string) => ({
     title: `${businessName}’s bank account is approved`,
-    body: 'The business can be paid to it. A bank account you just changed still waits out its 24 hours.',
+    body: 'We’ve checked the name on it. A bank account you just changed still waits out its 24 hours.',
   }),
   refused: (businessName: string) => ({
     title: `${businessName}’s bank account wasn’t approved`,

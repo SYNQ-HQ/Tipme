@@ -3,7 +3,10 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import * as ops from '../../packages/database/dist/index.js';
-import { seedBusiness } from '../../packages/database/test/integration/business-fixtures.mjs';
+import {
+  seedBusiness,
+  seedManager,
+} from '../../packages/database/test/integration/business-fixtures.mjs';
 import { newTotpSecret, totpAt } from '../../packages/domain/dist/index.js';
 import {
   MAIL_SEAL_KEY,
@@ -363,6 +366,25 @@ test("approving a business's bank asks a second person", async () => {
     },
   });
   assert.equal(await status(reviewId), 'approved');
+});
+
+test("one of the business's own managers can't ask to approve its bank", async () => {
+  const { businessId, reviewId } = await businessReview();
+  await person();
+  const cookie = await staffWith(['bank_names.review']);
+  const [{ user_id: userId }] = await q(
+    `SELECT user_id FROM ops_sessions ORDER BY created_at DESC LIMIT 1`,
+  );
+  await seedManager(database, { businessId, userId });
+  const response = await call(
+    'POST',
+    `${BUSINESS}/${reviewId}/approve`,
+    cookie,
+    { reason: REASON },
+  );
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error.code, 'APPROVAL_SUBJECT');
+  assert.equal(await status(reviewId), 'open');
 });
 
 test("refusing a business's bank needs the permission, a reason and a fresh code", async () => {

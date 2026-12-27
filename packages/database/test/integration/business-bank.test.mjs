@@ -13,6 +13,7 @@ import {
   recordProviderEvent,
   refuseBusinessBankNameReview,
   requestBusinessWithdrawal,
+  resolveIssue,
   setBusinessBank,
   updateBusiness,
 } from '../../dist/index.js';
@@ -432,6 +433,97 @@ test("a business's bank: name check and 24 hours after a change", async (t) => {
       });
       await save(businessId, { bankAccountName: 'FUNKE ADEYEMI' });
       assert.equal((await quoteOf(businessId)).state, 'ready');
+    },
+  );
+
+  await t.test(
+    'renamed while its bank is with staff, a business is told to add the bank again',
+    async () => {
+      const { businessId } = await funded();
+      await save(businessId, { bankAccountName: 'FUNKE ADEYEMI' });
+      await q(`UPDATE businesses SET name = 'Mama Put' WHERE id = $1`, [
+        businessId,
+      ]);
+      // Staff can no longer approve it, so "we're checking it" would never end.
+      assert.deepEqual(await quoteOf(businessId), {
+        state: 'destination_pending',
+        reason: 'name_changed',
+      });
+    },
+  );
+
+  await t.test(
+    'a different bank waits 24 hours even where another provider is first given one',
+    async () => {
+      const { businessId } = await funded();
+      const weekAgo = new Date(Date.now() - 7 * 24 * HOUR);
+      await save(businessId, { provider: 'bachs', now: weekAgo });
+      // The pretend provider has no bank yet: this is its first, and a change all the same.
+      const changeId = randomUUID();
+      const other = { destinationRef: 'dest_two', last4: '4321', changeId };
+      await save(businessId, other);
+      const quote = await quoteOf(businessId);
+      assert.equal(quote.state, 'destination_pending');
+      assert.equal(quote.reason, 'new_bank');
+      assert.equal(
+        await codeOf(withdraw(businessId)),
+        'PAYOUT_DESTINATION_NEEDED',
+      );
+      await save(businessId, { ...other, provider: 'bachs' });
+      assert.equal((await quoteOf(businessId)).reason, 'new_bank');
+      const later = new Date(Date.now() + 25 * HOUR);
+      assert.equal((await quoteOf(businessId, later)).state, 'ready');
+    },
+  );
+
+  await t.test(
+    'the bank in use, saved at another provider, starts no wait',
+    async () => {
+      const { businessId } = await funded();
+      const at = (days) => new Date(Date.now() - days * 24 * HOUR);
+      await save(businessId, {
+        provider: 'bachs',
+        destinationRef: 'dest_old',
+        last4: '1111',
+        now: at(60),
+      });
+      await save(businessId, { provider: 'bachs', now: at(30) });
+      await save(businessId);
+      assert.equal((await quoteOf(businessId)).state, 'ready');
+    },
+  );
+
+  await t.test('going back to an old bank waits too', async () => {
+    const { businessId } = await funded();
+    const at = (days) => new Date(Date.now() - days * 24 * HOUR);
+    await save(businessId, { now: at(9) });
+    await save(businessId, {
+      destinationRef: 'dest_two',
+      last4: '4321',
+      now: at(5),
+    });
+    await save(businessId);
+    assert.equal((await quoteOf(businessId)).reason, 'new_bank');
+  });
+
+  await t.test(
+    'staff can’t close the issue without deciding the bank',
+    async () => {
+      const { businessId } = await funded();
+      await save(businessId, { bankAccountName: 'FUNKE ADEYEMI' });
+      const [{ id: issueId }] = await q(
+        `SELECT id FROM issues WHERE kind = 'business_bank_name'`,
+      );
+      await assert.rejects(
+        resolveIssue(db, {
+          issueId,
+          staffUserId: STAFF,
+          reason: 'Closing it here',
+          outcome: 'other',
+        }),
+        (error) => error.detail === 'use_bank_name_decide',
+      );
+      assert.equal((await reviews(businessId))[0].issue, 'open');
     },
   );
 
