@@ -2,6 +2,7 @@
 
 - Branch `docs/refresh-28-dec`. The docs site has to be deployed by hand from `main` after the next release (`docs/runbooks/docs-site.md`); a run already waiting for approval ships the guides as they were when it was queued, so reject it.
 - Where the old and the redesigned dashboard name something differently, the guides give both names. Remove the old ones when `dashboard_redesign` is on for everybody.
+- When `oauth_apps` or `developer_app_fees` goes on, take the "not open yet" notes off the Connect with TipMe and App fees guides, "What is coming" off the first page, and the matching lines in Limits and Errors.
 - ADRs and decisions got dated notes, not new meanings. D-02, D-04, D-06 and D-07 stay OPEN.
 
 # Earlier handoff: an invite link asks first (27 December 2026)
