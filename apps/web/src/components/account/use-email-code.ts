@@ -18,6 +18,7 @@ import { signInCodeWords, signInVerifyWords } from '@/lib/email-code-words';
 import type { CheckCause } from '@/lib/sign-in-check/turnstile';
 import { getDeviceSignals, getReferralConfig } from '@/lib/referral-client';
 import { referralVerifyFields } from '@/lib/referral-flow';
+import { useTypedEarly } from '@/lib/use-typed-early';
 
 /** a•••@example.com: enough to recognise the address, not to read it over a shoulder. */
 export const maskEmail = (email: string) => {
@@ -61,6 +62,7 @@ export function useEmailCode({
   const id = useId();
   const hydrated = useHydrated();
   const [email, setEmail] = useState('');
+  useTypedEarly(`${id}-email`, setEmail);
   // Where the code went: the next screen, a new code and the check all use it, whatever the field says.
   const [sentTo, setSentTo] = useState('');
   const [code, setCode] = useState('');

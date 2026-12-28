@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectAccessible, fitsViewport } from './helpers';
+import { expectAccessible, fitsViewport, tabKey } from './helpers';
 import {
   HOST,
   allowedFromEmbed,
@@ -188,7 +188,7 @@ test.describe('the /embed page', () => {
     await page.goto('/embed/ada?style=card');
     const chip = page.getByRole('button', { name: '₦5,000' });
     for (let i = 0; i < 8; i += 1) {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tabKey(page));
       if (await chip.evaluate((el) => el === document.activeElement)) break;
     }
     await expect(chip).toBeFocused();
@@ -198,8 +198,8 @@ test.describe('the /embed page', () => {
     await page.keyboard.press('Enter');
     await expect(chip).toHaveAttribute('aria-pressed', 'true');
     // ₦10,000, then the button.
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tabKey(page));
+    await page.keyboard.press(tabKey(page));
     await expect(page.getByRole('link', { name: 'Tip ₦5,000' })).toBeFocused();
   });
 

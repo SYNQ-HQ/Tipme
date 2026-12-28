@@ -8,7 +8,7 @@ import type {
   WebhookEndpointView,
 } from '../../packages/contracts/src';
 import { DEVELOPER_LIMIT_DEFAULTS } from '../../packages/contracts/src/public-api/limits';
-import { signUpRecipient } from './helpers';
+import { allowClipboard, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { UI_CHECKS } from './ui-checks';
 import { WEB_ORIGIN } from './stack';
@@ -289,7 +289,7 @@ export async function expectHeldOpen(
 
 /** Copy, then "I’ve saved it": the way out once the secret is copied (owner, 19 Dec 2026). */
 export async function copyThenSave(page: Page, sheet: Locator) {
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await allowClipboard(page);
   await sheet.getByRole('button', { name: 'Copy' }).click();
   await expect(sheet.getByRole('button', { name: 'Copied' })).toBeVisible();
   await sheet.getByRole('button', { name: 'I’ve saved it' }).click();

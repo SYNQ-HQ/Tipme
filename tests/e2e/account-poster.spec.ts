@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   codeEmails,
   expectAccessible,
+  gotoSettled,
   identity,
   passClaimMoment,
   signInWithEmail,
@@ -497,7 +498,7 @@ test.describe('with the switch on', () => {
       '//evil.example/x',
       '/\\evil.example',
     ]) {
-      await page.goto(`/sign-in?next=${encodeURIComponent(next)}`);
+      await gotoSettled(page, `/sign-in?next=${encodeURIComponent(next)}`);
       await page.waitForURL(/\/dashboard$/);
       expect(new URL(page.url()).origin).toBe(WEB_ORIGIN);
     }
