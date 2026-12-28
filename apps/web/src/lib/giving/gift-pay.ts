@@ -1,4 +1,5 @@
 import type { GiftPaymentView, GiftReceiptStatus } from '@tipme/contracts';
+import { GIVING_COPY } from '@tipme/contracts/copy';
 import type { ApiResult } from '../api-client.ts';
 import { giftPayment, giftReceipt, openGiftPayment } from '../api-client.ts';
 import type { PayView } from '../pay/pay-flow.ts';
@@ -37,6 +38,12 @@ const storage = (): Storage | undefined => {
     return undefined;
   }
 };
+
+/** What a giver is told of the email they leave: TipMe's own payment page asks our partner with it too. */
+export const emailUse = (ownPage = false): string =>
+  ownPage
+    ? 'We use it for your payment and your receipt.'
+    : GIVING_COPY.page.emailHint;
 
 export const giftReceiptPath = (giftId: string) => `/gift/${giftId}`;
 

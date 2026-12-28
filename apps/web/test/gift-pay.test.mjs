@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
+  emailUse,
   giftPayOf,
   payStateOf,
   withGiftToken,
@@ -213,4 +214,9 @@ test('the page never names a fee or a refund, and never shouts', () => {
   );
   assert.doesNotMatch(text, /refund|\bfee\b/i);
   assert.doesNotMatch(text, /[a-z’]!/);
+});
+
+test('the giving page says the email is for the payment too, only where TipMe’s own page takes it', () => {
+  assert.equal(emailUse(), 'We use it only to send your receipt.');
+  assert.equal(emailUse(true), 'We use it for your payment and your receipt.');
 });
