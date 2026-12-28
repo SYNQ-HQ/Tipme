@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { NotificationView } from '@tipme/contracts';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { withArrivals } from '@/lib/notification-list';
@@ -31,20 +31,20 @@ export function Notifications() {
   });
   const sent = useRef(new Set<string>());
   // New ones stay marked as new while this page is open.
-  const fresh = useRef(new Set<string>());
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
+  const arriving = unread.filter(({ id }) => !fresh.has(id));
+  if (arriving.length > 0)
+    setFresh(new Set([...fresh, ...arriving.map(({ id }) => id)]));
   const all = withArrivals(list.data, unread);
   useEffect(() => {
     if (!list.data) return;
     const arrived = unread.filter(({ id }) => !sent.current.has(id));
     if (arrived.length === 0) return;
-    for (const { id } of arrived) {
-      sent.current.add(id);
-      fresh.current.add(id);
-    }
+    for (const { id } of arrived) sent.current.add(id);
     void markRead(arrived);
   }, [list.data, unread, markRead]);
   const recovery = shown?.some((item) => item.id === 'add_recovery_email');
-  const now = Date.now();
+  const [now] = useState(() => Date.now());
   return (
     <Screen title="Notifications" reads={[list]} testID="notifications">
       {recovery && (
@@ -72,7 +72,7 @@ export function Notifications() {
       ) : (
         <Card>
           {all.map((n, i) => {
-            const isNew = !n.read || fresh.current.has(n.id);
+            const isNew = !n.read || fresh.has(n.id);
             return (
               <Row
                 key={n.id}

@@ -1,0 +1,63 @@
+# The TipMe phone app
+
+iPhone and Android, React Native with Expo. It has what a person can do on the dashboard: their own money and
+page, Giving, Business, their work, and the developer pages. The admin side, the landing page and the pages
+supporters see stay on the web. Why it is built this way: `docs/adr/ADR-0018-phone-app.md`.
+
+## One brain, two faces
+
+- `@/x` is the website's own file, `apps/web/src/x`, unless `src/swaps/x` exists: the phone version of a file
+  that needs a browser. A swap offers every name the original does (`test/swaps.test.mjs`). `@web/x` is always
+  the website's. `~/x` is this app's `src/x`.
+- Reuse the website's rules, words, reads and steps: `lib/redesign-*`, `lib/poster-*`, `use-*.ts` hooks,
+  `usePanel`, `apiFetch`, contracts. Never copy one here, and never change one for the app's sake.
+- Never import a website `.tsx` that draws HTML. Draw it again with `~/ui`. If a hook imports one by accident,
+  swap the smallest file that breaks the chain.
+- The website's paths are the app's routes (`src/app/dashboard/...`), so its links work here. `followHref`
+  (`~/native/links`) opens a screen here, or the website for what isn't here.
+- Shared files may read `window` events, `localStorage`, `sessionStorage`, `location.origin`/`hash`,
+  `history.replaceState`, `navigator.onLine`/`clipboard`, `crypto`: the app stands in for those
+  (`src/native`). There is no `document`, canvas, `<a download>` or file input.
+
+## Money and safety
+
+- The server decides every fee, limit, balance and result. No amount, price, fee or minimum is typed in a
+  screen; "done" is shown only when the server says so.
+- While money is moving a sheet can't be closed (`busy`, `held` on `Sheet`).
+- Amounts are strings of kobo. Show them with `<Money>`, or `<Sentence>` for words that may hold one, so
+  "hide amounts" hides them everywhere. Never `Number()` an amount to do sums.
+- Never name a payment company in words people read. No analytics.
+
+## How it looks
+
+The website's redesigned dashboard, drawn by the phone. The board: `.claude/skills/tipme-redesign/references`.
+
+- Black cards (`Card`) are for reading, white panels and sheets (`Panel`, `Sheet`) for changing, the coloured
+  ground is lilac and holds what people wrote. Colours only from `useTheme()`, sizes from `Txt` kinds, 10
+  between cards (`GAP`). One thing said once. No exclamation marks.
+- Only controls are glass (`Glass`: tab bar, round buttons, the phone's own header), never a card with words or
+  money. The phone picks Liquid Glass, blur or a plain tile by itself.
+- A pushed page is `<Screen title=... reads={[...]}>` in a route file of a few lines. Anything that asks a question
+  or changes something small is a `Sheet`. Pull to refresh reads again whatever is in `reads`.
+- Each screen has its loading (`Bones`), empty (`Empty`), failed (`LoadFailed`) and offline states.
+- Touch targets 44 or more. Words may be twice the size: nothing has a fixed height that holds words. Every
+  control has a role and a name; what changes by itself is announced.
+- Long lists are `FlatList`s. Nothing sets state on every frame.
+- Motion: only what `~/ui` does, unless the board has more. Always less with reduced motion.
+
+## The demo
+
+"Look around" runs the whole app on made-up people with no server (`src/demo`). Every new read needs an answer in
+that area's `src/demo/parts/<area>.ts`; a change is acted out only if trying it is worth it, else the app says
+nothing was saved.
+
+## Working on it
+
+```bash
+cd apps/mobile
+pnpm install            # its own install, apart from the rest of the project
+pnpm typecheck && pnpm lint && pnpm test
+TIPME_API=http://127.0.0.1:4180 TIPME_WEB=http://127.0.0.1:3180 pnpm ios
+```
+
+Unset `TIPME_API` and the app has the demo only. `ios/` and `android/` are generated; never edit them.

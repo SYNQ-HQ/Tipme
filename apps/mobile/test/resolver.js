@@ -1,6 +1,8 @@
 // Metro's rules (metro.config.js), for the tests.
 const fs = require('node:fs');
 const path = require('node:path');
+// The motion package picks its plain-JavaScript half in tests with this.
+const motion = require('react-native-reanimated/jest/resolver');
 const app = path.resolve(__dirname, '..');
 const web = path.resolve(app, '../web/src');
 const swaps = path.join(app, 'src/swaps');
@@ -37,5 +39,5 @@ module.exports = (name, options) => {
     if (found) return found;
   }
   const basedir = ONE.test(name) && !from.startsWith(app) ? app : from;
-  return options.defaultResolver(name, { ...options, basedir });
+  return motion(name, { ...options, basedir });
 };

@@ -1,4 +1,4 @@
-import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { useShell } from '~/shell/session';
 import { useTheme } from '~/ui/theme';
 import { FONT } from '~/ui/type';
