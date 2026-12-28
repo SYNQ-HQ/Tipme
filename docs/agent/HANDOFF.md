@@ -1,4 +1,12 @@
-# Current handoff: docs that match the product (28 December 2026)
+# Current handoff: small fixes (28 December 2026)
+
+- Branch `fix/small-fixes`, on top of #663; one PR into `dev`.
+- **Chance failures.** Tests of a limit per minute call `clearOfMinuteEnd()` (`tests/integration/helpers.mjs`) just before they count. The live stack's API is started again when another test file took its port. An altered ticket is altered inside its seal, never at its last character. The sign-in check's waits use a clock the test moves.
+- **Bank details** (`pay-pieces.tsx`): the Copy button is in a `dd` of its own, because a list's rows may hold only names and values. It looks the same.
+- **Switches, on staging only:** `useOwnApprovals` reads which waiting requests the reader may approve (`canApproveOwn`, which the API sends only on a test copy), and the button calls the approve-own route Approvals uses. All three looks of the page have it.
+- Still open: the poster admin's green and amber tags are under 4.5 to 1 on light cards. The redesigned admin's are not.
+
+# Earlier handoff: docs that match the product (28 December 2026)
 
 - Branch `docs/refresh-28-dec`. The docs site has to be deployed by hand from `main` after the next release (`docs/runbooks/docs-site.md`); a run already waiting for approval ships the guides as they were when it was queued, so reject it.
 - Where the old and the redesigned dashboard name something differently, the guides give both names. Remove the old ones when `dashboard_redesign` is on for everybody.

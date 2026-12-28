@@ -10,6 +10,7 @@ import {
   signDashboardPreviewTicket,
 } from '../../apps/api/dist/dashboard/dashboard-preview-ticket.js';
 import {
+  clearOfMinuteEnd,
   AUTH_CODE_SECRET,
   WEB,
   browserHeaders,
@@ -322,14 +323,13 @@ test('a missing, altered, expired or poster ticket is today’s dashboard', asyn
   const who = await person('t');
   const entry = await join(who, 'new');
   const { ticket } = (await mine(who)).trial;
-  // Not the last letter: its spare bits can change and leave the same ticket.
-  const flip = (i) =>
-    ticket.slice(0, i) + (ticket[i] === 'A' ? 'B' : 'A') + ticket.slice(i + 1);
+  // Inside the seal, not its last character: that one carries bits nothing reads.
+  const flipped = ticket.at(-6) === 'A' ? 'B' : 'A';
   for (const bad of [
     undefined,
     'forged',
-    flip(20),
-    flip(ticket.length - 3),
+    `${ticket.slice(0, 20)}${ticket[20] === 'A' ? 'B' : 'A'}${ticket.slice(21)}`,
+    `${ticket.slice(0, -6)}${flipped}${ticket.slice(-5)}`,
   ])
     assert.equal(await check(bad), false, String(bad));
   const day = 86_400_000;
@@ -395,6 +395,7 @@ test('the web server’s check is rate-limited, and behind the preview gate need
       (await fetch(`${gated.api}/health/ready`)).status !== 200
     )
       await new Promise((resolve) => setTimeout(resolve, 100));
+    await clearOfMinuteEnd();
     const ask = async (headers) =>
       (
         await fetch(`${gated.api}/v1/dashboard-trial`, {

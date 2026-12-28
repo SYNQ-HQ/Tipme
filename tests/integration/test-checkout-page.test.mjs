@@ -10,7 +10,7 @@ import {
   seedDemoProfiles,
   testCheckoutPage,
 } from '../../packages/database/dist/index.js';
-import { setSwitch, startStack, WEB } from './helpers.mjs';
+import { clearOfMinuteEnd, setSwitch, startStack, WEB } from './helpers.mjs';
 
 // The pretend pay page's routes on the app API (public API step 2): they read and decide test
 // checkouts only, behind developer_test_mode; the message never shows; the return link carries the
@@ -135,6 +135,7 @@ test('the pay page routes are rate-limited per address, by RATE_LIMIT_TEST_CHECK
     )
       await new Promise((resolve) => setTimeout(resolve, 100));
     const checkout = await make();
+    await clearOfMinuteEnd();
     const statuses = [];
     for (let i = 0; i < 3; i++)
       statuses.push(

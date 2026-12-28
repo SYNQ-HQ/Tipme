@@ -178,7 +178,7 @@ If the other qualified people leave while your request waits, Approvals tells yo
 
 ## Testing on staging without a second person
 
-On staging, a request you made yourself has **Approve it myself** in Approvals (hold it, on the poster screens). It runs the request at once, as a second person's approval would, so one person can test alone.
+On staging, a request you made yourself has **Approve it myself** in Approvals, and a switch you asked to change has it on Switches too (hold it, on the poster screens). It runs the request at once, as a second person's approval would, so one person can test alone.
 
 - Only the person who asked sees it. They still need the permission, their authenticator, and a fresh code if the last one is old. The facts are checked again, and a request about yourself still needs someone else.
 - The audit log records `serious_action.self_approved`, never an ordinary approval, so it can't look like two people agreed. Owners are not emailed.

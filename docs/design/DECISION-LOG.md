@@ -941,3 +941,7 @@ The owner approved the drawing (review board, batch 16) and said to build it. A 
 1. "You opened someone’s invite link. Can we remember it, so they get the credit if you join?", what Yes saves and that No saves nothing, then **Yes, remember it** and **No, don’t**, which look alike. Either one goes on.
 2. The same for every code, so the page never says whether one is real.
 3. A browser that holds one can remove it. On the Privacy page until there is a Cookies page.
+
+## 2026-12-28 — Approve your own switch where you asked for it, on staging
+
+The owner asked for it. On Switches, under a change you asked for: "This is staging, so you can approve it yourself. The live site won’t let you.", then **Approve it myself**. The redesigned admin asks "Are you sure?" first, as it does in Approvals. Production is unchanged: two people.
