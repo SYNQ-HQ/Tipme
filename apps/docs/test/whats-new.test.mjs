@@ -72,6 +72,18 @@ test('the live API not open: the board’s line above the notes', () => {
   );
 });
 
+// Entries already in the changelog may say only "None.": the feed keeps them, the page does not.
+test('a note that says only that there is nothing is not printed', () => {
+  const nothing = ['None.', 'n/a', '_None_'].map((text, i) => ({
+    number: 900 + i,
+    liveAt: '2026-12-20T09:00:00Z',
+    text,
+  }));
+  const page = renderWhatsNew([...nothing, ...NOTES], { apiOpen: true });
+  assert.equal(page, renderWhatsNew(NOTES, { apiOpen: true }));
+  assert.match(renderWhatsNew(nothing, { apiOpen: true }), /<NothingYet \/>/);
+});
+
 test('no notes: the board’s empty state', () => {
   const page = renderWhatsNew([], { apiOpen: false });
   assert.match(page, /<NothingYet \/>/);

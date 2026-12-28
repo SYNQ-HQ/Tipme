@@ -89,6 +89,7 @@ test('every /errors# link in the docs is a real code', () => {
     'guides/rate-limits',
     'guides/going-live',
     'guides/webhooks',
+    'guides/reading-tips',
   ];
   for (const slug of all)
     for (const [, code] of page(slug).matchAll(/\/errors#([A-Za-z_]+)/g))
@@ -127,26 +128,88 @@ const assertFieldsIn = (value, schema, where) => {
 };
 
 // JSON examples are tagged with the route they show: title="POST /v1/checkouts request" and so on.
-test('every field in the checkouts examples is in the OpenAPI schema for its route', () => {
-  const tagged = blocks(page('guides/checkouts'))
+const assertExamplesMatch = (slug, atLeast) => {
+  const tagged = blocks(page(slug))
     .filter((b) => b.lang === 'json')
     .map((b) => ({
       ...b,
       tag: /title="(GET|POST) (\S+) (request|response)"/.exec(b.meta),
     }));
-  assert.ok(tagged.length >= 3, 'request and both responses are shown');
+  assert.ok(tagged.length >= atLeast, `${slug}: its examples are shown`);
   for (const { tag, body, meta } of tagged) {
     assert.ok(tag, `untagged JSON block: ${meta}`);
     const [, method, route, part] = tag;
     const schema = schemaOf(route, method.toLowerCase(), part);
     const value = JSON.parse(body);
-    assertFieldsIn(value, schema, `${method} ${route} ${part}`);
     for (const required of schema.required ?? [])
       assert.ok(required in value, `${method} ${route} ${part}: ${required}`);
-    if (part === 'response')
-      for (const required of schema.properties.data.required ?? [])
-        assert.ok(required in value.data, `${route} response: ${required}`);
+    if (part === 'request') {
+      assertFieldsIn(value, schema, `${method} ${route} ${part}`);
+      continue;
+    }
+    // A list answers with an array: each item is held to the item's schema.
+    const { data } = schema.properties;
+    const one = data.type === 'array' ? data.items : data;
+    for (const item of [value.data].flat()) {
+      assertFieldsIn(item, one, `${method} ${route} ${part}`);
+      for (const required of one.required ?? [])
+        assert.ok(required in item, `${route} response: ${required}`);
+    }
   }
+};
+
+test('every field in the checkouts examples is in the OpenAPI schema for its route', () => {
+  assertExamplesMatch('guides/checkouts', 3);
+});
+
+// ---------------------------------------------------------------- Reading tips and balance
+
+test('every field in the reading guide examples is in the OpenAPI schema for its route', () => {
+  assertExamplesMatch('guides/reading-tips', 3);
+});
+
+test('the example tip adds up: what they keep is the tip less the fee and the share', () => {
+  const list = blocks(page('guides/reading-tips')).find((b) =>
+    b.meta.includes('GET /v1/tips response'),
+  );
+  for (const tip of JSON.parse(list.body).data)
+    assert.equal(
+      BigInt(tip.net),
+      BigInt(tip.amount) - BigInt(tip.fee) - BigInt(tip.business_share),
+    );
+});
+
+test('the reading guide names every status, source, scope and page rule there is', () => {
+  const text = page('guides/reading-tips');
+  const tip = openapi.paths['/v1/tips'].get;
+  const fields =
+    tip.responses['200'].content['application/json'].schema.properties.data
+      .items.properties;
+  const payout =
+    openapi.paths['/v1/payouts'].get.responses['200'].content[
+      'application/json'
+    ].schema.properties.data.items.properties;
+  for (const word of [
+    ...fields.status.enum,
+    ...fields.source.enum,
+    ...payout.status.enum,
+    'tips:read',
+    'tips.messages:read',
+    'balance:read',
+    'payouts:read',
+    'events:read',
+    'next_cursor',
+  ])
+    assert.ok(text.includes(`\`${word}\``), word);
+  const reads = source('packages/contracts/src/public-api/reads.ts');
+  const constant = (name) =>
+    new RegExp(`${name} = (\\d+);`).exec(reads)?.[1] ?? assert.fail(name);
+  assert.match(
+    text,
+    new RegExp(
+      `${constant('PUBLIC_LIST_LIMIT_DEFAULT')} at a time[^\\n]*up to ${constant('PUBLIC_LIST_LIMIT_MAX')}`,
+    ),
+  );
 });
 
 test('the checkouts guide shows curl, JavaScript, Python and PHP for both calls', () => {
@@ -333,6 +396,7 @@ test('the guides are in the agreed order', () => {
     'checkouts',
     'idempotency',
     'webhooks',
+    'reading-tips',
     'rate-limits',
     'connect-with-tipme',
     'app-fees',
