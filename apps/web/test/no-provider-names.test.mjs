@@ -16,6 +16,8 @@ const roots = PROVIDER_GUARD_ROOTS;
 const exempt = [
   'apps/web/src/app/ops/',
   'apps/web/src/lib/ops-client.ts',
+  // The issue kinds in words, for Ops and the staff alert.
+  'packages/contracts/src/issue-labels.ts',
   'apps/web/src/app/mock-checkout/',
   'apps/web/src/app/dev/',
   'apps/web/src/app/preview-login/',

@@ -29,9 +29,9 @@ test('each row says Direct or You collect', () => {
 });
 
 test('the issue list names the kind with the same words', () => {
-  const client = source('lib/ops-client.ts');
-  assert.match(client, /collect_same_bank: COLLECT_SAME_BANK_WORDS\.listLabel/);
-  assert.ok(!client.includes('Bank account shared by two recipients'));
+  const labels = source('../../../packages/contracts/src/issue-labels.ts');
+  assert.match(labels, /collect_same_bank: COLLECT_SAME_BANK_WORDS\.listLabel/);
+  assert.ok(!labels.includes('Bank account shared by two recipients'));
 });
 
 test('a refused generic close of a shared-bank issue says where to clear it', async () => {
@@ -67,9 +67,9 @@ test('the notice kind has its own words in the issue list', () => {
     COLLECT_SAME_BANK_WORDS.noticeLabel,
     'Bank account shared by two pages, nothing held',
   );
-  const client = source('lib/ops-client.ts');
+  const labels = source('../../../packages/contracts/src/issue-labels.ts');
   assert.match(
-    client,
+    labels,
     /same_bank_notice: COLLECT_SAME_BANK_WORDS\.noticeLabel/,
   );
 });

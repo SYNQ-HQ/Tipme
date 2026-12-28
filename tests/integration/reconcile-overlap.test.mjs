@@ -89,13 +89,13 @@ test('a step that fails is logged and fails the run, and the later steps still r
     'ALTER TABLE payment_accounts RENAME TO payment_accounts_away',
   );
   try {
-    await until(
-      'a failed step',
-      () => said('reconcile.step_failed').length > 0,
-    );
-    const failed = said('reconcile.step_failed')[0];
-    assert.equal(failed.step, 'unknown_accounts');
-    assert.equal(failed.sql_state, '42P01');
+    // By name: the rename can land in the middle of a run, whose last steps read the table too.
+    const failed = () =>
+      said('reconcile.step_failed').find(
+        (line) => line.step === 'unknown_accounts',
+      );
+    await until('a failed step', () => failed() !== undefined);
+    assert.equal(failed().sql_state, '42P01');
     await until('the run says which', () =>
       said('reconcile.completed').some(
         (line) =>
