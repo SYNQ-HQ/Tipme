@@ -64,14 +64,14 @@ test('a shard runs its own list of files in parallel, with no --test-shard and n
   );
 });
 
-test('the real plan deals every integration file to exactly one of four shards', () => {
+test('the real plan deals every integration file to exactly one of eight shards', () => {
   const files = integrationFiles();
   const { plan, digest } = planIntegration({
     files,
     timings: timings(),
-    bins: 4,
+    bins: 8,
   });
-  assert.equal(plan.length, 4);
+  assert.equal(plan.length, 8);
   for (const [i, bin] of plan.entries())
     assert.ok(bin.length > 0, `shard ${i + 1} is empty`);
   const together = plan.flat();
@@ -84,7 +84,7 @@ test('the real plan deals every integration file to exactly one of four shards',
   const reversed = planIntegration({
     files: [...files].reverse(),
     timings: timings(),
-    bins: 4,
+    bins: 8,
   });
   assert.equal(reversed.digest, digest);
 });
@@ -116,14 +116,14 @@ test('integration shards are balanced on the committed timings', (t) => {
     t.skip('no recorded integration timings');
     return;
   }
-  const { load } = planIntegration({ files, timings: recorded, bins: 4 });
+  const { load } = planIntegration({ files, timings: recorded, bins: 8 });
   const mean = load.reduce((a, b) => a + b, 0) / load.length;
   assert.ok(Math.max(...load) <= mean * 1.05, `${Math.max(...load)} v ${mean}`);
   // On the live tree, unknown files included, the algorithm's own bound.
   const live = planIntegration({
     files: integrationFiles(),
     timings: recorded,
-    bins: 4,
+    bins: 8,
   });
   const liveMean = live.load.reduce((a, b) => a + b, 0) / live.load.length;
   const largest = Math.max(...Object.values(live.weights));

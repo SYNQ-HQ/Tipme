@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Merges a pull request only when every CI check has passed (`pnpm pr:merge <number>`).
-// This repository's GitHub plan has no branch protection, so nothing else stops a red PR
-// from being merged into dev and deployed to staging.
+// Stricter than GitHub's branch protection, which asks only for the required checks: any red check
+// refuses the merge, and so do a draft and a conflict.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
