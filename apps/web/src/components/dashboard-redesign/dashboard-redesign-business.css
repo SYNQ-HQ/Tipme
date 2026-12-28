@@ -101,6 +101,10 @@
 .dr .dr-biz__big--sheet {
   font-size: 36px;
 }
+/* A sentence under the Withdraw button, such as the daily limit. */
+.dr .dr-biz__big + .dr-btn + .dr-quiet {
+  margin-top: 14px;
+}
 .dr .dr-biz__places {
   margin-top: 12px;
 }

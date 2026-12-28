@@ -258,6 +258,12 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
       `Business Pro price: ${naira(c.from)} → ${naira(c.to)} a month`,
       approved(c),
     ),
+  // Owner, 28 Dec 2026: one business's daily withdrawal limit.
+  'business.daily_limit_changed': (c, s) =>
+    parts(
+      `Daily withdrawal limit for business ${short(s)}: ${naira(c.from)} → ${naira(c.to)}`,
+      approved(c),
+    ),
   'giving_pro.price_changed': (c) =>
     parts(
       `Giving Pro price: ${naira(c.from)} → ${naira(c.to)} a month`,

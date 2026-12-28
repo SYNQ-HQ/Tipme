@@ -1,3 +1,7 @@
+# Current task: a daily withdrawal limit for businesses (28 December 2026)
+
+- Branch `feat/business-daily-limit`, on top of `fix/giving-owner-closing`; not merged. The owner decided it: ₦2,000,000 a Lagos day, and staff can raise it for one business in Ops. Migration 0190; no switch.
+
 # Current task: a Giving organisation's owner closes their account once its money is out (28 December 2026)
 
 - Branch `fix/giving-owner-closing`, on top of `fix/money-edges`; not merged. The owner decided it: closing waits while the organisation has money in it, or on its way to it or its bank. After that its giving page takes no gifts. No migration, no switch.

@@ -296,6 +296,53 @@ test('verify through the API: alone it runs and says so; a verified business is 
   assert.equal(again.body.error.code, 'VALIDATION_FAILED');
 });
 
+test('a business’s daily withdrawal limit: staff see it, raise it with a reason, and put it back', async () => {
+  const { businessId } = await seedBusiness(database);
+  const path = `/v1/ops/businesses/${businessId}/daily-limit`;
+  const limit = async () =>
+    (
+      await json(
+        await call('GET', `/v1/ops/businesses/${businessId}`, searcher.cookie),
+      )
+    ).body.data.withdrawalLimit;
+  const usual = {
+    dailyMinor: '200000000',
+    usualMinor: '200000000',
+    mostMinor: '5000000000',
+    own: false,
+  };
+  assert.deepEqual(await limit(), usual);
+  const set = (dailyLimitMinor, cookie = owner.cookie, reason = REASON) =>
+    call('POST', path, cookie, { reason, dailyLimitMinor }).then(json);
+  assert.equal((await set('500000000', searcher.cookie)).status, 403);
+  assert.equal((await set('500000000', owner.cookie, '')).status, 400);
+  // Not a plain amount, lower than everyone's, or past the most: nothing changes.
+  for (const wrong of ['5,000', '-1', 500000000, '100000000', '5000000100'])
+    assert.equal((await set(wrong)).status, 400, String(wrong));
+  // Already the usual one.
+  assert.equal((await set(null)).status, 400);
+  assert.deepEqual(await limit(), usual);
+
+  // Only the owner holds businesses.manage here, so it runs alone and says so.
+  const raised = await set('500000000');
+  assert.equal(raised.status, 200, JSON.stringify(raised.body));
+  assert.equal(raised.body.data.actedAlone, true);
+  assert.deepEqual(raised.body.data.withdrawalLimit, {
+    ...usual,
+    dailyMinor: '500000000',
+    own: true,
+  });
+  const back = await set(null);
+  assert.equal(back.status, 200, JSON.stringify(back.body));
+  assert.deepEqual(await limit(), usual);
+  const audit = await q(
+    `SELECT reason FROM audit_events WHERE action = 'business.daily_limit_changed' AND subject_id = $1 ORDER BY created_at`,
+    [businessId],
+  );
+  assert.equal(audit.length, 2);
+  assert.match(audit[0].reason, /Checked the business on a call today/);
+});
+
 test('staff with search.view see a business’s logo whatever its status, never cached; without one it is 404', async () => {
   const [ADA] = ops.DEMO_PROFILES;
   const { businessId } = await seedBusiness(database, { status: 'pending' });

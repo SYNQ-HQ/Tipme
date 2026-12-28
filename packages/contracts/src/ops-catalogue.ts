@@ -632,6 +632,8 @@ export const SERIOUS_ACTIONS = [
   'business.verify',
   // Owner-change lock (14 Nov 2026): only TipMe removes a business owner, with a second person.
   'business.owner_remove',
+  // Owner, 28 Dec 2026: one business's daily withdrawal limit raised, or put back.
+  'business.daily_limit',
   'tip.reverse',
   'changelog.publish',
   'pro_price.change',
@@ -705,6 +707,7 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'username.take_back': 'Take a username back from a page',
   'business.verify': 'Verify a business',
   'business.owner_remove': 'Remove a business owner',
+  'business.daily_limit': 'Change a business’s daily withdrawal limit',
   'tip.reverse': 'Reverse a refunded or charged-back tip',
   'changelog.publish': 'Show users a What’s new entry',
   'pro_price.change': 'Change the Pro price',
@@ -761,6 +764,7 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'username.take_back': 'usernames.manage',
     'business.verify': 'businesses.manage',
     'business.owner_remove': 'businesses.manage',
+    'business.daily_limit': 'businesses.manage',
     'tip.reverse': 'payments.repair',
     'changelog.publish': 'changelog.publish',
     'pro_price.change': 'pro.price',

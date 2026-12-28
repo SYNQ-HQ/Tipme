@@ -112,6 +112,12 @@ const CASES = [
     'Business Pro price: not set → ₦7,000 a month',
   ],
   [
+    'business.daily_limit_changed',
+    A,
+    { from: '200000000', to: '500000000', approvedBy: B },
+    'Daily withdrawal limit for business …00a1b2: ₦2,000,000 → ₦5,000,000; approved by staff …00c3d4',
+  ],
+  [
     'giving_pro.price_changed',
     'p',
     { from: null, to: '700000', approvedBy: null },

@@ -384,6 +384,8 @@ export class DashboardController {
               ledgerMinor: quote.ledgerMinor.toString(),
               providerMinor: quote.providerMinor.toString(),
               capsMinor: quote.capsMinor.map((minor) => minor.toString()),
+              // A business's only; never set for a person.
+              dailyLimit: undefined,
               limitRoomMinor:
                 quote.limitRoomMinor == null
                   ? null
