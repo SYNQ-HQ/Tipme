@@ -1091,6 +1091,50 @@ test('a matching signed payout.paid is applied, with the fee it states', async (
   );
 });
 
+test('a paid withdrawal the partner then says failed: one issue for staff, no balance changed', async (t) => {
+  const {
+    db,
+    withdraw,
+    row,
+    issues,
+    ledger,
+    available,
+    paidEvent,
+    failedEvent,
+    webhooks,
+  } = await fixture(t);
+  const payoutId = await withdraw();
+  const provider = scripted();
+  await startPayout(db, { payoutId, provider });
+  assert.equal(
+    await webhooks.applyBachs(paidEvent(payoutId), provider),
+    'applied',
+  );
+  const [lines, left] = [await ledger(payoutId), await available()];
+
+  // The partner's own record still says paid: nothing to look into.
+  provider.status = { status: 'paid', amountMinor: 400000n, currency: 'NGN' };
+  assert.equal(
+    await webhooks.applyBachs(failedEvent(payoutId), provider),
+    'ignored',
+  );
+  assert.equal((await issues('payout_conflict')).length, 0);
+
+  provider.status = { status: 'failed', amountMinor: 400000n, currency: 'NGN' };
+  for (let i = 0; i < 2; i += 1)
+    assert.equal(
+      await webhooks.applyBachs(failedEvent(payoutId), provider),
+      'conflict',
+    );
+  assert.equal((await issues('payout_conflict')).length, 1);
+  assert.equal((await row(payoutId)).status, 'PAID');
+  assert.deepEqual(await ledger(payoutId), lines);
+  assert.equal(await available(), left);
+  // Only a person closes it.
+  await autoResolveIssues(db, new Date());
+  assert.equal((await issues('payout_conflict'))[0].status, 'open');
+});
+
 test('two references for one payout stay a conflict that closes only by hand', async (t) => {
   const { db, withdraw, issues } = await fixture(t);
   const payoutId = await withdraw();

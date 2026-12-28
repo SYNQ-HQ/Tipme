@@ -320,6 +320,8 @@ export interface PaymentProvider<
      * (fee bearer, platform fee) is not final yet: the payment must never be expired.
      */
     collected?: true;
+    /** Set with `failed` when the checkout ended (expired or cancelled) with nothing paid. */
+    ended?: true;
     /** Set when the provider settled the money in another currency than it was paid in. */
     settlementCurrency?: string;
     /** How it was paid, when the provider says (TipMe's own checkouts: card or bank transfer). */

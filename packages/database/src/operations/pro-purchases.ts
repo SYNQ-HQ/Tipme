@@ -469,6 +469,25 @@ async function attachCheckout(
   );
 }
 
+/** Ends an unpaid purchase, unless it moved, or got its checkout, since it was read. */
+async function endUnpaid(
+  db: Database,
+  input: { purchaseId: string; providerReference: string | null; now: Date },
+): Promise<boolean> {
+  return guarded(() =>
+    db.transaction(async (tx) => {
+      const row = await lockPurchase(tx, input.purchaseId);
+      if (
+        row.providerReference !== input.providerReference ||
+        (row.status !== 'PENDING' && row.status !== 'UNKNOWN')
+      )
+        return false;
+      await move(tx, row, 'EXPIRED', { now: input.now, cause: 'expiry' });
+      return true;
+    }),
+  );
+}
+
 async function markStart(
   db: Database,
   purchaseId: string,
@@ -519,7 +538,10 @@ export async function buyProByCheckout(
     idempotencyKey: input.idempotencyKey,
     now: input.now,
     ...(input.held ? { held: true } : {}),
-    ...(input.saveCard ? { extra: { saveCard: true } } : {}),
+    extra: {
+      provider: input.providerName,
+      ...(input.saveCard ? { saveCard: true } : {}),
+    },
   });
   if (replayed) return { ...view(purchase), replayed: true };
   return {
@@ -1005,13 +1027,21 @@ export async function confirmProCheckout(
 }
 
 const STALE_AFTER_MS = 2 * 60_000;
+/**
+ * An unpaid card purchase ends this long after its checkout did, or after it was opened when no
+ * checkout was ever recorded: nobody was given the address of one it may have. A checkout lasts half
+ * an hour, so nothing is left to pay, and a payment found later is still credited.
+ */
+const UNPAID_ENDS_AFTER_MS = 60 * 60_000;
 /** Lost renewals looked up in one run, apart from the payments read back: at worst 10 seconds each. */
 const LOOKUPS_PER_RUN = 20;
 
 /**
  * Reconciliation (with the tips', every run): asks the partner about every open purchase older than
- * two minutes. A purchase whose create answer was lost is asked again with the same idempotency
- * key first (the partner returns the same checkout; no money moves by creating one). A partner
+ * two minutes. A card purchase with no checkout recorded (its create answer was lost, or the process
+ * stopped before storing it, so it may name no provider) is asked again with the same idempotency
+ * key first (the partner returns the same checkout; no money moves by creating one), and ends after
+ * an hour if that never works. So does one still unpaid an hour past its checkout's end. A partner
  * that says failed after the checkout's time expires it, so a new one can start. A saved-card charge
  * whose answer was lost is looked up by its reference, whatever the switches: found, it is settled
  * like any other; not found, only the renewal sweep may send it again. These have their own places in
@@ -1061,7 +1091,10 @@ export async function reconcileProPurchases(
             isNotNull(proPurchases.providerReference),
           ),
         ),
-        eq(proPurchases.provider, input.providerName),
+        or(
+          eq(proPurchases.provider, input.providerName),
+          isNull(proPurchases.provider),
+        ),
         lte(proPurchases.createdAt, before),
         or(
           isNull(proPurchases.lastCheckedAt),
@@ -1094,16 +1127,20 @@ export async function reconcileProPurchases(
     planChanged: boolean;
   }[] = [];
   const settled: { profileId: string | null; businessId?: string }[] = [];
+  const endIfOver = async (row: PurchaseRow, since: Date) => {
+    if (now.getTime() - since.getTime() <= UNPAID_ENDS_AFTER_MS) return;
+    const { id: purchaseId, providerReference } = row;
+    if (await endUnpaid(db, { purchaseId, providerReference, now }))
+      settled.push({
+        profileId: row.profileId,
+        ...(row.businessId ? { businessId: row.businessId } : {}),
+      });
+  };
   let failed = 0;
   for (const row of [...rows, ...lost]) {
     try {
       let reference = row.providerReference;
-      if (
-        !reference &&
-        row.status === 'UNKNOWN' &&
-        row.method === 'card' &&
-        input.provider.initializePlatformCheckout
-      ) {
+      if (!reference && row.method === 'card') {
         // A Giving organisation's or a business's purchase returns to its own plan section, on the
         // same site.
         const ownPath =
@@ -1116,14 +1153,23 @@ export async function reconcileProPurchases(
           ownPath === null
             ? (url ?? 'https://usetipme.xyz/dashboard/settings#plan')
             : `${new URL(url ?? 'https://usetipme.xyz').origin}${ownPath}`;
-        const created = await input.provider.initializePlatformCheckout({
-          purchaseId: row.id,
-          amountMinor: row.amountMinor,
-          currency: 'NGN',
-          successUrl: back(input.successUrl),
-          cancelUrl: back(input.cancelUrl),
-          idempotencyKey: proIdempotencyKey(row.id),
-        });
+        let created;
+        try {
+          created = await input.provider.initializePlatformCheckout?.({
+            purchaseId: row.id,
+            amountMinor: row.amountMinor,
+            currency: 'NGN',
+            successUrl: back(input.successUrl),
+            cancelUrl: back(input.cancelUrl),
+            idempotencyKey: proIdempotencyKey(row.id),
+          });
+        } catch {
+          failed += 1;
+        }
+        if (!created) {
+          await endIfOver(row, row.createdAt);
+          continue;
+        }
         await attachCheckout(db, {
           purchaseId: row.id,
           providerName: input.providerName,
@@ -1168,6 +1214,14 @@ export async function reconcileProPurchases(
           profileId: result.profileId,
           ...(result.businessId ? { businessId: result.businessId } : {}),
         });
+      if (
+        result.outcome === 'pending' &&
+        !verified.collected &&
+        row.method === 'card' &&
+        row.providerReference &&
+        row.expiresAt
+      )
+        await endIfOver(row, row.expiresAt);
     } catch {
       // One purchase's trouble never stops the others; it is asked again next run.
       failed += 1;

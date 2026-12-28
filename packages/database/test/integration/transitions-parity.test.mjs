@@ -12,10 +12,10 @@ import {
 } from '@tipme/domain';
 import {
   createPaymentIntent,
-  createPayout,
   createQuote,
   recordProviderEvent,
 } from '../../dist/index.js';
+import { createPayout } from '../../dist/test-support.js';
 import { ADA, useDatabase } from './helpers.mjs';
 
 // The database must allow exactly the transitions the domain allows, even for direct UPDATEs.

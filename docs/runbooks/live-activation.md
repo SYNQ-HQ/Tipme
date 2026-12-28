@@ -35,7 +35,7 @@ Each of these is open. Each has a line in the acceptance.
 - [ ] **BLOCKING, a stolen session:** a stolen session can move the sign-in email, then add a bank with a code sent to the new address. Moving the email starts the 72-hour bank-change wait for an existing bank, and the recipient's notice doesn't mention that window. A thief can add a bank at hour 72. **Accept it, or ask for a cooldown.**
 - [ ] **BLOCKING, slow recovery:** an owner recovering by email waits 24 hours and then the 72-hour bank wait. **Accept it.**
 - [ ] **BLOCKING, the limits of the takeover freeze:** it stops withdrawals not yet started and bank changes. It can't recall a withdrawal already with the provider, it depends on someone reporting the takeover, and checking the bank is by hand. Practise it once: Pages → the page → **Freeze withdrawals…**, **End all sessions…**, then resolve the issue. **Accept the limits.**
-- [ ] **BLOCKING, a public hint:** `/health/payments` tells anyone whether the reserve is low, and whether the live record matches. It shows no amount. **Accept it.**
+- [ ] **BLOCKING, a public hint:** `/health/payments` tells anyone whether the reserve is low, whether the live record matches, and whether the job queue is nearly full. It shows no amount or size. **Accept it.**
 - [ ] **BLOCKING, small withdrawals:** the reserve pays ₦50 on each withdrawal, however small. **Accept it** (the default), or ask for a change.
 - [ ] **BLOCKING, more than one admin:** check `/ops/approvals` is in the production release before adding a second admin. Second-person approval starts by itself once a second qualified person is set up ([admin-roles.md](admin-roles.md)); with one admin, serious actions run alone and alert. It covers the serious actions listed there, not `payout-resume`, `bachs/account-recovery` or releasing a freeze, which stay one person with audit: **accept that list**, or ask for a change.
 - [ ] **BLOCKING, the pilot notice wording:** the owner has read "TipMe is in a pilot. Payments are real. Need help? support@usetipme.xyz" and approves it, or sends new wording.
@@ -284,12 +284,12 @@ A withdrawal keeps the bank recorded when it was requested, even if the recipien
 
 ## Rolling back the code
 
-`deploy/scripts/rollback-production.sh` goes to an earlier version. Then run the release check with `--expect-live` set to what `production.env` says.
+`rollback-production.sh` goes to an earlier version (the commands: `production.md` section 7). Its last word, `true` or `false`, must say what `production.env` says about live payments, or nothing starts. Then run the release check with `--expect-live` set to what `production.env` says.
 
 - **A version from before the fence came out refuses `PAYMENTS_LIVE_ENABLED=true` at startup,** so switch off first, or the older version won't start.
 - **A version from before the limited stage has no `LIVE_CHECKOUT_HANDLES`:** with payments on it would open checkout to everyone. Switch off first.
 - **A version from before the takeover freeze** would tell a frozen recipient `reason: account_takeover` through its quote, and doesn't refuse bank changes, and one from before the withdrawals switch ignores the switch. Switch off, and clear freezes first, or don't go back that far.
-- Migrations stay; only ever add to them. Rollback doesn't run the deploy's preflight, and the Overview's first line follows whatever the rolled-back copy was started with.
+- Migrations stay; only ever add to them. Rollback checks `PAYMENTS_LIVE_ENABLED` as a deploy does, but can't know what an older version ignores, so the points above are yours to check. The Overview's first line follows whatever the rolled-back copy was started with.
 
 ## Record
 

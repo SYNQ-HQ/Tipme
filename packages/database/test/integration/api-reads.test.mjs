@@ -12,7 +12,6 @@ import {
   createApiCheckout,
   createApiKey,
   createPaymentIntent,
-  createPayout,
   createQuote,
   createTestCheckout,
   decideTestCheckout,
@@ -36,6 +35,7 @@ import {
   testAvailableMinor,
   testCheckoutPage,
 } from '../../dist/index.js';
+import { createPayout } from '../../dist/test-support.js';
 import { ADA, TOBI, useDatabase } from './helpers.mjs';
 
 // Public developer API step 4 (reads): live events recorded where money becomes final, in the same

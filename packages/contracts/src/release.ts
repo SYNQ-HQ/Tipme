@@ -121,4 +121,9 @@ export interface PaymentsHealth {
    * a deploy that failed partway. The watcher raises it. Older APIs send nothing.
    */
   switchRecordMatches?: boolean;
+  /**
+   * True when the job queue's memory is three quarters full or more: at full it refuses every
+   * write. Left out when it can't be read. Never the size. Older APIs send nothing.
+   */
+  queueMemoryHigh?: boolean;
 }

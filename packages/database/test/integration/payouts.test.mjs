@@ -3,13 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
   createPaymentIntent,
-  createPayout,
   createQuote,
   markPayoutInitiated,
   recordPayoutOutcome,
   recordProviderEvent,
   tipProof,
 } from '../../dist/index.js';
+import { createPayout } from '../../dist/test-support.js';
 import { ADA, TOBI, useDatabase } from './helpers.mjs';
 
 test('payouts and proof', async (t) => {
@@ -149,7 +149,30 @@ test('payouts and proof', async (t) => {
         (await outcome(payoutId, 'paid', { providerEventId })).outcome,
         'duplicate',
       );
-      assert.equal((await outcome(payoutId, 'failed')).outcome, 'ignored');
+      // Bank sent it back after it was marked paid: staff are told once, and no balance moves.
+      const [before] = await q(
+        'SELECT count(*)::int AS n FROM ledger_transactions',
+      );
+      for (let i = 0; i < 2; i += 1)
+        assert.deepEqual(await outcome(payoutId, 'failed'), {
+          outcome: 'conflict',
+          payoutStatus: 'PAID',
+        });
+      const issues = await q(
+        `SELECT severity, status, summary, subject->>'payoutId' AS payout
+           FROM issues WHERE kind = 'payout_conflict'`,
+      );
+      assert.equal(issues.length, 1);
+      assert.equal(issues[0].severity, 'money');
+      assert.equal(issues[0].status, 'open');
+      assert.equal(issues[0].payout, payoutId);
+      assert.match(issues[0].summary, /failed or was returned after/);
+      assert.equal(await payable(), '0');
+      assert.deepEqual(
+        (await q('SELECT count(*)::int AS n FROM ledger_transactions'))[0],
+        before,
+      );
+      assert.equal((await outcome(payoutId, 'processing')).outcome, 'ignored');
     },
   );
 

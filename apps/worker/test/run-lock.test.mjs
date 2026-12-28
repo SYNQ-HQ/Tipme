@@ -5,19 +5,20 @@ import { runUnlessRunning } from '../dist/run-lock.js';
 /** The two Redis commands the lock uses, in memory (expiry is not modelled). */
 function fakeRedis() {
   const values = new Map();
+  const renewals = [];
   return {
     values,
-    async set(key, value, _px, _ms, _nx) {
+    renewals,
+    async set(key, value) {
       if (values.has(key)) return null;
       values.set(key, value);
       return 'OK';
     },
-    async eval(_script, _count, key, token) {
-      if (values.get(key) === token) {
-        values.delete(key);
-        return 1;
-      }
-      return 0;
+    async eval(script, _count, key, token, ms) {
+      if (values.get(key) !== token) return 0;
+      if (script.includes('pexpire')) renewals.push(Number(ms));
+      else values.delete(key);
+      return 1;
     },
   };
 }
@@ -97,4 +98,43 @@ test('different keys do not block each other', async () => {
   );
   hold.open();
   await a;
+});
+
+test('a run of unknown length keeps its lock while it works, up to a limit', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  const redis = fakeRedis();
+  const hold = gate();
+  const slow = runUnlessRunning(
+    redis,
+    { key: 'k', ttlMs: 120_000, keepForMs: 600_000 },
+    () => hold.opened,
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  // Kept well before it would lapse...
+  const minutes = (n) => {
+    for (let i = 0; i < n; i += 1) t.mock.timers.tick(60_000);
+  };
+  minutes(1);
+  assert.deepEqual(redis.renewals, [120_000]);
+  minutes(10);
+  const kept = redis.renewals.length;
+  assert.ok(kept >= 9 && kept <= 10, `${kept} renewals`);
+  // ...and past the limit it is left to lapse, so a run that hangs can't stop the job for good.
+  minutes(10);
+  assert.equal(redis.renewals.length, kept);
+  hold.open();
+  await slow;
+  assert.equal(redis.values.size, 0);
+});
+
+test('nothing is renewed once the run has ended', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  const redis = fakeRedis();
+  await runUnlessRunning(
+    redis,
+    { key: 'k', ttlMs: 120_000, keepForMs: 600_000 },
+    async () => 'done',
+  );
+  t.mock.timers.tick(300_000);
+  assert.deepEqual(redis.renewals, []);
 });

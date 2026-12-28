@@ -119,9 +119,10 @@ export function paymentSetupSummary(
 export const BANK_CHANGE_WINDOW_MS = 30 * 60 * 1000;
 
 /**
- * What stops a reset (spec §5.3): deletion's money guard, then anything still moving through the
- * person's payment setup, in the table's order. Throws the first code that applies. `email` is the
- * person's normalised address (bank-change codes are stored lowercased, as it is).
+ * What stops a reset (spec §5.3): deletion's money guard (their money, then money still moving), then
+ * anything still under way in the person's payment setup, in the table's order. Throws the first
+ * code that applies. `email` is the person's normalised address (bank-change codes are stored
+ * lowercased, as it is).
  *
  * The start and the confirm run it after the profile's row lock (§5.6), which conflicts with a new
  * intent's `FOR KEY SHARE`. Rows that are final (a `gap`, `done` or `cancelled` share transfer, a
@@ -138,29 +139,6 @@ export async function refuseWhileResetBlocked(
   const bankChangeSince = new Date(now.getTime() - BANK_CHANGE_WINDOW_MS);
   const result = await tx.execute<{ code: OperationErrorCode | null }>(sql`
     SELECT CASE
-      WHEN EXISTS (SELECT 1 FROM payment_attempts a JOIN payment_intents i ON i.id = a.intent_id
-                    WHERE i.profile_id = ${profileId}
-                      AND a.status IN ('CREATED', 'STARTING', 'INITIATED', 'PENDING', 'UNKNOWN'))
-        THEN 'PAYMENT_IN_PROGRESS'
-      WHEN EXISTS (SELECT 1 FROM payouts p
-                    WHERE p.profile_id = ${profileId} AND p.status IN ('REQUESTED', 'PROCESSING'))
-        THEN 'PAYOUT_IN_PROGRESS'
-      -- gap, done and cancelled are final; review may still hold money on the account.
-      WHEN EXISTS (SELECT 1 FROM share_transfers s
-                    WHERE s.profile_id = ${profileId}
-                      AND s.status IN ('waiting', 'out_sent', 'out_paid', 'in_sent', 'review'))
-        THEN 'SHARE_IN_PROGRESS'
-      WHEN EXISTS (SELECT 1 FROM pro_purchases u
-                    WHERE u.profile_id = ${profileId}
-                      AND u.status IN ('PENDING', 'COLLECTING', 'UNKNOWN', 'REVIEW'))
-        THEN 'PRO_PAYMENT_IN_PROGRESS'
-      WHEN EXISTS (SELECT 1 FROM collect_transfers c
-                    WHERE c.profile_id = ${profileId} AND c.status IN ('sent', 'unknown', 'review'))
-        THEN 'HAS_BALANCE'
-      WHEN EXISTS (SELECT 1 FROM tip_refunds r JOIN tips t ON t.id = r.tip_id
-                    WHERE t.profile_id = ${profileId}
-                      AND r.status IN ('REQUESTED', 'PROCESSING', 'UNKNOWN'))
-        THEN 'HAS_BALANCE'
       -- A bank-name hold never blocks: the reset replaces that bank and closes its review. (When a
       -- used account keeps the bank, the review and its hold stay as they are.)
       WHEN EXISTS (SELECT 1 FROM withdrawal_holds h

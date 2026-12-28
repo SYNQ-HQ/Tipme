@@ -364,6 +364,39 @@ test('staging passes every setting the API and worker read (no silent defaults)'
   }
 });
 
+test('the staging settings example names every setting its Compose file reads', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const compose = read('../deploy/compose.staging.yml');
+  const example = read('../deploy/staging.env.example');
+  // The deploy scripts set these; staff set the feature switches in admin (settings-and-switches.md).
+  const notHere = new Set([
+    'TIPME_VERSION',
+    'TIPME_BACKUP_DIR',
+    'TIPME_OFFSITE_ENV_FILE',
+    'BUSINESS_ENABLED',
+    'BUSINESS_SHARES_ENABLED',
+    'TEAM_TIPS_ENABLED',
+    'PRO_BILLING_ENABLED',
+    'PRO_PAY_FROM_BALANCE',
+    'PRO_REFUNDS',
+    'PRO_AUTO_RENEW',
+    'ANALYTICS_ENABLED',
+    'ADULT_PLATFORM_LINKS',
+    'SUPPORTER_RECOGNITION',
+  ]);
+  const settings = new Set(
+    [...compose.matchAll(/\$\{([A-Z][A-Z0-9_]+)/g)].map((m) => m[1]),
+  );
+  assert.ok(settings.size > 50);
+  const named = new Set(
+    [...example.matchAll(/^([A-Z][A-Z0-9_]+)=/gm)].map((m) => m[1]),
+  );
+  assert.deepEqual(
+    [...settings].filter((name) => !notHere.has(name) && !named.has(name)),
+    [],
+  );
+});
+
 test('the staging api keeps its own internet route, independent of the edge network', () => {
   const compose = readFileSync(
     new URL('../deploy/compose.staging.yml', import.meta.url),

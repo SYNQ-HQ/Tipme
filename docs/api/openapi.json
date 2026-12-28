@@ -37232,6 +37232,7 @@
                   "OAUTH_APP_NOT_FOUND",
                   "OAUTH_APP_STATE",
                   "OAUTH_APP_HAS_EARNINGS",
+                  "GIVING_ORG_HAS_MONEY",
                   "LIVE_KEY_HELD",
                   "WEBHOOK_TEST_LIMIT",
                   "KEY_ALERT_NOT_FOUND",

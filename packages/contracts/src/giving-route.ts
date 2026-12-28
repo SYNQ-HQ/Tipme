@@ -11,6 +11,7 @@ export interface GivingRouteView {
     | 'not_verified'
     | 'collect_off'
     | 'route_unavailable'
+    | 'owner_closed'
     | 'account_not_ready'
     | null;
   /** Null on You collect with no merchant account. */

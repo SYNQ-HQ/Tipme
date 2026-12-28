@@ -75,7 +75,7 @@ test('the alert is posted once per spell and the job keeps run retention', async
   ]);
   assert.deepEqual(upserts[0].template.opts, {
     removeOnComplete: true,
-    removeOnFail: { age: 7 * 24 * 3600 },
+    removeOnFail: true,
   });
   await schedule.stop();
 

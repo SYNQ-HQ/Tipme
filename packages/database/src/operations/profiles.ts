@@ -96,6 +96,8 @@ import { legacySocials } from './legacy-socials.js';
 import { proStatusOf, setStaffPro } from './pro-periods.js';
 import { coverWidthsOf, removeObjects } from './page-images.js';
 import { deletePageNotesIn } from './record-retention.js';
+import { refuseWhileAppsHoldMoney } from './oauth-apps.js';
+import { refuseWhileGivingHoldsMoney } from './giving-withdraw-limits.js';
 import { erasePageContent, refuseWhileMoneyIsTheirs } from './page-erase.js';
 import { wipeAccountNamesIn } from './bank-account-names.js';
 
@@ -1232,8 +1234,13 @@ export function deleteAccount(
           now,
         });
       }
+      if (!input.rehearsalCleanup) {
+        if (row && row.pageState !== 'deleted')
+          await refuseWhileMoneyIsTheirs(tx, row.id);
+        await refuseWhileAppsHoldMoney(tx, input.userId);
+        await refuseWhileGivingHoldsMoney(tx, input.userId);
+      }
       if (row && row.pageState !== 'deleted') {
-        if (!input.rehearsalCleanup) await refuseWhileMoneyIsTheirs(tx, row.id);
         photoKeys.push(
           ...(await erasePageContent(tx, { profileId: row.id, now })),
         );

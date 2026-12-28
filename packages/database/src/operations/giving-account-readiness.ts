@@ -4,6 +4,7 @@ import {
   type GivingReadiness,
   type GivingRoute,
 } from '@tipme/domain';
+import { sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { collectAccountReady } from './giving-collect-account.js';
 import { directAccountReady } from './giving-direct-account.js';
@@ -27,10 +28,23 @@ export const routeAccountReady: RouteAccountCheck = (
     ? directAccountReady(db, { organisationId, provider })
     : collectAccountReady(db, { organisationId, provider });
 
+/** Whether the organisation's owner still has a TipMe account. */
+async function ownerHasAccount(
+  db: Database | Tx,
+  organisationId: string,
+): Promise<boolean> {
+  const result = await db.execute<{ open: boolean }>(sql`
+    SELECT EXISTS (SELECT 1 FROM giving_admins g JOIN users u ON u.id = g.user_id
+                    WHERE g.organisation_id = ${organisationId} AND g.role = 'owner'
+                      AND g.removed_at IS NULL AND u.deleted_at IS NULL) AS open`);
+  return result.rows[0]?.open === true;
+}
+
 /**
  * `givingReadiness` with the route's account check wired in. The check runs only when everything
  * before it passes (verified, the route wired, and for You collect the switch on), so a page that is
- * already refused costs no query.
+ * already refused costs no query. In between, `owner_closed`: the owner has closed their account, and
+ * nobody else can become the owner, so nobody could withdraw what comes in.
  */
 export async function givingReadinessFor(
   db: Database | Tx,
@@ -50,6 +64,8 @@ export async function givingReadinessFor(
     accountReady: true,
   });
   if (!early.takingGifts) return early;
+  if (!(await ownerHasAccount(db, organisationId)))
+    return { takingGifts: false, reason: 'owner_closed' };
   const accountReady = await (input.accountCheck ?? routeAccountReady)(db, {
     organisationId,
     route,
