@@ -339,6 +339,8 @@ export const apiErrorCodes = [
   // App fees (step 9, review I-4): deleting an app that still has App earnings, fees on their way,
   // a withdrawal in flight or a balance below zero (409).
   'OAUTH_APP_HAS_EARNINGS',
+  // Closing an account while a Giving organisation the person owns has money in it, or on its way (409).
+  'GIVING_ORG_HAS_MONEY',
   'LIVE_KEY_HELD',
   'WEBHOOK_TEST_LIMIT',
   // Ops → Developers (public API step 10): no such leak alert (404); a limit cut below half its value

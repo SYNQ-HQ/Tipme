@@ -14,6 +14,10 @@ import {
   sectionTitle,
 } from '../src/lib/poster-settings.ts';
 import {
+  accountEndRefusal,
+  DELETE_PAGE_WORDS,
+} from '../src/lib/account-end-words.ts';
+import {
   proFeatureGroups,
   proFeatureGroupsFor,
 } from '../src/lib/pro-features.ts';
@@ -447,6 +451,31 @@ test('CLOSE_ACCOUNT_WORDS: one word, "close", throughout the poster flow', () =>
     'other',
   ])
     assert.ok(CLOSE_ACCOUNT_WORDS.refusals[code], code);
+});
+
+test('closing an account: each thing to wait for is said in words, today’s and the redesign’s', () => {
+  for (const words of [DELETE_PAGE_WORDS, CLOSE_ACCOUNT_WORDS]) {
+    for (const code of [
+      'PAYMENT_IN_PROGRESS',
+      'PAYOUT_IN_PROGRESS',
+      'SHARE_IN_PROGRESS',
+      'PRO_PAYMENT_IN_PROGRESS',
+      'OAUTH_APP_HAS_EARNINGS',
+      'GIVING_ORG_HAS_MONEY',
+    ]) {
+      const line = accountEndRefusal(words, code);
+      assert.equal(line, words.refusals[code], code);
+      assert.notEqual(line, words.refusals.other, code);
+      assert.doesNotMatch(line, /!|bachs|_/i);
+    }
+    assert.equal(
+      accountEndRefusal(words, 'HAS_BALANCE'),
+      words.refusals.HAS_BALANCE,
+    );
+    // A code this screen doesn't know, or an object's own property names: the plain fallback.
+    for (const code of ['SOMETHING_NEW', 'toString', 'other'])
+      assert.equal(accountEndRefusal(words, code), words.refusals.other);
+  }
 });
 
 test('keepSection: each visited section is kept (for its drafts), in the nav’s order, once', () => {

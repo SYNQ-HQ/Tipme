@@ -11,6 +11,7 @@ import {
 } from '../schema.js';
 import { OperationError } from './errors.js';
 import { givingLimitsInForce } from './giving-limit-settings.js';
+import { organisationHeld } from './giving-money.js';
 import { organisationBankView } from './giving-settlement-bank.js';
 
 // Giving phase 2, slice 3b (spec §7, §8): what an organisation may withdraw, and who may ask.
@@ -47,6 +48,39 @@ export async function organisationBalanceIn(
       BigInt(row?.reserved ?? '0') -
       BigInt(row?.held ?? '0'),
   };
+}
+
+/**
+ * Closing an account: refused while a Giving organisation the person owns has money in it, or on its
+ * way to it (a gift still being paid) or to its bank (a withdrawal). A balance below zero, a debt,
+ * doesn't refuse, as for a page. An organisation has one owner and nobody else can take the seat, so
+ * closing would leave its money with nobody to withdraw it.
+ *
+ * Each organisation's row is locked, which conflicts with a new gift's or withdrawal's `FOR KEY SHARE`.
+ */
+export async function refuseWhileGivingHoldsMoney(
+  tx: Tx,
+  ownerUserId: string,
+): Promise<void> {
+  const owned = await tx.execute<{ id: string }>(sql`
+    SELECT o.id FROM giving_organisations o
+     WHERE EXISTS (SELECT 1 FROM giving_admins g
+                    WHERE g.organisation_id = o.id AND g.user_id = ${ownerUserId}
+                      AND g.role = 'owner' AND g.removed_at IS NULL)
+     ORDER BY o.id
+       FOR UPDATE OF o`);
+  for (const { id } of owned.rows) {
+    const { availableMinor } = await organisationBalanceIn(tx, id);
+    if (availableMinor > 0n || (await organisationHeld(tx, id)) > 0n)
+      throw new OperationError('GIVING_ORG_HAS_MONEY');
+    const moving = await tx.execute<{ moving: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM payouts p
+                      WHERE p.organisation_id = ${id} AND p.status IN ('REQUESTED', 'PROCESSING'))
+          OR EXISTS (SELECT 1 FROM giving_gifts g
+                      WHERE g.organisation_id = ${id} AND g.status = 'pending') AS moving`);
+    if (moving.rows[0]?.moving)
+      throw new OperationError('GIVING_ORG_HAS_MONEY');
+  }
 }
 
 /** First cap only while the organisation has never withdrawn and has had a You collect gift (call S10); the daily limit always. Counts non-FAILED payouts' amount + user fee in the Lagos day. */

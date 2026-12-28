@@ -1,4 +1,24 @@
-# Current handoff: small fixes (28 December 2026)
+# Current handoff: closing the account that owns a Giving organisation (28 December 2026)
+
+- `refuseWhileGivingHoldsMoney` (`giving-withdraw-limits.ts`) runs in `deleteAccount` beside the check on apps. It answers `GIVING_ORG_HAS_MONEY` (409); both Settings screens say what to do (`account-end-words.ts`). Only the owner is stopped: other admins can close.
+- Once the owner has closed, `givingReadinessFor` answers `owner_closed`: the page says it isn't taking gifts, a gift can't start, and Ops says why.
+- The phone app draft has to copy the new words.
+
+# Earlier handoff: money that is still moving (28 December 2026)
+
+- Branch `fix/money-edges`. `refuseWhileMoneyIsTheirs` is now the one guard for closing an account and for a reset; the phone app shows its general message for the new reasons until it copies the words in `account-end-words.ts`.
+- `PAGE_MAY_BE_OPEN_MS` (`expire.ts`) must stay longer than the quote's grace plus `CHECKOUT_MINUTES` (`bachs/provider.ts`).
+- `createPayout` is for local tests only, in `test-support`; people withdraw with `requestWithdrawal`.
+- Left alone on purpose: extra indexes (building them would stop payments being written) and the old request form (the website still sends it).
+
+# Earlier handoff: watching the servers, and jobs that were missed (28 December 2026)
+
+- Branch `fix/server-watch`. After it is merged, the owner puts the outside check online by hand (`docs/runbooks/uptime-check.md`). Its queue alert starts only once this is in production too.
+- `rollback-production.sh` needs the word `true` at the end while live payments are on; without it, it stops and changes nothing (`docs/runbooks/production.md`).
+- The steps for restoring production in `docs/runbooks/backup-and-restore.md` have never been rehearsed.
+- Left out on purpose: a container health check for the workers (a restart could cut a money job in half) and a server setting for the reserve alert level (limits live in code).
+
+# Earlier handoff: small fixes (28 December 2026)
 
 - Branch `fix/small-fixes`, on top of #663; one PR into `dev`.
 - **Chance failures.** Tests of a limit per minute call `clearOfMinuteEnd()` (`tests/integration/helpers.mjs`) just before they count. The live stack's API is started again when another test file took its port. An altered ticket is altered inside its seal, never at its last character. The sign-in check's waits use a clock the test moves.

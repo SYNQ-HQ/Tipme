@@ -96,6 +96,8 @@ test('checkout sends direct-charge account context, full TipMe share, and stable
     cancel_url: 'https://usetipme.xyz/checkout/cancel',
     customer_creation: 'if_required',
     payment_method_types: ['NGN_CARD', 'NGN_BANK_TRANSFER'],
+    // The page stops taking payment after this long (the partner's range is 1 to 1440).
+    expires_in_minutes: 30,
     platform_fee: '105.00',
   });
   assert.deepEqual(result, {
@@ -546,6 +548,7 @@ test('open checkout remains pending and an expired checkout is a definite failur
       await provider.verifyTransaction('acct_123abc:chk_123abc'),
       {
         status: 'failed',
+        ended: true,
         amountMinor: 100000n,
         currency: 'NGN',
         feeMinor: 0n,

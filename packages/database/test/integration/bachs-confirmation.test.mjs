@@ -95,9 +95,9 @@ test('Bachs confirmation and expiry', async (t) => {
     },
   );
 
-  // Quoted now (so the intent can still be created), checked an hour later.
+  // Quoted now (so the intent can still be created), checked once no page can still be open.
   const quotedAt = undefined;
-  const afterExpiry = new Date(Date.now() + 60 * 60 * 1000);
+  const afterExpiry = new Date(Date.now() + 90 * 60 * 1000);
 
   await t.test(
     'expiry never cancels a payment Bachs collected but has not settled',

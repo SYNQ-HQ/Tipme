@@ -485,6 +485,8 @@ const messages: Record<ApiErrorCode, string> = {
   OAUTH_APP_STATE: 'That can’t be done while the app is in this state.',
   OAUTH_APP_HAS_EARNINGS:
     'You can’t delete this app while it has App earnings. Withdraw what’s ready and wait for fees on their way. Once App earnings read ₦0, you can delete it.',
+  GIVING_ORG_HAS_MONEY:
+    'Your Giving organisation still has money in it, or on its way. Withdraw it first.',
   // Ops → Developers (public API step 10).
   KEY_ALERT_NOT_FOUND: 'We couldn’t find that alert.',
   DEVELOPER_LIMITS_CONFIRM_REQUIRED:
@@ -963,6 +965,7 @@ const operationErrors: Partial<
   OAUTH_APP_NOT_FOUND: { status: 404, code: 'OAUTH_APP_NOT_FOUND' },
   OAUTH_APP_STATE: { status: 409, code: 'OAUTH_APP_STATE' },
   OAUTH_APP_HAS_EARNINGS: { status: 409, code: 'OAUTH_APP_HAS_EARNINGS' },
+  GIVING_ORG_HAS_MONEY: { status: 409, code: 'GIVING_ORG_HAS_MONEY' },
   // Ops → Developers (public API step 10).
   DEVELOPER_LIMITS_CONFIRM_REQUIRED: {
     status: 400,

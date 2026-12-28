@@ -826,7 +826,11 @@ test('a lost charge is not sent again once the account is closed', async (t) => 
   const at = DAY_BEFORE(period);
   await renew(db, fake, at);
   assert.equal(fake.charges.length, 1);
-  await closeAda(db, at);
+  // Closing waits for that charge now; an account closed before it did is still never charged.
+  await assert.rejects(closeAda(db, at), { code: 'PRO_PAYMENT_IN_PROGRESS' });
+  await q(db, `UPDATE profiles SET page_state = 'deleted' WHERE id = $1`, [
+    ADA,
+  ]);
   await renew(db, fake, new Date(at.getTime() + HOUR));
   assert.equal(fake.charges.length, 1);
 });

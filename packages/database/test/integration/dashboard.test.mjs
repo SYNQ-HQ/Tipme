@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
   createPaymentIntent,
-  createPayout,
   createQuote,
   dashboardSummary,
   hideMessage,
@@ -17,6 +16,7 @@ import {
   recordProviderEvent,
   setPayoutDestination,
 } from '../../dist/index.js';
+import { createPayout } from '../../dist/test-support.js';
 import { mailSealing } from '../../dist/index.js';
 import { useDatabase } from './helpers.mjs';
 

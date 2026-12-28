@@ -1,3 +1,17 @@
+# Current task: a Giving organisation's owner closes their account once its money is out (28 December 2026)
+
+- Branch `fix/giving-owner-closing`, on top of `fix/money-edges`; not merged. The owner decided it: closing waits while the organisation has money in it, or on its way to it or its bank. After that its giving page takes no gifts. No migration, no switch.
+
+# Current task: money that is still moving (28 December 2026)
+
+- Branch `fix/money-edges`, on top of `fix/server-watch`; one PR into `dev`. No migration, no new switch.
+- Closing an account waits for payments and withdrawals still under way; every payment page asks for 30 minutes and an unpaid tip ends only after it; a failure reported for a paid withdrawal opens one issue; a half-made Pro purchase is checked and ends like any other.
+
+# Current task: watching the servers, and jobs that were missed (28 December 2026)
+
+- Branch `fix/server-watch` from `dev`; one draft PR into `dev`, approved by the owner as a draft, not merged or deployed. No migration, no new switch.
+- The one-minute check also asks about the database, the queue and the workers; staff get one Slack line when a money issue opens; the payment safety check runs one at a time and carries on past a failed step; weekly, monthly and nightly jobs missed while the workers were down run when they start.
+
 # Current task: four chance failures, the bank details list, and approving your own switch (28 December 2026)
 
 - Branch `fix/small-fixes`, on top of #663; one PR into `dev`, not merged. The owner asked for each. No migration, no new route, no permission change.

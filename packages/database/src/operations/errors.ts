@@ -25,6 +25,8 @@ export type OperationErrorCode =
   | 'OAUTH_APP_STATE'
   // App fees (step 9, review I-4): an app with App earnings, fees on their way or below zero.
   | 'OAUTH_APP_HAS_EARNINGS'
+  // Closing an account: a Giving organisation the person owns has money in it, or on its way.
+  | 'GIVING_ORG_HAS_MONEY'
   // The dashboard's key routes (step 6a): not one of the caller's working keys; a 24-hour roll while
   // another of that mode and kind runs; live keys held after an email change (`detail`: until when);
   // too many wrong live key codes.

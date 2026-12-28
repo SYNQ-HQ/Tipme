@@ -387,6 +387,12 @@ test('repeat supporters: the supporter’s choice', async (t) => {
       await makePro(TOBI);
       await tip({ payerDisplayLabel: 'Chidi', supporterKey: newKey() }, 'ada');
       await tip({ payerDisplayLabel: 'Chidi', supporterKey: newKey() }, 'tobi');
+      // Ada's tip page ended unpaid: closing waits for one still open.
+      await rows(
+        `UPDATE payment_attempts a SET status = 'EXPIRED' FROM payment_intents i
+          WHERE i.id = a.intent_id AND i.profile_id = $1`,
+        [ADA],
+      );
       await deleteAccount(database.db, { userId: ADA_USER, now: new Date() });
       const left = await rows('SELECT profile_id FROM supporters');
       assert.deepEqual(left, [{ profile_id: TOBI }]);

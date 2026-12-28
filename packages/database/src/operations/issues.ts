@@ -292,6 +292,8 @@ function summaryOf(
         return `An automatic Pro renewal for ${page} was sent to the partner 23 hours ago or more and still isn't settled: no clear answer came, or the partner has the charge and hasn't said paid or failed. The card may have been charged. TipMe won't charge it again, and nothing else can be bought until this is settled. Look for reference ${subject.chargePurchaseId} in the partner dashboard.`;
       return `A Pro payment from ${page}'s TipMe balance got no clear answer from the partner and none was found when read back. Its amount stays reserved; nothing was booked. Check the partner dashboard for a transfer from their account before releasing it.`;
     case 'pro_refund_failed':
+      if (subject.unansweredRefundId)
+        return `A Pro refund for ${page} was sent to the partner a day or more ago and got no clear answer, so the money may already have gone back. Nothing was booked and TipMe won't send it again. Look for reference tipme-pro-refund-${subject.unansweredRefundId} in the partner dashboard before doing anything else.`;
       return `The partner could not refund a Pro card payment for ${page}. Their Pro month is unchanged and nothing was booked. A failed refund doesn't count, so it can be asked again.`;
     case 'pro_reversed':
       return `The partner reported a refund or dispute on a Pro payment for ${page}. A paid refund or a lost dispute ends that Pro month; nothing else was changed.`;

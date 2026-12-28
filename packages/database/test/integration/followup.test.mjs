@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import {
   DEMO_PROFILES,
   createPaymentIntent,
-  createPayout,
   createQuote,
   markAttemptInitiated,
   markPayoutInitiated,
@@ -14,6 +13,7 @@ import {
   recordProviderEvent,
   recordUnmatchedEvent,
 } from '../../dist/index.js';
+import { createPayout } from '../../dist/test-support.js';
 import { useDatabase } from './helpers.mjs';
 
 const { createMockProvider } = await import('../../../payments/dist/index.js');

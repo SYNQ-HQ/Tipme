@@ -5,7 +5,6 @@ import {
   appEventScope,
   claimDueWebhookDeliveries,
   createPaymentIntent,
-  createPayout,
   createQuote,
   failAppDeliveries,
   markAttemptInitiated,
@@ -25,6 +24,7 @@ import {
   startGrant,
   testCheckoutPage,
 } from '../../dist/index.js';
+import { createPayout } from '../../dist/test-support.js';
 import { ADA, TOBI, useDatabase } from './helpers.mjs';
 import { appInput } from './oauth-helpers.mjs';
 

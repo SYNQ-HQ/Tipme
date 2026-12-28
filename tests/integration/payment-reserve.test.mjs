@@ -400,6 +400,7 @@ test('/health/payments says low without revealing the amount', async () => {
       stale: false,
       readAt: null,
       switchRecordMatches: true,
+      queueMemoryHigh: false,
     },
   });
 
@@ -411,6 +412,7 @@ test('/health/payments says low without revealing the amount', async () => {
     stale: false,
     readAt: at(0).toISOString(),
     switchRecordMatches: true,
+    queueMemoryHigh: false,
   });
 
   await check(99_999n, 15 * MINUTE);
@@ -422,6 +424,7 @@ test('/health/payments says low without revealing the amount', async () => {
     stale: false,
     readAt: at(15 * MINUTE).toISOString(),
     switchRecordMatches: true,
+    queueMemoryHigh: false,
   });
   for (const hidden of [
     '99999',
@@ -441,6 +444,7 @@ test('/health/payments says low without revealing the amount', async () => {
     stale: false,
     readAt: at(30 * MINUTE).toISOString(),
     switchRecordMatches: true,
+    queueMemoryHigh: false,
   });
 });
 
@@ -499,6 +503,33 @@ test('a missing or old reading is not stale while payments are off or the provid
     assert.equal((await answerFor(config)).stale, false, 'old reading');
     await database.pool.query('DELETE FROM payment_reserve_readings');
   }
+});
+
+test('/health/payments says when the queue is nearly full, and nothing when it can’t tell', async () => {
+  const say = async (redis) =>
+    (
+      await new PaymentsHealthController(
+        LIVE,
+        { db: database.db },
+        redis,
+      ).payments()
+    ).data.queueMemoryHigh;
+  const info = (used, max) => ({
+    info: async () => `# Memory\r\nused_memory:${used}\r\nmaxmemory:${max}\r\n`,
+  });
+  assert.equal(await say(info(74, 100)), false);
+  assert.equal(await say(info(75, 100)), true);
+  // No limit set, as on a laptop: never nearly full.
+  assert.equal(await say(info(75, 0)), false);
+  // Redis away or stuck: left out, and the rest of the answer still comes.
+  assert.equal(
+    await say({ info: () => Promise.reject(new Error('away')) }),
+    undefined,
+  );
+  assert.equal(await say({ info: () => new Promise(() => {}) }), undefined);
+  // The real thing.
+  const { data } = await (await health()).json();
+  assert.equal(data.queueMemoryHigh, false);
 });
 
 test('/health/payments needs no preview cookie, like the other health routes', async () => {

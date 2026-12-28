@@ -1,3 +1,4 @@
+import { notFound } from 'next/navigation';
 import {
   AmountChoice,
   Badge,
@@ -67,7 +68,13 @@ const materials = [
   },
 ];
 
+// Same gate as /dev/inbox: a 404 in production, open on test copies (NEXT_PUBLIC_PRETEND_DELIVERY=on).
 export default function DesignSystem() {
+  if (
+    process.env.NODE_ENV === 'production' &&
+    process.env.NEXT_PUBLIC_PRETEND_DELIVERY !== 'on'
+  )
+    notFound();
   return (
     <main id="main" tabIndex={-1}>
       <Container className="section-space">

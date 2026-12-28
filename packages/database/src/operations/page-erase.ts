@@ -9,13 +9,17 @@ import {
   supporters,
 } from '../schema.js';
 import { balanceIn, collectMoneyHeld } from './balance.js';
-import { OperationError } from './errors.js';
+import { OperationError, type OperationErrorCode } from './errors.js';
 import { deleteCoverRenditions } from './page-images.js';
 import { deleteStudioData } from './studio.js';
 
 /**
- * Deletion's money guard, unchanged: HAS_BALANCE while available, confirming, kept, on its way or
- * refund held is above zero, or collectMoneyHeld. A balance below zero (a debt) doesn't refuse.
+ * What stops an account closing and a reset alike. First money that is theirs: HAS_BALANCE while
+ * available, confirming, kept, on its way or refund held is above zero, or collectMoneyHeld (a
+ * balance below zero, a debt, doesn't refuse). Then anything still moving through the page, in the
+ * table's order (account reset spec §5.3), each with its own code; rows that are final never block.
+ *
+ * The caller holds the page's row lock, which conflicts with a new intent's `FOR KEY SHARE`.
  */
 export async function refuseWhileMoneyIsTheirs(
   tx: Tx,
@@ -33,6 +37,34 @@ export async function refuseWhileMoneyIsTheirs(
     (await collectMoneyHeld(tx, profileId))
   )
     throw new OperationError('HAS_BALANCE');
+  const moving = await tx.execute<{ code: OperationErrorCode | null }>(sql`
+    SELECT CASE
+      WHEN EXISTS (SELECT 1 FROM payment_attempts a JOIN payment_intents i ON i.id = a.intent_id
+                    WHERE i.profile_id = ${profileId}
+                      AND a.status IN ('CREATED', 'STARTING', 'INITIATED', 'PENDING', 'UNKNOWN'))
+        THEN 'PAYMENT_IN_PROGRESS'
+      WHEN EXISTS (SELECT 1 FROM payouts p
+                    WHERE p.profile_id = ${profileId} AND p.status IN ('REQUESTED', 'PROCESSING'))
+        THEN 'PAYOUT_IN_PROGRESS'
+      -- gap, done and cancelled are final; review may still hold money on the account.
+      WHEN EXISTS (SELECT 1 FROM share_transfers s
+                    WHERE s.profile_id = ${profileId}
+                      AND s.status IN ('waiting', 'out_sent', 'out_paid', 'in_sent', 'review'))
+        THEN 'SHARE_IN_PROGRESS'
+      WHEN EXISTS (SELECT 1 FROM pro_purchases u
+                    WHERE u.profile_id = ${profileId}
+                      AND u.status IN ('PENDING', 'COLLECTING', 'UNKNOWN', 'REVIEW'))
+        THEN 'PRO_PAYMENT_IN_PROGRESS'
+      WHEN EXISTS (SELECT 1 FROM collect_transfers c
+                    WHERE c.profile_id = ${profileId} AND c.status IN ('sent', 'unknown', 'review'))
+        THEN 'HAS_BALANCE'
+      WHEN EXISTS (SELECT 1 FROM tip_refunds r JOIN tips t ON t.id = r.tip_id
+                    WHERE t.profile_id = ${profileId}
+                      AND r.status IN ('REQUESTED', 'PROCESSING', 'UNKNOWN'))
+        THEN 'HAS_BALANCE'
+    END AS code`);
+  const code = moving.rows[0]?.code;
+  if (code) throw new OperationError(code);
 }
 
 /**

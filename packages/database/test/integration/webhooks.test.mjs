@@ -7,7 +7,6 @@ import {
   claimApiCheckout,
   claimDueWebhookDeliveries,
   createPaymentIntent,
-  createPayout,
   createQuote,
   createApiCheckout,
   createApiKey,
@@ -40,6 +39,7 @@ import {
   testCheckoutPage,
   updateWebhookEndpoint,
 } from '../../dist/index.js';
+import { createPayout } from '../../dist/test-support.js';
 import { ADA, TOBI, useDatabase } from './helpers.mjs';
 
 // Outgoing webhooks (public API step 5; spec "Webhooks (outgoing, new)"): endpoints per account and
@@ -552,6 +552,36 @@ test('fan-out: test endpoints get test events only, live endpoints live events o
   // Claimed: not due again until the lease ends.
   assert.equal((await claim(at)).length, 0);
   assert.equal((await claim(new Date(at.getTime() + 6 * MIN))).length, 2);
+});
+
+test('a secret that can’t be opened fails its own delivery and the others are still claimed', async (t) => {
+  const { database, endpoint, testEvent, claim } = await setup(t);
+  const { endpoint: broken } = await endpoint();
+  const { secret } = await endpoint({ url: 'https://two.example.com/hook' });
+  await testEvent();
+  const at = new Date();
+  await fanOutWebhookEvents(database.db, {
+    webOrigin: WEB,
+    modes: ['test', 'live'],
+    now: at,
+  });
+  await database.pool.query(
+    `UPDATE webhook_endpoints SET secret_sealed = 'not-a-sealed-secret' WHERE public_id = $1`,
+    [broken.id],
+  );
+  const claimed = await claim(at);
+  assert.equal(claimed.length, 1);
+  assert.deepEqual(claimed[0].secrets, [secret]);
+  const [failed] = await rows(
+    database.pool,
+    `SELECT d.status, d.attempts, d.last_error, d.next_attempt_at FROM webhook_deliveries d
+       JOIN webhook_endpoints e ON e.id = d.endpoint_id WHERE e.public_id = $1`,
+    [broken.id],
+  );
+  assert.equal(failed.status, 'pending');
+  assert.equal(failed.attempts, 1);
+  assert.equal(failed.last_error, 'connection_failed');
+  assert.ok(failed.next_attempt_at > at, 'waits for its next try');
 });
 
 test('fan-out skips a mode not asked for, other accounts, events before the endpoint and unchosen types', async (t) => {

@@ -415,6 +415,54 @@ test('rollback starts the previous version on the idle colour and switches back'
   assert.equal(running('api-blue'), A);
 });
 
+test('a rollback says whether payments are live, and nothing starts unless the settings agree', () => {
+  const live = {
+    PAYMENTS_LIVE_ENABLED: 'true',
+    ALERT_WEBHOOK_URL: 'https://hooks.example.test/T0/B0/x',
+  };
+  const staged = (env) => {
+    const stage = stageProduction({ env });
+    stage.ship(A);
+    stage.ship(B);
+    for (const version of [A, B]) {
+      const args =
+        env.PAYMENTS_LIVE_ENABLED === 'true' ? [version, 'true'] : [version];
+      assert.equal(stage.run('deploy-production.sh', args).status, 0);
+    }
+    return stage;
+  };
+  // Not said, or said wrong: refused, with the setting named, and B keeps serving.
+  for (const [env, args] of [
+    [live, []],
+    [live, [A]],
+    [live, [A, 'false']],
+    [{}, ['true']],
+  ]) {
+    const { run, read, running } = staged(env);
+    const before = lines(read).length;
+    const result = run('rollback-production.sh', args);
+    assert.equal(result.status, 2, JSON.stringify(args));
+    assert.match(result.stderr, /PAYMENTS_LIVE_ENABLED/);
+    assert.equal(lines(read).length, before, 'nothing ran');
+    assert.equal(running('api-green'), B);
+  }
+  // Said right, with a version or without.
+  for (const args of [['true'], [A, 'true']]) {
+    const { run, running } = staged(live);
+    const result = run('rollback-production.sh', args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(running('api-blue'), A);
+  }
+  // Compose reads something else than the file says: refused as a deploy is.
+  const { run, running } = staged(live);
+  const result = run('rollback-production.sh', ['true'], {
+    FAKE_COMPOSE_LIVE: 'false',
+  });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /Compose does not read PAYMENTS_LIVE_ENABLED/);
+  assert.equal(running('api-green'), B);
+});
+
 test('an unhealthy rollback target is stopped and the current colour keeps serving', () => {
   const { run, ship, running, colours } = stageProduction();
   ship(A);

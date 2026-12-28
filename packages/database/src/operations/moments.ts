@@ -14,6 +14,7 @@ import { guarded } from './errors.js';
 import { mailOwner } from './account-mail.js';
 import type { MailSealing } from './mail-queue.js';
 import { newId } from './ids.js';
+import { pageByPage, type OnPageFailure } from './page-by-page.js';
 import { isoWeekOf } from './reports.js';
 import { postCashReward } from './rewards.js';
 
@@ -321,6 +322,7 @@ export function evaluatePeriodMoments(
     now: Date;
     budgetPerMonthMinor: bigint;
     sealing: MailSealing;
+    onPageFailure?: OnPageFailure;
   },
 ): Promise<{ created: number }> {
   const format = input.period === 'week' ? 'IYYY-"W"IW' : 'YYYY-MM';
@@ -355,38 +357,42 @@ export function evaluatePeriodMoments(
       byProfile.set(row.profile_id, list);
     }
     let created = 0;
-    for (const [profileId, periods] of byProfile) {
-      const current = periods.find((p) => p.period === input.periodKey);
-      const prior = periods.filter((p) => p.period < input.periodKey);
-      if (
-        !current ||
-        prior.length < minPrior ||
-        current.tips < REWARDS.bestPeriod.minTipsInPeriod
-      )
-        continue;
-      if (!prior.every((p) => current.total > p.total)) continue;
-      const isWeek = input.period === 'week';
-      const made = await db.transaction((tx) =>
-        createMoment(tx, {
-          profileId,
-          key: `${isWeek ? 'best_week' : 'best_month'}.${input.periodKey}.${profileId}`,
-          kind: isWeek ? 'best_week' : 'best_month',
-          reward: isWeek ? REWARDS.bestWeek : REWARDS.bestMonth,
-          copy: ({ cash, feeFree }) =>
-            isWeek
-              ? 'Your best week so far.'
-              : cash > 0n
-                ? `Your best month so far — ${ngn(cash)} from TipMe.`
-                : feeFree > 0
-                  ? `Your best month so far — ${freeText(feeFree)}.`
-                  : 'Your best month so far.',
-          now: input.now,
-          budgetPerMonthMinor: input.budgetPerMonthMinor,
-          sealing: input.sealing,
-        }),
-      );
-      if (made) created += 1;
-    }
+    await pageByPage(
+      byProfile,
+      async ([profileId, periods]) => {
+        const current = periods.find((p) => p.period === input.periodKey);
+        const prior = periods.filter((p) => p.period < input.periodKey);
+        if (
+          !current ||
+          prior.length < minPrior ||
+          current.tips < REWARDS.bestPeriod.minTipsInPeriod
+        )
+          return;
+        if (!prior.every((p) => current.total > p.total)) return;
+        const isWeek = input.period === 'week';
+        const made = await db.transaction((tx) =>
+          createMoment(tx, {
+            profileId,
+            key: `${isWeek ? 'best_week' : 'best_month'}.${input.periodKey}.${profileId}`,
+            kind: isWeek ? 'best_week' : 'best_month',
+            reward: isWeek ? REWARDS.bestWeek : REWARDS.bestMonth,
+            copy: ({ cash, feeFree }) =>
+              isWeek
+                ? 'Your best week so far.'
+                : cash > 0n
+                  ? `Your best month so far — ${ngn(cash)} from TipMe.`
+                  : feeFree > 0
+                    ? `Your best month so far — ${freeText(feeFree)}.`
+                    : 'Your best month so far.',
+            now: input.now,
+            budgetPerMonthMinor: input.budgetPerMonthMinor,
+            sealing: input.sealing,
+          }),
+        );
+        if (made) created += 1;
+      },
+      input.onPageFailure,
+    );
     return { created };
   });
 }

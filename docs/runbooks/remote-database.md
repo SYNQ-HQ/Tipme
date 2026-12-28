@@ -24,27 +24,25 @@ Production's database is a managed Postgres on **Aiven** (owner, 31 October 2026
    - Note the admin user (`avnadmin`), its password, the host and the port.
 2. **Put the CA on the server:**
    ```sh
-   sudo install -d -o deploy -m 700 /srv/tipme/production
-   install -m 644 ca.pem /srv/tipme/production/db-ca.pem
+   # As root, from the folder that holds the downloaded ca.pem. production.md section 1 made the folder.
+   install -o tipme-prod -g tipme-prod -m 644 ca.pem /srv/tipme-production/db-ca.pem
    ```
+
+Every production deploy does steps 3 and 4 by itself, the first one included. The commands are for running them alone, as `tipme-prod`, on a server that has a deployed version.
+
 3. **Set up the roles** as `avnadmin`, using the app image. It's the same `roles.sql` staging uses: plain SQL that works as a superuser or as a `CREATEROLE` admin that owns the database.
    ```sh
    # Passwords: at least 16 letters, digits, '-' or '_'. Generate three; keep them only in the env file.
-   docker run --rm --env-file /srv/tipme/production.env \
-     -v /srv/tipme/production/db-ca.pem:/run/secrets/db-ca.pem:ro \
-     tipme-app:<version> node packages/database/dist/scripts/db-roles.js
+   TIPME_STACK=production /srv/tipme-production/live/scripts/compose.sh run --rm db-roles
    ```
    It reads `DATABASE_ADMIN_URL`, `POSTGRES_RUNTIME_PASSWORD`, `POSTGRES_MIGRATOR_PASSWORD` and `POSTGRES_BACKUP_PASSWORD`, and prints "Database roles are set up." Running it again is safe.
-4. **Migrate as the migrator,** naming the database on purpose:
+4. **Migrate as the migrator.** `MIGRATE_CONFIRM_DATABASE=tipme` in `production.env` names the database on purpose, and `MIGRATE_BACKUP_DONE=1` says you checked that Aiven has a recent backup; without either it refuses. A deploy also pauses the workers first, so prefer a deploy:
    ```sh
-   docker run --rm --env-file /srv/tipme/production.env \
-     -e DATABASE_URL="$MIGRATION_DATABASE_URL" -e MIGRATE_CONFIRM_DATABASE=tipme \
-     -v /srv/tipme/production/db-ca.pem:/run/secrets/db-ca.pem:ro \
-     tipme-app:<version> node packages/database/dist/scripts/release-migrate.js
+   MIGRATE_BACKUP_DONE=1 TIPME_STACK=production /srv/tipme-production/live/scripts/compose.sh run --rm migrate
    ```
    Then **run step 3 again**, so the new tables get their grants.
 
-## The settings (`/srv/tipme/production.env`, mode 600)
+## The settings (`/srv/tipme-production/production.env`, mode 600)
 
 ```sh
 # Aiven admin: only for db-roles.js. Never given to the API or worker.
@@ -170,14 +168,9 @@ We connect directly. If PgBouncer is added later in transaction mode, each trans
 - **Startup parameters:** the pool sends `idle_in_transaction_session_timeout` when connecting, which PgBouncer rejects unless it is in `ignore_startup_parameters`. Ignored there, it would need setting on the role instead.
 - **The budget's read** would see PgBouncer's view through a pooled connection, so `max_connections` would no longer describe what the clients share. Set `DATABASE_POOL_MAX` explicitly, or rework the rule.
 
-## Not done yet (production environment work)
+## The production environment
 
-- **A production Compose project for this server.** It has no local `postgres`, `backup` or `retention` services, and its own Redis, network and env file.
-- **Ports 80 and 443.** Done: the edge Caddy (`deploy/edge`, project `tipme-edge`) owns them and routes both API hosts. Production's API copies must be the containers `tipme-production-api-{blue,green}-{1,2,3}` (project `tipme-production`) on the external network `edge-production`; the edge lists those six names.
-- **A `deploy-production` workflow** that runs the role setup and migrations above as its steps.
-- **Allowing only this server** in Aiven's IP allow-list.
-
-These are part of the live pilot's production environment (`docs/superpowers/specs/2026-10-31-live-pilot-design.md` §6.6).
+The production Compose project (`tipme-production`), its edge and the **Deploy production** workflow are in place: `production.md`. Still the owner's to confirm in Aiven: the IP allow-list holds only this server's address.
 
 ## Checking it
 
