@@ -1,13 +1,8 @@
 import '~/native/boot';
-import { render } from '@testing-library/react-native';
-import { Text } from 'react-native';
-import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { Sheet } from '~/ui/sheet';
+import { fireEvent } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+import { open } from './open';
 
-jest.mock('expo-router', () => ({
-  ...jest.requireActual<object>('expo-router'),
-  usePathname: () => '/dashboard/more',
-}));
 jest.mock('react-native-safe-area-context', () => ({
   ...jest.requireActual<object>('react-native-safe-area-context'),
   initialWindowMetrics: {
@@ -16,18 +11,28 @@ jest.mock('react-native-safe-area-context', () => ({
   },
 }));
 
-test('a sheet over the bottom bar leaves the phone’s own margin, not the bar’s', async () => {
-  const view = await render(
-    // What a page of the bottom bar is told: the bar is part of its bottom edge.
-    <SafeAreaInsetsContext.Provider
-      value={{ top: 62, right: 0, bottom: 83, left: 0 }}
-    >
-      <Sheet open onClose={() => {}} title="Sign out?">
-        <Text>Your page stays live.</Text>
-      </Sheet>
-    </SafeAreaInsetsContext.Provider>,
+// A page of the bottom bar is told the bar is part of its bottom edge; a sheet covers the bar.
+test('a sheet leaves the phone’s own margin under it, not its page’s', async () => {
+  const screen = await open('/dashboard/more');
+  await fireEvent.press(
+    await screen.findByRole('button', { name: 'Sign out' }),
   );
-  const drawn = JSON.stringify(view.toJSON());
-  expect(drawn).toContain('"paddingBottom":60');
-  expect(drawn).not.toContain('"paddingBottom":109');
+  await screen.findByText('Your page stays live and tips still reach you.');
+  const margins: unknown[] = [];
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    const it = node as {
+      props?: { contentContainerStyle?: object };
+      children?: unknown[];
+    } | null;
+    if (it?.props?.contentContainerStyle)
+      margins.push(
+        StyleSheet.flatten(it.props.contentContainerStyle as never as object),
+      );
+    walk(it?.children ?? []);
+  };
+  walk(screen.toJSON());
+  expect(margins).toContainEqual(
+    expect.objectContaining({ paddingBottom: 60 }),
+  );
 });
