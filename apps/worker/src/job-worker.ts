@@ -181,9 +181,14 @@ import {
 } from './revalidate.js';
 import { databaseFailureFields, jobFailure } from './job-retry.js';
 import { runUnlessRunning } from './run-lock.js';
+import { runSteps, type Step } from './run-steps.js';
 import { shareTransferKinds } from './share-transfer-kinds.js';
 
 const RECONCILE_JOB = 'reconcile.payments';
+// It fires every 20 s whether or not the last one is done, and a slow partner can stretch one to
+// minutes: the lock is renewed while it works, and frees itself 2 minutes after a process dies.
+const RECONCILE_LOCK_TTL_MS = 2 * 60_000;
+const RECONCILE_LOCK_KEEP_MS = 30 * 60_000;
 /**
  * Option B: how long after a shared tip is paid before its share is first tried (a ruling: partner
  * question (e), the settlement delay for naira charges, is still open); then it also waits until the
@@ -258,6 +263,8 @@ const knownReasons = new Set([
   'timeout',
   'invalid_payload',
   'unknown_job',
+  // Each failed step was logged and reported by itself.
+  'reconcile_steps_failed',
 ]);
 
 /**
@@ -733,67 +740,91 @@ export async function startJobWorker(
         void takeBackRevalidate(page.handleLower);
     }
   };
-  const reconcileProEverywhere = async (now: Date) => {
-    const totals = { checked: 0, paid: 0, failed: 0 };
+  /** Paid Pro and refunds, a step per provider: one that fails doesn't hold up the others. */
+  const proSteps = (now: Date): Step[] => [
     // Staff tip refunds (owner, 14 Nov 2026): approved ones are sent once, as the recipient's
     // account; refund.paid settles them. Only the `tip_refunds` switch lets anyone ask or approve one,
     // as with Pro refunds: one already approved is still sent.
-    for (const [providerName, provider] of providers) {
-      if (!provider.refundAccountCharge) continue;
-      const tipRefunds = await sendTipRefunds(database.db, {
-        provider,
-        providerName,
-        now,
-      });
-      totals.failed += tipRefunds.failed;
-    }
-    for (const [providerName, provider] of providers) {
-      if (!provider.initializePlatformCheckout) continue;
-      const result = await reconcileProPurchases(database.db, {
-        provider: {
-          initializePlatformCheckout: (input) =>
-            provider.initializePlatformCheckout!(input),
-          verifyTransaction: (reference) =>
-            provider.verifyTransaction(reference),
-          findSavedCardCharge: provider.findSavedCardCharge?.bind(provider),
+    ...providers
+      .filter(([, provider]) => provider.refundAccountCharge)
+      .map(([providerName, provider]) => ({
+        name: `tip_refunds.${providerName}`,
+        run: async () => {
+          const { failed } = await sendTipRefunds(database.db, {
+            provider,
+            providerName,
+            now,
+          });
+          return { pro_errors: failed };
         },
-        providerName,
-        now,
-        sealing,
-        successUrl: `${new URL(config.WEB_ORIGIN).origin}/dashboard/settings#plan`,
-        cancelUrl: `${new URL(config.WEB_ORIGIN).origin}/dashboard/settings#plan`,
-        minAgeMs: config.RECONCILE_MIN_AGE_MS,
-      });
-      totals.checked += result.checked;
-      totals.paid += result.paid.length;
-      totals.failed += result.failed;
-      // Approved Pro refunds (plan Task 9): sent once; refund.paid settles them.
-      const refunds = await sendProRefunds(database.db, {
-        provider,
-        providerName,
-        now,
-      });
-      totals.failed += refunds.failed;
-      announce(result.paid, result.settled);
-    }
-    // Pro paid from the balance (plan Task 8): read back at every adapter, never re-sent.
-    const collected = await readBackProCollections(
-      providers,
-      (providerName, provider) =>
-        reconcileProCollections(database.db, {
-          provider,
-          providerName,
-          now,
-          sealing,
-          minAgeMs: config.RECONCILE_MIN_AGE_MS,
-        }),
-    );
-    totals.checked += collected.checked;
-    totals.paid += collected.paid.length;
-    totals.failed += collected.failed;
-    announce(collected.paid, collected.settled);
-    return totals;
-  };
+      })),
+    ...providers
+      .filter(([, provider]) => provider.initializePlatformCheckout)
+      .flatMap(([providerName, provider]) => [
+        {
+          name: `pro_purchases.${providerName}`,
+          run: async () => {
+            const result = await reconcileProPurchases(database.db, {
+              provider: {
+                initializePlatformCheckout: (input) =>
+                  provider.initializePlatformCheckout!(input),
+                verifyTransaction: (reference) =>
+                  provider.verifyTransaction(reference),
+                findSavedCardCharge:
+                  provider.findSavedCardCharge?.bind(provider),
+              },
+              providerName,
+              now,
+              sealing,
+              successUrl: `${new URL(config.WEB_ORIGIN).origin}/dashboard/settings#plan`,
+              cancelUrl: `${new URL(config.WEB_ORIGIN).origin}/dashboard/settings#plan`,
+              minAgeMs: config.RECONCILE_MIN_AGE_MS,
+            });
+            announce(result.paid, result.settled);
+            return {
+              pro_checked: result.checked,
+              pro_paid: result.paid.length,
+              pro_errors: result.failed,
+            };
+          },
+        },
+        {
+          // Approved Pro refunds (plan Task 9): sent once; refund.paid settles them.
+          name: `pro_refunds.${providerName}`,
+          run: async () => {
+            const { failed } = await sendProRefunds(database.db, {
+              provider,
+              providerName,
+              now,
+            });
+            return { pro_errors: failed };
+          },
+        },
+      ]),
+    {
+      // Pro paid from the balance (plan Task 8): read back at every adapter, never re-sent.
+      name: 'pro_collections',
+      run: async () => {
+        const collected = await readBackProCollections(
+          providers,
+          (providerName, provider) =>
+            reconcileProCollections(database.db, {
+              provider,
+              providerName,
+              now,
+              sealing,
+              minAgeMs: config.RECONCILE_MIN_AGE_MS,
+            }),
+        );
+        announce(collected.paid, collected.settled);
+        return {
+          pro_checked: collected.checked,
+          pro_paid: collected.paid.length,
+          pro_errors: collected.failed,
+        };
+      },
+    },
+  ];
   const schedule = ensureSchedule({
     queue,
     id: RECONCILE_JOB,
@@ -998,115 +1029,199 @@ export async function startJobWorker(
         try {
           if (job.name === RECONCILE_JOB) {
             const now = new Date();
-            const unknownStarts = await expireStaleAttemptStarts(database.db, {
-              olderThan: new Date(now.getTime() - config.RECONCILE_MIN_AGE_MS),
-              now,
-            });
-            const unknownAccounts = await expireStalePaymentAccountCreations(
-              database.db,
+            const minAgeMs = config.RECONCILE_MIN_AGE_MS;
+            const olderThan = new Date(now.getTime() - minAgeMs);
+            const steps: Step[] = [
               {
-                olderThan: new Date(
-                  now.getTime() - config.RECONCILE_MIN_AGE_MS,
-                ),
-                now,
+                name: 'unknown_starts',
+                run: async () => ({
+                  unknown_starts: await expireStaleAttemptStarts(database.db, {
+                    olderThan,
+                    now,
+                  }),
+                }),
               },
+              {
+                name: 'unknown_accounts',
+                run: async () => ({
+                  unknown_account_creations:
+                    await expireStalePaymentAccountCreations(database.db, {
+                      olderThan,
+                      now,
+                    }),
+                }),
+              },
+              {
+                name: 'payments',
+                run: async () => {
+                  const payments = await reconcileAttempts({
+                    db: database.db,
+                    provider: providerFor,
+                    now,
+                    minAgeMs,
+                  });
+                  return {
+                    checked: payments.checked,
+                    applied: payments.applied,
+                    unresolved: payments.unresolved,
+                    errors: payments.errors,
+                    error_kinds: payments.errorKinds,
+                  };
+                },
+              },
+              {
+                name: 'payouts',
+                run: async () => {
+                  const result = await reconcilePayouts({
+                    db: database.db,
+                    provider: providerFor,
+                    parkedProviders,
+                    now,
+                    minAgeMs,
+                  });
+                  return {
+                    payouts_checked: result.checked,
+                    payouts_applied: result.applied,
+                    payouts_errors: result.errors,
+                    payouts_unresolved: result.unresolved,
+                  };
+                },
+              },
+              // Paid Pro (ADR-0015): open purchases on TipMe's own account, read back from the same
+              // provider that made them. A page whose plan changed is revalidated and signalled.
+              ...proSteps(now),
+              {
+                // TipMe Giving (Task 18; phase 2 Task 8): open gifts at every provider held, each by
+                // its recorded name, read back (no schedule of its own).
+                name: 'gifts',
+                run: async () => {
+                  const gifts = await handleGivingGifts({
+                    db: database.db,
+                    providers,
+                    sealing,
+                    now,
+                    minAgeMs,
+                    givingOn: await featureOn(database.db, 'giving'),
+                  });
+                  return {
+                    gifts_checked: gifts.checked,
+                    gifts_successful: gifts.successful,
+                    gifts_failed: gifts.failed,
+                    gifts_errors: gifts.errors,
+                  };
+                },
+              },
+              // Option B: business shares between partner accounts, each leg once and read back.
+              // Shares move with the `business` and `business_shares` switches (admin); a chargeback's
+              // fee return always moves (owner, 14 Nov 2026: TipMe always bears its fee), and so does
+              // You collect's business money (final review I2: shareTransferKinds).
+              ...providers
+                .filter(
+                  ([, provider]) =>
+                    provider.collectToPlatform && provider.transferToAccount,
+                )
+                .map(([providerName, provider]) => ({
+                  name: `shares.${providerName}`,
+                  run: async () => {
+                    const [businessOn, sharesSwitchOn] = await Promise.all([
+                      featureOn(database.db, 'business'),
+                      featureOn(database.db, 'business_shares'),
+                    ]);
+                    const kinds = shareTransferKinds({
+                      sharesOn: businessOn && sharesSwitchOn,
+                    });
+                    const result = await runShareTransfers(database.db, {
+                      provider,
+                      now,
+                      settleWaitMs: BUSINESS_SHARE_SETTLE_MS,
+                      ...(kinds ? { kinds } : {}),
+                    });
+                    return {
+                      shares_checked: result.checked,
+                      shares_errors: result.failed,
+                    };
+                  },
+                })),
+              {
+                // Never-paid tips are cancelled, after the provider confirms they were not paid.
+                name: 'expired_tips',
+                run: async () => {
+                  const expiry = await expireStaleTips({
+                    db: database.db,
+                    provider: providerForExpiry,
+                    now,
+                  });
+                  // Each cancelled tip's open receipt re-reads (after the commit; not awaited).
+                  void publishLive(expiredTipSignals(expiry.expiredTipIds));
+                  return {
+                    expired: expiry.expired,
+                    expired_paid: expiry.paid,
+                    expire_errors: expiry.errors,
+                  };
+                },
+              },
+              // Then the admin inbox: open issues for what still needs a person, close cleared ones.
+              // Staff with issues.view re-read their inbox; not awaited, a lost signal waits for a
+              // refresh.
+              {
+                name: 'issues_opened',
+                run: async () => {
+                  const { opened } = await runIssueDetectors(database.db, now);
+                  void publishLive(
+                    reconcileIssueSignals({ opened, resolved: 0 }),
+                  );
+                  return { issues_opened: opened };
+                },
+              },
+              {
+                name: 'issues_closed',
+                run: async () => {
+                  const { resolved } = await autoResolveIssues(
+                    database.db,
+                    now,
+                  );
+                  void publishLive(
+                    reconcileIssueSignals({ opened: 0, resolved }),
+                  );
+                  return { issues_auto_resolved: resolved };
+                },
+              },
+            ];
+            const result = await runUnlessRunning(
+              markers,
+              {
+                key: `${config.QUEUE_PREFIX}:lock:${RECONCILE_JOB}`,
+                ttlMs: RECONCILE_LOCK_TTL_MS,
+                keepForMs: RECONCILE_LOCK_KEEP_MS,
+              },
+              () =>
+                runSteps(steps, (step, error) => {
+                  logger.warn({
+                    event: 'reconcile.step_failed',
+                    step,
+                    error: error instanceof Error ? error.name : 'unknown',
+                    ...databaseFailureFields(error),
+                    ...fields,
+                  });
+                  reporter.capture(error, {
+                    job: `${job.name} ${step}`,
+                    traceId: span.spanContext().traceId,
+                  });
+                }),
             );
-            const payments = await reconcileAttempts({
-              db: database.db,
-              provider: providerFor,
-              now,
-              minAgeMs: config.RECONCILE_MIN_AGE_MS,
-            });
-            const payoutResult = await reconcilePayouts({
-              db: database.db,
-              provider: providerFor,
-              parkedProviders,
-              now,
-              minAgeMs: config.RECONCILE_MIN_AGE_MS,
-            });
-            // Paid Pro (ADR-0015): open purchases on TipMe's own account, read back from the same
-            // provider that made them. A page whose plan changed is revalidated and signalled.
-            const pro = await reconcileProEverywhere(now);
-            // TipMe Giving (Task 18; phase 2 Task 8): open gifts at every provider held, each by its
-            // recorded name, read back (no schedule of its own).
-            const gifts = await handleGivingGifts({
-              db: database.db,
-              providers,
-              sealing,
-              now,
-              minAgeMs: config.RECONCILE_MIN_AGE_MS,
-              givingOn: await featureOn(database.db, 'giving'),
-            });
-            // Option B: business shares between partner accounts, each leg once and read back.
-            // Shares move with the `business` and `business_shares` switches (admin); a chargeback's
-            // fee return always moves (owner, 14 Nov 2026: TipMe always bears its fee), and so does
-            // You collect's business money (final review I2: shareTransferKinds).
-            const shares = { checked: 0, failed: 0 };
-            const [businessOn, sharesSwitchOn] = await Promise.all([
-              featureOn(database.db, 'business'),
-              featureOn(database.db, 'business_shares'),
-            ]);
-            const kinds = shareTransferKinds({
-              sharesOn: businessOn && sharesSwitchOn,
-            });
-            for (const [, provider] of providers) {
-              if (!provider.collectToPlatform || !provider.transferToAccount)
-                continue;
-              const result = await runShareTransfers(database.db, {
-                provider,
-                now,
-                settleWaitMs: BUSINESS_SHARE_SETTLE_MS,
-                ...(kinds ? { kinds } : {}),
-              });
-              shares.checked += result.checked;
-              shares.failed += result.failed;
+            if (!result.ran) {
+              logger.info({ event: 'reconcile.skipped_running', ...fields });
+              processed.add(1, { outcome: 'reconcile_skipped' });
+              return 'skipped';
             }
-            // Never-paid tips are cancelled, after the provider confirms they were not paid.
-            const expiry = await expireStaleTips({
-              db: database.db,
-              provider: providerForExpiry,
-              now,
-            });
-            // Each cancelled tip's open receipt re-reads (after the commit; not awaited).
-            void publishLive(expiredTipSignals(expiry.expiredTipIds));
-            // Then the admin inbox: open issues for what still needs a person, close cleared ones.
-            const detected = await runIssueDetectors(database.db, now);
-            const cleared = await autoResolveIssues(database.db, now);
-            // Staff with issues.view re-read their inbox; not awaited, a lost signal waits for a refresh.
-            void publishLive(
-              reconcileIssueSignals({
-                opened: detected.opened,
-                resolved: cleared.resolved,
-              }),
-            );
             logger.info({
               event: 'reconcile.completed',
-              issues_opened: detected.opened,
-              issues_auto_resolved: cleared.resolved,
-              unknown_starts: unknownStarts,
-              unknown_account_creations: unknownAccounts,
-              checked: payments.checked,
-              applied: payments.applied,
-              unresolved: payments.unresolved,
-              errors: payments.errors,
-              error_kinds: payments.errorKinds,
-              payouts_checked: payoutResult.checked,
-              payouts_applied: payoutResult.applied,
-              payouts_errors: payoutResult.errors,
-              payouts_unresolved: payoutResult.unresolved,
-              expired: expiry.expired,
-              expired_paid: expiry.paid,
-              expire_errors: expiry.errors,
-              pro_checked: pro.checked,
-              pro_paid: pro.paid,
-              pro_errors: pro.failed,
-              gifts_checked: gifts.checked,
-              gifts_successful: gifts.successful,
-              gifts_failed: gifts.failed,
-              gifts_errors: gifts.errors,
-              shares_checked: shares.checked,
-              shares_errors: shares.failed,
+              ...result.value.fields,
+              failed_steps: result.value.failed,
             });
+            // Said again as a failed run, so the counts and alerts on failed jobs still see it.
+            if (result.value.failed.length > 0)
+              throw new Error('reconcile_steps_failed');
             processed.add(1, { outcome: 'reconciled' });
             return 'reconciled';
           }
