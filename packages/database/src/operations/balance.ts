@@ -4,6 +4,15 @@ import { profiles } from '../schema.js';
 import { guarded } from './errors.js';
 
 /**
+ * A person's money that isn't in their account yet: naira TipMe holds for them, and (tips from abroad,
+ * ADR-0018) their share of a tip still waiting as dollars. Both are naira, both are theirs, and neither
+ * can be withdrawn. Only the first is naira at the partner, so the reserve check reads that one alone.
+ */
+export const HELD_ACCOUNTS = sql.raw(
+  `('held_for_recipients', 'awaiting_exchange')`,
+);
+
+/**
  * RM7 (Task 10): the part of a person's `held_for_recipients` waiting on a refund of a tip, never
  * "on its way" to them: a share still held for its refund (in review, reason `refund`), and what a
  * tip's refunds took back (paid transfers back, net of returns) until the refund is booked or a
@@ -215,9 +224,10 @@ export function balanceQuery(
       + ${refundReservedSql(profileId)} AS reserved,
       -- You collect (Task 12): the person's money TipMe still holds on its own account, kept for them
       -- (not verified yet) or on its way to theirs (verified). Owed, never in their account yet.
+      -- With it, a tip from abroad whose dollars aren't exchanged yet (HELD_ACCOUNTS).
       (SELECT COALESCE(SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
          FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
-        WHERE a.code = 'held_for_recipients' AND a.profile_id = ${profileId}) AS held,
+        WHERE a.code IN ${HELD_ACCOUNTS} AND a.profile_id = ${profileId}) AS held,
       ${collect ? refundHeldSql(sql`${profileId}`) : sql`0`} AS refund_held,
       ${collect ? disputeReviewSql(sql`${profileId}`) : sql`0`} AS dispute_review,
       -- Fix round 1 (I4): the dispute term above on its own, so the recipient sees it (On hold, in
@@ -349,7 +359,7 @@ export async function collectMoneyHeld(
   const result = await tx.execute<{ held: boolean }>(sql`
     SELECT (SELECT COALESCE(SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
               FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
-             WHERE a.code = 'held_for_recipients' AND a.profile_id = ${profileId}) > 0
+             WHERE a.code IN ${HELD_ACCOUNTS} AND a.profile_id = ${profileId}) > 0
         OR EXISTS (SELECT 1 FROM disputes x JOIN tips t ON t.id = x.tip_id
                     WHERE t.profile_id = ${profileId} AND x.settled_at IS NULL
                       AND x.held_minor > 0) AS held`);

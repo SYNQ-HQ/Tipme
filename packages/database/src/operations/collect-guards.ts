@@ -4,7 +4,12 @@ import { lagosDayStart, lagosDayWords } from '@tipme/domain';
 import { sql, type SQL } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { notifications, profiles, tipQuotes } from '../schema.js';
-import { disputeReviewSql, heldParts, refundHeldSql } from './balance.js';
+import {
+  disputeReviewSql,
+  HELD_ACCOUNTS,
+  heldParts,
+  refundHeldSql,
+} from './balance.js';
 import { collectSettingsInForce } from './collect-settings.js';
 import { collectAllowanceUsedMinor, tipWaitHours } from './collect-trust.js';
 import type { CollectionMode } from './collection-mode.js';
@@ -30,7 +35,7 @@ export interface CollectStatusResult {
   mode: CollectionMode;
   /** The name and bank account were verified (`collect_verified_at`, Task 13). */
   verified: boolean;
-  /** What TipMe holds for them on its own account now (their `held_for_recipients`). */
+  /** What TipMe holds for them now, with any tip from abroad still in dollars (HELD_ACCOUNTS). */
   heldMinor: bigint;
   /** Held while they have no verified bank account: "Kept for you until you add your bank account". */
   keptMinor: bigint;
@@ -112,7 +117,7 @@ async function factsOf(db: Database | Tx, profileId: string): Promise<Facts> {
            (extract(epoch FROM profiles.collect_verified_at) * 1000)::bigint::text AS verified_ms,
            (SELECT COALESCE(SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
               FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
-             WHERE a.code = 'held_for_recipients' AND a.profile_id = profiles.id)::text AS held,
+             WHERE a.code IN ${HELD_ACCOUNTS} AND a.profile_id = profiles.id)::text AS held,
            ${refundHeldSql(sql`profiles.id`)}::text AS refund_held,
            ${disputeReviewSql(sql`profiles.id`)}::text AS dispute_review,
            (SELECT (extract(epoch FROM min(t.completed_at)) * 1000)::bigint::text

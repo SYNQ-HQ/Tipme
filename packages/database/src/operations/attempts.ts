@@ -572,6 +572,8 @@ export function getUnknownBachsAttemptForOperations(
           eq(paymentAttempts.provider, 'bachs'),
           eq(paymentAttempts.status, 'UNKNOWN'),
           isNull(paymentAttempts.providerReference),
+          // A tip from abroad was only ever opened on TipMe's own account, in dollars.
+          sql`NOT EXISTS (SELECT 1 FROM tip_dollar_charges d WHERE d.quote_id = ${tipQuotes.id})`,
         ),
       );
     if (!row?.accountReference) return null;
@@ -659,7 +661,12 @@ export function attachUnknownBachsCheckoutForOperations(
             ),
           ),
         )
-        .where(eq(paymentAttempts.id, input.attemptId))
+        .where(
+          and(
+            eq(paymentAttempts.id, input.attemptId),
+            sql`NOT EXISTS (SELECT 1 FROM tip_dollar_charges d WHERE d.quote_id = ${tipQuotes.id})`,
+          ),
+        )
         .for('update');
       if (
         !row ||

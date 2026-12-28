@@ -327,7 +327,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * R2: the collect payment attempt a platform-scoped (TipMe's own account) event is about, or null.
  * Matched by TipMe's own reference (the attempt id, which the collect checkout sends), then by the
  * checkout (`platform:<checkout_id>`, the attempt's provider reference), then by the partner's charge
- * stored on the tip's share transfer. Only an attempt quoted `collect` on the partner (never the
+ * stored on the tip's share transfer (or, for a tip from abroad, with its payment). Only an attempt quoted `collect` on the partner (never the
  * pretend provider) can match, so a Pro purchase's event never reaches a tip; an event that matches
  * nothing goes on to Pro billing.
  */
@@ -380,10 +380,14 @@ export function matchCollectAttempt(
             byCharge
               ? and(
                   eq(paymentAttempts.status, 'VERIFIED_SUCCEEDED'),
-                  sql`EXISTS (
+                  sql`(EXISTS (
                     SELECT 1 FROM collect_transfers c JOIN tips t ON t.id = c.tip_id
                      WHERE t.intent_id = ${paymentAttempts.intentId} AND c.kind = 'share'
-                       AND c.charge_reference = ${byCharge})`,
+                       AND c.charge_reference = ${byCharge})
+                  -- A tip from abroad has no transfer until its dollars are exchanged.
+                  OR EXISTS (
+                    SELECT 1 FROM tip_dollar_payments d
+                     WHERE d.attempt_id = ${paymentAttempts.id} AND d.charge_reference = ${byCharge}))`,
                 )
               : undefined,
           ),
@@ -732,6 +736,7 @@ function currentAccount(alias: string): SQL {
  * one's time is still ahead and nothing stops it now (`canReceive`: verified, a usable bank, no
  * recheck, no shared-bank review, no dispute), and none is in an unknown send or held in review for
  * another reason. Anything else could keep money back past that time, so nothing is promised: NULL.
+ * NULL too while a tip from abroad waits for its exchange (`awaiting_exchange`): nobody knows when.
  * The latest, not the earliest: the time is said of all the arriving money, so it must hold for all
  * of it. The sweep sends a released share within minutes (every 2 minutes).
  */
@@ -743,6 +748,10 @@ export function arrivingReadyAtSql(profileId: string, now: Date): SQL {
          AND BOOL_AND(w.status <> 'waiting'
                       OR (COALESCE(w.release_after > ${at}::timestamptz, false)
                           AND ${canReceive('w')}))
+         AND NOT EXISTS (
+           SELECT 1 FROM ledger_accounts a JOIN ledger_entries e ON e.account_id = a.id
+            WHERE a.code = 'awaiting_exchange' AND a.profile_id = ${profileId}
+           HAVING SUM(CASE e.side WHEN 'debit' THEN e.amount_minor ELSE -e.amount_minor END) > 0)
         THEN MAX(w.release_after) FILTER (WHERE w.status = 'waiting') END
       FROM collect_transfers w
      WHERE w.profile_id = ${profileId} AND w.kind = 'share' AND w.gift_id IS NULL

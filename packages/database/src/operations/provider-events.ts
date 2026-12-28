@@ -18,6 +18,7 @@ import {
   paymentIntents,
   providerEvents,
   tipBusinessShares,
+  tipDollarCharges,
   tipQuotes,
   tips,
 } from '../schema.js';
@@ -26,6 +27,8 @@ import { recordTipEvent } from './api-events.js';
 import { activeTraceId, newId } from './ids.js';
 import { postLedgerTransaction } from './ledger.js';
 import { enqueueOutbox } from './outbox.js';
+import { bookDollarPayment } from './dollar-books.js';
+import { dollarsOf, type DollarChargeRow } from './dollar-charge.js';
 import { recordTransition } from './transitions.js';
 import { scheduleCollectSweep, scheduleShareSweep } from './share-transfers.js';
 import {
@@ -99,6 +102,8 @@ interface Locked {
     appFeeMinor: bigint;
     appFeeProcessingMinor: bigint;
     appFeeProcessingPayer: string | null;
+    /** Tips from abroad: what the card is charged, in cents. Null when it is charged the naira. */
+    dollars: DollarChargeRow | null;
   };
 }
 
@@ -139,9 +144,11 @@ async function lock(tx: Tx, attemptId: string): Promise<Locked | null> {
       appFeeMinor: tipQuotes.appFeeMinor,
       appFeeProcessingMinor: tipQuotes.appFeeProcessingMinor,
       appFeeProcessingPayer: tipQuotes.appFeeProcessingPayer,
+      dollars: tipDollarCharges,
     })
     .from(paymentIntents)
     .innerJoin(tipQuotes, eq(tipQuotes.id, paymentIntents.quoteId))
+    .leftJoin(tipDollarCharges, eq(tipDollarCharges.quoteId, tipQuotes.id))
     .where(eq(paymentIntents.id, attempt.intentId));
   if (!tip || !quote) return null;
   return {
@@ -153,7 +160,7 @@ async function lock(tx: Tx, attemptId: string): Promise<Locked | null> {
     },
     // A team tip (R2-D) has no person and is posted by its own PR; until then it stops here.
     tip: { ...tip, profileId: personOf(tip.profileId) },
-    quote,
+    quote: { ...quote, dollars: dollarsOf(quote.dollars) },
   };
 }
 
@@ -372,12 +379,17 @@ async function apply(
     return 'conflict';
   }
   const { amountMinor, currency, providerFeeMinor } = event;
+  // Exactly what the card was to be charged, in that currency: dollars for a tip from abroad.
+  const charged = quote.dollars ?? {
+    totalMinor: quote.payerTotalMinor,
+    currency: tip.currency,
+  };
   if (
     amountMinor === undefined ||
     currency === undefined ||
     providerFeeMinor === undefined ||
-    amountMinor !== quote.payerTotalMinor ||
-    currency !== tip.currency ||
+    amountMinor !== charged.totalMinor ||
+    currency !== charged.currency ||
     providerFeeMinor < 0n ||
     providerFeeMinor > amountMinor
   ) {
@@ -444,7 +456,25 @@ async function apply(
     ...(appFee ? { appFee } : {}),
   };
   const provider = recordedProviderName(event.provider);
-  if (quote.collectionMode === 'collect') {
+  if (quote.dollars) {
+    // Tips from abroad (ADR-0018): booked in dollars and in naira. Its creator's transfer is scheduled
+    // when the dollars are exchanged, never here.
+    if (share || appFee || quote.collectionMode !== 'collect')
+      throw new Error('a dollar tip goes whole to one person, through TipMe');
+    await bookDollarPayment(tx, {
+      tipId: tip.id,
+      attemptId: attempt.id,
+      profileId: tip.profileId,
+      charge: quote.dollars,
+      quote,
+      actualFeeMinor: providerFeeMinor,
+      provider,
+      environment: collectEnvironment(event),
+      chargeReference: event.chargeReference ?? null,
+      paidAt: now,
+      traceId,
+    });
+  } else if (quote.collectionMode === 'collect') {
     // You collect (spec §4, R3): TipMe collected the tip on its own account, so the recipient's net
     // (and a business's share) is held there, booked under the same key. In this transaction too: the
     // one transfer of the recipient's part, and the business's leg in (its money is already here).

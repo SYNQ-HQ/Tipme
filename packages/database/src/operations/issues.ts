@@ -37,11 +37,14 @@ import type { GivingIssueSummaryInput } from './giving-issue-summary.js';
 import { enqueueOutbox } from './outbox.js';
 import { recordAudit } from './audit.js';
 import { lockCollectReserve } from './collect-reserve-lock.js';
+import { dollarsWaitingSince } from './dollar-state.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { canonicalId, readMailboxes, sharesMailbox } from './staff.js';
 
 const STUCK_AFTER_MS = 30 * 60 * 1000;
+/** Tips from abroad: dollars paid longer ago than this should have been exchanged. */
+const waitingBefore = (now: Date) => new Date(now.getTime() - 5 * 86_400_000);
 const ACTED_ALONE_CLOSES_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
@@ -466,6 +469,8 @@ export async function openIssue(
     now: Date;
     /** Ids and plain words only: what is known about this case, after the kind's summary. */
     note?: string;
+    /** Said instead of the kind's own summary, where that would be wrong. */
+    summary?: string;
     /** A Pro member's support request: sorted first among open issues. */
     priority?: boolean;
   },
@@ -474,12 +479,14 @@ export async function openIssue(
     tx,
     input.subject,
   );
-  const summary = summaryOf(
-    input.kind,
-    handle,
-    subject,
-    await otherHandleOf(tx, input.kind, subject),
-  );
+  const summary =
+    input.summary ??
+    summaryOf(
+      input.kind,
+      handle,
+      subject,
+      await otherHandleOf(tx, input.kind, subject),
+    );
   const inserted = await tx
     .insert(issues)
     .values({
@@ -791,6 +798,31 @@ export function runIssueDetectors(
         ).opened
       )
         opened += 1;
+    // Tips from abroad (ADR-0018): dollars nobody has exchanged for days. One open issue, and a new one
+    // at most once a day.
+    const waiting = await dollarsWaitingSince(db, waitingBefore(now));
+    if (waiting) {
+      const [open] = await db
+        .select({ id: issues.id })
+        .from(issues)
+        .where(
+          and(eq(issues.kind, 'dollars_waiting'), eq(issues.status, 'open')),
+        )
+        .limit(1);
+      if (
+        !open &&
+        (
+          await openIssue(db, {
+            dedupeKey: `dollars_waiting.${now.toISOString().slice(0, 10)}`,
+            kind: 'dollars_waiting',
+            subject: {},
+            note: `${waiting.tips} ${waiting.tips === 1 ? 'tip' : 'tips'}, $${waiting.dollarsMinor / 100n}.${String(waiting.dollarsMinor % 100n).padStart(2, '0')}, the oldest paid on ${waiting.oldest.toISOString().slice(0, 10)}.`,
+            now,
+          })
+        ).opened
+      )
+        opened += 1;
+    }
     return { opened };
   });
 }
@@ -931,6 +963,9 @@ export function autoResolveIssues(
   now: Date,
 ): Promise<{ resolved: number }> {
   return guarded(async () => {
+    const dollarsWait = Boolean(
+      await dollarsWaitingSince(db, waitingBefore(now)),
+    );
     const cleared = await db.execute<{ id: string; reason: string }>(sql`
       SELECT i.id, 'The tip reached a final state.' AS reason
         FROM issues i JOIN tips t ON t.id = (i.subject->>'tipId')::uuid
@@ -1046,6 +1081,10 @@ export function autoResolveIssues(
         FROM issues i JOIN phone_recoveries r ON r.id = (i.subject->>'recoveryId')::uuid
        WHERE i.status = 'open' AND i.kind = 'pending_recovery'
          AND (r.completed_at IS NOT NULL OR r.cancelled_at IS NOT NULL)
+      UNION ALL
+      SELECT i.id, 'No tip paid in dollars has waited that long any more.'
+        FROM issues i
+       WHERE i.status = 'open' AND i.kind = 'dollars_waiting' AND NOT ${dollarsWait}::boolean
       LIMIT 500`);
     let resolved = 0;
     for (const row of cleared.rows)

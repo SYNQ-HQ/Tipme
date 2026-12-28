@@ -143,6 +143,8 @@ export * from './operations/app-fee-settings.js';
 export * from './operations/dollar-tip-settings.js';
 export * from './operations/dollar-rate.js';
 export * from './operations/dollar-charge.js';
+export * from './operations/dollar-books.js';
+export * from './operations/dollar-state.js';
 export * from './operations/collect-settings.js';
 export * from './operations/collection-mode.js';
 export * from './operations/collect-reserve.js';
