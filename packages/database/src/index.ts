@@ -140,6 +140,7 @@ export * from './operations/card-cost-settings.js';
 export * from './operations/ops-app-fees.js';
 export * from './operations/app-fee-consent.js';
 export * from './operations/app-fee-settings.js';
+export * from './operations/dollar-tip-settings.js';
 export * from './operations/collect-settings.js';
 export * from './operations/collection-mode.js';
 export * from './operations/collect-reserve.js';

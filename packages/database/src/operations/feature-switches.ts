@@ -27,6 +27,7 @@ import {
   featureSwitches,
 } from '../schema.js';
 import { appFeeCapInForce, appFeeSandboxPassed } from './app-fee-settings.js';
+import { dollarTipSettingsInForce } from './dollar-tip-settings.js';
 import { recordAudit } from './audit.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
@@ -292,6 +293,11 @@ export async function setFeatureSwitch(
      * (plan Task 11) can run there. Left out: production.
      */
     production?: boolean;
+    /**
+     * Real money can move on this copy (ADR-0018): `dollar_tips` can't turn on there, because no way to
+     * exchange its dollars for naira is decided yet. Left out: it can.
+     */
+    livePaymentsPossible?: boolean;
     now: Date;
   },
 ): Promise<{ key: FeatureSwitch; on: boolean; previous: boolean }> {
@@ -307,6 +313,14 @@ export async function setFeatureSwitch(
       throw new OperationError('APP_FEE_CAP_NOT_SET');
     if (input.production !== false && !(await appFeeSandboxPassed(tx)))
       throw new OperationError('APP_FEE_SANDBOX_NOT_PASSED');
+  }
+  // Tips from abroad (ADR-0018): never where a creator's naira would wait for an exchange nobody can
+  // make, and never without settings.
+  if (input.on && key === 'dollar_tips') {
+    if (input.livePaymentsPossible !== false)
+      throw new OperationError('DOLLAR_EXCHANGE_NOT_READY');
+    if (!(await dollarTipSettingsInForce(tx, input.now)))
+      throw new OperationError('DOLLAR_TIPS_NOT_SET');
   }
   if (input.on && !featureSwitchBuilt(key))
     throw new OperationError('SWITCH_NOT_BUILT');

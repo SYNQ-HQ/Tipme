@@ -67,6 +67,8 @@ export const ISSUE_KIND_LABELS: Record<string, string> = {
   partner_app_deauthorized: 'Partner app disconnected',
   developer_key_paused: 'Developer key paused for failed payments',
   developer_app_paused: 'Developer app paused for failed payments',
+  dollars_waiting: 'Dollars waiting to be exchanged',
+  dollar_rate_jump: 'The dollar rate jumped',
   provider_in_debt: 'Provider account in debt',
   reserve_empty: 'Payment reserve empty',
   provider_key_refused: 'Provider refused our key',

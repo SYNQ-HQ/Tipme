@@ -196,6 +196,14 @@ const givingLimitsMoved = settingsMoved([
 const givingFee = (bps: unknown): string =>
   bps === null || bps === undefined ? 'the Giving rate' : pct(bps);
 
+/** The settings for tips in dollars (ADR-0018), or "not set" before the first. Amounts in cents. */
+const dollarTips = (value: unknown): string => {
+  if (typeof value !== 'object' || value === null) return 'not set';
+  const c = value as Record<string, unknown>;
+  const dollars = (cents: unknown) => `$${(Number(cents) / 100).toFixed(2)}`;
+  return `card cost ${pct(c.cardRateBps)} + ${dollars(c.cardFixedMinor)}, smallest tip ${dollars(c.minMinor)}, ${pct(c.cushionBps)} off the rate`;
+};
+
 /** The app fee cap (step 9, F8): "10%, the app pays processing", or "not set" before the first. */
 const appFeeCap = (value: unknown): string => {
   if (typeof value !== 'object' || value === null) return 'not set';
@@ -517,6 +525,11 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
   'app_fee_cap.changed': (c) =>
     parts(
       `App fee cap: ${appFeeCap(c.from)} → ${appFeeCap(c.to)}`,
+      approved(c),
+    ),
+  'dollar_tips.changed': (c) =>
+    parts(
+      `Tips in dollars: ${dollarTips(c.from)} → ${dollarTips(c.to)}`,
       approved(c),
     ),
   'developer_app_rate.changed': (c, s) =>

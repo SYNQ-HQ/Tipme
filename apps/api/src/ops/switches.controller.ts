@@ -317,6 +317,7 @@ export class OpsSwitchesController {
         approvedBy: null,
         reason: body.reason,
         production: this.services.production ?? true,
+        livePaymentsPossible: this.services.livePaymentsPossible ?? true,
         // An emergency stop, or a page put back as it was: no second person (owner, 14 Dec 2026).
         // For money, every owner hears who, when and why, as when a lone admin acts (review item 4).
         ...(entry.closesAlone

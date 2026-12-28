@@ -174,6 +174,7 @@ import { queueBusinessProPriceNotices } from './business-pro-renew.js';
 import { acting, servicesOf } from './serious-actions-acting.js';
 import { registerGivingRouteActions } from './serious-actions-giving-route.js';
 import { registerAppFeeActions } from './serious-actions-app-fees.js';
+import { registerDollarTipsActions } from './serious-actions-dollar-tips.js';
 import { registerDeveloperLimitActions } from './serious-actions-developer-limits.js';
 import { registerGivingSettlementActions } from './serious-actions-giving-settlement.js';
 import {
@@ -2275,6 +2276,7 @@ const featureSwitchSet = acting<{ key: string; on: boolean }>({
       approvedBy: context.approverId ?? null,
       reason: context.reason,
       production: context.services?.production ?? true,
+      livePaymentsPossible: context.services?.livePaymentsPossible ?? true,
       now: context.now,
     }).then((set) => ({ ...set, featureSwitchChanged: true as const })),
 });
@@ -2332,6 +2334,7 @@ export function registerRealSeriousActions(): void {
   registerGivingRouteActions();
   registerDeveloperLimitActions();
   registerAppFeeActions();
+  registerDollarTipsActions();
   registerGivingSettlementActions();
 }
 

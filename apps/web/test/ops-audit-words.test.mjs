@@ -602,6 +602,22 @@ const CASES = [
     { from: 5, to: 2, approvedBy: null },
     'Business Pro live secret keys: 5 → 2',
   ],
+  // Tips from abroad: the settings for tips in dollars, in cents.
+  [
+    'dollar_tips.changed',
+    A,
+    {
+      from: null,
+      to: {
+        cardRateBps: '650',
+        cardFixedMinor: '43',
+        minMinor: '500',
+        cushionBps: '0',
+      },
+      approvedBy: B,
+    },
+    'Tips in dollars: not set → card cost 6.5% + $0.43, smallest tip $5.00, 0% off the rate; approved by staff …00c3d4',
+  ],
   // Public API step 9: the app fee cap (F8) and an app's custom TipMe rate (F9).
   [
     'app_fee_cap.changed',

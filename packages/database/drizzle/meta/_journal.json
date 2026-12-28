@@ -1345,6 +1345,13 @@
       "when": 1798473683842,
       "tag": "0191_tip_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 192,
+      "version": "7",
+      "when": 1798489065557,
+      "tag": "0192_tips_from_abroad",
+      "breakpoints": true
     }
   ]
 }

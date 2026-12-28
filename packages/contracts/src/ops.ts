@@ -330,6 +330,10 @@ export const ISSUE_KINDS = [
   // Public API step 8, fix round 1 (review of #558, I-4): an app was paused for 24 hours on one
   // connected account, for the same reason.
   'developer_app_paused',
+  // Tips from abroad (ADR-0018): a paid dollar tip has waited over 5 days for its exchange, and the
+  // partner's rate jumped, so nobody can pay in dollars until staff look.
+  'dollars_waiting',
+  'dollar_rate_jump',
   // Giving phase 2: each slice adds its kinds in its own file, never in this list.
   ...GIVING_ROUTE_ISSUE_KINDS,
   ...GIVING_SETTLEMENT_ISSUE_KINDS,

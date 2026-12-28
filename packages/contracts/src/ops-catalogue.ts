@@ -689,6 +689,8 @@ export const SERIOUS_ACTIONS = [
   ...DEVELOPER_OPS_SERIOUS_ACTIONS,
   // Public API step 9: the app fee cap and an app's custom TipMe rate (Ops → Developers → App fees).
   ...APP_FEE_SERIOUS_ACTIONS,
+  // Tips from abroad (ADR-0018): the card cost, the smallest dollar tip and the cushion on the rate.
+  'dollar_tips.change',
 ] as const;
 export type SeriousAction = (typeof SERIOUS_ACTIONS)[number];
 
@@ -746,6 +748,7 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   ...GIVING_SETTLEMENT_SERIOUS_ACTION_WORDS,
   ...DEVELOPER_OPS_SERIOUS_ACTION_WORDS,
   ...APP_FEE_SERIOUS_ACTION_WORDS,
+  'dollar_tips.change': 'Change the settings for tips in dollars',
 };
 
 /** The permission each action needs, and so who can be the second person (spec 6.9). */
@@ -798,4 +801,5 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     ...GIVING_SETTLEMENT_SERIOUS_ACTION_PERMISSIONS,
     ...DEVELOPER_OPS_SERIOUS_ACTION_PERMISSIONS,
     ...APP_FEE_SERIOUS_ACTION_PERMISSIONS,
+    'dollar_tips.change': 'fees.manage',
   };

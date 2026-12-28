@@ -161,6 +161,9 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   partner_app_deauthorized: 'account',
   developer_key_paused: 'account',
   developer_app_paused: 'account',
+  // Tips from abroad (ADR-0018).
+  dollars_waiting: 'money',
+  dollar_rate_jump: 'money',
   // Giving phase 2: each slice adds its severities in its own file, never in this list.
   ...GIVING_ROUTE_ISSUE_SEVERITY,
   ...GIVING_SETTLEMENT_ISSUE_SEVERITY,
@@ -360,6 +363,10 @@ function summaryOf(
     case 'partner_app_deauthorized':
       // Ids only (spec 2026-12-11): the subject holds the account, the API log the event id.
       return 'Our payment partner said an app connection to TipMe was disconnected. TipMe uses no app connections, so check the partner dashboard, and the API log webhook.app_deauthorized for the event id.';
+    case 'dollars_waiting':
+      return 'Tips paid in dollars have waited more than five days to be exchanged for naira, so their creators can’t withdraw them yet. Check TipMe’s dollar balance at the partner. This closes itself once none has waited that long.';
+    case 'dollar_rate_jump':
+      return 'The dollar rate read from the partner moved more than 10% from the last good one, so it wasn’t used and dollar tips are closed until a reading is back in line. If the new rate is right, store the dollar tip settings again: readings from before them aren’t compared.';
     default: {
       // Only the slices' kinds reach here: a kind with no case above that is not a slice kind fails
       // this `satisfies`, and a slice kind with no summary fails typecheck in its own file.

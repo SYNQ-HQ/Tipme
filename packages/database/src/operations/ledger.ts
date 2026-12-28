@@ -106,7 +106,12 @@ export async function postLedgerTransaction(
       | 'collect_transfer'
       | 'dispute_fee'
       // Giving phase 2 (C2): a You collect gift, naming its gift.
-      | 'gift_payment';
+      | 'gift_payment'
+      // Tips from abroad (ADR-0018): a dollar tip's own money (USD) and what goes back of it, and a
+      // batch of dollars exchanged (one transaction in each currency).
+      | 'dollar_payment'
+      | 'dollar_reversal'
+      | 'currency_exchange';
     operationKey: string;
     currency: string;
     tipId?: string;
