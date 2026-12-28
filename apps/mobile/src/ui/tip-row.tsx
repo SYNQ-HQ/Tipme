@@ -5,7 +5,7 @@ import { noteWhen } from '@/lib/poster-home';
 import { tipTag } from '@/lib/redesign-tips';
 import { Money } from './money';
 import { Face, Row, Tag } from './parts';
-import { useTheme } from './theme';
+import { useBigWords, useTheme } from './theme';
 import { Txt } from './type';
 
 /**
@@ -24,6 +24,7 @@ export const TipRow = memo(function TipRow({
   onOpen: (tipId: string) => void;
 }) {
   const t = useTheme();
+  const under = useBigWords();
   const tag = tipTag(tip.state);
   const never = tip.state === 'failed' || tip.state === 'cancelled';
   return (
@@ -34,7 +35,7 @@ export const TipRow = memo(function TipRow({
       small={tip.note ?? noteWhen(tip.at, new Date(now))}
       onPress={() => onOpen(tip.tipId)}
       end={
-        <View style={{ alignItems: 'flex-end', gap: 3 }}>
+        <View style={{ alignItems: under ? 'flex-start' : 'flex-end', gap: 3 }}>
           <Txt
             kind="strong"
             color={never ? t.cardQuiet : t.cardInk}

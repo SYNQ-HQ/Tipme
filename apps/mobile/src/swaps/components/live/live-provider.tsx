@@ -3,6 +3,7 @@
 // EventSource, and "the app is in front" in place of a visible tab. test/swaps.test.mjs keeps the two
 // files' exports the same.
 import { AppState } from 'react-native';
+import { ARRIVES_AFTER_MS, tipArrives } from '~/demo/arriving';
 import { demoOn } from '~/demo/mode';
 import { HAS_SERVER } from '~/native/config';
 import { apiStream } from '~/native/net';
@@ -153,6 +154,21 @@ export function LiveProvider({
       member.leave();
     };
   }, []);
+
+  // In the demo one tip comes in by itself, told of as a real one is: a signal, then a read.
+  useEffect(() => {
+    if (!enabled || !demoOn()) return;
+    const timer = setTimeout(() => {
+      if (!tipArrives()) return;
+      for (const type of [
+        'tips.changed',
+        'payments.changed',
+        'notifications.changed',
+      ] as const)
+        scheduler.signal(type);
+    }, ARRIVES_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [enabled, scheduler]);
 
   useEffect(() => {
     if (!enabled) return;

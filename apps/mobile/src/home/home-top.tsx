@@ -7,7 +7,7 @@ import { Icon, type IconName } from '~/ui/icon';
 import { Money } from '~/ui/money';
 import { Bones, Card, Row, Tick } from '~/ui/parts';
 import { Press, TextButton } from '~/ui/press';
-import { BRAND, RADIUS, useTheme } from '~/ui/theme';
+import { BRAND, RADIUS, useBigWords, useTheme } from '~/ui/theme';
 import { TipRow } from '~/ui/tip-row';
 import { Txt } from '~/ui/type';
 
@@ -136,6 +136,7 @@ export function NoteCard({
   onOpen: (tipId: string) => void;
 }) {
   const t = useTheme();
+  const under = useBigWords();
   const who = note.supporterLabel ?? 'Anonymous';
   return (
     <Press
@@ -150,8 +151,8 @@ export function NoteCard({
       <Txt kind="note" color={BRAND.black} numberOfLines={5}>
         {note.note}
       </Txt>
-      <View style={styles.noteFoot}>
-        <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={[styles.noteFoot, under && styles.noteUnder]}>
+        <View style={under ? null : { flex: 1, minWidth: 0 }}>
           <Txt kind="strong" color={BRAND.black}>
             {who}
           </Txt>
@@ -268,6 +269,7 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
   },
   note: { padding: 20, borderRadius: RADIUS.card, borderCurve: 'continuous' },
+  noteUnder: { flexDirection: 'column', alignItems: 'flex-start' },
   noteFoot: {
     flexDirection: 'row',
     alignItems: 'center',

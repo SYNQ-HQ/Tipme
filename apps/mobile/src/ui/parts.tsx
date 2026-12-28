@@ -11,7 +11,15 @@ import type { TagTone } from '@/lib/redesign-tips';
 import { Icon, type IconName } from './icon';
 import { Sentence } from './money';
 import { Button, buzz, Press } from './press';
-import { BRAND, GAP, RADIUS, TAP, useTheme, useWide } from './theme';
+import {
+  BRAND,
+  GAP,
+  RADIUS,
+  TAP,
+  useBigWords,
+  useTheme,
+  useWide,
+} from './theme';
 import { Txt } from './type';
 
 // The small pieces every screen uses, as the redesigned dashboard draws them. A piece on a black card
@@ -227,6 +235,7 @@ export function Row({
   testID?: string;
 }) {
   const c = useInk(on);
+  const under = useBigWords();
   const goes = Boolean(href ?? onPress);
   const inside = (
     <View
@@ -248,8 +257,9 @@ export function Row({
             {words(small)}
           </Txt>
         ) : null}
+        {end && under && <View style={styles.rowUnder}>{end}</View>}
       </View>
-      {end && <View style={styles.rowEnd}>{end}</View>}
+      {end && !under && <View style={styles.rowEnd}>{end}</View>}
       {(chev ?? (goes && !end)) && (
         <View style={styles.chev}>
           <Icon name="chev" color={c.ink} size={17} />
@@ -879,6 +889,7 @@ const styles = StyleSheet.create({
   rowTitle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   rowEnd: { alignItems: 'flex-end', gap: 3 },
   chev: { opacity: 0.6 },
+  rowUnder: { alignItems: 'flex-start', marginTop: 4 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   tag: {
     paddingHorizontal: 9,

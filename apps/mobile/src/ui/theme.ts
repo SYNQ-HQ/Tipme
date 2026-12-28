@@ -86,3 +86,5 @@ export function useTheme(): Theme {
 
 /** Room for two columns: a tablet, an open foldable, or a big phone on its side. */
 export const useWide = () => useWindowDimensions().width > 860;
+/** Words so large that two things don't fit beside each other: the second goes under the first. */
+export const useBigWords = () => useWindowDimensions().fontScale >= 1.5;
