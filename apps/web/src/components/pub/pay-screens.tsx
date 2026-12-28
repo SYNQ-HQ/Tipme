@@ -9,10 +9,12 @@ import {
   backOf,
   receiptLinkOf,
 } from '@/app/pay/[tipId]/pay-pieces';
+import { CardFeeLine, PaidTotal, TipAmount } from '@/components/charged';
 import { HeartButton } from '@/components/dashboard-redesign/heart-button';
 import { Money } from '@/components/money';
 import { useReceiptLook } from '@/components/tip-receipt-poster/use-receipt-look';
 import { formatNaira } from '@/lib/demo-amount';
+import { formatDollars } from '@/lib/dollars';
 import type { PayFlow, PayState } from '@/lib/pay/pay-flow';
 import { pendingBusinessOf } from '@/lib/pending-tip';
 import {
@@ -81,7 +83,10 @@ function OnCard({
   tipId,
 }: Props & { view: TipPaymentView; tipId: string }) {
   const { stage } = state;
-  const { recipient, appFee, returnHost } = view;
+  const { recipient, appFee, returnHost, charge } = view;
+  const figures = charge
+    ? formatDollars(charge.totalMinor)
+    : formatNaira(view.totalMinor);
   const back = backOf(view);
   let inner: ReactNode;
   if (stage === 'lost') inner = <Lost {...{ flow, state }} />;
@@ -156,12 +161,10 @@ function OnCard({
         <h1 id="pay-title" className="sr-only" tabIndex={-1} data-pay-heading>
           Pay your tip
         </h1>
-        <p
-          className="pub-amount"
-          data-long={formatNaira(view.totalMinor).length > 8 || undefined}
-        >
-          <Money minor={view.totalMinor} />
+        <p className="pub-amount" data-long={figures.length > 8 || undefined}>
+          <PaidTotal tip={view} />
         </p>
+        {charge && <CardFeeLine charge={charge} className="pub-pay__plus" />}
         {appFee && (
           <dl className="pub-rows">
             <div>
@@ -190,7 +193,7 @@ function OnCard({
 /** What a refund gives back, said before paying: nothing when TipMe takes no fee on this tip. */
 function RefundLine({ view }: { view: TipPaymentView }) {
   const { amountMinor, refundFeeMinor: fee, appFee } = view;
-  if (!fee) return null;
+  if (!fee || view.charge) return null;
   return (
     <p className="pub-pay__refund">
       If this tip is refunded, you get back{' '}
@@ -232,11 +235,13 @@ function Around({ flow, state, tipId }: Props & { tipId: string }) {
         still={still}
         from={method === 'card' ? CARD : BANK}
         amountMinor={view.amountMinor}
+        charge={view.charge}
         name={view.recipient.displayName}
         src={view.recipient.avatarPath}
       />
     );
-  const tip = view && (
+  // The approved dollar screens say only what happened and the way on.
+  const tip = view && !view.charge && (
     <div className="pub-mini pub-mini--in">
       <PubFace
         src={view.recipient.avatarPath}
@@ -245,7 +250,7 @@ function Around({ flow, state, tipId }: Props & { tipId: string }) {
       />
       <p>
         <b>
-          <Money minor={view.amountMinor} /> to {view.recipient.displayName}
+          <TipAmount tip={view} /> to {view.recipient.displayName}
         </b>
       </p>
     </div>
@@ -259,7 +264,9 @@ function Around({ flow, state, tipId }: Props & { tipId: string }) {
           actions={long && receipt('Go to your receipt')}
         >
           {long
-            ? 'Our payment partner is taking longer than usual. You don’t need to pay again. Your receipt updates by itself.'
+            ? view?.charge
+              ? 'This is taking longer than usual. You don’t need to pay again.'
+              : 'Our payment partner is taking longer than usual. You don’t need to pay again. Your receipt updates by itself.'
             : 'Your receipt opens by itself. You don’t need to pay again.'}
         </PubQuiet>
       );

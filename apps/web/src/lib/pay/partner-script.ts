@@ -8,11 +8,16 @@ export interface PartnerElement {
   mount(target: HTMLElement | string): Promise<unknown> | void;
   destroy(): void;
 }
-/** The four separate parts, never the combined box: that one may move the whole tab (spec, "Safety"). */
+/**
+ * In naira the four separate parts, never the combined box: that one may move the whole tab (spec,
+ * "Safety"). In dollars the partner has only the combined box (`card`), with its bank step beside it.
+ */
 export type PartnerPart =
   'verification' | 'cardNumber' | 'cardExpiry' | 'cardCvc';
 export interface PageCheckout extends PartnerCheckout {
   create(part: PartnerPart): PartnerElement;
+  /** `fields: 'never'`: only the card is asked for in it, no name or address. */
+  create(part: 'card', options: { fields: 'never' }): PartnerElement;
 }
 interface PartnerGlobal {
   initCheckout(options: {
