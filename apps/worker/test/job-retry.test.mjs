@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { OperationError, PersistenceError } from '@tipme/database';
 import { UnrecoverableError } from 'bullmq';
+import { DOMAIN_EVENT_NAMES } from '../dist/handlers/domain-events.js';
 import { databaseFailureFields, jobFailure } from '../dist/job-retry.js';
 
 const full = Object.assign(new Error('sorry, too many clients'), {
@@ -24,6 +25,25 @@ test('a busy staff lock earns another try: nothing changed', () => {
   assert.equal(jobFailure('ops.approval_pending', error), error);
 });
 
+test('a message that is safe to handle twice earns another try, whatever went wrong', () => {
+  const error = new TypeError('fetch failed');
+  for (const name of [
+    ...DOMAIN_EVENT_NAMES,
+    'withdrawals.switch_changed',
+    'withdrawals.freeze_opened',
+    'payouts.platform_refused',
+  ])
+    assert.equal(jobFailure(name, error), error, name);
+});
+
+test('a withdrawal start, a scheduled job and an unknown message still fail once', () => {
+  for (const name of ['payouts.start', 'reconcile.payments', 'something.else'])
+    assert.ok(
+      jobFailure(name, new TypeError('bug')) instanceof UnrecoverableError,
+      name,
+    );
+});
+
 test('anything else fails once, as before', () => {
   for (const error of [
     new TypeError('bug'),
@@ -37,7 +57,7 @@ test('anything else fails once, as before', () => {
       causeName: 'TypeError',
     }),
   ])
-    assert.ok(jobFailure('payout.start', error) instanceof UnrecoverableError);
+    assert.ok(jobFailure('payouts.start', error) instanceof UnrecoverableError);
 });
 
 test('the queue test probe keeps its own retries', () => {

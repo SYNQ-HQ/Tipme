@@ -26,7 +26,7 @@ install -d -o tipme-prod -m 700 /home/tipme-prod/.ssh
 
 ## 2. GitHub settings (owner, once)
 
-The `deploy-production` workflow (hand-run, from `main` only) and `watch-production` (every 5 minutes) read:
+The `deploy-production` workflow (hand-run, from `main` only) and `watch-production` (asked to run every 5 minutes; GitHub delays or skips it, and in December 2026 it ran about 4 times a day, so the check in section 6 is the one that speaks fast) read:
 
 **Environment `production`** (Settings → Environments → New environment):
 
@@ -47,7 +47,7 @@ The `deploy-production` workflow (hand-run, from `main` only) and `watch-product
 
 **Repository secret:** `ALERT_WEBHOOK_URL` (Slack incoming webhook) for the watcher's alerts.
 
-The worker posts payment reserve alerts to the same kind of webhook: set `ALERT_WEBHOOK_URL` (https) in the server's production env file too. It is a secret, and blank means the alert is only written to the worker log (with a startup warning, and the alert is not counted as sent, so it goes out as soon as the address is set). Once `PAYMENTS_LIVE_ENABLED` is true, the production worker refuses to start without it. Optionally set `BACHS_RESERVE_ALERT_MINOR` (kobo, a positive whole number; blank means 100000, which is ₦1,000). The worker reads the reserve every 15 minutes, alerts at the first low reading and at the first unreadable one, then again every 6 hours while it lasts, shows the latest reading on the staff Overview (`analytics.view`), and deletes readings older than 90 days on each check. `GET /health/payments` tells the watcher `reserveLow`, `unreadable` and `stale`, with no amount; the watcher only prints the first two and alarms on `stale`, meaning live payments are on and nothing was read for over 45 minutes (a stopped worker cannot alert for itself). Staging runs the same check against the sandbox: if its `ALERT_WEBHOOK_URL` is the production channel, a sandbox balance under ₦1,000 alerts there every 6 hours; the text says `bachs-sandbox`, so it can be told apart.
+The worker posts payment reserve alerts to the same kind of webhook: set `ALERT_WEBHOOK_URL` (https) in the server's production env file too. It is a secret, and blank means the alert is only written to the worker log (with a startup warning, and the alert is not counted as sent, so it goes out as soon as the address is set). Once `PAYMENTS_LIVE_ENABLED` is true, the production worker refuses to start without it. The level is 100000 kobo (₦1,000) and is not a server setting: `BACHS_RESERVE_ALERT_MINOR` in the env file does nothing, because the server takes limits like this from the code (owner, 14 Nov 2026). To change it, change the default in `apps/worker/src/config.ts` and release. The worker reads the reserve every 15 minutes, alerts at the first low reading and at the first unreadable one, then again every 6 hours while it lasts, shows the latest reading on the staff Overview (`analytics.view`), and deletes readings older than 90 days on each check. `GET /health/payments` tells the watcher `reserveLow`, `unreadable` and `stale`, with no amount, and the one-minute check `queueMemoryHigh` (section 12); the watcher only prints the first two and alarms on `stale` (as the one-minute check does), meaning live payments are on and nothing was read for over 45 minutes (a stopped worker cannot alert for itself). Staging runs the same check against the sandbox: if its `ALERT_WEBHOOK_URL` is the production channel, a sandbox balance under ₦1,000 alerts there every 6 hours; the text says `bachs-sandbox`, so it can be told apart.
 
 ## 3. The edge (once, then only through deploys)
 
@@ -70,7 +70,7 @@ The worker posts payment reserve alerts to the same kind of webhook: set `ALERT_
 
 ## 4. Aiven (owner, once)
 
-Full steps in `remote-database.md` (its paths predate the production user: use `/srv/tipme-production`, not `/srv/tipme/production`).
+Full steps in `remote-database.md`.
 
 1. Create the PostgreSQL 16 service and a database named `tipme`. **Plan (Q8, owner):** Startup (2 days of point-in-time restore) or Business (14 days). Record the choice here: _not chosen yet_.
 2. Download the service's CA certificate to `/srv/tipme-production/db-ca.pem`.
@@ -97,7 +97,7 @@ Aiven's backups replace staging's off-site copies (spec §6.9), so prove one ope
 
 ## 6. External uptime ping
 
-Besides the watcher, a scheduled Worker on Cloudflare checks the website, App API, Developer API and developer docs every minute, and the server's clock with them. It posts to Slack and refreshes the status page. It runs away from this server, so it still speaks when the server cannot. Setup, messages and changes: [uptime-check.md](uptime-check.md). It proves that each service answers, no more; a database outage shows in the watcher (readiness).
+Besides the watcher, a scheduled Worker on Cloudflare checks the website, App API, Developer API and developer docs every minute, and with them the App API's database and queue, the background workers and the server's clock. It posts to Slack and refreshes the status page. It runs away from this server, so it still speaks when the server cannot. Setup, messages, how long each takes, and changes: [uptime-check.md](uptime-check.md). The watcher adds what this check does not ask: that live payments are as expected, and that the partner's webhook refuses unsigned calls.
 
 ## 7. Deploy, roll back, override
 
@@ -121,17 +121,32 @@ Besides the watcher, a scheduled Worker on Cloudflare checks the website, App AP
 
 **Migrations and the workers:** drizzle applies every pending migration in one transaction, and the old workers' short jobs deadlocked with it (40P01) on both tries of the November 2026 release deploy (0070 → 0112), so the workers are paused while it runs; queued jobs wait in Redis. If the deploy stops before the new workers replace them (a failed migration, an unhealthy colour, a dropped SSH session), the exit trap runs `docker compose start` on the same containers and logs `==> Workers resumed (<why>)`: production is as it was. If it cannot, it prints the `compose.sh start …` command to run by hand. The migration itself waits at most 10 s for any table lock (`lock_timeout`) and, after a deadlock or a lock timeout, runs again up to 3 attempts in all (5 s, then 15 s apart): each failed attempt rolls back entirely. Staging's `deploy.sh` pauses its `worker` the same way.
 
+**A weekly, monthly or nightly job missed while the workers were stopped** runs by itself. Each finished run leaves a mark in Redis for its week, month or night; three minutes after they start, the workers run what has no mark (`apps/worker/src/catch-up.ts`). Nobody gets a report twice, even with two workers starting together or with the marks lost: the database keeps one report per page and week, one recap per page and month, and one email of each.
+
+| Job                                                       | Due (Lagos)      | Still run if the workers are back by          |
+| --------------------------------------------------------- | ---------------- | --------------------------------------------- |
+| `reports.weekly`: last week's reports, Giving summaries   | Monday 07:00     | Thursday 07:00                                |
+| `moments.monthly`: best month, Pro recaps                 | the 1st, 07:00   | the 8th, 07:00                                |
+| `analytics.daily`: daily totals, clean-up, referral notes | every day, 01:00 | midnight; the next run covers the last 3 days |
+| `collect.recon`: transfers and disputes at the partner    | every day, 02:00 | midnight; the next run covers the last 3 days |
+
+A late weekly or monthly run waits for the day (07:00 to 21:00), because it sends email. After the limit nothing is sent and the log says `schedule.too_late` with the job and period; the first start after the release that added this may say so once for periods that did run. A run that was queued says `schedule.catch_up`.
+
+**One page's data fails:** the log says `job.page_skipped` with the job, the page is reported to error tracking, and every other page still gets its own. The skipped page is tried again at the next start of a worker, inside the same limits. The log never names a page; to find who has no report for a week, compare the pages tipped in it with `weekly_reports` (`iso_week`), or `monthly_recaps` (`month`) for Pro pages.
+
 If the new colour never becomes healthy (API or website), both its services are stopped and the old colour keeps serving; nothing is recorded.
 
 **Override** (only when staging cannot run the commit, e.g. a production-only fix): fill `override_reason` with a sentence a reviewer can check later. The reason and the override show in the job summary. Deploy the same commit to staging afterwards.
 
-**Roll back** (no migration runs; the database stays on the newer schema, which the earlier release must accept):
+**Roll back** (no migration runs; the database stays on the newer schema, which the earlier release must accept). Say last whether live payments are on, `true` or `false`, as `production.env` has it:
 
 ```sh
 ssh tipme-prod@<server>
-/srv/tipme-production/live/scripts/rollback-production.sh            # the version before the current one
-/srv/tipme-production/live/scripts/rollback-production.sh <version>  # an earlier one still on the server
+/srv/tipme-production/live/scripts/rollback-production.sh true            # the version before the current one
+/srv/tipme-production/live/scripts/rollback-production.sh <version> true  # an earlier one still on the server
 ```
+
+If the word and `production.env` disagree, or the earlier version's files would start it differently, it stops before anything changes and says which. Left out, the word means `false`, so with live payments on it stops.
 
 The website rolls back with the API (each colour runs both on one version). A version from before the website ran here is refused: its compose file has no website, so it would stop the site. Then run the release check with `--expect-version <old sha> --expect-provider bachs-live --expect-live <true|false>` (read-only, never `--full`). `--expect-live` must say what `production.env` says. The last 5 deployed versions and both colours' versions stay on the server.
 
@@ -149,7 +164,7 @@ The website rolls back with the API (each colour runs both on one version). A ve
 
 **Readiness is not counted as a failure.** A stopping copy answers `/health/ready` with `503 draining` on purpose (that is how Caddy learns to stop sending to it), and for up to one 2 s health-check interval Caddy still routes some requests to it. Those copies still serve every other request: in the same windows, release info and the database read had no failures.
 
-**Not proven by it:** production-mode boot. Production's config refuses every payment provider until the payments plan adds `bachs-live`, so the rehearsal runs the API and workers in password-protected preview with the mock provider and mock mail, and reads only paths the preview gate leaves open (`/health/ready`, `/health/release`, `/health/backups`). Production mode is proven on launch day, step 2.
+**Not proven by it:** production-mode boot. Production's config accepts only the live payment provider, which a rehearsal must never reach, so the rehearsal runs the API and workers in password-protected preview with the mock provider and mock mail, and reads only paths the preview gate leaves open (`/health/ready`, `/health/release`, `/health/backups`). Production mode was left to launch day, step 2; it has served since.
 
 **Results** (31 October 2026, images from `fe35350`, 30 reads/s for 90 s, one copy per colour):
 
@@ -191,11 +206,11 @@ The line "TipMe is in a pilot. Payments are real. Need help? support@usetipme.xy
 
 Live updates (spec `docs/superpowers/specs/2026-11-03-live-updates-design.md`) send signed-in dashboards a change signal over `GET /v1/me/events` (`text/event-stream`). They are off until `LIVE_UPDATES_ENABLED=true`; while off, the route answers 204 and pages behave as before.
 
-1. **The edge.** The Caddyfile keeps `/v1/me/events` and `/v1/ops/events` out of `encode` (a compressed stream is held back until a buffer fills). The next production ship validates and reloads it (§3). To apply it before then, as `tipme-prod`:
+1. **The edge.** The Caddyfile keeps `/v1/me/events` and `/v1/ops/events` out of `encode` (a compressed stream is held back until a buffer fills). Every production ship validates and reloads it (§3), so there is nothing to copy by hand. To load the file already on the server again, as `tipme-prod`:
 
    ```sh
-   cp deploy/edge/Caddyfile /srv/tipme-edge/Caddyfile
-   docker compose -f deploy/edge/compose.edge.yml exec caddy caddy reload --config /etc/caddy/Caddyfile
+   cd /srv/tipme-edge
+   docker compose -p tipme-edge -f compose.edge.yml exec -T caddy caddy reload --config /etc/caddy/Caddyfile
    ```
 
 2. **Staging first.** Set `LIVE_UPDATES_ENABLED=true` in `/srv/tipme/staging.env` and recreate the API.
@@ -273,12 +288,15 @@ From about 00:33 UTC until the owner freed disk space, production was down.
 
 Fixed by:
 
-- A completed scheduled run is removed as soon as it finishes. A failed one is kept 7 days so it can be looked at (`apps/worker/src/ensure-schedule.ts`).
+- A scheduled run is removed as soon as it finishes, failed or not (`apps/worker/src/ensure-schedule.ts`; until 28 Dec 2026 a failed one stayed 7 days with no cap). What went wrong is in the worker log (`job.failed`) and in error tracking.
 - There is no count limit, on purpose. BullMQ applies a count to the whole queue's completed or failed set, and the outbox relay's jobs share the `tipme-jobs` queue. A count of 100 would have deleted relay jobs after about 9 minutes, and a re-published outbox row would then have been queued twice.
 - Relay jobs are unchanged: they are kept 7 days, completed or failed, because their job ID is the dedupe key.
-- The cost: failed scheduled runs have no cap. A week in which every schedule fails could keep about 100k of them, so watch `tipme_jobs_failed`.
 - `worker.error` logs a short Redis code (`OOM`, `MISCONF`, `LOADING`...) at most once per code per 10 seconds, with a `suppressed` count (`apps/worker/src/redis-error-log.ts`).
 - Every staging service has production's `json-file` log limit (10 MB × 3).
+
+### The warning
+
+The one-minute check posts "The job queue is over three quarters full" to Slack once, after 5 minutes at 75% or more of the limit, and again when there is room (`uptime-check.md`). It reads `queueMemoryHigh` from `/health/payments`, which says yes or no and never the size. Check at once what fills it:
 
 ### Check Redis memory
 
@@ -293,7 +311,7 @@ df -h /    # the disk both projects share
 With retention in place:
 
 - `completed` holds only relay jobs from the last 7 days (and, for a moment, a run that is just finishing).
-- `failed` holds failed relay jobs and failed scheduled runs from the last 7 days.
+- `failed` holds only failed relay jobs from the last 7 days (and, in the first week after the release that stopped keeping them, older failed scheduled runs).
 
 Act at once if memory is near 192 MB, if `completed` holds `repeat:` jobs that are hours old, or if `failed` keeps growing.
 
@@ -402,7 +420,7 @@ Vercel paused the project (compute limit, free plan), so `www.usetipme.xyz` and 
    - `TIPME_STACK=production /srv/tipme-production/live/scripts/compose.sh logs api-<colour> | grep -c revalidate_failed` stays `0` after the page change;
    - the watcher (`PRODUCTION_WEB_URL`) goes green again.
 
-7. **Rolling back:** `rollback-production.sh` moves the API and the website together once there is an earlier version with the website (it refuses one from before). Until then, a broken website is fixed forward. To take the website hosts off the edge entirely (the names then fail as they did under Vercel's pause; the APIs keep serving), as `tipme-prod`, put back the Caddyfile from before the move while `Caddyfile.previous` is still that one:
+7. **Rolling back:** `rollback-production.sh` (section 7) moves the API and the website together once there is an earlier version with the website (it refuses one from before). Until then, a broken website is fixed forward. To take the website hosts off the edge entirely (the names then fail as they did under Vercel's pause; the APIs keep serving), as `tipme-prod`, put back the Caddyfile from before the move while `Caddyfile.previous` is still that one:
 
    ```sh
    cd /srv/tipme-edge

@@ -127,7 +127,7 @@ test('a withdraw-only Bachs gets its own reserve schedule with run retention', a
   });
   assert.deepEqual(SCHEDULED_RUN_RETENTION, {
     removeOnComplete: true,
-    removeOnFail: { age: 7 * 24 * 3600 },
+    removeOnFail: true,
   });
   await Promise.all(schedules.map((s) => s.stop()));
 });

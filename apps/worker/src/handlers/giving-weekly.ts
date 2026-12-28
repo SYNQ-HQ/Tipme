@@ -17,6 +17,8 @@ export async function handleGivingWeekly(deps: {
   /** The `giving` switch, read for this run. */
   givingOn: boolean;
   log?: (entry: Record<string, unknown>) => void;
+  /** Told about each organisation that was skipped; the rest still get theirs. */
+  onFailure?: (error: unknown) => void;
   /** For tests: the sending itself has its own integration tests. */
   send?: typeof sendGivingWeeklySummaries;
 }): Promise<'skipped' | 'summarised'> {
@@ -25,6 +27,7 @@ export async function handleGivingWeekly(deps: {
     deps.db,
     deps.sealing,
     deps.now(),
+    deps.onFailure,
   );
   deps.log?.({ event: 'giving.weekly_sent', queued });
   return 'summarised';

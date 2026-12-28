@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import {
   ActionLink,
   Card,
@@ -16,7 +17,13 @@ export const metadata = previewMetadata(
 );
 
 // Static demonstrations only. Real route states live in app/people/[handle]/{loading,error}.tsx (served at /@handle) and app/not-found.tsx.
+// Same gate as /dev/inbox: a 404 in production, open on test copies (NEXT_PUBLIC_PRETEND_DELIVERY=on).
 export default function PreviewStates() {
+  if (
+    process.env.NODE_ENV === 'production' &&
+    process.env.NEXT_PUBLIC_PRETEND_DELIVERY !== 'on'
+  )
+    notFound();
   return (
     <main id="main" tabIndex={-1}>
       <Container className="section-space state-demo">

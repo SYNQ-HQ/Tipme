@@ -50,7 +50,11 @@ test('fast scheduled runs do not pile up, and relay jobs on the same queue keep 
     name,
     async (job) => {
       if (job.name === 'relay.fails') throw new Error('handler failed');
-      if (job.name === 'retention.tick') scheduledRuns += 1;
+      if (job.name === 'retention.tick') {
+        scheduledRuns += 1;
+        // Every other run fails, as when a table or the partner is away for days.
+        if (scheduledRuns % 2 === 0) throw new Error('run failed');
+      }
     },
     { connection, prefix, concurrency: 1 },
   );
@@ -101,4 +105,10 @@ test('fast scheduled runs do not pile up, and relay jobs on the same queue keep 
   const completed = await queue.getCompleted(0, -1);
   const scheduledLeft = completed.filter((job) => job.id.startsWith('repeat:'));
   assert.equal(scheduledLeft.length, 0, 'completed scheduled runs are kept');
+  const failed = await queue.getFailed(0, -1);
+  assert.deepEqual(
+    failed.map((job) => job.id),
+    [relayFailed],
+    'only the relay job is kept among the failed',
+  );
 });

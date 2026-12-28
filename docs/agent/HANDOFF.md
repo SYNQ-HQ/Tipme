@@ -1,4 +1,18 @@
-# Current handoff: docs that match the product (28 December 2026)
+# Current handoff: money that is still moving (28 December 2026)
+
+- Branch `fix/money-edges`. `refuseWhileMoneyIsTheirs` is now the one guard for closing an account and for a reset; the phone app shows its general message for the new reasons until it copies the words in `account-end-words.ts`.
+- `PAGE_MAY_BE_OPEN_MS` (`expire.ts`) must stay longer than the quote's grace plus `CHECKOUT_MINUTES` (`bachs/provider.ts`).
+- `createPayout` is for local tests only, in `test-support`; people withdraw with `requestWithdrawal`.
+- Left alone on purpose: extra indexes (building them would stop payments being written) and the old request form (the website still sends it).
+
+# Earlier handoff: watching the servers, and jobs that were missed (28 December 2026)
+
+- Branch `fix/server-watch`. After it is merged, the owner puts the outside check online by hand (`docs/runbooks/uptime-check.md`). Its queue alert starts only once this is in production too.
+- `rollback-production.sh` needs the word `true` at the end while live payments are on; without it, it stops and changes nothing (`docs/runbooks/production.md`).
+- The steps for restoring production in `docs/runbooks/backup-and-restore.md` have never been rehearsed.
+- Left out on purpose: a container health check for the workers (a restart could cut a money job in half) and a server setting for the reserve alert level (limits live in code).
+
+# Earlier handoff: docs that match the product (28 December 2026)
 
 - Branch `docs/refresh-28-dec`. The docs site has to be deployed by hand from `main` after the next release (`docs/runbooks/docs-site.md`); a run already waiting for approval ships the guides as they were when it was queued, so reject it.
 - Where the old and the redesigned dashboard name something differently, the guides give both names. Remove the old ones when `dashboard_redesign` is on for everybody.

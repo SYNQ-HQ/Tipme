@@ -1,5 +1,7 @@
 # Runbook: backups and the restore drill
 
+Everything here is staging, except the last section: [Restoring production](#restoring-production-aiven).
+
 ## What runs on its own
 
 - **Daily backups:** the `backup` container takes one each day, plus one before every deploy's migration.
@@ -160,3 +162,41 @@ When the newest logical backup is too old (data written since then matters), res
 5. **Take a fresh base backup at once** (`compose.sh run --rm backup node packages/database/dist/scripts/base-backup.js`, without `--if-missing-today`). Older base backups are only good up to the incident time from now on: the archive still holds the bad WAL written after it.
 6. Check that the archive has the new `0000000N.history` file (`ls /srv/tipme/wal` via the backup container) and that `/health/backups` shows WAL archived in the last few minutes.
 7. Run the release check and reconcile money after the recovery point, as in step 6 above.
+
+## Restoring production (Aiven)
+
+Production has no backup files on the server: Aiven keeps the backups and can copy the database as it was at a chosen moment, as far back as the plan allows (`production.md` section 4). **The full move below has not been rehearsed.** Practise steps 3 and 4 with the restore drill in `production.md` section 5. Do the rest only in an incident, with a second person.
+
+The old database is never changed or deleted here, so every step can be undone until payments are switched on again.
+
+1. **Stop new money:** Ops → turn on the emergency hold on live payments and switch withdrawals off, with the reason. If Ops doesn't open, go on.
+2. **Stop everything that writes**, as `tipme-prod` on the server. The website stays up but can't load anything, and tips, sign-in and Ops are down from here:
+
+   ```sh
+   TIPME_STACK=production /srv/tipme-production/live/scripts/compose.sh stop \
+     worker-a worker-b api-blue api-green public-api-blue public-api-green
+   ```
+
+   Note the time in UTC, and the time just before the damage.
+
+3. **Copy the database at that moment:** in Aiven, open the service → Backups → fork to a point in time, just before the damage. Same PostgreSQL version, region and plan or larger. In the new service's IP allow-list, allow only this server and, while you check, your own address.
+4. **Check the copy** with `psql`, using its own address and CA. The counts must look right for that moment, and the second query must return no rows:
+
+   ```sql
+   SELECT (SELECT count(*) FROM profiles) AS profiles, (SELECT count(*) FROM tips) AS tips, (SELECT count(*) FROM ledger_entries) AS ledger_entries;
+   SELECT transaction_id FROM ledger_entries GROUP BY transaction_id, currency
+     HAVING sum(CASE side WHEN 'debit' THEN amount_minor ELSE -amount_minor END) <> 0;
+   ```
+
+5. **Point production at it:** copy `production.env` aside (`cp -p /srv/tipme-production/production.env /srv/tipme-production/production.env.before-restore`), then change the host and port in `DATABASE_URL`, `MIGRATION_DATABASE_URL` and `DATABASE_ADMIN_URL`, and the `avnadmin` password in the last one if the new service shows another. If its CA certificate differs, replace `/srv/tipme-production/db-ca.pem` too. Leave the role passwords: the next step sets them again on the copy.
+6. **Start on it** by deploying the version that is already running. This sets up the roles, applies any migration the copy lacks, and starts the API and the workers. The last word says whether live payments are on, as `production.env` has it:
+
+   ```sh
+   /srv/tipme-production/live/scripts/deploy-production.sh "$(cat /srv/tipme-production/releases/current)" true
+   ```
+
+7. **Check:** `curl -s https://api.usetipme.xyz/health/ready`, then the read-only release check (`production.md` section 7). Look at the switches and holds in Ops first: they are as they were at the restored moment, so turn the hold on and withdrawals off again if they are not.
+8. **Money records:** the copy knows nothing after its moment. Every tip, refund, withdrawal and Pro payment between that moment and step 2 must be compared with the payment partner's records before withdrawals are switched on. The old database is still there to read them from.
+9. **Afterwards:** lift the hold, switch withdrawals on, and record the incident. Keep the old service until the money is settled, then the owner deletes it (both are billed until then), along with `production.env.before-restore`.
+
+**To undo** before step 9: put the saved `production.env` (and CA) back and run step 6 again.

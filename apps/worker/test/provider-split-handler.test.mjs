@@ -168,7 +168,7 @@ test('the split check runs one owner at a time, stops at the read budget, and ke
   ]);
   assert.deepEqual(SCHEDULED_RUN_RETENTION, {
     removeOnComplete: true,
-    removeOnFail: { age: 7 * 24 * 3600 },
+    removeOnFail: true,
   });
   await schedule.stop();
 });

@@ -273,11 +273,12 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
   business_owners: {
     label: 'Business co-owners',
     description:
-      'Co-owners and handing a business over (Phase E). Moves no money. Needs TipMe for businesses on.',
+      'Changes nothing, on or off: owners can already invite another owner while TipMe for businesses is on.',
     money: false,
     default: false,
     env: truthy('BUSINESS_OWNERS_ENABLED'),
-    // Only reported on /health/release; no screen or route reads it yet.
+    // Only reported on /health/release: no screen or route reads it. Co-owners came without it, so
+    // unmarking this would offer staff a switch that does nothing.
     notBuilt: true,
   },
   campaign_pages: {

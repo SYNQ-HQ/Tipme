@@ -200,7 +200,7 @@ preflight_live_payments() {
     value=${line#PAYMENTS_LIVE_ENABLED=}
   fi
   if [[ "$value" != "$expected" ]]; then
-    echo "$ENV_FILE says PAYMENTS_LIVE_ENABLED=$value, but this deploy expects live=$expected (the repository variable PRODUCTION_PAYMENTS_LIVE, or the second argument here). Nothing was started." >&2
+    echo "$ENV_FILE says PAYMENTS_LIVE_ENABLED=$value, but live=$expected was expected (a deploy takes it from the repository variable PRODUCTION_PAYMENTS_LIVE; by hand it is the last argument, true or false). Nothing was started." >&2
     exit 2
   fi
   [[ "$value" == true ]] || return 0
