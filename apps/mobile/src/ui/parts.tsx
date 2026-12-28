@@ -10,7 +10,7 @@ import {
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import type { TagTone } from '@/lib/redesign-tips';
 import { Icon, type IconName } from './icon';
-import { Sentence } from './money';
+import { Sentence, useSpoken } from './money';
 import { Button, buzz, Press } from './press';
 import {
   BRAND,
@@ -377,6 +377,7 @@ export function Steps({
   on?: On;
 }) {
   const c = useInk(on);
+  const spoken = useSpoken();
   return (
     <View style={styles.steps}>
       {steps.map((step) => (
@@ -384,7 +385,9 @@ export function Steps({
           key={step.label}
           style={styles.step}
           accessible
-          accessibilityLabel={`${step.label}. ${step.state === 'done' ? 'Done. ' : step.state === 'next' ? 'Not yet. ' : ''}${step.small}`}
+          accessibilityLabel={spoken(
+            `${step.label}. ${step.state === 'done' ? 'Done. ' : step.state === 'next' ? 'Not yet. ' : ''}${step.small}`,
+          )}
         >
           <View
             style={[
@@ -655,12 +658,13 @@ export function SwitchRow({
   disabled?: boolean;
   first?: boolean;
 }) {
+  const spoken = useSpoken();
   const c = useInk(on);
   return (
     <Press
       give={1}
       accessibilityRole="switch"
-      accessibilityLabel={small ? `${label}. ${small}` : label}
+      accessibilityLabel={spoken(small ? `${label}. ${small}` : label)}
       accessibilityState={{ checked: value, busy, disabled }}
       disabled={disabled || busy}
       onPress={() => {
@@ -674,7 +678,7 @@ export function SwitchRow({
     >
       <View style={styles.grow}>
         <Txt weight={600} color={c.ink} style={{ lineHeight: 22 }}>
-          {label}
+          {words(label)}
         </Txt>
         {small && (
           <Txt kind="tiny" color={c.quiet}>
@@ -721,6 +725,7 @@ export function Chips<T extends string>({
 }) {
   const t = useTheme();
   const onSheet = on === 'sheet';
+  const spoken = useSpoken();
   const share = useWindowDimensions().fontScale <= 1.3 && fill;
   const chips = options.map((option) => {
     const picked = option.id === value;
@@ -751,7 +756,7 @@ export function Chips<T extends string>({
         <Press
           accessibilityRole="radio"
           accessibilityState={{ checked: picked, disabled: option.disabled }}
-          accessibilityLabel={option.label}
+          accessibilityLabel={spoken(option.label)}
           disabled={option.disabled}
           onPress={() => {
             if (!picked) buzz.step();
@@ -807,6 +812,7 @@ export function Choices<T extends string>({
   label: string;
   on?: On;
 }) {
+  const spoken = useSpoken();
   const c = useInk(on);
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label}>
@@ -816,9 +822,9 @@ export function Choices<T extends string>({
           give={0.99}
           disabled={option.disabled}
           accessibilityRole="radio"
-          accessibilityLabel={
-            option.small ? `${option.label}. ${option.small}` : option.label
-          }
+          accessibilityLabel={spoken(
+            option.small ? `${option.label}. ${option.small}` : option.label,
+          )}
           accessibilityState={{
             checked: option.id === value,
             disabled: option.disabled,

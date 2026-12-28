@@ -35,7 +35,12 @@ export async function apiDownload(
     const file = new File(Paths.cache, filename);
     file.create({ overwrite: true });
     file.write(new Uint8Array(await response.arrayBuffer()));
-    await Sharing.shareAsync(file.uri, { dialogTitle: filename });
+    try {
+      await Sharing.shareAsync(file.uri, { dialogTitle: filename });
+    } finally {
+      // iOS says when the sheet closed; Android only that it opened, and another app may still be reading.
+      if (Platform.OS === 'ios') file.delete();
+    }
     return { ok: true };
   } catch {
     return { ok: false, status: 0, code: 'NETWORK' };

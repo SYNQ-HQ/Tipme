@@ -67,4 +67,16 @@ export function Sentence({ text }: { text: string }) {
   );
 }
 
+/** The same words for a screen reader, where one name stands for a whole control. */
+export function useSpoken(): (text: string) => string {
+  const hidden = useAmountsHidden();
+  return (text) =>
+    hidden
+      ? text
+          .split(AMOUNT)
+          .map((part, i) => (i % 2 === 0 ? part : 'amount hidden'))
+          .join('')
+      : text;
+}
+
 const styles = StyleSheet.create({ money: { fontVariant: ['tabular-nums'] } });

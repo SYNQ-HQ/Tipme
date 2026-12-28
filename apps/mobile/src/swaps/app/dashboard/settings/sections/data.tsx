@@ -18,7 +18,7 @@ export function useCloseAccount(words: AccountEndWords) {
       method: 'DELETE',
       body: { confirm: 'DELETE' },
     });
-    if (result.ok) return signOut();
+    if (result.ok) return void signOut(true);
     setError(
       result.code === 'HAS_BALANCE' ||
         result.code === 'STAFF_CANNOT_DELETE' ||

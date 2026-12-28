@@ -41,6 +41,10 @@ const config: ExpoConfig = {
       backgroundColor: '#7a32f9',
     },
     predictiveBackGestureEnabled: true,
+    // Someone's sign-in stays on this phone: never in a backup, never on the next phone.
+    allowBackup: false,
+    // Expo's template asks to draw over other apps, for its own menu; TipMe never does.
+    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'],
   },
   plugins: [
     // No address of Expo's own: the app stands in the website's (src/native/window.ts).

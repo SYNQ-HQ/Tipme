@@ -84,7 +84,8 @@ export interface Shell {
   canAddBusiness: boolean;
   /** Test mode in words, or null outside it. */
   test: { label: string; sentence: string | null } | null;
-  signOut: () => Promise<void>;
+  /** False: nobody at TipMe heard it, so they are still signed in. `gone`: the account itself was just closed. */
+  signOut: (gone?: boolean) => Promise<boolean>;
 }
 const ShellContext = createContext<Shell | null>(null);
 export function useShell(): Shell {
@@ -300,14 +301,28 @@ export function Session({ children }: { children: ReactNode }) {
     profile?.handle ?? accountOnly?.userId ?? null,
   );
 
-  const signOut = useCallback(async () => {
-    signingOut.current = true;
-    forgetAllPendingInvites();
-    await apiFetch('/v1/auth/sign-out', { method: 'POST', body: {} });
-    forgetVisit();
-    setDemo(false);
-    router.replace('/start' as never);
-  }, [router]);
+  const signOut = useCallback(
+    async (gone = false) => {
+      signingOut.current = true;
+      const result = await apiFetch('/v1/auth/sign-out', {
+        method: 'POST',
+        body: {},
+      });
+      // Only the server's answer ends the visit: without it, whoever holds the phone next would be let in.
+      if (!result.ok && result.status !== 401 && !gone) {
+        signingOut.current = false;
+        return false;
+      }
+      forgetAllPendingInvites();
+      forgetVisit();
+      // An invitation link they never answered was theirs, not the next person's.
+      location.hash = '';
+      setDemo(false);
+      router.replace('/start' as never);
+      return true;
+    },
+    [router],
+  );
   // Signed out from another device: the same as a signed-out load.
   const signedOutElsewhere = useCallback(() => {
     if (signingOut.current) return;

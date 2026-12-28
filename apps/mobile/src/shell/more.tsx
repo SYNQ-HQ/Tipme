@@ -9,7 +9,7 @@ import { currentHat, hatHref, type Hat } from '@/lib/hats';
 import { hatWords, menuLinks } from '@/lib/redesign-menu';
 import { Avatar, Logo } from '~/ui/avatar';
 import { Icon } from '~/ui/icon';
-import { Card, Dot, Row, Slip } from '~/ui/parts';
+import { Card, Dot, Problem, Row, Slip } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { Sheet } from '~/ui/sheet';
@@ -36,6 +36,15 @@ export function More() {
   const shell = useShell();
   const here = currentHat([...shell.hats], usePathname(), '');
   const [leaving, setLeaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [unheard, setUnheard] = useState(false);
+  const leave = async () => {
+    setBusy(true);
+    setUnheard(false);
+    if (await shell.signOut()) return;
+    setBusy(false);
+    setUnheard(true);
+  };
   return (
     <Screen
       root
@@ -116,13 +125,26 @@ export function More() {
           label="Sign out"
           kind="ground"
           small
-          onPress={() => setLeaving(true)}
+          onPress={() => {
+            setUnheard(false);
+            setLeaving(true);
+          }}
         />
       </View>
       <Sheet open={leaving} onClose={() => setLeaving(false)} title="Sign out?">
         <Slip>Your page stays live and tips still reach you.</Slip>
         <View style={{ gap: 8, marginTop: 8 }}>
-          <Button label="Sign out" full onPress={() => void shell.signOut()} />
+          <Problem>
+            {unheard
+              ? 'We couldn’t sign you out. Check your connection and try again.'
+              : null}
+          </Problem>
+          <Button
+            label="Sign out"
+            full
+            busy={busy}
+            onPress={() => void leave()}
+          />
           <Button
             label="Stay signed in"
             kind="quiet"
