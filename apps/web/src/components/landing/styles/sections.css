@@ -46,7 +46,7 @@
 .lp .links a {
   text-decoration: none;
 }
-.lp .links a:not(.pill):hover {
+.lp :is(.links, footer) a:not(.pill):hover {
   color: var(--p);
 }
 .lp .theme {
@@ -990,9 +990,6 @@ html:not(.js) .lp .menu:target .menul li {
 }
 .lp footer a {
   text-decoration: none;
-}
-.lp footer a:not(.pill):hover {
-  color: var(--p);
 }
 
 /* Small details the prototype set inline */

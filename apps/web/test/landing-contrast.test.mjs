@@ -123,6 +123,9 @@ test('a rule that recolours links under the pointer leaves the pill buttons alon
         .filter(([, , body]) => /(?:^|[;\s])color\s*:/.test(body))
         .map(([, selector]) => `${file}: ${selector.trim()}`),
     );
-  assert.ok(dressed.length >= 2, 'the menu and the footer have such a rule');
+  assert.ok(
+    dressed.some((rule) => /\.links\b.*footer/.test(rule)),
+    'the menu and the footer have such a rule',
+  );
   for (const rule of dressed) assert.match(rule, /a:not\(\.pill\):hover$/);
 });
