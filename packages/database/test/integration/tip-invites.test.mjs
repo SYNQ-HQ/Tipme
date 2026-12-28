@@ -260,6 +260,7 @@ test('it ends after 14 days: it can’t be opened, used, cancelled or given an e
   assert.deepEqual(await open(made.code, OTHER, after(14)), {
     state: 'ended',
     supporterName: 'Ngozi',
+    days: 14,
   });
   assert.deepEqual(await open(made.code, BROWSER, after(14)), {
     state: 'self',
