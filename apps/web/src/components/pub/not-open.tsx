@@ -22,7 +22,7 @@ function NobodyThere({ handle }: { handle: string }) {
   return (
     <PubQuiet
       heart={
-        <div className="pub-nobody">
+        <div className="pub-one__heart">
           <HeartButton mood="wonder" />
         </div>
       }
