@@ -933,3 +933,11 @@ The owner approved the drawing (review board, batch 16) and said to build it. A 
 2. **No line about refunds on bank transfer**, on any page.
 3. Before the payment partner's own page, the person presses "Go there and pay" instead of being taken there.
 4. On a tip page whose tips aren't paid on TipMe's own page: "If it’s refunded, TipMe keeps its 5% fee.", at the page's real rate.
+
+## 2026-12-27 — An invite link asks before it is remembered
+
+The owner approved the drawing (review board, batch 16) and said to build it. A design decision, not a legal approval; D-07 stays open.
+
+1. "You opened someone’s invite link. Can we remember it, so they get the credit if you join?", what Yes saves and that No saves nothing, then **Yes, remember it** and **No, don’t**, which look alike. Either one goes on.
+2. The same for every code, so the page never says whether one is real.
+3. A browser that holds one can remove it. On the Privacy page until there is a Cookies page.

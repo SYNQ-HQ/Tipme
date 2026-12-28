@@ -16,6 +16,7 @@ import {
 import {
   normaliseReferralCode,
   referralCheckSchema,
+  referralForgetSchema,
   referralPendingSchema,
   referralVisitSchema,
   safeNextPath,
@@ -23,11 +24,13 @@ import {
   type ApiDataResponse,
   type ReferralCheckRequest,
   type ReferralConfig,
+  type ReferralForgetRequest,
   type ReferralPendingRequest,
   type ReferralVisitRequest,
 } from '@tipme/contracts';
 import {
   findLiveCode,
+  forgetDeviceMarks,
   pendingCodeFor,
   recordDeviceMark,
 } from '@tipme/database';
@@ -47,6 +50,7 @@ import { ReferralCookies } from './referral-cookie.service.js';
 import { ReferralsEnabledGuard } from './referrals-enabled.guard.js';
 import {
   deviceHashOf,
+  REFERRAL_COOKIE_MS,
   REFERRAL_KEYS,
   type ReferralKeys,
 } from './referral-tokens.js';
@@ -74,10 +78,22 @@ export class ReferralsController {
   @Get('config')
   @RateLimit('referral_config')
   @Header('Cache-Control', 'no-store')
-  async configuration(): Promise<ApiDataResponse<ReferralConfig>> {
+  async configuration(
+    @Req() request: Request,
+  ): Promise<ApiDataResponse<ReferralConfig>> {
+    const saved = this.cookies.valid(request);
     return {
       data: {
         deviceMatch: await this.switches.on('referral_device_match'),
+        // The browser's own cookie, told back to it: a link is not asked about twice, and the
+        // Privacy page can offer to remove it. Never which code it holds.
+        ...(saved
+          ? {
+              savedUntil: new Date(
+                saved.firstSeenMs + REFERRAL_COOKIE_MS,
+              ).toISOString(),
+            }
+          : {}),
       },
     };
   }
@@ -122,6 +138,27 @@ export class ReferralsController {
           now: new Date(),
         });
     }
+    return { data: { ok: true } };
+  }
+
+  /** "Remove it now": this browser's cookie and, with device matching on, this device's marks. */
+  @Post('forget')
+  @HttpCode(200)
+  @RateLimit('referral_pending')
+  @UseGuards(CsrfGuard)
+  @Header('Cache-Control', 'no-store')
+  async forget(
+    @Body(new ZodValidationPipe(referralForgetSchema))
+    body: ReferralForgetRequest,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<ApiDataResponse<{ ok: true }>> {
+    const signals = usableDeviceSignals(body.signals);
+    if (signals)
+      await forgetDeviceMarks(
+        this.database.db,
+        deviceHashOf(this.keys.deviceKey, signals),
+      );
+    this.cookies.clear(response);
     return { data: { ok: true } };
   }
 

@@ -8,6 +8,14 @@
 - Not seen: an iPhone older than iOS 26 (no such simulator here; its blur was looked at by forcing it), the foldable opened, a card payment to its end, the robot check, a real printer.
 - Known and left: the phone's clock stays white over the lilac tip moment on iOS; no tip sound; after paying in the browser sheet the person closes it by hand; animated covers stand still.
 
+# Earlier handoff: an invite link asks first (27 December 2026)
+
+- Branch `feat/invite-link-asks` from `dev`; one PR into `dev`. `/r/<code>` used to save `tipme_ref` as it opened. The redesigned page asks, and saves nothing and reads nothing about the device before Yes (`referral-ask.tsx`). Yes is today's visit (`runReferralVisit`), with the settings already read.
+- Asked the same for every code. Not asked when `referrals` is off or the browser already holds a valid cookie (`savedUntil` on `GET /v1/referrals/config`, which never says which code).
+- Without JavaScript, Yes is the API's own link, which saves the cookie, and No is the plain way on. If the settings can't be read, it still asks, and Yes goes through that link.
+- `POST /v1/referrals/forget` removes the cookie and this device's marks. Its button is on the Privacy page, in "Referral links", because the Cookies page (batch 15) isn't approved yet. Move it there when it is.
+- The two older looks of `/r/<code>` still save by themselves, as before: only the redesigned one was drawn. The Privacy page says which of the two is true, by the same switch.
+
 # Earlier handoff: what a refund gives back (27 December 2026)
 
 - Branch `feat/refund-line` from `dev`; one PR into `dev`. A refund has always kept TipMe's fee (`tipRefundParts`); the redesigned pages now say so first.

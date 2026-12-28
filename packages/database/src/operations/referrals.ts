@@ -160,6 +160,18 @@ export function recordDeviceMark(
   );
 }
 
+/** Deletes every mark this device holds: the person asked for it to be forgotten. */
+export function forgetDeviceMarks(
+  db: Database,
+  deviceHash: string,
+): Promise<void> {
+  return guarded(async () => {
+    await db
+      .delete(referralDeviceMarks)
+      .where(eq(referralDeviceMarks.deviceHash, deviceHash));
+  });
+}
+
 /** The distinct codes this device hash holds live marks for, with whether each is switched on. */
 async function liveMarkCodes(
   db: Executor,
