@@ -10,7 +10,7 @@ import {
   signUpRecipient,
 } from './helpers';
 import { sql } from './ops-helpers';
-import { joinWithEmail } from './redesign-join';
+import { askForCode, joinWithEmail } from './redesign-join';
 import { redesignOn } from './redesign-preview';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
@@ -159,6 +159,21 @@ const mine = (over: object = {}) => ({
   invites: [],
   ...over,
 });
+
+/** Signs in someone who has had a code before: waits for this one, not the last one's email. */
+async function signBackIn(page: Page, email: string) {
+  const before = (await codeEmails(page, email)).length;
+  await askForCode(page, email);
+  let digits = '';
+  await expect(async () => {
+    const mails = await codeEmails(page, email);
+    expect(mails.length).toBeGreaterThan(before);
+    digits = /\b(\d{6})\b/.exec(mails[0] ?? '')?.[1] ?? '';
+    expect(digits).not.toBe('');
+  }).toPass({ timeout: 25_000 });
+  await page.getByLabel('6-digit code').fill(digits);
+  await button(page, 'Continue').click();
+}
 
 async function fillForm(page: Page, who: string, from: string) {
   await page.getByLabel('Who is it for?').fill(who);
@@ -333,7 +348,7 @@ test('someone with a page says yes on the invite; the supporter with a page is t
   await person.goto(url);
   await button(person, 'I already have one').click();
   await person.waitForURL(/\/sign-in$/);
-  await joinWithEmail(person, to.email);
+  await signBackIn(person, to.email);
   // Signed in, they come back to the invite and are asked first.
   await person.waitForURL(url);
   await expect(person.getByText(`your page is @${to.handle}`)).toBeVisible();
