@@ -2,7 +2,11 @@
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
-import { useAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
+import {
+  AMOUNT,
+  signOf,
+  useAmountsHidden,
+} from '@/components/dashboard-poster/hidden-amount';
 import { formatNaira } from '@/lib/demo-amount';
 import type { TagTone } from '@/lib/redesign-tips';
 
@@ -15,25 +19,29 @@ import type { TagTone } from '@/lib/redesign-tips';
 export function Money({ minor }: { minor: string | number | bigint }) {
   const hidden = useAmountsHidden();
   if (!hidden) return <span className="money">{formatNaira(minor)}</span>;
+  return <Hidden />;
+}
+
+function Hidden({ sign = '₦' }: { sign?: '₦' | '$' }) {
   return (
     <span className="money">
-      <span aria-hidden="true">₦••••</span>
+      <span aria-hidden="true">{sign}••••</span>
       <span className="sr-only">Amount hidden</span>
     </span>
   );
 }
 
-const AMOUNT = /([−-]?(?:₦|NGN\s?)\d[\d,]*(?:\.\d+)?)/;
+const AMOUNTS = new RegExp(`(${AMOUNT.source})`);
 
 /** A sentence made elsewhere with amounts in it: each is hidden as <Money> hides one. */
 export function Sentence({ text }: { text: string }) {
   const hidden = useAmountsHidden();
-  return text.split(AMOUNT).map((part, i) =>
+  return text.split(AMOUNTS).map((part, i) =>
     // The odd parts are the amounts.
     i % 2 === 0 ? (
       part
     ) : hidden ? (
-      <Money key={i} minor={0} />
+      <Hidden key={i} sign={signOf(part)} />
     ) : (
       <span key={i} className="money">
         {part}

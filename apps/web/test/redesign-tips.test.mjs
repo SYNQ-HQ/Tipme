@@ -134,6 +134,33 @@ test('a filter with nothing in it is left out, unless it is the one chosen', () 
   );
 });
 
+test('From abroad is a filter only for someone who has such tips, before Being checked', () => {
+  const chips = (t, filter = 'all') =>
+    shownChips(t, filter).map((c) => `${c.label} ${c.count}`);
+  const some = totals({
+    anonymousCount: 2,
+    confirmingCount: 1,
+    abroadCount: 3,
+    hasAbroad: true,
+  });
+  assert.deepEqual(chips(some), [
+    'All 10',
+    'With a note 4',
+    'Anonymous 2',
+    'From abroad 3',
+    'Being checked 1',
+  ]);
+  // None, an older API, or not known yet: nothing about abroad.
+  for (const t of [
+    totals({ abroadCount: 0, hasAbroad: false }),
+    totals(),
+    null,
+  ])
+    assert.ok(!chips(t).some((c) => c.startsWith('From abroad')));
+  // Chosen, it stays while the totals are read again.
+  assert.ok(chips(null, 'abroad').includes('From abroad null'));
+});
+
 test('a tip that isn’t simply paid says so in words', () => {
   assert.equal(tipTag('paid'), null);
   assert.deepEqual(tipTag('confirming'), { text: 'Checking', tone: 'wait' });

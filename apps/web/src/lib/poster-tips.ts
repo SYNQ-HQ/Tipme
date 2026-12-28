@@ -78,7 +78,8 @@ export function tapeNotes(
   return out;
 }
 
-export type TipsChipValue = 'all' | 'notes' | 'anonymous' | 'confirming';
+export type TipsChipValue =
+  'all' | 'notes' | 'anonymous' | 'abroad' | 'confirming';
 
 /**
  * The filter chips and their counts, from the totals. A count is null while the totals load, so the
