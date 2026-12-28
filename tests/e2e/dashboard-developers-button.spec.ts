@@ -194,6 +194,8 @@ test.describe('button & links', () => {
     await stub(page, { overview: overview() });
     const handle = await signedIn(page, testInfo);
     await page.goto('/dashboard/qr');
+    // The Pro designs arrive after the page and push the link down, so a press can miss it.
+    await expect(page.locator('.dpq-lk').first()).toBeVisible();
     await page
       .getByRole('link', { name: 'Tip button for your website' })
       .click();
