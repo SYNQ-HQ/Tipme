@@ -1,0 +1,114 @@
+# Tips from abroad: design
+
+28 December 2026. Screens: review board batch 19, approved by the owner 28 Dec 2026. The owner asked for the build the same day, after a positive answer from the payment partner (exact words not yet on file). Decision record: `docs/adr/ADR-0018-tips-from-abroad.md`. Built behind the switch `dollar_tips`, off everywhere.
+
+## Owner's rules
+
+- The supporter pays the card cost, said once, before paying: "Your $10 tip, plus a $1.16 card fee".
+- The creator always receives naira. They never see a dollar balance or a rate.
+- Card only, on TipMe's own page (`/pay/<tip>`), with the partner's single card box (its three-box form takes naira only).
+- The smallest tip, the amounts and the card fee come from the server. There is no largest tip.
+- Payment providers' names never appear in anything a person reads.
+
+## What stays naira
+
+The tip is a naira tip. `tip_quotes`, `tips`, TipMe's fee, the creator's net, earnings, limits, notices, exports and the developer API stay in NGN and keep their meaning. The dollar side is one row beside the quote:
+
+`tip_dollar_charges` (one per quote, append-only)
+
+| Column           | Meaning                                                   |
+| ---------------- | --------------------------------------------------------- |
+| `quote_id`       | primary key, FK `tip_quotes`                              |
+| `currency`       | `USD` (check)                                             |
+| `tip_minor`      | the tip in cents, above 0                                 |
+| `card_fee_minor` | cents, 0 or more                                          |
+| `total_minor`    | check: tip + card fee                                     |
+| `rate_minor`     | kobo for one dollar, above 0                              |
+| `setting_id`     | FK `dollar_tip_settings`: the settings it was priced with |
+| `created_at`     |                                                           |
+
+A trigger refuses a row whose quote is not `collect`, not NGN, has an app fee, a share agreement or a team, or whose `tip_quotes.tip_minor` is not the converted amount.
+
+**Naira value:** `floor(tip cents × rate_minor ÷ 100 ÷ 100) × 100` kobo: whole naira, rounded down. $10 at ₦1,485.00 is ₦14,850. It is fixed when quoted and never recomputed. TipMe's fee and the net are then priced by today's `priceTip` on that naira amount. The creator's own naira minimum does not refuse a dollar tip; the dollar minimum applies.
+
+**Card fee:** the smallest whole cent `f` for which `tip + f − cost(tip + f) ≥ tip`, where `cost(x) = ceil(x × rate_bps ÷ 10000) + fixed`. With 6.5% and $0.43 a $10 tip has a $1.16 fee. The card's country isn't known until it is typed, so everyone is quoted the higher cost.
+
+## Settings
+
+`dollar_tip_settings`, append-only, no coded default and no seed, copied from the `app_fee_cap_settings` pattern: `rate_minor` (kobo per dollar), `card_rate_bps`, `card_fixed_minor`, `min_minor` (cents), `effective_from`, `expires_at`, `set_by`, `approved_by`, `reason`. A change is the serious action `dollar_tips.change` (`fees.manage`, second person). `expires_at` is at most 7 days after `effective_from`: a naira rate must not live on by accident. The suggested amounts are the minimum × 1, 2 and 5.
+
+With no setting in force, dollar tips are closed, and `dollar_tips` cannot be turned on (`DOLLAR_TIPS_NOT_SET`). Reading a rate from the partner by itself is a later step: the sandbox check (`docs/runbooks/abroad-sandbox-check.md`, A7) has to show it works.
+
+## When a page offers dollars
+
+All of these: `dollar_tips` on, `own_checkout` on, `public_redesign` on (the approved screens), a setting in force, and the recipient's tips are collected by TipMe. Not offered on a business membership's tip, a team tip, the tip box, or a developer app's checkout. If the page showed it but it has closed since, the quote answers `DOLLAR_TIPS_CLOSED` and the page says "Dollar tips are closed right now".
+
+## Paying
+
+The attempt opens an embedded checkout priced in USD for `total_minor`, methods `['international_card']` (the partner's `USD_CARD`), TipMe bearing the partner's fee. Never the hosted page: if our page can't open it, it fails and says so. `payment_attempts.method` stays `card`.
+
+A payment is booked only when the partner's own record says USD, exactly `total_minor`, with a fee in USD. Anything else is a mismatch, held as today. The naira path keeps comparing naira exactly as now.
+
+## The books
+
+A ledger transaction has one currency, so a dollar tip posts two, in the payment's own database transaction. Two new accounts: `currency_exchange` (TipMe's, one per currency: dollars owed to the exchange, naira expected from it) and `awaiting_exchange` (per person, NGN, an asset: their share while it is still dollars).
+
+`payment.<attempt>.usd`, in USD:
+
+|                          | Debit              | Credit   |
+| ------------------------ | ------------------ | -------- |
+| `platform_clearing`      | total − actual fee |          |
+| `provider_fee_expense`   | actual fee         |          |
+| `provider_fee_recovered` |                    | card fee |
+| `currency_exchange`      |                    | tip      |
+
+`payment.<attempt>`, in NGN (the key every reader of a paid tip already uses):
+
+|                              | Debit     | Credit            |
+| ---------------------------- | --------- | ----------------- |
+| `awaiting_exchange` (person) | net       |                   |
+| `currency_exchange`          | tip − net |                   |
+| `platform_fee_revenue`       |           | TipMe's fee       |
+| `provider_fee_recovered`     |           | quoted processing |
+| `recipient_payable` (person) |           | net               |
+
+`held_for_recipients` is **not** touched here: that account must equal naira really at the partner. The balance leaves `awaiting_exchange` out of available and counts it in "On its way".
+
+**Exchanging.** An exchange is always for a batch of whole tips, so nothing is ever split or guessed. `nextDollarExchange` returns the oldest paid, unexchanged dollar tips and the exact dollars they still hold (a refunded tip holds only what was not refunded). `recordDollarExchange` takes that batch, the exact dollars, the naira received and the partner's reference, and books it once per reference; dollars that differ from the batch are refused.
+
+- USD: debit `currency_exchange`, credit `platform_clearing`, for the dollars.
+- NGN, one posting for the batch, where V is the naira promised for it and N the naira received: debit `held_for_recipients` (each person) their net, credit `awaiting_exchange` (each person) their net, credit `currency_exchange` V − the nets, debit `platform_clearing` N − the nets (a credit when negative), and the difference V − N to `exchange_difference` (TipMe's gain or loss, a third new account). The creator's naira never changes.
+- Each tip's share transfer is scheduled in the same transaction, by today's rules, from the moment of the exchange.
+
+How the exchange itself is made (the partner's service, or staff in its dashboard) is not decided: the partner's public documents don't describe the request. So this slice builds the two operations and their tests, and **no screen and no caller**. Until there is one, `dollar_tips` can be turned on only on a copy with pretend or sandbox money; where live payments are possible it answers `DOLLAR_EXCHANGE_NOT_READY`.
+
+A daily check raises one money issue, `dollars_waiting`, when a paid dollar tip has waited more than 5 days for its exchange.
+
+## Money back
+
+- **Refund:** the tip less TipMe's fee, as for naira, in dollars: `floor(tip cents × net ÷ naira tip)`. $10 at 5% gives $9.50. The card fee isn't returned to TipMe and isn't returned to the supporter; the receipt says "TipMe's fee and the card fee are kept". Sent to the partner in USD, and booked only when the partner's paid refund says USD and that amount. A refund event whose currency differs from the charge's is held for staff, never booked: today's reader drops the currency, and that is fixed for every refund.
+- **Books, USD:** credit `platform_clearing`, debit `currency_exchange`, for the dollars refunded.
+- **Books, NGN, not exchanged yet:** debit `recipient_payable`, credit `awaiting_exchange`, for the net. No naira ever arrived, so nothing else moves.
+- **Books, NGN, already exchanged:** the net leaves the creator as it does now (from held, or by a transfer back), and stays with TipMe: debit `platform_clearing`, credit `currency_exchange`.
+- **Dispute:** compared in cents with the dollar charge. The naira held is the creator's net × disputed cents ÷ total cents, rounded up, never above the net. Lost: that naira leaves the creator, the dollars leave `platform_clearing`; TipMe bears the card fee, its own fee and the dispute fee.
+
+## What each reader shows
+
+- Quote, tip status, pay view: `charge?: { currency: 'USD', tipMinor, cardFeeMinor, totalMinor }`, absent on a naira tip. Refunded: `charge.refundedMinor`.
+- Public tip page: `dollars?: { minMinor, amountsMinor }`, absent when not offered.
+- Creator's Tips and One tip: `fromAbroad: true`; the list filter `abroad`, and `hasAbroad` so the chip shows only when there are some. No rate, no dollars.
+- Developer API and exports: unchanged, in naira.
+- Ops tip page: the dollar charge, the rate and whether it has been exchanged.
+
+## Not in this slice
+
+Pounds, euros and other currencies; gifts from abroad; Pro; crypto; the phone app; guessing where someone is.
+
+## Must be true before the switch goes on in production
+
+1. The partner's written answers are on file and match this design.
+2. The owner's sandbox check passes.
+3. The exchange step exists and has been tried with a small real amount.
+4. A lawyer has answered whether receiving money from abroad for others changes what TipMe must register or report.
+5. `own_checkout` is on and settled there.
+6. The limits on card tries have been looked at for cards from abroad: a stolen card costs TipMe a $15 dispute each time.
