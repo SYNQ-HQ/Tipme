@@ -99,6 +99,13 @@ const LINKS: {
     needs: ['fees.manage'],
   },
   {
+    // Tips from abroad (ADR-0018): the dollar card cost, the smallest tip and the rate, under Fees.
+    href: '/ops/plan-fees/dollar-tips',
+    label: 'Dollar tips',
+    group: 'Work',
+    needs: ['fees.manage'],
+  },
+  {
     // You collect (plan Task 15, spec §9): held money, transfers, disputes, the reserve, unclaimed
     // and settings, as tabs of one entry.
     href: '/ops/collect',

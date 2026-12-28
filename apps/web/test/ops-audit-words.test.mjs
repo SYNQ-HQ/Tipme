@@ -84,6 +84,21 @@ const CASES = [
     'Card cost: 2% + ₦45, margin ₦15 → 2.5% + ₦45.50, margin ₦20',
   ],
   [
+    'dollar_tips.changed',
+    'dollar_tip_settings',
+    {
+      from: null,
+      to: {
+        cardRateBps: '750',
+        cardFixedMinor: '43',
+        minMinor: '500',
+        cushionBps: '150',
+      },
+      approvedBy: B,
+    },
+    'Dollar tips: not set → card cost 7.5% + $0.43, smallest $5, 1.5% off the rate; approved by staff …00c3d4',
+  ],
+  [
     'collect_settings.changed',
     'c',
     {

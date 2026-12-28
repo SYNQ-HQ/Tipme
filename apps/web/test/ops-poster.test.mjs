@@ -150,6 +150,7 @@ test('the All screens sheet groups today’s menu as SCREENS.md: Now, People, Mo
           'Giving Pro price',
           'Fees',
           'Fee waivers',
+          'Dollar tips',
           'You collect',
           'Split accounts',
         ],

@@ -228,9 +228,13 @@ const REFUSALS: Record<string, string> = {
   SWITCH_NOT_BUILT:
     'Nothing is built behind this switch yet, so it can’t be turned on. Nothing changed.',
   SWITCH_NEEDS_ANOTHER_ON:
-    '“Withdrawal PIN” and “Business Free limits after Business Pro” both need the redesigned dashboard on for everyone: only its screens can ask for a PIN, or let an owner choose who takes tips. Turn it on first. Nothing changed.',
+    '“Withdrawal PIN” and “Business Free limits after Business Pro” both need the redesigned dashboard on for everyone: only its screens can ask for a PIN, or let an owner choose who takes tips. “Tips from abroad, in dollars” needs “Paying on TipMe’s own page” on. Turn that on first. Nothing changed.',
   SWITCH_NEEDED_BY_ANOTHER:
-    'Something that is on needs the redesigned dashboard. Turn off “Withdrawal PIN” and “Business Free limits after Business Pro” first. Nothing changed.',
+    'Something that is on needs this. For the redesigned dashboard, turn off “Withdrawal PIN” and “Business Free limits after Business Pro” first; for paying on TipMe’s own page, turn off “Tips from abroad, in dollars” first. Nothing changed.',
+  DOLLAR_TIPS_NOT_SET:
+    'Dollar tips have no settings yet, so this can’t be turned on. Set them on the Dollar tips page first. Nothing changed.',
+  DOLLAR_EXCHANGE_NOT_READY:
+    'There is no way yet to exchange the dollars where real money moves, so this can’t be turned on. Nothing changed.',
   APPROVAL_NO_APPROVER:
     'Nobody who can approve this is set up yet. Nothing changed; ask an owner to give someone changelog.publish.',
 };

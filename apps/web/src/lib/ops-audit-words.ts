@@ -16,6 +16,7 @@ import {
   BANK_NAME_SOURCE_WORDS,
 } from './collect-ops-words.ts';
 import { formatNaira } from './demo-amount.ts';
+import { formatDollars } from './dollars.ts';
 import { STALE_WORDS } from './ops-answers.ts';
 
 export interface AuditWords {
@@ -154,6 +155,18 @@ const cardCost = (value: unknown): string => {
   return `${pct(rateBps)} + ${naira(fixedMinor)}, margin ${naira(marginMinor)}`;
 };
 
+/** The dollar tip settings (ADR-0018): "7.5% + $0.43, smallest $5, 1.5% off the rate". */
+const dollarTips = (value: unknown): string => {
+  if (typeof value !== 'object' || value === null) return 'not set';
+  const { cardRateBps, cardFixedMinor, minMinor, cushionBps } = value as Record<
+    string,
+    unknown
+  >;
+  const usd = (minor: unknown) =>
+    /^\d+$/.test(String(minor)) ? formatDollars(String(minor)) : '—';
+  return `card cost ${pct(cardRateBps)} + ${usd(cardFixedMinor)}, smallest ${usd(minMinor)}, ${pct(cushionBps)} off the rate`;
+};
+
 /**
  * You collect's settings (Task 12): only those that moved, as staff read them. The two retired day
  * fields stay so that records written before they were retired still read.
@@ -244,6 +257,11 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
     ),
   'card_costs.changed': (c) =>
     parts(`Card cost: ${cardCost(c.from)} → ${cardCost(c.to)}`, approved(c)),
+  'dollar_tips.changed': (c) =>
+    parts(
+      `Dollar tips: ${dollarTips(c.from)} → ${dollarTips(c.to)}`,
+      approved(c),
+    ),
   'collect_settings.changed': (c) =>
     parts(
       `You collect limits: ${collectSettingsMoved(c.from, c.to)}`,
