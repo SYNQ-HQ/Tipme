@@ -13,14 +13,14 @@ export const OPERATION_TEXT = {
       'Answers with the key you sent (its name, kind, scopes and last four characters), the mode (test or live), your handle and plan, and your request limits. Secret keys only. The first call in the quick start.',
   },
   'Pages.page': {
-    summary: 'Read a public tip page',
+    summary: 'Read your tip page',
     description:
-      "A page's name, photo, link, currency, preset amounts, minimum amount and whether tipping is open: enough to draw your own button. Public data only. Secret or publishable keys, for your own pages.",
+      "Your page's name, photo, link, currency, preset amounts, minimum amount and whether tipping is open: enough to draw your own button. Public data only. A key reads its own account's page. Secret or publishable keys.",
   },
   'Checkouts.create': {
     summary: 'Start a checkout',
     description:
-      'Makes a checkout for one of your own pages and answers with its url: send the supporter there to pay on TipMe’s page. With a test key it is a test checkout that moves no money; with a live key the supporter pays for real, and the payment starts only when they press Pay. An Idempotency-Key header is required, so a retry never makes a second checkout. Unpaid checkouts expire after 60 minutes. Each key may hold a limited number of open checkouts and make a limited number an hour, by plan. Secret or publishable keys.',
+      'Makes a checkout for your own tip page and answers with its url: send the supporter there to pay on TipMe’s page. With a test key it is a test checkout that moves no money; with a live key the supporter pays for real, and the payment starts only when they press Pay. An Idempotency-Key header is required, so a retry never makes a second checkout. Unpaid checkouts expire after 60 minutes. Each key may hold a limited number of open checkouts and make a limited number an hour, by plan. Secret or publishable keys.',
   },
   'Checkouts.read': {
     summary: 'Read a checkout',

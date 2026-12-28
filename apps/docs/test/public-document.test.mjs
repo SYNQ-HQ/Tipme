@@ -100,3 +100,10 @@ test('the balance reference says what held counts, and What’s new says it chan
   assert.match(news, /`held`[^\n]*dispute/);
   assert.deepEqual(forbiddenIn(JSON.stringify(balance) + news), []);
 });
+
+// A key works for its owner's one creator page (ownPageOf in api-keys.ts), never "any public page".
+test('the reference says which page a key can read', () => {
+  const words = JSON.stringify(OPERATION_TEXT);
+  assert.doesNotMatch(words, /your own pages|a public tip page/i);
+  assert.match(OPERATION_TEXT['Pages.page'].summary, /your tip page/i);
+});

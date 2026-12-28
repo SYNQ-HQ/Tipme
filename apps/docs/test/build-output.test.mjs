@@ -43,8 +43,10 @@ const PAGES = [
   'guides/checkouts',
   'guides/idempotency',
   'guides/webhooks',
+  'guides/reading-tips',
   'guides/rate-limits',
   'guides/connect-with-tipme',
+  'guides/app-fees',
   'guides/going-live',
   'whats-new',
 ];
