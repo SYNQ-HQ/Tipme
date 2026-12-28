@@ -1,3 +1,8 @@
+# Current task: watching the servers, and jobs that were missed (28 December 2026)
+
+- Branch `fix/server-watch` from `dev`; one draft PR into `dev`, approved by the owner as a draft, not merged or deployed. No migration, no new switch.
+- The one-minute check also asks about the database, the queue and the workers; staff get one Slack line when a money issue opens; the payment safety check runs one at a time and carries on past a failed step; weekly, monthly and nightly jobs missed while the workers were down run when they start.
+
 # Current task: docs that match the product (28 December 2026)
 
 - Branch `docs/refresh-28-dec` from `dev`; one draft PR into `dev`, not merged. The public guides, the runbooks, the architecture, security and decision pages, checked against the code. No product behaviour changes, except that a changelog note saying only "None." is now left out of What's new.
