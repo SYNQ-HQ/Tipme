@@ -19,22 +19,26 @@ export interface ReleaseFlags {
   businessOwners: boolean;
   /** Share of tips and the business balance (`business_shares`): Money has something to act on. */
   businessShares: boolean;
+  /** The live developer API is open (`developer_api`), whatever businesses are. */
+  developerApi: boolean;
 }
 
 /**
- * The business flags from /health/release. Each later flag is on only on top of `business`, and
- * only an explicit `true` counts: an older API that doesn't send one reads as off.
+ * The flags from /health/release. Each business flag is on only on top of `business`, and only an
+ * explicit `true` counts: an older API that doesn't send one reads as off.
  */
 export function releaseFlags(release: unknown): ReleaseFlags {
   const business = businessAvailable(release);
-  const on = (key: keyof ReleaseFlags) =>
-    business && (release as Record<string, unknown>)[key] === true;
+  const said = (key: keyof ReleaseFlags) =>
+    (release as Record<string, unknown> | null)?.[key] === true;
+  const on = (key: keyof ReleaseFlags) => business && said(key);
   return {
     business,
     businessPro: on('businessPro'),
     businessSignup: on('businessSignup'),
     businessOwners: on('businessOwners'),
     businessShares: on('businessShares'),
+    developerApi: said('developerApi'),
   };
 }
 

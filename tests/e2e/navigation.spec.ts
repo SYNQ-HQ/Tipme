@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 
 // Owner, 24 Nov 2026: the header asks "Who it's for" and answers with four rows, each with a line
 // icon, a bold title and a description: Individual, Business, Giving and Infrastructure. Giving is not open yet, so
-// it says "Coming soon" and has no page to go to; Infrastructure follows it, also coming soon. Business follows
+// it says "Coming soon" and has no page to go to; Infrastructure follows the developer API's switch. Business follows
 // BUSINESS_ENABLED (PR B1): the e2e stack has it on, so it keeps those words; "Business" with a
 // "Coming soon" pill while it is off is tested on a stand-in stack in business-setup.spec.ts.
 // Home has its own nav (components/landing), so the shared
@@ -30,7 +30,6 @@ async function expectFourRows(nav: Locator) {
   const centre = (box: { y: number; height: number } | null) =>
     (box?.y ?? 0) + (box?.height ?? 0) / 2;
   expect(Math.abs(centre(pill) - centre(title))).toBeLessThan(4);
-  await expect(nav.getByText('Coming soon', { exact: true })).toHaveCount(2);
   await expect(
     nav.getByText(
       'Receive and manage contributions for churches, organisations and causes.',
@@ -39,16 +38,17 @@ async function expectFourRows(nav: Locator) {
   ).toBeVisible();
   await expect(nav.getByRole('link', { name: /Giving/ })).toHaveCount(0);
   await expect(giving.locator('a')).toHaveCount(0);
-  // Infrastructure is words only too, with its own pill beside the title.
+  // Infrastructure leads to the developer guides while the developer API is open here, and is words
+  // with a pill of its own while it isn't.
   const infra = nav
     .locator('[data-who-item]')
     .filter({ hasText: 'Infrastructure' });
   await expect(infra.locator('strong')).toHaveText('Infrastructure');
-  await expect(infra).toContainText('Coming soon');
-  await expect(infra.locator('a')).toHaveCount(0);
-  await expect(nav.getByRole('link', { name: /Infrastructure/ })).toHaveCount(
-    0,
-  );
+  const docs = nav.getByRole('link', { name: /Infrastructure/ });
+  const infraPill = infra.getByText('Coming soon', { exact: true });
+  await expect(docs.or(infraPill)).toHaveCount(1);
+  if (await docs.count())
+    await expect(docs).toHaveAttribute('href', 'https://docs.usetipme.xyz');
   await expect(
     nav.getByText('Consume the Tipme APIs.', { exact: true }),
   ).toBeVisible();
@@ -59,7 +59,7 @@ async function expectFourRows(nav: Locator) {
   await expect(nav.locator('[data-who-item]')).toHaveCount(4);
 }
 
-test("Who it's for opens a menu of Individual, Business, Giving and Infrastructure (coming soon)", async ({
+test("Who it's for opens a menu of Individual, Business, Giving and Infrastructure", async ({
   page,
 }) => {
   await page.goto('/for-creators');

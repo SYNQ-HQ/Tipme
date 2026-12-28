@@ -1,7 +1,7 @@
 # ADR-0016 — You collect for new recipients
 
 Date: 2026-11-19
-Status: **PROPOSED.** Not accepted until the owner accepts it in writing. The `you_collect` switch is off in every environment and marked not built, so it cannot be turned on until then.
+Status: **PROPOSED.** Not accepted until the owner accepts it in writing. The `you_collect` switch was off in every environment and marked not built when this was written; the flow was finished on 22 November 2026, so staff can now turn it on with a second person (`docs/runbooks/settings-and-switches.md`).
 Owners: Product (owner), Engineering, Payments; finance sign-off needed for the new ledger accounts; legal and partner confirmation needed before production
 
 ## Not an approval

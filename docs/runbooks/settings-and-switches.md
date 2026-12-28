@@ -50,7 +50,7 @@ other needs a reason and a fresh code. Every change is in the audit log and the 
 | `REFERRALS`               | `referrals`             | no    | off     | Referral links (spec 2026-12-08): every account gets a link and code and a Referrals page with counts. Off, `/v1/referrals/*` answers 404                                                                                                                                                                                                                 | A W     |
 | `REFERRAL_DEVICE_MATCH`   | `referral_device_match` | no    | off     | Also remember a referral by a hashed device mark. Off, no device script runs and no device hash is stored; it also needs `referrals` on (only while both are on)                                                                                                                                                                                          | A W     |
 
-Registered for open pull requests, so they can read the switch instead of adding a variable:
+Registered while their pull requests were open (all merged since), so they could read the switch instead of adding a variable:
 
 | Variable                   | Switch key          | Money | Default | Pull request                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | -------------------------- | ------------------- | ----- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -71,6 +71,27 @@ Pro has its own switch, `business_pro_billing`, below.
 | `BUSINESS_SIGNUP_ENABLED` | `business_signup` | no    | off     | Signing up as a business with no personal page, the "verified" moment, the account switcher      | #211         |
 | `BUSINESS_OWNERS_ENABLED` | `business_owners` | no    | off     | Co-owners and handover (Phase E). **Not built yet**: can't be turned on (see below)              | #211         |
 | `CAMPAIGN_PAGES_ENABLED`  | `campaign_pages`  | no    | off     | A campaign link's own page (headline, description, cover) above the same tip area                | #220         |
+
+#### Developer API (December 2026)
+
+Four switches, none with a variable, all off by default. Each changes on its own.
+
+| Switch key            | Money | What it does                                                                                                                                                                                                                          |
+| --------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `developer_api`       | no    | The live side of `open.usetipme.xyz`. Off, every call with a live key is refused as not open yet. The website reads it from `/health/release` (`developerApi`), and What's new on the docs site says "isn't open yet" while it is off |
+| `developer_test_mode` | no    | Test keys, test checkouts and the pretend pay page, on test tables only. Off, every call with a test key is refused                                                                                                                   |
+| `oauth_apps`          | no    | Connect with TipMe: the Apps tab, the consent page, app tokens, Connected apps in Settings and the Ops review queue. Off, all of it is hidden and every app token is refused                                                          |
+| `developer_app_fees`  | yes   | A connected app's own fee on top of a tip, You collect only. It can't be turned on until staff set the app fee cap in Ops → Developers (`APP_FEE_CAP_NOT_SET`). Off, no new checkout carries one                                      |
+
+**The docs site doesn't read the last two.** The guides "Connect with TipMe" and "App fees" say "Not open yet" in
+their own text, and so do "What is coming" on the first page and the rate limits guide. On the day a switch goes on,
+change those pages (their tests in `apps/docs/test` name each line) and run Deploy docs (`docs-site.md`).
+
+#### Checking bank names already saved (9 Dec 2026)
+
+`bank_name_backfill` (not money, off by default) makes the worker compare the bank names You collect recipients saved
+before the check existed with their legal names, and send the ones that don't match to staff. Off, only banks added
+from now on are checked. Before turning it on: `bank-name-check.md`.
 
 #### Buying Business Pro (22 Dec 2026)
 
@@ -382,8 +403,8 @@ entries. A failed switch read keeps the last value read, else closed.
 
 ### You collect: turning it on and off
 
-`you_collect` is a money switch (spec §12, ADR-0016 **PROPOSED**). It is off by default and off in every environment
-when its last PR merges. **Production stays off until the owner turns it on**, and only after the preconditions in
+`you_collect` is a money switch (spec §12, ADR-0016 **PROPOSED**). It is off by default, and it was off in every
+environment when its last PR merged (22 Nov 2026); Ops → Switches says what it is now. **Production stays off until the owner turns it on**, and only after the preconditions in
 [`live-activation.md`](live-activation.md#you-collect-before-the-switch-is-turned-on) are met. Nothing here is a
 regulatory approval: D-04, D-06 and D-07 stay open. Who decides: the owner. A change waits for a second person when
 there is one (`feature_switch.set`), like every money switch.
@@ -780,7 +801,7 @@ under "Limits". Each replaced no variable; while unset its default applies. Not 
 
 ## Counts
 
-Counted on `dev` at 0a490475 (the two variables of open PRs are not on `dev`, so not counted).
+A snapshot from 14 Nov 2026, kept as the record of that change; newer switches have no variable. Counted on `dev` at 0a490475 (the two variables of open PRs are not on `dev`, so not counted).
 
 | Class              | Variables                                                                   |
 | ------------------ | --------------------------------------------------------------------------- |
@@ -818,7 +839,7 @@ history, read on every quote, no cache). They started at Free 500 (5%) and Pro 3
 same numbers) apply. A change is the serious action `plan_fees.change` (permission `fees.manage`, a reason, a
 fresh code and a second person when one exists), audited as `plan_fees.changed` with from, to and approver. It
 applies to new quotes only: a quote already shown keeps the fee it recorded, and paid tips and the ledger are
-never touched. Bounds (owner, 18 Nov 2026): whole basis points 150 to 1000 (1.5% to 10%) on each plan, and Pro never above Free;
+never touched. Bounds: whole basis points 200 to 1000 (2% to 10%) on each plan, and Pro never above Free (`PLAN_FEE_MIN_BPS`; it was 150 until 26 Nov 2026, and a lower rate stored before then still applies until it is changed);
 a move of more than 200 bps on either plan needs the explicit confirm (`confirmLargeChange` in the request, a
 ticked box on the screen). Migration `0118` also cleared per-page deals no longer below the new rate (Free 500 and
 up, Pro 300 and up), one `fee.capped` audit row each. A per-page fee staff set

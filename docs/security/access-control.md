@@ -811,10 +811,7 @@ Reviewed one by one; the test lists them and fails when one is added.
 | Inviting an owner needs the inviting owner's emailed code     | `packages/database/test/integration/business-owner-code.test.mjs`, `tests/integration/business-invitations-api.test.mjs`                                                |
 | An owner can't remove another business owner                  | `tests/integration/business-manage-api.test.mjs`, `tests/integration/ops-business-owner-remove.test.mjs`, `packages/database/test/integration/business-manage.test.mjs` |
 
-## Not done yet (needs a provider or a decision)
+## Not done yet (needs a decision)
 
-- Two-person approval for refunds and manual adjustments: needs two staff and a real provider (D-03 to D-06).
-- Per-recipient payout holds and limits: needs the provider's verification model (D-06).
-- Bot protection beyond rate limits: needs a captcha service.
 - Removing a business owner: until plan #204 Phase E, only through TipMe support and `business.owner_remove`, with no notice period or objection step yet.
 - A separate read-only support role: a database row away, but its permissions are not decided.

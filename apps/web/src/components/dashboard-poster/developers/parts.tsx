@@ -11,6 +11,7 @@ import {
   type Ref,
 } from 'react';
 import type { ApiKeyMode } from '@tipme/contracts';
+import { DOCS_URL } from '@/lib/docs-url';
 import { developerHref } from '@/lib/developers/developer-paths';
 import type { TagTone } from '@/lib/developers/developer-words';
 import { Chip } from '../chip';
@@ -282,7 +283,7 @@ export function DocLink({
   );
 }
 
-export const DOCS = 'https://docs.usetipme.xyz';
+export const DOCS = DOCS_URL;
 export const docs = {
   quickStart: `${DOCS}/quick-start`,
   keys: `${DOCS}/guides/api-keys`,

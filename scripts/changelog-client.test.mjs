@@ -365,6 +365,8 @@ test("essentialBody reads the same as the full body, by the contracts' own rules
     'No sections at all, just one long line',
     'Why.\n\n## For developers\nWebhooks: `data.object`.\n## For users\nYou can.',
     '## FOR DEVELOPERS  \n  Balance:\n\n  `held`.\n## Next',
+    'Why.\n\n## For users\nNone.\n\n## For developers\n_N/A_\n',
+    'Why.\n\n## For users\nNone of your links change.',
   ];
   for (const body of bodies) {
     assert.equal(firstParagraph(body), contracts.firstParagraph(body), body);

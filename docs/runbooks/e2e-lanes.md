@@ -1,13 +1,14 @@
 # Running the browser suite in parallel lanes
 
-Two or three worktrees can run `pnpm test:e2e` at the same time. Each picks a lane with `E2E_LANE`; every
+Several worktrees can run `pnpm test:e2e` at the same time. Each picks a lane with `E2E_LANE`; every
 value that would collide comes from `tests/lane.ts` (scripts use the twin `tests/lane.mjs`).
 
-| Lane          | Web  | API  | Database           | Redis db       | Queue prefix |
-| ------------- | ---- | ---- | ------------------ | -------------- | ------------ |
-| 0 (unset), CI | 3100 | 4100 | `tipme_test`       | as `REDIS_URL` | `e2e`        |
-| 1             | 3110 | 4110 | `tipme_test_lane1` | 2              | `e2e-lane1`  |
-| 2             | 3120 | 4120 | `tipme_test_lane2` | 3              | `e2e-lane2`  |
+| Lane          | Web              | API              | Database             | Redis db       | Queue prefix  |
+| ------------- | ---------------- | ---------------- | -------------------- | -------------- | ------------- |
+| 0 (unset), CI | 3100             | 4100             | `tipme_test`         | as `REDIS_URL` | `e2e`         |
+| 1             | 3110             | 4110             | `tipme_test_lane1`   | 2              | `e2e-lane1`   |
+| 2             | 3120             | 4120             | `tipme_test_lane2`   | 3              | `e2e-lane2`   |
+| up to 9       | 3100 + 10 × lane | 4100 + 10 × lane | `tipme_test_lane<n>` | lane + 1       | `e2e-lane<n>` |
 
 ```sh
 E2E_LANE=1 pnpm test:e2e -- tests/e2e/quality.spec.ts --project=desktop

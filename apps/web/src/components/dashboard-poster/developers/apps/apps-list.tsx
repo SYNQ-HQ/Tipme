@@ -218,7 +218,7 @@ function AppsList({ ctx }: { ctx: DevContext }) {
           </Card>
           {deleted.length > 0 ? (
             <DeletedApps apps={deleted} />
-          ) : (
+          ) : read.data.apps.some((app) => app.feesOpen) ? null : (
             <Card title="App earnings">
               <Soon>
                 Apps will be able to add their own fee to tips, shown to

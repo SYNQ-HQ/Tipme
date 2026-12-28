@@ -18,15 +18,9 @@ Withdrawing an entry takes its note off the feed at once; the page drops it at t
 
 Actions → **Deploy docs** → the waiting run → Review deployments → production → Approve. A scheduled run that found no change ends after the `check` job and asks nothing. While a run waits for approval, the hourly check queues no other (the waiting run builds from the live feed when you approve it, so it ships the newest notes). Rejecting a run lets the next check ask again within the hour while the feed still differs from the live page.
 
-## Before the first feed deploy: move the two 18 Dec notes
+**A waiting run belongs to the commit it was queued from.** Approving it ships the guides as they were that day, with today's notes. If `main` has moved since, reject the run and use Run workflow from `main` instead. Look at waiting runs often: while one waits, no newer one is queued.
 
-The committed page carries the two hand-written 18 December notes (Webhooks `data.object`, Balance `held`). The first deploy that reads the feed replaces the page with the feed, so put them in the changelog first or they disappear:
-
-1. Ops → Changelog → open the entry for the webhook PR (#548) → tick **Show on the developer docs** → paste the Webhooks note from `apps/docs/content/docs/whats-new.mdx` (from `Webhooks:` to the end of that bullet) → Save.
-2. Do the same on the balance PR's entry (#546) with the Balance note.
-3. Approve both (or Ask for approval and have a publisher approve them). Both PRs are already live in production, so they enter the feed at once.
-4. Check the feed lists them: `curl -s https://api.usetipme.xyz/v1/changelog/developers` shows two entries.
-5. Approve the next waiting Deploy docs run (or run it by hand from main).
+**Before approving, read what will be printed:** `curl -s https://api.usetipme.xyz/v1/changelog/developers`. Every note in it goes on the page word for word. Correct one in Ops → Changelog first if it isn't written for developers. A note that says only "None." is left out.
 
 ## Retry or deploy by hand
 

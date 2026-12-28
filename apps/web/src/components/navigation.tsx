@@ -5,6 +5,7 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Container, Surface } from '@tipme/ui';
 import { escapeFor } from '@/lib/escape-for';
 import { Wordmark } from './brand';
+import { MenuIcon } from './menu-icon';
 import { GuestActions, NavAccount } from './nav-account';
 import { NavLink, onProfilePage } from './nav-link';
 import { WhoWords } from './who-words';
@@ -16,23 +17,6 @@ function HomeBrand() {
     <NavLink className="brand" href="/" aria-label="TipMe home">
       <Wordmark className="brand__mark" label={null} />
     </NavLink>
-  );
-}
-
-function MenuIcon({ path, className }: { path: string; className?: string }) {
-  return (
-    <svg
-      className={className}
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      aria-hidden="true"
-    >
-      <path d={path} />
-    </svg>
   );
 }
 
@@ -55,11 +39,14 @@ function ProLink({ onClick }: { onClick(): void }) {
 
 export function Navigation({
   businesses,
+  infrastructure,
   claimWords,
   businessStart,
 }: {
   /** The Businesses choice's words, rendered on the server per request (BusinessesWho). */
   businesses?: ReactNode;
+  /** The Infrastructure choice, rendered on the server per request (HeaderInfrastructure). */
+  infrastructure?: ReactNode;
   /** The signed-out primary action's words ("Get tipped" with business sign-up on). */
   claimWords?: ReactNode;
   /** The header's "For businesses" with business sign-up on. */
@@ -248,6 +235,8 @@ export function Navigation({
                           )}
                         </div>
                       </NavLink>
+                    ) : 'developers' in choice && infrastructure ? (
+                      infrastructure
                     ) : (
                       <div className="who__item" data-who-item>
                         <MenuIcon path={choice.icon} className="who__icon" />

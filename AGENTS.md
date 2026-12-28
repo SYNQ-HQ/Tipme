@@ -16,7 +16,7 @@ If conflict arises, **stop and document the conflict**. Never silently supersede
 - **LOCKED**: appreciation-first product; guest tipping; recipient profile/QR/link; brand `#7A32F9/#FFFFFF/#000000`; mobile-first accessible premium experience; correctness and observability.
 - **PROPOSED**: Next.js web, NestJS API, separate worker, TypeScript monorepo, PostgreSQL, Redis, pnpm, Turborepo, managed payment processor, OpenTelemetry, Sentry/PostHog.
 - **VALIDATE**: launch market/currency, entities/identity rules, payment partner approval, legal custody and settlement, payout timing/fees, KYC, tax, retention, infrastructure budget.
-- **DEFERRED**: wallets, custody, multi-currency, native apps, crypto rails, marketplace, subscriptions.
+- **DEFERRED**: wallets, custody, multi-currency, native apps, crypto rails, marketplace, subscriptions. This is the list as first agreed; where the owner has decided since (paid Pro, for one), the dated entry in `docs/00-DECISIONS.md` is what holds.
 
 ## First-turn behavior
 Before making changes: inspect current repo, current branch, `docs/00-DECISIONS.md`, lockfile, package scripts, and the relevant scoped AGENTS. Report: current state, files affected, plan, risks, how to validate. If repo empty: treat as greenfield. Do not pretend tests or services ran.

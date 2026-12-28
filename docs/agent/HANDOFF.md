@@ -1,4 +1,11 @@
-# Current handoff: an invite link asks first (27 December 2026)
+# Current handoff: docs that match the product (28 December 2026)
+
+- Branch `docs/refresh-28-dec`. The docs site has to be deployed by hand from `main` after the next release (`docs/runbooks/docs-site.md`); a run already waiting for approval ships the guides as they were when it was queued, so reject it.
+- Where the old and the redesigned dashboard name something differently, the guides give both names. Remove the old ones when `dashboard_redesign` is on for everybody.
+- When `oauth_apps` or `developer_app_fees` goes on, take the "not open yet" notes off the Connect with TipMe and App fees guides, "What is coming" off the first page, and the matching lines in Limits and Errors.
+- ADRs and decisions got dated notes, not new meanings. D-02, D-04, D-06 and D-07 stay OPEN.
+
+# Earlier handoff: an invite link asks first (27 December 2026)
 
 - Branch `feat/invite-link-asks` from `dev`; one PR into `dev`. `/r/<code>` used to save `tipme_ref` as it opened. The redesigned page asks, and saves nothing and reads nothing about the device before Yes (`referral-ask.tsx`). Yes is today's visit (`runReferralVisit`), with the settings already read.
 - Asked the same for every code. Not asked when `referrals` is off or the browser already holds a valid cookie (`savedUntil` on `GET /v1/referrals/config`, which never says which code).

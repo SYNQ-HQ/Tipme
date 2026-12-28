@@ -167,8 +167,8 @@ export const PRO_LIST: readonly {
       },
       {
         name: 'Who comes back',
-        detail: 'Only people who chose to be recognised.',
-        coming: true,
+        detail:
+          'How many tipped you more than once, if they chose to be recognised.',
       },
     ],
   },
@@ -176,11 +176,6 @@ export const PRO_LIST: readonly {
     title: 'Get help first',
     items: [
       { name: 'Answered first', detail: 'Your messages go to the front.' },
-      {
-        name: 'Early access',
-        detail: 'Try new things first. Switch it off any time.',
-        coming: true,
-      },
     ],
   },
 ];
