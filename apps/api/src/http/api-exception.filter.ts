@@ -406,6 +406,8 @@ const messages: Record<ApiErrorCode, string> = {
   WITHDRAWAL_FIRST_CAP: 'New accounts have a limit on their first withdrawal.',
   WITHDRAWAL_DAILY_LIMIT:
     'New accounts have a limit on what they can withdraw each day.',
+  BUSINESS_DAILY_LIMIT:
+    'A business has a limit on what it can withdraw each day.',
   // You collect (Task 13, spec §10).
   BANK_NAME_UNKNOWN:
     'We couldn’t find this account. Check the bank and account number.',
@@ -559,6 +561,7 @@ const operationErrors: Partial<
   PAGE_PAUSED: { status: 409, code: 'PAGE_PAUSED' },
   WITHDRAWAL_FIRST_CAP: { status: 409, code: 'WITHDRAWAL_FIRST_CAP' },
   WITHDRAWAL_DAILY_LIMIT: { status: 409, code: 'WITHDRAWAL_DAILY_LIMIT' },
+  BUSINESS_DAILY_LIMIT: { status: 409, code: 'BUSINESS_DAILY_LIMIT' },
   NAME_LOCKED: { status: 409, code: 'NAME_LOCKED' },
   NAME_NOT_LOCKED: { status: 409, code: 'NAME_NOT_LOCKED' },
   BANK_RECHECK_LATER: { status: 409, code: 'BANK_RECHECK_LATER' },
@@ -1082,6 +1085,8 @@ function withdrawalLimitMessage(exception: unknown): string | undefined {
     return `New accounts can withdraw up to ${amount} the first time.`;
   if (exception.code === 'WITHDRAWAL_DAILY_LIMIT')
     return `New accounts can withdraw up to ${amount} a day.`;
+  if (exception.code === 'BUSINESS_DAILY_LIMIT')
+    return `This business can withdraw up to ${amount} a day.`;
   return undefined;
 }
 

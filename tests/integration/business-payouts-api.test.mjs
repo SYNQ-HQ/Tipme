@@ -223,6 +223,44 @@ test('an owner reads the business balance from its share lines', async () => {
   assert.equal(quote.body.data.state, 'ready');
   assert.equal(quote.body.data.ledgerMinor, share.toString());
   assert.equal(quote.body.data.inReview, false);
+  // Owner, 28 Dec 2026: ₦2,000,000 a day, and none of it used yet.
+  assert.deepEqual(quote.body.data.dailyLimit, {
+    limitMinor: '200000000',
+    leftMinor: '200000000',
+  });
+});
+
+test('once today’s limit is used, the quote says so and a request is refused with the limit', async () => {
+  const id = randomUUID();
+  await q(
+    `INSERT INTO payouts (id, business_id, currency, amount_minor, status, idempotency_key,
+       request_fingerprint)
+     VALUES ($1, $2, 'NGN', 200000000, 'PAID', $3, 'fp')`,
+    [id, shared.businessId, randomUUID()],
+  );
+  try {
+    const quote = await call('GET', `${base()}/withdrawal-quote`, {
+      cookie: ada.cookie,
+    });
+    assert.equal(quote.body.data.withdrawableMinor, '0');
+    assert.deepEqual(quote.body.data.dailyLimit, {
+      limitMinor: '200000000',
+      leftMinor: '0',
+    });
+    const refused = await call('POST', `${base()}/withdrawals`, {
+      cookie: ada.cookie,
+      body: { amountMinor: '500000' },
+      headers: {
+        ...browserHeaders(ada.cookie),
+        'idempotency-key': randomUUID(),
+      },
+    });
+    assert.equal(refused.status, 409, JSON.stringify(refused.body));
+    assert.equal(refused.body.error.code, 'BUSINESS_DAILY_LIMIT');
+    assert.match(refused.body.error.message, /up to NGN 2,000,000 a day/);
+  } finally {
+    await q(`DELETE FROM payouts WHERE id = $1`, [id]);
+  }
 });
 
 test('a location manager, or someone else, sees nothing of the money: 404', async () => {

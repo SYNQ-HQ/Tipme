@@ -1,4 +1,11 @@
-# Current handoff: closing the account that owns a Giving organisation (28 December 2026)
+# Current handoff: a daily withdrawal limit for businesses (28 December 2026)
+
+- `business-daily-limit.ts` holds the rule. The quote is already within it; the request checks it again under the business row's lock and answers `BUSINESS_DAILY_LIMIT` (409).
+- `businesses.daily_withdrawal_limit_minor` is null for everyone's limit, or one business's higher one, set only by the serious action `business.daily_limit`.
+- Migration 0190. Other branches that carry a 0190 have to renumber theirs and give it a later `when`.
+- The phone app draft has to copy the owner's words (`money-state.ts`).
+
+# Earlier handoff: closing the account that owns a Giving organisation (28 December 2026)
 
 - `refuseWhileGivingHoldsMoney` (`giving-withdraw-limits.ts`) runs in `deleteAccount` beside the check on apps. It answers `GIVING_ORG_HAS_MONEY` (409); both Settings screens say what to do (`account-end-words.ts`). Only the owner is stopped: other admins can close.
 - Once the owner has closed, `givingReadinessFor` answers `owner_closed`: the page says it isn't taking gifts, a gift can't start, and Ops says why.

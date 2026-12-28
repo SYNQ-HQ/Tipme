@@ -38,6 +38,12 @@ import {
   businessBankNameReviewStamp,
 } from './business-bank.js';
 import {
+  BUSINESS_DAILY_LIMIT_ACTION,
+  businessDailyLimitOf,
+  checkedDailyLimit,
+  setBusinessDailyLimit,
+} from './business-daily-limit.js';
+import {
   businessManagerUsers,
   businessOwnerSeatFacts,
   businessVerifyFacts,
@@ -101,7 +107,11 @@ import {
   returnHeldRefundMoney,
   tipRefundFacts,
 } from './tip-refunds.js';
-import { fromWordsWithYear, untilWordsWithYear } from '@tipme/domain';
+import {
+  BUSINESS_DAILY_LIMIT_MINOR,
+  fromWordsWithYear,
+  untilWordsWithYear,
+} from '@tipme/domain';
 import {
   checkedOldPrice,
   checkedProPrice,
@@ -1699,6 +1709,43 @@ const businessBankNameApprove = acting<{ reviewId: string }>({
 });
 
 /**
+ * Owner, 28 Dec 2026: one business may withdraw more in a day than the rest, or goes back to the usual
+ * limit. More money can leave at once, so a second person decides. Pinned on the limit in force, so
+ * a change made while this waited makes it stale. The business's own managers can't ask for or
+ * decide it, even when they are staff.
+ */
+const businessDailyLimit = acting<{
+  businessId: string;
+  dailyLimitMinor: string | null;
+}>({
+  name: BUSINESS_DAILY_LIMIT_ACTION,
+  permission: 'businesses.manage',
+  subjects: ({ businessId }, db) => businessManagerUsers(db, businessId),
+  target: ({ businessId }) => businessId,
+  current: async (tx, { businessId }) => {
+    const { limitMinor, own } = await businessDailyLimitOf(tx, businessId);
+    return { limit: String(limitMinor), own };
+  },
+  describe: async (tx, { businessId, dailyLimitMinor }) => {
+    const { name } = await opsBusinessName(tx, businessId);
+    const from = await businessDailyLimitOf(tx, businessId);
+    const to = checkedDailyLimit(dailyLimitMinor);
+    return to === null
+      ? `Put ${name} back on the usual daily withdrawal limit, ${naira(BUSINESS_DAILY_LIMIT_MINOR)} (now ${naira(from.limitMinor)})`
+      : `Let ${name} withdraw up to ${naira(to)} a day (now ${naira(from.limitMinor)})`;
+  },
+  act: (tx, { businessId, dailyLimitMinor }, context) =>
+    setBusinessDailyLimit(tx, {
+      businessId,
+      dailyLimitMinor: checkedDailyLimit(dailyLimitMinor),
+      staffUserId: context.actorId,
+      approvedBy: context.approverId ?? null,
+      reason: context.reason,
+      now: context.now,
+    }),
+});
+
+/**
  * Owner-change lock (owner, 14 Nov 2026): an owner never removes another owner; TipMe does, with
  * a written reason and a second person, until the removal procedure (plan #204, Phase E) ships.
  * Pinned on the seat, so an owner stepping down after asking makes it stale. Never the last owner.
@@ -2252,6 +2299,7 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(businessVerify);
   registerSeriousAction(businessBankNameApprove);
   registerSeriousAction(businessOwnerRemove);
+  registerSeriousAction(businessDailyLimit);
   registerSeriousAction(tipReverse);
   registerSeriousAction(changelogPublishAction);
   registerSeriousAction(proPriceChange);

@@ -273,6 +273,10 @@ export class BusinessPayoutsController {
               ledgerMinor: quote.ledgerMinor.toString(),
               providerMinor: quote.providerMinor.toString(),
               capsMinor: quote.capsMinor.map((minor) => minor.toString()),
+              dailyLimit: quote.dailyLimit && {
+                limitMinor: quote.dailyLimit.limitMinor.toString(),
+                leftMinor: quote.dailyLimit.leftMinor.toString(),
+              },
               feeMinor: quote.feeMinor.toString(),
               feePaidBy: quote.feePaidBy,
               feeParts: quote.feeParts.map((part) => ({

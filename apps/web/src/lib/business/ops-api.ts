@@ -72,3 +72,17 @@ export const removeBusinessOwner = (
     path(businessId, `/owners/${encodeURIComponent(managerId)}/remove`),
     { method: 'POST', body: { reason } },
   );
+
+/**
+ * One business's daily withdrawal limit (28 Dec 2026): a higher one in kobo, or null for everyone's.
+ * It waits for a second person when one qualifies.
+ */
+export const setBusinessDailyLimit = (
+  businessId: string,
+  dailyLimitMinor: string | null,
+  reason: string,
+) =>
+  opsAct<OpsBusinessDetail>(path(businessId, '/daily-limit'), {
+    method: 'POST',
+    body: { reason, dailyLimitMinor },
+  });

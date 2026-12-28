@@ -3441,10 +3441,17 @@ export const businesses = pgTable(
     freeLimitStartsAt: timestamp('free_limit_starts_at', {
       withTimezone: true,
     }),
+    // Kobo a Lagos day (owner, 28 Dec 2026): the higher withdrawal limit staff gave this business,
+    // or null for everyone's (BUSINESS_DAILY_LIMIT_MINOR). Only setBusinessDailyLimit writes it.
+    dailyWithdrawalLimitMinor: minor('daily_withdrawal_limit_minor'),
     createdAt: createdAt(),
   },
   (table) => [
     check('businesses_plan', sql`plan IN ('free', 'pro')`),
+    check(
+      'businesses_daily_withdrawal_limit',
+      sql`daily_withdrawal_limit_minor BETWEEN 1 AND 5000000000`,
+    ),
     check('businesses_slug', sql`slug ~ ${sql.raw(BUSINESS_SLUG_RE(40))}`),
     check('businesses_name', sql`char_length(name) BETWEEN 1 AND 80`),
     check(

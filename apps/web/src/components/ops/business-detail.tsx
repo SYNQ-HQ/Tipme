@@ -14,6 +14,7 @@ import {
   type ActionOutcomeState,
 } from '@/components/ops/action-outcome';
 import { AccountFeeWaivers } from '@/components/ops/account-fee-waivers';
+import { BusinessDailyLimit } from '@/components/ops/business-daily-limit';
 import { ReasonAction } from '@/components/ops/reason-action';
 import {
   changeBusiness,
@@ -21,6 +22,7 @@ import {
   OPS_BUSINESS_STATUS_WORDS,
   removeBusinessOwner,
   revealContact,
+  setBusinessDailyLimit,
 } from '@/lib/business/ops-api';
 import { usePrivateLogo } from '@/lib/business/logo';
 import { can, useOpsAccess, when } from '@/lib/ops-client';
@@ -197,6 +199,29 @@ export function BusinessDetail({
     onOutcome?.(next);
     return null;
   };
+  const changeLimit = async (
+    dailyLimitMinor: string | null,
+    reason: string,
+  ) => {
+    const answer = await setBusinessDailyLimit(
+      businessId,
+      dailyLimitMinor,
+      reason,
+    );
+    if (answer.kind === 'refused') {
+      if (outcomeIsUnknown(answer)) await load();
+      return refusal(answer, 'change its limit');
+    }
+    if (answer.kind === 'done') setBusiness(answer.data);
+    const next = outcomeOf(
+      answer,
+      `${business.name}’s daily withdrawal limit is changed.`,
+      'The limit stays as it is until then.',
+    );
+    setOutcome(next);
+    onOutcome?.(next);
+    return null;
+  };
   const revealWith = async (reason: string) => {
     const result = await revealContact(businessId, reason);
     if (!result.ok) return refusal(result);
@@ -217,6 +242,7 @@ export function BusinessDetail({
         onReveal={revealWith}
         onChange={change}
         onRemoveOwner={removeOwner}
+        onChangeLimit={changeLimit}
       />
     );
   return (
@@ -322,6 +348,14 @@ export function BusinessDetail({
           manage={manage}
           owners={owners}
           onRemoveOwner={removeOwner}
+        />
+      </Section>
+
+      <Section title="Daily withdrawal limit">
+        <BusinessDailyLimit
+          limit={business.withdrawalLimit}
+          manage={manage}
+          onChange={changeLimit}
         />
       </Section>
 
@@ -492,6 +526,7 @@ function SheetView({
   onReveal,
   onChange,
   onRemoveOwner,
+  onChangeLimit,
 }: {
   business: OpsBusinessDetail;
   logo: string | null;
@@ -508,6 +543,10 @@ function SheetView({
     done: string,
   ) => Promise<string | null>;
   onRemoveOwner: (managerId: string, reason: string) => Promise<string | null>;
+  onChangeLimit: (
+    dailyLimitMinor: string | null,
+    reason: string,
+  ) => Promise<string | null>;
 }) {
   // The change asked for: Verify once held (or Enter), Pause or Restore once pressed.
   const [asking, setAsking] = useState<'verify' | 'suspend' | 'restore' | null>(
@@ -682,6 +721,12 @@ function SheetView({
         manage={manage}
         owners={owners}
         onRemoveOwner={onRemoveOwner}
+      />
+      <h3>Daily withdrawal limit</h3>
+      <BusinessDailyLimit
+        limit={business.withdrawalLimit}
+        manage={manage}
+        onChange={onChangeLimit}
       />
       {/* Who pays its withdrawal fee (fee waivers, spec 2026-11-23 §6): businesses have no tip fee. */}
       {mayWaive && <AccountFeeWaivers owner={{ businessId: business.id }} />}
