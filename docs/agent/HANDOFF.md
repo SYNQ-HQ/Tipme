@@ -1,4 +1,9 @@
-# Current handoff: money that is still moving (28 December 2026)
+# Current handoff: closing the account that owns a Giving organisation (28 December 2026)
+
+- `refuseWhileGivingHoldsMoney` (`giving-withdraw-limits.ts`) runs in `deleteAccount` beside the check on apps. It answers `GIVING_ORG_HAS_MONEY` (409); both Settings screens say what to do (`account-end-words.ts`). Only the owner is stopped: other admins can close.
+- The phone app draft has to copy the new words.
+
+# Earlier handoff: money that is still moving (28 December 2026)
 
 - Branch `fix/money-edges`. `refuseWhileMoneyIsTheirs` is now the one guard for closing an account and for a reset; the phone app shows its general message for the new reasons until it copies the words in `account-end-words.ts`.
 - `PAGE_MAY_BE_OPEN_MS` (`expire.ts`) must stay longer than the quote's grace plus `CHECKOUT_MINUTES` (`bachs/provider.ts`).

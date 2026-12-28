@@ -14,6 +14,8 @@ export const MONEY_MOVING_REFUSALS = {
     'Your Pro payment isn’t settled yet. Try again once it is.',
   OAUTH_APP_HAS_EARNINGS:
     'One of your apps still has money in it, or on its way to it. Withdraw it first.',
+  GIVING_ORG_HAS_MONEY:
+    'Your Giving organisation still has money in it, or on its way. Withdraw it first.',
 };
 
 /** A refusal the server can answer with, or any other failure. */

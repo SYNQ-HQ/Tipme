@@ -1,3 +1,7 @@
+# Current task: a Giving organisation's owner closes their account once its money is out (28 December 2026)
+
+- Branch `fix/giving-owner-closing`, on top of `fix/money-edges`; not merged. The owner decided it: closing waits while the organisation has money in it, or on its way to it or its bank. No migration, no switch.
+
 # Current task: money that is still moving (28 December 2026)
 
 - Branch `fix/money-edges`, on top of `fix/server-watch`; one PR into `dev`. No migration, no new switch.

@@ -461,6 +461,7 @@ test('closing an account: each thing to wait for is said in words, today’s and
       'SHARE_IN_PROGRESS',
       'PRO_PAYMENT_IN_PROGRESS',
       'OAUTH_APP_HAS_EARNINGS',
+      'GIVING_ORG_HAS_MONEY',
     ]) {
       const line = accountEndRefusal(words, code);
       assert.equal(line, words.refusals[code], code);
