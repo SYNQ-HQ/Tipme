@@ -1,3 +1,5 @@
+import { isDatabaseAvailabilityFailure } from '@tipme/database';
+
 export interface Step {
   /** Our own name for it: it goes to the log. */
   name: string;
@@ -30,4 +32,18 @@ export async function runSteps(
     }
   }
   return { fields, failed };
+}
+
+/**
+ * The error a run ends with when some of its steps failed. It carries the failure that decides what
+ * happens next: a database that was unavailable earns the run another try (`jobFailure`), whichever
+ * step met it, and the log line and alerts can still say which failure it was.
+ */
+export function stepsFailure(
+  reason: string,
+  errors: readonly unknown[],
+): Error {
+  return new Error(reason, {
+    cause: errors.find(isDatabaseAvailabilityFailure) ?? errors[0],
+  });
 }
