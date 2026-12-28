@@ -339,6 +339,7 @@ function About({ say, onClose }: Job) {
           maxLength={60}
           autoComplete="name"
           value={form.displayName}
+          hint={`${form.displayName.length} of 60`}
           onChange={(e) => set('displayName')(e.target.value)}
           error={errors.displayName}
         />
@@ -347,6 +348,7 @@ function About({ say, onClose }: Job) {
           maxLength={60}
           placeholder="Barista at Bean There"
           value={form.role}
+          hint={`${form.role.length} of 60`}
           onChange={(e) => set('role')(e.target.value)}
           error={errors.role}
         />

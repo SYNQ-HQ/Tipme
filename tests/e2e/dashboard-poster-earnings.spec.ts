@@ -89,7 +89,7 @@ test.describe('with the switch on', () => {
     await expect(stamps).toContainText('before the fee');
     await expect(stamps).toContainText('Average tip');
     await expect(stamps).toContainText('Fees paid');
-    await expect(stamps).toContainText('% on Free');
+    await expect(stamps).toContainText('% of what they gave');
     await expect(stamps).toContainText('Best month');
     const sources = poster.getByRole('region', {
       name: 'Where tips came from',
@@ -146,7 +146,7 @@ test.describe('with the switch on', () => {
     await expect(stamps).toContainText('before the fee');
     await expect(stamps).toContainText('Average tip');
     await expect(stamps).toContainText('Fees paid');
-    await expect(stamps).toContainText('% on Pro');
+    await expect(stamps).toContainText('% of what they gave');
     await expect(stamps).toContainText('Best month');
     // Where tips came from: the one tip came through the page, all of what was kept.
     const sources = poster.getByRole('region', {

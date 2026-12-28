@@ -29,6 +29,7 @@ import { applyLook, type CardColour, type CodeColour } from '@/lib/qr-look';
 import { qrSvg } from '@/lib/qr-svg';
 import { styleById } from '@/lib/qr-render';
 import { trackOwnPage } from '@/lib/analytics';
+import { hasAvatar } from '@/lib/avatar-source';
 import { apiFetch } from '@/lib/session-client';
 import { fetchArt, useArtImage } from '@/lib/qr-art-client';
 import { waitingDesigns } from '@/lib/qr-groups';
@@ -111,9 +112,15 @@ export function useQr({
     () => designs ?? (waiting ? waitingDesigns(pro) : []),
     [designs, waiting, pro],
   );
-  // A thumbnail whose picture didn't load is left out, never shown as a broken image (UI audit).
+  // A thumbnail whose picture didn't load is left out, never shown as a broken image (UI audit). The
+  // photo mosaic of someone with no photo has none, so it is never asked for.
   const [brokenThumbs, setBrokenThumbs] = useState<ReadonlySet<string>>(
-    () => new Set(),
+    () =>
+      new Set(
+        profile.avatarPath !== undefined && !hasAvatar(profile.avatarPath)
+          ? ['mosaic']
+          : [],
+      ),
   );
   // A design a Free page is only looking at: it is never saved, and never printed.
   const [looking, setLooking] = useState<string | null>(null);

@@ -1,11 +1,16 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SignInVerified } from '@tipme/contracts';
 import { takeJoinCode } from '@/lib/business/join-link';
 import { handleFromSearch } from '@/lib/handle-hint';
 import { apiFetch } from '@/lib/session-client';
 import { businessAskedWhileClosed, signUpPath } from '@/lib/sign-up-path';
+import {
+  forgetSignUpPlace,
+  keepSignUpPlace,
+  signUpPlace,
+} from '@/lib/sign-up-place';
 import { afterCodeWithInvite } from '@/lib/tip-invites/words';
 import type { ForkChoice } from './fork';
 
@@ -16,6 +21,9 @@ const businessSteps = [
   'Your business',
   'First location',
 ] as const;
+
+/** On the browser's history entry for the steps after the choice, so Back returns to the choice. */
+const CHOSEN = 'tipmeSignUpChosen';
 
 export type SignUpStep =
   'checking' | 'fork' | 'email' | 'handle' | 'business' | 'location';
@@ -28,6 +36,9 @@ export type SignUpStep =
  * the card first asks "Get tipped" or "For businesses" unless the link already says
  * (`?for=business`, the home claim's handle, an invitation's `#join=`), and "For businesses" runs
  * four steps with no handle.
+ *
+ * A reload (a phone does it while they read the code in another app) comes back to the same step, and
+ * the browser's Back returns to the choice instead of leaving TipMe (28 Dec 2026).
  */
 export function useSignUpFlow({
   todayLede,
@@ -52,15 +63,23 @@ export function useSignUpFlow({
       : handleFromSearch(window.location.search),
   );
 
+  /** The email step, or the code's when this tab was waiting for one. */
+  const openEmail = () => {
+    setCodeSent(signUpPlace()?.codeSent === true);
+    setStep('email');
+  };
+
   useEffect(() => {
     let live = true;
     void apiFetch('/v1/me/profile').then((profile) => {
       if (!live) return;
+      if (profile.ok) forgetSignUpPlace();
       if (!businessSignup) {
         // Today's flow, exactly, with a note when the link asked for a business (audit #16).
         setBusinessClosed(businessAskedWhileClosed(window.location.search));
         if (profile.ok) router.replace('/dashboard');
-        else setStep(profile.status === 404 ? 'handle' : 'email');
+        else if (profile.status === 404) setStep('handle');
+        else openEmail();
         return;
       }
       setSignup(true);
@@ -69,7 +88,10 @@ export function useSignUpFlow({
         window.location.search,
         window.location.hash || (takeJoinCode() ? '#join=' : ''),
       );
-      const chosen: ForkChoice = asked === 'business' ? 'business' : 'tipped';
+      // The link says, or what they chose before this page reloaded.
+      const before = asked === 'ask' ? (signUpPlace()?.path ?? null) : null;
+      const chosen: ForkChoice =
+        asked === 'business' ? 'business' : (before ?? 'tipped');
       setPath(chosen);
       if (profile.ok) {
         // Someone with a page adding a business uses the dashboard's own form.
@@ -80,8 +102,8 @@ export function useSignUpFlow({
       }
       const hasLogin = profile.status === 404;
       setSignedIn(hasLogin);
-      if (asked === 'ask') setStep('fork');
-      else if (!hasLogin) setStep('email');
+      if (asked === 'ask' && !before) setStep('fork');
+      else if (!hasLogin) openEmail();
       else setStep(chosen === 'business' ? 'business' : 'handle');
     });
     return () => {
@@ -89,11 +111,34 @@ export function useSignUpFlow({
     };
   }, [router, businessSignup]);
 
-  const choose = (choice: ForkChoice) => {
+  const open = (choice: ForkChoice) => {
     setPath(choice);
-    if (!signedIn) setStep('email');
+    if (!signedIn) openEmail();
     else setStep(choice === 'business' ? 'business' : 'handle');
   };
+  const choose = (choice: ForkChoice) => {
+    keepSignUpPlace({ path: choice });
+    window.history.pushState({ ...window.history.state, [CHOSEN]: true }, '');
+    open(choice);
+  };
+  // Back from the steps after the choice shows the choice; Forward goes on with the last one.
+  const travel = useRef<(state: unknown) => void>(() => {});
+  useEffect(() => {
+    travel.current = (state) => {
+      if (!signup || step === 'checking') return;
+      if ((state as Record<string, unknown> | null)?.[CHOSEN] === true)
+        open(path);
+      else if (signUpPath(window.location.search, '') === 'ask') {
+        keepSignUpPlace({ path: null });
+        setStep('fork');
+      }
+    };
+  });
+  useEffect(() => {
+    const onPop = (event: PopStateEvent) => travel.current(event.state);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   const business = signup && path === 'business';
   const steps = business ? businessSteps : tippedSteps;
@@ -118,14 +163,19 @@ export function useSignUpFlow({
       : { title: 'Your page, in a minute.', lede: todayLede };
 
   // A new page lands on the welcome: greeting first, setup second.
-  const onClaimed = () => router.replace('/dashboard/welcome');
+  const onClaimed = () => {
+    forgetSignUpPlace();
+    router.replace('/dashboard/welcome');
+  };
   const onCodeStep = (next: 'email' | 'code') => setCodeSent(next === 'code');
   const onSignedIn = (result: SignInVerified) => {
+    setSignedIn(true);
     if (business) setStep('business');
-    // Invited to get a tip, with a page already: they say yes on the invite itself.
-    else if (result.hasProfile)
+    else if (result.hasProfile) {
+      forgetSignUpPlace();
+      // Invited to get a tip, with a page already: they say yes on the invite itself.
       router.replace(afterCodeWithInvite(result) ?? '/dashboard');
-    else setStep('handle');
+    } else setStep('handle');
   };
 
   return {

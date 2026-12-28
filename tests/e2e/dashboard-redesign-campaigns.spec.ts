@@ -61,9 +61,7 @@ test('a new campaign: named, refused in words, made, listed and copied @mobile',
 
   const row = place(page, /Salon mirror/);
   await expect(row).toContainText('/mirror');
-  await row
-    .getByRole('button', { name: 'Copy the link for Salon mirror' })
-    .click();
+  await row.getByRole('button', { name: 'Copy link for Salon mirror' }).click();
   await expect(page.getByText('Link copied')).toBeVisible();
   expect(await readClipboard(page)).toMatch(new RegExp(`/@${handle}/mirror$`));
 

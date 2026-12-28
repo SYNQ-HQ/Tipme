@@ -161,16 +161,13 @@ test('faq: an accordion, one question open at a time (shared details name, and a
   assert.match(read('../src/components/landing/faq.tsx'), /<FaqAccordion \/>/);
 });
 
-test('footer: the four relative links and no absolute site link', () => {
+test('footer: the three relative links and no absolute site link', () => {
   const html = render(Footer);
-  for (const href of [
-    '/#our-promise',
-    '/careers',
-    '/legal/privacy',
-    '/legal/terms',
-  ])
+  // The home page has had no such section since its redesign, so the link went nowhere.
+  assert.doesNotMatch(html, /our-promise/i);
+  for (const href of ['/careers', '/legal/privacy', '/legal/terms'])
     assert.match(html, new RegExp(`href="${href}"`));
-  assert.equal((html.match(/<a /g) ?? []).length, 4);
+  assert.equal((html.match(/<a /g) ?? []).length, 3);
   assert.doesNotMatch(html, /https?:\/\//);
 });
 

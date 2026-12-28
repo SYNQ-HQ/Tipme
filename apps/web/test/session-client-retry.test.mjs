@@ -433,3 +433,47 @@ test('a file cut off part way is a failed download, not one that never ends', as
     code: 'NETWORK',
   });
 });
+
+/** A server that takes the request and never answers; it ends only when the call is given up. */
+function silent(t) {
+  const calls = [];
+  globalThis.fetch = (url, init) => {
+    calls.push(init);
+    return new Promise((_, reject) => {
+      if (init.signal?.aborted) return reject(new Error('gave up'));
+      init.signal?.addEventListener('abort', () =>
+        reject(new Error('gave up')),
+      );
+    });
+  };
+  const limits = [];
+  t.mock.method(AbortSignal, 'timeout', (ms) => {
+    limits.push(ms);
+    return AbortSignal.abort();
+  });
+  return { calls, limits };
+}
+
+test('a read the server never answers is given up after 15 seconds, once (28 Dec 2026)', async (t) => {
+  const { calls, limits } = silent(t);
+  assert.deepEqual(await apiFetch('/v1/me/profile'), {
+    ok: false,
+    status: 0,
+    code: 'NETWORK',
+  });
+  assert.deepEqual(limits, [15_000]);
+  assert.equal(calls.length, 1);
+});
+
+test('a write has no time limit of its own: giving up would hide whether it happened', async (t) => {
+  const { limits } = silent(t);
+  void apiFetch('/v1/me/withdrawals', { method: 'POST', body: {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(limits, []);
+});
+
+test('a read with its own time limit keeps that one', async (t) => {
+  const { limits } = silent(t);
+  assert.equal((await apiFetch('/v1/me/collect', { timeoutMs: 20 })).status, 0);
+  assert.deepEqual(limits, []);
+});
