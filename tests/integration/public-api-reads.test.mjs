@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
-import { openTestDatabase } from '../../packages/database/dist/test-support.js';
+import {
+  createPayout,
+  openTestDatabase,
+} from '../../packages/database/dist/test-support.js';
 import {
   createApiKey,
   createPaymentIntent,
-  createPayout,
   createQuote,
   createTestCheckout,
   createWebhookEndpoint,

@@ -870,11 +870,34 @@ export async function claimDueWebhookDeliveries(
     RETURNING d.id, d.public_id, d.mode, d.event_id, d.body, d.attempts, e.url,
       e.secret_sealed, e.previous_secret_sealed, e.previous_secret_until`);
   const key = secretKey(sealing);
-  return claimed.rows.map((row) => {
+  const ready: ClaimedWebhookDelivery[] = [];
+  for (const row of claimed.rows) {
     const until = row.previous_secret_until
       ? new Date(row.previous_secret_until)
       : null;
-    return {
+    let secrets: string[];
+    try {
+      secrets = [
+        openSecret(key, row.secret_sealed),
+        ...(row.previous_secret_sealed && until && until > now
+          ? [openSecret(key, row.previous_secret_sealed)]
+          : []),
+      ];
+    } catch {
+      // Never sent unsigned: a failed try of its own, so the others claimed with it still go out.
+      await recordWebhookAttempt(db, sealing, {
+        deliveryUuid: row.id,
+        outcome: {
+          ok: false,
+          statusCode: null,
+          error: 'connection_failed',
+          response: null,
+        },
+        now,
+      });
+      continue;
+    }
+    ready.push({
       uuid: row.id,
       publicId: row.public_id,
       mode: row.mode,
@@ -882,14 +905,10 @@ export async function claimDueWebhookDeliveries(
       url: row.url,
       body: row.body,
       attempts: row.attempts,
-      secrets: [
-        openSecret(key, row.secret_sealed),
-        ...(row.previous_secret_sealed && until && until > now
-          ? [openSecret(key, row.previous_secret_sealed)]
-          : []),
-      ],
-    };
-  });
+      secrets,
+    });
+  }
+  return ready;
 }
 
 export interface WebhookAttemptOutcome {

@@ -116,7 +116,7 @@ export const ISSUE_KIND_LABELS: Record<string, string> = {
   support_request: 'Support request',
   pro_collect_unknown:
     'A Pro payment from the balance or a saved card is unconfirmed',
-  pro_refund_failed: 'A Pro refund failed at the partner',
+  pro_refund_failed: 'A Pro refund failed or wasn’t answered',
   share_transfer_stuck: 'A business share movement needs checking',
   tip_refund_failed: 'A tip refund didn’t happen at the partner',
   collect_transfer_stuck: 'Held money not transferring',

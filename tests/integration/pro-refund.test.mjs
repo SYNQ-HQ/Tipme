@@ -432,6 +432,44 @@ test('a resend of a refund whose first answer was lost goes to the partner, neve
   );
 });
 
+test('a refund with no answer for a day opens one money issue and is never sent again', async () => {
+  await q(`DELETE FROM pro_refunds`);
+  const requester = await person();
+  const approver = await person();
+  const purchaseId = await paidMonth();
+  const outcome = await ask(requester, purchaseId);
+  await approve(outcome.requestId, approver);
+  // The answer was lost and the partner's day for the same key is over.
+  await q(
+    `UPDATE pro_refunds SET status = 'UNKNOWN', sent_at = date_trunc('milliseconds', now() - interval '25 hours'),
+       created_at = now() - interval '25 hours' WHERE purchase_id = $1`,
+    [purchaseId],
+  );
+  const [refund] = await q(
+    `SELECT id FROM pro_refunds WHERE purchase_id = $1`,
+    [purchaseId],
+  );
+  const fake = partner();
+  await send(fake);
+  await send(fake);
+  assert.equal(fake.calls.length, 0, 'never sent again');
+  const opened = await q(
+    `SELECT kind, severity, summary FROM issues WHERE subject->>'unansweredRefundId' = $1`,
+    [refund.id],
+  );
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].kind, 'pro_refund_failed');
+  assert.equal(opened[0].severity, 'money');
+  assert.match(opened[0].summary, new RegExp(`tipme-pro-refund-${refund.id}`));
+  assert.doesNotMatch(opened[0].summary, /can be asked again/);
+  // Still unknown: nothing about the refund or Pro was decided here.
+  const [after] = await q(`SELECT status FROM pro_refunds WHERE id = $1`, [
+    refund.id,
+  ]);
+  assert.equal(after.status, 'UNKNOWN');
+  assert.equal((await refundLedger(purchaseId)).length, 0);
+});
+
 test('a card month read back as card, or not readable now, is still sent', async () => {
   for (const read of [
     async () => ({

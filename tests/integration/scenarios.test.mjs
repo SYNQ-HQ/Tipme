@@ -3,11 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
-import { openTestDatabase } from '../../packages/database/dist/test-support.js';
+import {
+  createPayout,
+  openTestDatabase,
+} from '../../packages/database/dist/test-support.js';
 import {
   DEMO_PROFILES,
   createPaymentIntent,
-  createPayout,
   createQuote,
   markAttemptInitiated,
   markPayoutInitiated,

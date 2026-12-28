@@ -3,13 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
   createPaymentIntent,
-  createPayout,
   createQuote,
   markPayoutInitiated,
   recordPayoutOutcome,
   recordProviderEvent,
   tipProof,
 } from '../../dist/index.js';
+import { createPayout } from '../../dist/test-support.js';
 import { ADA, TOBI, useDatabase } from './helpers.mjs';
 
 test('payouts and proof', async (t) => {
