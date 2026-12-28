@@ -897,6 +897,28 @@ async function appHasEarnings(
 }
 
 /**
+ * Closing an account waits until none of the person's apps, deleted ones included, has money of
+ * theirs in it or on its way. As with a page, an app that owes (a balance below zero) doesn't stop
+ * it. Each app's row is locked, as its withdrawals and disputes lock it.
+ */
+export async function refuseWhileAppsHoldMoney(
+  tx: Tx,
+  ownerUserId: string,
+): Promise<void> {
+  const apps = await tx
+    .select({ id: oauthApps.id })
+    .from(oauthApps)
+    .where(eq(oauthApps.ownerUserId, ownerUserId))
+    .orderBy(oauthApps.id)
+    .for('update');
+  for (const app of apps) {
+    const { balanceMinor } = await appBalanceIn(tx, app.id);
+    if (balanceMinor >= 0n && (await appHasEarnings(tx, app.id)))
+      throw new OperationError('OAUTH_APP_HAS_EARNINGS');
+  }
+}
+
+/**
  * Deletes an app: every connection ends at once (each app gets `app.authorization.revoked` with
  * reason `deleted`), its open checkouts expire, and its client id never works again. Its endpoints
  * stay to send those last events.

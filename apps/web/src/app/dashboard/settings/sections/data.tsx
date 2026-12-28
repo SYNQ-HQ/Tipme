@@ -5,6 +5,7 @@ import type { FormEvent } from 'react';
 import { Button, Card, InputField } from '@tipme/ui';
 import {
   DELETE_PAGE_WORDS,
+  accountEndRefusal,
   type AccountEndWords,
 } from '@/lib/account-end-words';
 import { loadBusinessRoles } from '@/lib/business/roles-api';
@@ -111,13 +112,7 @@ export function useCloseAccount(words: AccountEndWords) {
       router.replace('/');
       return;
     }
-    setError(
-      result.code === 'HAS_BALANCE' ||
-        result.code === 'STAFF_CANNOT_DELETE' ||
-        result.code === 'BUSINESS_LAST_OWNER'
-        ? words.refusals[result.code]
-        : words.refusals.other,
-    );
+    setError(accountEndRefusal(words, result.code));
   };
   return { confirm, setConfirm, error, remove };
 }

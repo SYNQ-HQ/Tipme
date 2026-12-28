@@ -1289,3 +1289,27 @@ test('N-3 (round 5): money landing on a deleted app stays visible and withdrawab
   assert.equal(after.deleted.length, 0);
   assert.equal(await ops.findOwnerApp(database.db, owner, app.clientId), null);
 });
+
+test('closing the owner’s account waits for their apps’ money; a balance below zero doesn’t stop it', async () => {
+  const app = await connectedApp();
+  const owner = await userOf(TOBI);
+  const close = () =>
+    refusal(
+      ops.deleteAccount(database.db, {
+        userId: owner,
+        sealing: ops.mailSealing(Buffer.alloc(32, 7)),
+        now: at(HOUR),
+      }),
+    );
+  const tip = await paidTip(app);
+  assert.equal(await close(), 'OAUTH_APP_HAS_EARNINGS', 'a fee still waiting');
+  await ownerVerified();
+  await moveFee(app, tip);
+  assert.equal(await close(), 'OAUTH_APP_HAS_EARNINGS', 'Ready to withdraw');
+  const out = await withdraw(app, APP_NET);
+  assert.equal(await close(), 'OAUTH_APP_HAS_EARNINGS', 'on its way to them');
+  await payoutOutcome(out.payoutId, 'paid');
+  await lose(tip);
+  // What an app owes is like what a page owes: it is kept in the records and holds nobody back.
+  assert.equal(await close(), 'accepted');
+});
