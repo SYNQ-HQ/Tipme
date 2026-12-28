@@ -2,7 +2,7 @@ import type {
   BusinessPayoutAccountState,
   WithdrawalQuoteResponse,
 } from '@tipme/contracts';
-import { belowWithdrawalMinimum } from '@tipme/domain';
+import { belowWithdrawalMinimum, withdrawalMinimumMinor } from '@tipme/domain';
 import { BUSINESS_SPLIT_COPY } from '@tipme/contracts/copy';
 import { formatNaira } from '../demo-amount.ts';
 import { dateOf, timeOf } from '../lagos-time.ts';
@@ -29,11 +29,32 @@ const BANK = '#business-bank';
 export function businessMoneyState(
   quote: WithdrawalQuoteResponse | null,
 ): BusinessMoneyState {
+  const decided = decide(quote);
+  const limit = dailyLimitWords(quote);
   return {
-    ...decide(quote),
-    extraNotices: quoteNotices(quote, BANK, BUSINESS_SPLIT_COPY),
+    ...decided,
+    extraNotices: [
+      // Once today's limit is reached the notice itself says so.
+      ...(limit && decided.canWithdraw
+        ? [{ title: 'There’s a daily limit', body: limit }]
+        : []),
+      ...quoteNotices(quote, BANK, BUSINESS_SPLIT_COPY),
+    ],
     bankWord: bankWord(quote),
   };
+}
+
+/**
+ * The daily limit's words (owner, 28 Dec 2026), only while it is what stops more going today: a
+ * business whose whole balance fits in the limit never hears of one.
+ */
+function dailyLimitWords(quote: WithdrawalQuoteResponse | null): string | null {
+  if (quote?.state !== 'ready' || !quote.dailyLimit) return null;
+  const { limitMinor, leftMinor } = quote.dailyLimit;
+  const allOfToday = quote.withdrawableMinor === leftMinor;
+  if (!allOfToday || BigInt(quote.ledgerMinor) <= BigInt(leftMinor))
+    return null;
+  return `The business can withdraw up to ${formatNaira(limitMinor)} a day. The rest of its ${formatNaira(quote.ledgerMinor)} stays safe, and you can withdraw more tomorrow.`;
 }
 
 /** "28 Dec, 14:05": when withdrawals to a changed bank start, as the server says, on Lagos time. */
@@ -118,6 +139,19 @@ function decide(quote: WithdrawalQuoteResponse | null): Decided {
       });
     case 'ready': {
       const withdrawable = BigInt(quote.withdrawableMinor);
+      const userPays = quote.feePaidBy === 'user' && quote.feeMinor !== '0';
+      const limit = dailyLimitWords(quote);
+      // A last bit of today's limit too small to send reads as none: the server refuses less than
+      // the smallest withdrawal while more is in the balance.
+      if (
+        limit &&
+        (withdrawable < withdrawalMinimumMinor() ||
+          (userPays && withdrawable <= BigInt(quote.feeMinor)))
+      )
+        return no({
+          title: 'Today’s limit is reached',
+          body: `The business has reached its limit of ${formatNaira(quote.dailyLimit!.limitMinor)} for today. The rest stays safe in its balance, and you can withdraw more tomorrow.`,
+        });
       if (withdrawable === BigInt(0))
         return no({
           title: 'Nothing to withdraw right now',
@@ -128,7 +162,6 @@ function decide(quote: WithdrawalQuoteResponse | null): Decided {
         });
       // The business pays the transfer fee from the amount (owner, 12 Nov 2026): a balance not
       // more than the fee would send nothing, so it can't be withdrawn, and the page says why.
-      const userPays = quote.feePaidBy === 'user' && quote.feeMinor !== '0';
       if (userPays && withdrawable <= BigInt(quote.feeMinor))
         return no({
           title: 'Nothing to withdraw right now',
@@ -167,6 +200,21 @@ export function businessCanSend(
     amountMinor <= withdrawableMinor &&
     !belowWithdrawalMinimum(amountMinor, withdrawableMinor)
   );
+}
+
+/** Why an amount can't be sent, beside it: over today's limit, over the balance, or too small. */
+export function businessAmountProblem(
+  quote: WithdrawalQuoteResponse | null,
+  amountMinor: bigint,
+): string {
+  const { withdrawableMinor } = businessMoneyState(quote);
+  const limited = dailyLimitWords(quote) !== null;
+  if (amountMinor > withdrawableMinor)
+    return limited
+      ? `That’s over today’s limit. You can withdraw up to ${formatNaira(withdrawableMinor)} now.`
+      : 'That’s more than you have ready.';
+  const smallest = `The smallest withdrawal is ${formatNaira(withdrawalMinimumMinor())}`;
+  return limited ? `${smallest}.` : `${smallest}, or everything you have.`;
 }
 
 export interface BusinessPayoutStep {

@@ -15,6 +15,7 @@ export * from './operations/business-roles.js';
 export * from './operations/business-manage.js';
 export * from './operations/business-ops.js';
 export * from './operations/business-bank.js';
+export * from './operations/business-daily-limit.js';
 export * from './operations/business-invitations.js';
 export * from './operations/business-members.js';
 export * from './operations/business-public.js';

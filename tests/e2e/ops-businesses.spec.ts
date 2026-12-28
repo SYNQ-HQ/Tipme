@@ -140,6 +140,58 @@ test('verifying waits for a second person, who approves it; then it reads "Verif
   await expect(section(page, 'Pause')).toBeVisible();
 });
 
+test('staff raise a business’s daily withdrawal limit with a second person, then put it back', async ({
+  page,
+  browser,
+}, testInfo) => {
+  await enrolOwner(page, testInfo);
+  const other = await secondOwner(browser, testInfo);
+  const name = `Lounge ${randomUUID().slice(0, 6)}`;
+  const { businessId } = await seedBusiness({
+    owner: await ownerAccount(),
+    status: 'verified',
+    name,
+  });
+  await page.goto(`/ops/businesses/${businessId}`);
+  const limit = section(page, 'Daily withdrawal limit');
+  await expect(limit).toContainText('It can withdraw up to ₦2,000,000 a day.');
+  await expect(
+    limit.getByRole('button', { name: 'Back to the usual limit…' }),
+  ).toHaveCount(0);
+  await limit.getByRole('button', { name: 'Change the limit…' }).click();
+  await limit.getByLabel('New daily limit (NGN)').fill('1,000,000');
+  await limit.getByLabel('What did you check, and with whom?').fill(REASON);
+  await limit.getByRole('button', { name: 'Change the limit' }).click();
+  await expect(limit).toContainText(
+    'Enter more than ₦2,000,000 and up to ₦50,000,000.',
+  );
+  await limit.getByLabel('New daily limit (NGN)').fill('5,000,000');
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+  await limit.getByRole('button', { name: 'Change the limit' }).click();
+  await expect(
+    page.getByText('Waiting for a second person', { exact: true }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(limit).toContainText('It can withdraw up to ₦2,000,000 a day.');
+
+  await other.page.goto('/ops/approvals');
+  const card = other.page
+    .getByRole('article')
+    .filter({ hasText: `Let ${name} withdraw up to` });
+  await card.getByRole('button', { name: 'Approve…' }).click();
+  await card.getByLabel('Authenticator code').fill(await codeFor(other));
+  await card.getByRole('button', { name: 'Approve and run' }).click();
+  await expect(card).toHaveCount(0);
+  await other.context.close();
+
+  await page.reload();
+  await expect(limit).toContainText('It can withdraw up to ₦5,000,000 a day.');
+  await expect(limit).toContainText('That’s its own limit.');
+  await expect(
+    limit.getByRole('button', { name: 'Back to the usual limit…' }),
+  ).toBeVisible();
+});
+
 test('staff who own the business can’t verify it, even alone; it stays waiting', async ({
   page,
 }, testInfo) => {

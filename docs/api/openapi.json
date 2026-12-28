@@ -21029,6 +21029,88 @@
         "x-tipme-permission": "search.view"
       }
     },
+    "/v1/ops/businesses/{id}/daily-limit": {
+      "post": {
+        "operationId": "OpsBusinesses.dailyLimit",
+        "tags": [
+          "OpsBusinesses"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  },
+                  "dailyLimitMinor": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]{0,11}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "reason",
+                  "dailyLimitMinor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "businesses.manage"
+      }
+    },
     "/v1/ops/businesses/{id}/logo": {
       "get": {
         "operationId": "OpsBusinesses.logo",
@@ -37035,6 +37117,7 @@
                   "PAGE_PAUSED",
                   "WITHDRAWAL_FIRST_CAP",
                   "WITHDRAWAL_DAILY_LIMIT",
+                  "BUSINESS_DAILY_LIMIT",
                   "BANK_NAME_UNKNOWN",
                   "NAME_MISMATCH",
                   "NAME_LOCKED",

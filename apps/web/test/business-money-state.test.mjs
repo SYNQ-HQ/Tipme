@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  businessAmountProblem,
   businessCanSend,
   businessMoneyState,
   businessPayoutSteps,
@@ -260,5 +261,80 @@ test('a bank with nothing to wait for keeps its own word', () => {
     businessMoneyState({ state: 'destination_pending', inReview: false })
       .bankWord,
     null,
+  );
+});
+
+// Owner, 28 Dec 2026: a business can withdraw up to a limit in a day; the quote is already within it.
+const limited = (leftMinor, over = {}) =>
+  ready({
+    withdrawableMinor: leftMinor,
+    ledgerMinor: '350000000',
+    providerMinor: '350000000',
+    feeMinor: '5000',
+    dailyLimit: { limitMinor: '200000000', leftMinor },
+    ...over,
+  });
+
+test('a balance over the daily limit: the owner can take the rest of today’s, and it says so', () => {
+  const state = businessMoneyState(limited('200000000'));
+  assert.equal(state.canWithdraw, true);
+  assert.equal(state.withdrawableMinor, 200000000n);
+  assert.deepEqual(state.extraNotices, [
+    {
+      title: 'There’s a daily limit',
+      body: 'The business can withdraw up to ₦2,000,000 a day. The rest of its ₦3,500,000 stays safe, and you can withdraw more tomorrow.',
+    },
+  ]);
+  // Part of today's used already: what is left is offered, and the limit is still the limit.
+  const later = businessMoneyState(limited('50000000'));
+  assert.equal(later.withdrawableMinor, 50000000n);
+  assert.match(later.extraNotices[0].body, /up to ₦2,000,000 a day/);
+});
+
+test('a balance within the daily limit never mentions one', () => {
+  for (const quote of [
+    ready(),
+    ready({ dailyLimit: { limitMinor: '200000000', leftMinor: '200000000' } }),
+    // Exactly the limit: all of it can go today.
+    ready({
+      withdrawableMinor: '200000000',
+      ledgerMinor: '200000000',
+      dailyLimit: { limitMinor: '200000000', leftMinor: '200000000' },
+    }),
+  ])
+    assert.deepEqual(businessMoneyState(quote).extraNotices, []);
+});
+
+test('today’s limit reached: nothing left, not more than the fee, or under the smallest withdrawal', () => {
+  for (const left of ['0', '4000', '150000']) {
+    const state = businessMoneyState(limited(left));
+    assert.equal(state.canWithdraw, false, left);
+    assert.equal(state.withdrawableMinor, 0n);
+    assert.deepEqual(state.notice, {
+      title: 'Today’s limit is reached',
+      body: 'The business has reached its limit of ₦2,000,000 for today. The rest stays safe in its balance, and you can withdraw more tomorrow.',
+    });
+    assert.deepEqual(state.extraNotices, [], 'said once');
+  }
+});
+
+test('an amount that can’t be sent says why: over today’s limit, over the balance, or too small', () => {
+  const within = limited('200000000');
+  assert.equal(
+    businessAmountProblem(within, 250000000n),
+    'That’s over today’s limit. You can withdraw up to ₦2,000,000 now.',
+  );
+  assert.equal(
+    businessAmountProblem(ready(), 1900000n),
+    'That’s more than you have ready.',
+  );
+  assert.equal(
+    businessAmountProblem(ready(), 100n),
+    'The smallest withdrawal is ₦2,000, or everything you have.',
+  );
+  // With a limit in the way, "everything" is not on offer.
+  assert.equal(
+    businessAmountProblem(within, 100n),
+    'The smallest withdrawal is ₦2,000.',
   );
 });

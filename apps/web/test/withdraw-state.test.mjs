@@ -294,6 +294,7 @@ test('a refusal the page itself explains reloads with no message', () => {
     'PAYOUT_SETUP_NEEDED',
     'PAYOUT_DESTINATION_NEEDED',
     'PAYOUT_PROVIDER_UNAVAILABLE',
+    'BUSINESS_DAILY_LIMIT',
   ])
     assert.deepEqual(withdrawRefusal(code), { message: null, reload: true });
 });

@@ -83,6 +83,8 @@ export type OperationErrorCode =
   | 'PAGE_PAUSED'
   | 'WITHDRAWAL_FIRST_CAP'
   | 'WITHDRAWAL_DAILY_LIMIT'
+  // A business past its day's withdrawal limit (28 Dec 2026); the limit is the detail.
+  | 'BUSINESS_DAILY_LIMIT'
   // You collect (Task 13): a verified legal name changes only through support; support's change
   // needs one that is locked.
   | 'NAME_LOCKED'
