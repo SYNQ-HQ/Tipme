@@ -914,10 +914,10 @@ test.describe('whole gifts, with the switch on', () => {
     const main = page.getByRole('main');
     await main.getByRole('textbox', { name: /other amount/i }).fill('6,000');
     await main.getByRole('button', { name: 'Continue' }).click();
-    await main.getByRole('button', { name: 'Continue' }).click();
     await expect(
       main.getByText('We use it for your payment and your receipt.'),
     ).toBeVisible();
+    await main.getByRole('button', { name: 'Continue' }).click();
     await main.getByRole('button', { name: 'Give ₦6,000' }).click();
     await page.waitForURL(/\/give\/pay\/[0-9a-f-]{36}$/);
     await expect(page.locator('.pub-amount')).toHaveText('₦6,000');
