@@ -27,3 +27,6 @@ bbca3a4f802551bf80413deb6834d28e43fa5806:apps/docs/content/docs/quick-start.mdx:
 # note.2026-W52.<made-up id>) in the phone app's demo data.
 5de756092e19ec7900fd8bd9ce61d284de481360:apps/mobile/src/demo/data/me.json:generic-api-key:745
 5de756092e19ec7900fd8bd9ce61d284de481360:apps/mobile/src/demo/data/me.json:generic-api-key:761
+# False positive on feat/store-pro: a made-up Google Play purchase token (the alphabet in order) in the
+# stores' unit test.
+0e602cda764191f45f2479e828136500f8b13eca:packages/payments/test/stores.test.mjs:generic-api-key:271
