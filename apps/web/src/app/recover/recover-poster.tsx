@@ -1,5 +1,4 @@
 'use client';
-import { useId } from 'react';
 import Link from 'next/link';
 import { InputField } from '@tipme/ui';
 import { CodeField } from '@/components/account/code-field';
@@ -12,8 +11,9 @@ import { recoverMovesOn, useRecoverFlow } from './use-recover-flow';
  * shared with recover-flow.tsx); the first answer never says whether the email has an account.
  */
 export function RecoverPoster() {
-  const id = useId();
   const {
+    id,
+    hydrated,
     step,
     email,
     setEmail,
@@ -59,7 +59,9 @@ export function RecoverPoster() {
           error={error || undefined}
           hint="The one you can’t get into. If it has a recovery email, we’ll send a code there."
         />
-        <GoButton busy={busy}>Send recovery code</GoButton>
+        <GoButton busy={busy} disabled={!hydrated}>
+          Send recovery code
+        </GoButton>
         <p className="acx-sw">
           No recovery email? Contact{' '}
           <a href="mailto:support@usetipme.xyz">support@usetipme.xyz</a> and

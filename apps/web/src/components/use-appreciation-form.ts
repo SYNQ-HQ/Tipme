@@ -13,6 +13,7 @@ import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { parseTipLink } from '@tipme/contracts/tip-link';
 import type { TipWords } from '@tipme/contracts/tip-pill';
 import { track, visitChannel } from '@/lib/analytics';
+import { keepClearOfBar } from '@/lib/clear-of-bar';
 import { newUuid } from '@/lib/random-id';
 import { createTip, quoteTip, type ApiFailure } from '@/lib/api-client';
 import { amountOptions, keyLayout } from '@/lib/tip-amounts';
@@ -546,8 +547,10 @@ export function useAppreciationForm({
       );
     });
     observer.observe(bar);
+    const stopClearing = keepClearOfBar(bar);
     return () => {
       observer.disconnect();
+      stopClearing();
       root.style.removeProperty('--tip-bar');
     };
   }, [onProfile, closed, skin]);

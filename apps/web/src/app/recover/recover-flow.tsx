@@ -1,5 +1,4 @@
 'use client';
-import { useId } from 'react';
 import Link from 'next/link';
 import { Button, InputField, Slip } from '@tipme/ui';
 import { CodeField } from '@/components/account/code-field';
@@ -7,8 +6,9 @@ import { recoverMovesOn, useRecoverFlow } from './use-recover-flow';
 
 /** Today's form. What it does lives in useRecoverFlow, shared with the poster page. */
 export function RecoverFlow() {
-  const id = useId();
   const {
+    id,
+    hydrated,
     step,
     email,
     setEmail,
@@ -49,7 +49,7 @@ export function RecoverFlow() {
           error={error || undefined}
           hint="The one you can’t get into. If it has a recovery email, we’ll send a code there."
         />
-        <Button type="submit" variant="continue" disabled={busy}>
+        <Button type="submit" variant="continue" disabled={busy || !hydrated}>
           Send recovery code
         </Button>
         <p className="auth-switch">
