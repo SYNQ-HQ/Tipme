@@ -5,8 +5,11 @@
 // staging deploy's), and nightly on dev with more pages (.github/workflows/studio-nightly.yml).
 // Owner-approved 8 Dec 2026.
 //
-//   node scripts/ci-studio.mjs decide   writes studio=true|false, alone_shards=N and e2e_shards=[…]
-//                                       to GITHUB_OUTPUT
+//   node scripts/ci-studio.mjs decide   writes full, studio, alone_shards, core_shards, core_files and
+//                                       e2e_shards=[…] to GITHUB_OUTPUT
+//
+// A run that isn't `full` has the core browser tests in place of the numbered shards and the @alone
+// jobs (scripts/ci-core.mjs).
 //
 // The studio entry stays one entry of the e2e job's matrix, so `needs.e2e.result` (which
 // record-tested-tree checks) is 'success' only when every entry that ran passed. A run that skips
@@ -14,10 +17,11 @@
 // specs test on every run.
 // When the changed files can't be read, it runs.
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { aloneShards, readAloneCounts } from './ci-alone.mjs';
+import { coreFiles, coreShards, fullRun, readTimings } from './ci-core.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 
@@ -117,9 +121,16 @@ export function studioNeeded({ event, ref, baseRef, files }) {
 
 /**
  * The e2e matrix: the numbered shards, `alone-1` … `alone-N` (scripts/ci-alone.mjs) and, when
- * needed, `studio`.
+ * needed, `studio`. With `core`, the number of core jobs: `core-1` … `core-N` and `core-alone`, the
+ * core files' @alone tests, instead of the whole suite.
  */
-export function e2eShards(studio, alone = 1) {
+export function e2eShards(studio, alone = 1, core = 0) {
+  if (core > 0)
+    return [
+      ...Array.from({ length: core }, (_, i) => `core-${i + 1}`),
+      'core-alone',
+      ...(studio ? ['studio'] : []),
+    ];
   const lone = Array.from({ length: alone }, (_, i) => `alone-${i + 1}`);
   return [...NUMBERED_SHARDS, ...lone, ...(studio ? ['studio'] : [])];
 }
@@ -193,10 +204,16 @@ function decide(env = process.env) {
   console.log(`Page Studio random pages: ${studio ? 'run' : 'skip'} (${why}).`);
   const alone = aloneShards({
     counts: readAloneCounts(join(root, 'tests/e2e')),
-    timings: JSON.parse(
-      readFileSync(join(root, 'scripts/timings/e2e.json'), 'utf8'),
-    ),
+    timings: readTimings(),
   });
+  const full = fullRun({ event, ref, baseRef });
+  const core = coreFiles(files);
+  const shards = coreShards(core, readTimings());
+  console.log(
+    full
+      ? 'Everything runs.'
+      : `The core browser tests: ${core.length} files in ${shards} job(s), and their @alone tests.`,
+  );
   console.log(
     `@alone tests: ${alone.shards} job(s), ~${Math.round(alone.est)} test-s` +
       (alone.unknown.length
@@ -205,8 +222,9 @@ function decide(env = process.env) {
       '.',
   );
   const out =
-    `studio=${studio}\nalone_shards=${alone.shards}\n` +
-    `e2e_shards=${JSON.stringify(e2eShards(studio, alone.shards))}\n`;
+    `full=${full}\nstudio=${studio}\nalone_shards=${alone.shards}\n` +
+    `core_shards=${shards}\ncore_files=${core.join(' ')}\n` +
+    `e2e_shards=${JSON.stringify(e2eShards(studio, alone.shards, full ? 0 : shards))}\n`;
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);
 }

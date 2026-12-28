@@ -12,6 +12,8 @@
 // entries, as every spec in it was already burnt in on its way into dev (owner decision, 15 Nov
 // 2026), and so does a release/* branch into dev, which only gathers pull requests that each passed
 // the burn-in on their own (owner decision, 14 Dec 2026: "skip the repeat check for release PRs").
+// BURN_IN=false plans 0 entries too: since 28 Dec 2026 it runs only on a pull request with the label
+// burn-in (owner), for a test that is new and touchy or was seen to fail by chance.
 // CI_TIMINGS overrides the timings file (tests only).
 //
 // Entries are numbered suite shares ("1".."B": pnpm test:e2e <files> --shard=i/B) and @alone
@@ -362,6 +364,10 @@ export function isReleaseIntoDev(headRef, baseRef) {
   );
 }
 
+/** The summary line for a pull request nobody asked it of. */
+export const NOT_ASKED_NOTE =
+  'Burn-in skipped: add the label burn-in to the pull request to run it';
+
 /** The summary line when a release PR skips the burn-in, or null when it is planned. */
 export function releaseSkipNote(headRef, baseRef) {
   if (baseRef === 'main') return RELEASE_SKIP_NOTE;
@@ -381,7 +387,10 @@ function summarise(line) {
 
 function main([command]) {
   if (command === 'plan') {
-    const note = releaseSkipNote(process.env.HEAD_REF, process.env.BASE_REF);
+    // Only when asked for (owner, 28 Dec 2026): CI says whether the pull request has the label.
+    const note =
+      releaseSkipNote(process.env.HEAD_REF, process.env.BASE_REF) ??
+      (process.env.BURN_IN === 'false' ? NOT_ASKED_NOTE : null);
     const release = note !== null;
     if (release) summarise(note);
     const timings = JSON.parse(
