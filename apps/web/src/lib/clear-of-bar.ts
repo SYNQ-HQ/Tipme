@@ -16,6 +16,10 @@ export function scrollClearOfBar(control: Edges, bar: Edges): number {
   return Math.max(0, Math.min(covered, control.top));
 }
 
+/** What has to show when a control has focus: a tick box's whole line of words, not its box alone. */
+export const barMustClear = (control: Element): Element =>
+  control.closest('label') ?? control;
+
 /**
  * Keeps what has focus out from under the bar. The page's scroll padding does this in other
  * browsers; Safari ignores it when focus moves, so a tick box reached with the keyboard could sit
@@ -34,7 +38,7 @@ export function keepClearOfBar(bar: Element): () => void {
       const style = getComputedStyle(bar);
       if (style.position !== 'fixed' || style.visibility === 'hidden') return;
       const by = scrollClearOfBar(
-        control.getBoundingClientRect(),
+        barMustClear(control).getBoundingClientRect(),
         bar.getBoundingClientRect(),
       );
       if (by) window.scrollBy({ top: by, behavior: 'instant' });

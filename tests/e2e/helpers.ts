@@ -97,6 +97,16 @@ export async function gotoSettled(page: Page, path: string) {
 const engine = (page: Page) => page.context().browser()?.browserType().name();
 
 /**
+ * The key that moves the focus to the next control of any kind. On a Mac, Safari's Tab stops only
+ * at text fields and lists unless a setting is on; Option+Tab stops at links, buttons and boxes too.
+ */
+export const tabKey = (page: Page) =>
+  process.platform === 'darwin' &&
+  page.context().browser()?.browserType().name() === 'webkit'
+    ? 'Alt+Tab'
+    : 'Tab';
+
+/**
  * Lets the page write the clipboard and the test read it. Chromium needs both permissions; WebKit
  * (the nightly WebKit run) has neither (granting them throws "Unknown permission") and needs none
  * to write the clipboard or paste it with Cmd/Ctrl+V.

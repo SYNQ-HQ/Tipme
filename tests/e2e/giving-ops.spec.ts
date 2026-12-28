@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { expectAccessible } from './helpers';
+import { expectAccessible, tabKey } from './helpers';
 import { seedGift, seedOrganisation, seedOwner } from './giving-fixtures';
 import {
   codeFor,
@@ -419,7 +419,7 @@ for (const viewport of [PHONE, DESKTOP]) {
         for (let press = 0; press < 10; press += 1) {
           if (await first.evaluate((el) => el === document.activeElement))
             break;
-          await page.keyboard.press('Tab');
+          await page.keyboard.press(tabKey(page));
         }
         await expect(first).toBeFocused();
         expect(await fits(page)).toBe(true);
