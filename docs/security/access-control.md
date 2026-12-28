@@ -25,7 +25,7 @@ Status: the code can move real money once the owner works through `docs/runbooks
 4. **State-changing requests with a session need the CSRF check:** the web app's exact `Origin` and the `x-tipme-csrf: 1` header, which a cross-site form cannot send. Reads never change anything.
 5. **Public routes that change state are rate-limited** per client address (a /64 for IPv6), in Redis. The exceptions are the pretend-only routes (mock checkout, diagnostics, the weekly-report trigger), which are refused in production; the test lists them so a new one is reviewed too. If Redis is down the limiter lets requests through and logs the failure (availability over throttling; see the threat model).
 6. **No route returns phone numbers, emails or supporter messages to staff by default.** A message is revealed only through the `private.view` permission with a written reason, and every reveal is audited. The same reveal also shows the recipient's full phone number and email.
-7. **CORS** allows only the web app's origin. Credentials are allowed only on `/v1/auth/`, `/v1/me/`, `/v1/ops/`, `/v1/handles/`, `/v1/dev/`, `/v1/referrals/` and `/v1/oauth/authorize/` (the consent page) (and on every route in a private preview, where the preview cookie must travel). Checkout never sends them.
+7. **CORS** allows only the web app's origin. Credentials are allowed only on `/v1/auth/`, `/v1/me/`, `/v1/ops/`, `/v1/handles/`, `/v1/dev/`, `/v1/referrals/`, `/v1/tip-invites` (the session, or the secret a signed-out supporter's browser holds) and `/v1/oauth/authorize/` (the consent page) (and on every route in a private preview, where the preview cookie must travel). Checkout never sends them.
 8. **Private previews** (staging) put a password gate in front of the web app and the API; only health, release info, backup health, payment reserve health and signed webhooks pass without it.
 9. **Every privileged change is audited** (who, what, when, why) in an append-only table. Most admin actions move no money, and there are no refunds or ledger adjustments in the admin. Three can affect money leaving: the takeover freeze and the withdrawals switch stop withdrawals, and Resume queues a payout that was never tried, which then sends real money on a live copy.
 
@@ -181,6 +181,13 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/test-checkouts/{id}` | n/a (read) | `test_checkouts` | – |
 | POST | `/v1/test-checkouts/{id}` | – | `test_checkouts` | – |
 | POST | `/v1/tip-intents` | – | `intents` | – |
+| GET | `/v1/tip-invites` | n/a (read) | `tip_invites_read` | – |
+| POST | `/v1/tip-invites` | yes | `tip_invites_make` | – |
+| POST | `/v1/tip-invites/{id}/cancel` | yes | `tip_invites_act` | – |
+| POST | `/v1/tip-invites/{id}/email` | yes | `tip_invites_act` | – |
+| POST | `/v1/tip-invites/join` | yes | `tip_invites_act` | – |
+| POST | `/v1/tip-invites/open` | yes | `tip_invites_read` | – |
+| POST | `/v1/tip-invites/report` | yes | `tip_invites_act` | – |
 | POST | `/v1/tip-quotes` | – | `quotes` | – |
 | POST | `/v1/vitals` | – | `analytics` | – |
 

@@ -116,6 +116,7 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   pending_recovery: 'account',
   message_reported: 'account',
   profile_reported: 'account',
+  invite_reported: 'account',
   staff_acted_alone: 'account',
   staff_approval_pending: 'info',
   staff_last_approver_removed: 'account',
@@ -253,6 +254,8 @@ function summaryOf(
       return `${page} reported a supporter’s message. Reveal it (with a reason) to review it.`;
     case 'profile_reported':
       return `Visitors reported ${page} (impersonation, a scam or abuse). Check the page, and pause it if needed.`;
+    case 'invite_reported':
+      return `Someone who opened an invite to get a tip said they don’t know who sent it (${handle ? `sent by ${page}` : subject.userId ? 'sent by an account without a page' : 'sent without an account'}). The invite is closed. Read the names with Reveal, and pause the page if needed.`;
     case 'account_takeover_reported':
       return `Someone reported that ${page}’s account was taken over. Staff froze its withdrawals; the audit log has why. Once the real owner has it back, resolve this to release them.`;
     case 'staff_acted_alone':

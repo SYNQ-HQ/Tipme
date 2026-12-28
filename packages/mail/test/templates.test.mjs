@@ -508,6 +508,8 @@ test('no sample value reaches a subject or preheader', () => {
     member_update: ['subject', 'preheader'],
     // The username offered to them (owner-approved, 26 Dec 2026): nobody's yet, and public once taken.
     start_finish_page: ['username'],
+    // The name the supporter typed on their own invite, so they know whose page is ready (28 Dec 2026).
+    tip_invite_ready: ['name'],
     // Public API step 8: the developer's own app's name, so they know which app staff decided on.
     developer_app_review: ['appName'],
   };

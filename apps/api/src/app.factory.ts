@@ -62,6 +62,8 @@ const CREDENTIALED_PATHS = [
   '/v1/giving/organisations/',
   // Referral links: the web's /r page and sign-up form post with the referral cookie (Task 8).
   '/v1/referrals/',
+  // Invites to get a tip (28 Dec 2026): the session, or the secret a signed-out supporter's browser holds.
+  '/v1/tip-invites',
   // Connect with TipMe's consent page (public API step 8): check reads the session, decide needs it.
   '/v1/oauth/authorize/',
 ];

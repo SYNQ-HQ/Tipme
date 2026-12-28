@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { opsReasonSchema } from './ops.js';
 import type { PublicProfile } from './profiles.js';
 import { cleanThanksLine, hasLink } from './thanks.js';
+import { hasContactDetails } from './text-rules.js';
 
 /**
  * TipMe for businesses (plan `docs/superpowers/plans/2026-11-06-business.md`, PR B0): every shape
@@ -145,15 +146,7 @@ const plain = (max: number) =>
       message: `1 to ${max} characters.`,
     });
 
-const EMAIL_IN_TEXT = /[^\s@]+@[^\s@]+\.[a-z]{2,}/i;
-// Seven or more digits, allowing spaces, dashes, dots, brackets and a leading + between them.
-const PHONE_IN_TEXT = /\+?\d(?:[\s\-.()]*\d){6,}/;
-
-/** True when the text holds an email address or something that reads as a phone number. */
-export function hasContactDetails(text: string): boolean {
-  const visible = cleanThanksLine(text);
-  return EMAIL_IN_TEXT.test(visible) || PHONE_IN_TEXT.test(visible);
-}
+export { hasContactDetails };
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 const slug = (max: number) =>

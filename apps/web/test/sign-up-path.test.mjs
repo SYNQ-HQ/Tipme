@@ -21,6 +21,12 @@ test('the home claim field (a handle in the link) runs "Get tipped"', () => {
   assert.equal(signUpPath('?handle=kemi_cuts', ''), 'tipped');
 });
 
+// Someone invited to get a tip (28 Dec 2026): the invite already says which.
+test('an invite to get a tip runs "Get tipped"', () => {
+  assert.equal(signUpPath('?for=tips', ''), 'tipped');
+  assert.equal(businessAskedWhileClosed('?for=tips'), false);
+});
+
 test('nothing in the link asks the question', () => {
   assert.equal(signUpPath('', ''), 'ask');
   assert.equal(signUpPath('?for=elsewhere', '#top'), 'ask');

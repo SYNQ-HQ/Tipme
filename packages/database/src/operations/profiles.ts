@@ -113,6 +113,7 @@ import { publicCelebration } from './moments.js';
 import { publicStudioFor, studioPageFacts } from './studio.js';
 import { readyForNewTips, type TipReadiness } from './payment-accounts.js';
 import { signUpCollectionMode } from './collection-mode.js';
+import { eraseTipInvitesOf, queueTipInviteCheck } from './tip-invites.js';
 import { queueReferralCheck } from './referral-check.js';
 
 export const HANDLE_HOLD_MS = 90 * 24 * 60 * 60 * 1000;
@@ -771,6 +772,13 @@ export function setPageState(
           { profileId: row.profile.id },
           'published',
         );
+      // Invites to get a tip (28 Dec 2026): someone may be waiting to hear this page is open.
+      if (state === 'live' && written.length > 0)
+        await queueTipInviteCheck(tx, {
+          profileId: row.profile.id,
+          userId,
+          now,
+        });
       return written;
     });
     return {
@@ -1379,6 +1387,8 @@ export function deleteAccount(
       await tx
         .delete(withdrawalPins)
         .where(eq(withdrawalPins.userId, input.userId));
+      // Invites to get a tip: the ones they made, and their place on the ones they used.
+      await eraseTipInvitesOf(tx, input.userId);
       return { handle: row?.handleLower ?? '' };
     });
     // After the commit: an account's photos must not outlive it in the bucket.

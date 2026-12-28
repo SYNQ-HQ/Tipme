@@ -11,6 +11,7 @@ import {
   keepSignUpPlace,
   signUpPlace,
 } from '@/lib/sign-up-place';
+import { afterCodeWithInvite } from '@/lib/tip-invites/words';
 import type { ForkChoice } from './fork';
 
 const tippedSteps = ['Your email', 'The code', 'Your username'] as const;
@@ -172,7 +173,8 @@ export function useSignUpFlow({
     if (business) setStep('business');
     else if (result.hasProfile) {
       forgetSignUpPlace();
-      router.replace('/dashboard');
+      // Invited to get a tip, with a page already: they say yes on the invite itself.
+      router.replace(afterCodeWithInvite(result) ?? '/dashboard');
     } else setStep('handle');
   };
 

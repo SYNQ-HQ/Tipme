@@ -107,6 +107,7 @@ export * from './operations/changelog.js';
 export * from './backup/backup.js';
 export * from './operations/message-flags.js';
 export * from './operations/profile-reports.js';
+export * from './operations/tip-invites.js';
 export * from './operations/avatars.js';
 export * from './operations/business-logos.js';
 export * from './operations/giving-access.js';

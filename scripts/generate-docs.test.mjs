@@ -102,6 +102,16 @@ const PUBLIC_REVIEWED = [
   'POST /v1/referrals/forget',
   'POST /v1/referrals/pending',
   'POST /v1/referrals/visit',
+  // Invites to get a tip (28 Dec 2026): signed in or not, 404 while `tip_invites` is off, all
+  // rate-limited per address (as a keyed hash). An invite's unguessable code, or the secret the
+  // maker's browser holds, is the key; the writes are CSRF-guarded.
+  'GET /v1/tip-invites',
+  'POST /v1/tip-invites',
+  'POST /v1/tip-invites/join',
+  'POST /v1/tip-invites/open',
+  'POST /v1/tip-invites/report',
+  'POST /v1/tip-invites/{id}/cancel',
+  'POST /v1/tip-invites/{id}/email',
   // Public API test mode (step 2): the pretend pay page for test checkouts. Test tables only, 404
   // while developer_test_mode is off, rate-limited per address; the 24-character id is the key.
   'GET /v1/test-checkouts/{id}',

@@ -6,6 +6,7 @@ import { PubFrame } from '@/components/pub/pub-frame';
 import { UnavailablePoster } from '@/components/public-poster/lost-poster';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
+import { getTipInvitesOn } from '@/lib/tip-invites/switch-api';
 
 /**
  * A person's page that isn't available. The poster screen (the public pages board's E1.3) while the
@@ -27,7 +28,7 @@ export default async function ProfileUnavailable() {
         }
       >
         <Suspense>
-          <NotOpen />
+          <NotOpen invites={await getTipInvitesOn()} />
         </Suspense>
       </PubFrame>
     );

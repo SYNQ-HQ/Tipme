@@ -97,6 +97,8 @@ export const FEATURE_SWITCHES = [
   // Deleting old data (owner, 27 Dec 2026). Off everywhere until a lawyer has answered.
   'delete_closed_notes',
   'delete_expired_records',
+  // Inviting someone who isn't on TipMe to get a tip (owner, 28 Dec 2026). Off everywhere.
+  'tip_invites',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -108,7 +110,7 @@ export interface FeatureSwitchEntry {
   money: boolean;
   /**
    * Moves no money, but a change is that same serious action, because everyone sees it at once
-   * (public_redesign), it mails people by itself (getting_started_emails), or it deletes for good
+   * (public_redesign, tip_invites), it mails people by itself (getting_started_emails), or it deletes for good
    * (delete_closed_notes, delete_expired_records). Never set with `money`, which already asks. Turning off: see `closesAlone`.
    */
   secondPerson?: true;
@@ -495,6 +497,18 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     label: 'Delete records when their time is up',
     description:
       'Each night, two things. Five years after a person closes their account, their bank details and identity checks are deleted. Six years after the tax year a payment belongs to, supporters’ names and our payment partner’s references are removed from it. Amounts, dates and results stay. Deleting can’t be undone. Wait for the lawyer’s answer before turning this on.',
+    money: false,
+    secondPerson: true,
+    closesAlone: true,
+    default: false,
+    env: null,
+  },
+  tip_invites: {
+    label: 'Invites to get a tip',
+    description:
+      'Anyone can make a link that asks one person who isn’t on TipMe to make a page, so they can tip them. No money is taken or held: the supporter tips from the person’s page once it is ready, as today. The links to it show at an address nobody has and on a tip’s receipt, on the redesigned public pages. Someone without an account may ask for one email when the page is ready. Off, nothing shows, and invites already sent say invites are closed.',
+    // Anyone can use it and it sends one email people asked for, so turning it on takes a second
+    // person; off is one person's.
     money: false,
     secondPerson: true,
     closesAlone: true,

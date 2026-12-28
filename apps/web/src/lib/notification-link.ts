@@ -5,6 +5,10 @@ import {
   REFERRAL_NOTICE_COPY,
   REFERRAL_NOTIFICATION_KINDS,
 } from '@tipme/contracts/copy';
+import {
+  notificationKindIsTipInvite,
+  TIP_INVITE_NOTICE,
+} from '@tipme/contracts/tip-invite';
 
 const REFERRAL_KINDS: readonly string[] = REFERRAL_NOTIFICATION_KINDS;
 
@@ -24,6 +28,9 @@ export function notificationLink(
       href: '/dashboard/referrals',
       label: REFERRAL_NOTICE_COPY.seeReferrals,
     };
+  // Someone they invited has a page now: their invites, where the tip starts.
+  if (notificationKindIsTipInvite(kind))
+    return { href: '/invite', label: TIP_INVITE_NOTICE.see };
   switch (kind) {
     // A business invitation is answered on the Work page.
     case 'business_invitation':

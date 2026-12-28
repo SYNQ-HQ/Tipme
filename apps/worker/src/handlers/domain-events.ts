@@ -4,6 +4,8 @@ import {
   PAYOUT_DESTINATION_REJECTED_EVENT,
   REFERRAL_CHECK_EVENT,
   SERIOUS_ACTION_WORDS,
+  TIP_INVITE_CHECK_EVENT,
+  TIP_INVITE_READY_EVENT,
 } from '@tipme/contracts';
 import type { Database, MailSealing } from '@tipme/database';
 import {
@@ -14,6 +16,7 @@ import {
   notifyTipSucceeded,
   openIssueFromEvent,
   recordServerEvent,
+  tellReadyTipInvites,
   type ReferralScope,
 } from '@tipme/database';
 import type { Logger } from '@tipme/observability';
@@ -55,6 +58,10 @@ export const DOMAIN_EVENT_NAMES: ReadonlySet<string> = new Set([
   PAYOUT_DESTINATION_REJECTED_EVENT,
   // Referrals (owner, 18 Dec 2026): a page live, a business verified, a refund or dispute landed.
   REFERRAL_CHECK_EVENT,
+  // Invites to get a tip (28 Dec 2026): a page went live that someone waits for; and one is ready,
+  // which is only a live signal.
+  TIP_INVITE_CHECK_EVENT,
+  TIP_INVITE_READY_EVENT,
 ]);
 
 const UUID = /^[0-9a-f-]{36}$/;
@@ -156,6 +163,38 @@ async function moveReferralsNow(
   }
 }
 
+/** The `tip_invites` switch and the teller; the worker passes the switch. */
+export interface TipInviteTeller {
+  on: () => Promise<boolean>;
+  tell?: typeof tellReadyTipInvites;
+}
+
+/** Tells whoever invited this page's owner. Never fails the job: the 15-minute sweep tries again. */
+async function tellTipInvitesNow(
+  data: unknown,
+  deps: {
+    db: Database;
+    logger: Logger;
+    sealing: MailSealing;
+    tipInvites?: TipInviteTeller;
+  },
+): Promise<void> {
+  const { profileId } = (data ?? {}) as Record<string, unknown>;
+  if (typeof profileId !== 'string' || !UUID.test(profileId)) return;
+  try {
+    if (!deps.tipInvites || !(await deps.tipInvites.on())) return;
+    await (deps.tipInvites.tell ?? tellReadyTipInvites)(deps.db, deps.sealing, {
+      profileId,
+      now: new Date(),
+    });
+  } catch (error) {
+    deps.logger.warn({
+      event: 'tip_invites.instant_failed',
+      error: error instanceof Error ? error.name : 'unknown',
+    });
+  }
+}
+
 /**
  * A verified tip notifies its recipient (in-app, and by email when verified); repeats of the same
  * event are no-ops. Every other event is acknowledged in the logs by name only (payloads stay out
@@ -178,12 +217,18 @@ export async function handleDomainEvent(
     postStaffAlert?: PostStaffAlert;
     /** Referrals' instant stages (owner, 18 Dec 2026). */
     referrals?: ReferralMover;
+    /** Invites to get a tip (28 Dec 2026). */
+    tipInvites?: TipInviteTeller;
   },
 ): Promise<'logged' | 'notified' | 'duplicate' | 'skipped' | 'issue_opened'> {
   deps.logger.info({ event: 'domain_event.received', name });
   if (name === REFERRAL_CHECK_EVENT) {
     const scope = referralScopeOf(data);
     if (scope) await moveReferralsNow(scope, deps);
+    return 'logged';
+  }
+  if (name === TIP_INVITE_CHECK_EVENT) {
+    await tellTipInvitesNow(data, deps);
     return 'logged';
   }
   // Alerts that need a person become issues in the admin inbox, once per alert (PR-009).

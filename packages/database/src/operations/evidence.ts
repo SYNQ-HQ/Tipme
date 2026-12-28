@@ -16,6 +16,7 @@ import {
 } from '../schema.js';
 import { maskEmail } from './email.js';
 import { pageReportCounts } from './profile-reports.js';
+import { reportedTipInvite, tipInviteNames } from './tip-invites.js';
 import { supportRequestBody } from './support.js';
 import { guarded } from './errors.js';
 import { issueById, relatedOpenIssues, withdrawalHoldPins } from './issues.js';
@@ -206,6 +207,11 @@ export function issueEvidence(
             ),
           }
         : {}),
+      ...(issue.kind === 'invite_reported' && issue.subject.inviteId
+        ? {
+            invite: await reportedTipInvite(db, issue.subject.inviteId),
+          }
+        : {}),
       person: user
         ? {
             userId: user.id,
@@ -246,6 +252,7 @@ export function issueEvidence(
           Boolean(tip?.label) && issue.kind !== 'business_note_reported',
         phone: Boolean(user?.phoneE164),
         email: Boolean(user?.email),
+        inviteNames: issue.kind === 'invite_reported',
       },
     };
   });
@@ -260,6 +267,7 @@ export function revealPrivate(
   supporterLabel?: string;
   phone?: string;
   email?: string;
+  inviteNames?: { supporterName: string; recipientName: string };
 } | null> {
   return guarded(async () => {
     const issue = await issueById(db, issueId);
@@ -269,6 +277,7 @@ export function revealPrivate(
       supporterLabel?: string;
       phone?: string;
       email?: string;
+      inviteNames?: { supporterName: string; recipientName: string };
     } = {};
     if (issue.subject.tipId && issue.kind !== 'business_note_reported') {
       const [tip] = await db
@@ -286,6 +295,10 @@ export function revealPrivate(
     if (issue.kind === 'support_request') {
       const body = await supportRequestBody(db, issue.id);
       if (body) out.message = body;
+    }
+    if (issue.kind === 'invite_reported' && issue.subject.inviteId) {
+      const names = await tipInviteNames(db, issue.subject.inviteId);
+      if (names) out.inviteNames = names;
     }
     let userId = issue.subject.userId;
     if (!userId && issue.subject.profileId) {

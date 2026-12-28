@@ -250,6 +250,8 @@ export const ISSUE_KINDS = [
   'pending_recovery',
   'message_reported',
   'profile_reported',
+  // Invites to get a tip (28 Dec 2026): the person who opened one said they don't know who sent it.
+  'invite_reported',
   'account_takeover_reported',
   'reserve_empty',
   'provider_key_refused',
@@ -400,6 +402,8 @@ export interface OpsIssueSubject {
   refundedMinor?: string;
   /** A fee the paid refund itself carried, in minor units (decimal string): TipMe's expense. */
   refundFeeMinor?: string;
+  /** The invite an `invite_reported` is about; `profileId` is its supporter's page, when they have one. */
+  inviteId?: string;
   /** Public API step 9: the app whose App earnings a `balance_below_zero` is about. */
   oauthAppId?: string;
   /** Public API step 3: the developer key (`key_…`, never the key itself) a `developer_key_paused` is about. */
@@ -540,6 +544,11 @@ export interface OpsIssueEvidence {
   } | null;
   /** Visitors' reports of this page since the issue opened (PR-013), counts by reason only. */
   pageReports?: { reason: ProfileReportReason; count: number }[];
+  /**
+   * An `invite_reported`: the amount it named, when it was made, and whether by an account. Null once it
+   * was deleted. The two names are private: read by Reveal.
+   */
+  invite?: { amountMinor: string; createdAt: string; signedIn: boolean } | null;
   person: {
     userId: string;
     phoneHint: string | null;
@@ -573,6 +582,8 @@ export interface OpsIssueEvidence {
     supporterLabel: boolean;
     phone: boolean;
     email: boolean;
+    /** The two names on a reported invite. Optional for the copy of the web that deploys first. */
+    inviteNames?: boolean;
   };
 }
 
@@ -582,6 +593,7 @@ export interface OpsPrivateDetails {
   supporterLabel?: string;
   phone?: string;
   email?: string;
+  inviteNames?: { supporterName: string; recipientName: string };
 }
 
 export const opsNoteSchema = z

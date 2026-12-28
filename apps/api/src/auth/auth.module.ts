@@ -7,6 +7,7 @@ import { RecoveryController } from './recovery.controller.js';
 import { CsrfGuard } from './csrf.guard.js';
 import { SessionGuard } from './session.guard.js';
 import { SignInCheck } from './sign-in-check.js';
+import { TipInviteBrowser } from '../tip-invites/tip-invite-browser.service.js';
 import { SignInCodeSpikes } from './sign-in-code-spikes.js';
 
 @Module({
@@ -18,6 +19,7 @@ import { SignInCodeSpikes } from './sign-in-code-spikes.js';
     RateLimitGuard,
     SignInCheck,
     SignInCodeSpikes,
+    TipInviteBrowser,
   ],
   exports: [SessionGuard, CsrfGuard],
 })

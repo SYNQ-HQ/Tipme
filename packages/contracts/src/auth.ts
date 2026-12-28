@@ -56,6 +56,12 @@ export interface SignInVerified {
    * unless the business_signup switch is on: a login with no page then lands on its business, not /sign-up.
    */
   managesBusiness: boolean;
+  /**
+   * An invite to get a tip this browser came to sign in with. `joined`: it is now this account's.
+   * Otherwise the account has a page already, and is asked on the invite itself. Absent when there was
+   * none, or it can't be used any more.
+   */
+  tipInvite?: { code: string; joined: boolean };
 }
 
 export interface SessionView {
