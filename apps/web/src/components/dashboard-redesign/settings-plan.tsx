@@ -200,12 +200,16 @@ export function SettingsPlan({ plan }: { plan: Plan }) {
           <p className="dr-lead">
             {plan.renewOn
               ? 'Turn off auto-renew, and that’s it.'
-              : 'There’s nothing to do.'}
+              : plan.inStore?.renews
+                ? 'Cancel it in your phone’s app store, and that’s it.'
+                : 'There’s nothing to do.'}
           </p>
           <p className="dr-soft">
-            {plan.grace
-              ? `Your month ended on ${dateOf(month.endsAt)}. If you don’t pay by ${dateOf(month.graceEndsAt)}, your page moves to Free by itself.`
-              : `You’ve paid until ${dateOf((pro.next ?? month).endsAt)}. You keep all of Pro until then. After that you have ${PRO_GRACE_DAYS} more days to pay before your page moves to Free by itself. It can’t end sooner, so you never lose days you paid for.`}
+            {plan.inStore
+              ? `You keep all of Pro until ${dateOf(plan.inStore.paidUntil)}, the day you’ve paid for. Then your page moves to Free by itself.`
+              : plan.grace
+                ? `Your month ended on ${dateOf(month.endsAt)}. If you don’t pay by ${dateOf(month.graceEndsAt)}, your page moves to Free by itself.`
+                : `You’ve paid until ${dateOf((pro.next ?? month).endsAt)}. You keep all of Pro until then. After that you have ${PRO_GRACE_DAYS} more days to pay before your page moves to Free by itself. It can’t end sooner, so you never lose days you paid for.`}
           </p>
           <h3 className="dr-seth">What changes on that day</h3>
           <dl className="dr-pairs">

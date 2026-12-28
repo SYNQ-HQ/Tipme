@@ -7,6 +7,7 @@ import type {
 } from '@tipme/contracts';
 import { proPrice } from './api-client';
 import { naira } from './money';
+import { paidInStore } from './pro-store';
 import { newUuid } from './random-id';
 import { apiFetch } from './session-client';
 
@@ -87,6 +88,8 @@ export type StartResult =
 const REFUSALS: Record<string, string> = {
   PRO_ALREADY_RENEWED:
     'Your next month is already paid. You can pay for another once it starts.',
+  PRO_PAID_IN_STORE:
+    'Your Pro is already paid through your phone’s app store. Nothing was taken.',
   // Only when it can't be continued from here: gone meanwhile, or it renews and this person hasn't said yes.
   PRO_PURCHASE_OPEN:
     'A payment is already open. Check it on this page before you pay.',
@@ -332,9 +335,12 @@ async function whatBecameOf(
 export const turnOffAutoRenew = () =>
   apiFetch<ProAutoRenew>('/v1/me/pro/auto-renew/off', { method: 'POST' });
 
-/** Grace: the paid month has ended and the three days to pay have not. */
+/**
+ * Grace: the paid month has ended and the three days to pay have not. Never for a month the phone's
+ * store sold: there is nothing to pay here (lib/pro-store.ts says what the store is doing).
+ */
 export function inGrace(current: MyPro['current'], now = Date.now()): boolean {
-  if (!current) return false;
+  if (!current || paidInStore(current)) return false;
   return (
     Date.parse(current.endsAt) <= now && now < Date.parse(current.graceEndsAt)
   );

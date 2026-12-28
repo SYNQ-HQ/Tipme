@@ -10,6 +10,7 @@ import {
   type CloseAccountMoney,
 } from '@/lib/poster-settings';
 import { apiDownload, apiFetch } from '@/lib/session-client';
+import { useStoreCharging } from '@/lib/use-store-charging';
 import { Bone, Money } from './parts';
 import { Field, Main, Quiet, SetSheet } from './settings-parts';
 
@@ -121,6 +122,7 @@ function Close({ onClose }: { onClose: () => void }) {
   const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
   const { confirm, setConfirm, error, remove } = useCloseAccount(words);
+  const charging = useStoreCharging();
   useEffect(() => {
     let current = true;
     void apiFetch<DashboardSummary>('/v1/me/dashboard').then((result) => {
@@ -186,6 +188,7 @@ function Close({ onClose }: { onClose: () => void }) {
       ) : (
         <form onSubmit={(event) => void submit(event)} noValidate>
           <p className="dr-soft">{words.body}</p>
+          {charging && <p className="dr-lead">{charging}</p>}
           <Field
             label={words.label}
             autoComplete="off"
