@@ -78,6 +78,7 @@ const messages: Record<ApiErrorCode, string> = {
   GIVING_NOT_TAKING_GIFTS: GIVING_COPY.errors.notTakingGifts,
   // The live payments hold: the general "opens soon" words, never the organisation's state.
   GIVING_NOT_OPEN: `${GIVING_COPY.page.giveNotOpen} Nothing was charged.`,
+  GIFT_NOT_PAYABLE: 'This gift can no longer be paid.',
   GIVING_AMOUNT_TOO_SMALL: GIVING_COPY.errors.amountTooSmall(
     wholeNgn(CURRENT_FEE_POLICY.minTipMinor),
   ),
@@ -848,6 +849,7 @@ const operationErrors: Partial<
     fields: ['totalMinor'],
   },
   GIFT_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
+  GIFT_NOT_PAYABLE: { status: 409, code: 'GIFT_NOT_PAYABLE' },
   ALREADY_A_MEMBER: { status: 409, code: 'ALREADY_A_MEMBER' },
   BUSINESS_LAST_OWNER: { status: 409, code: 'BUSINESS_LAST_OWNER' },
   INVITATIONS_BLOCKED: { status: 409, code: 'INVITATIONS_BLOCKED' },

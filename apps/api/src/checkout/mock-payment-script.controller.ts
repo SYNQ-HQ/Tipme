@@ -14,7 +14,11 @@ import {
   Res,
 } from '@nestjs/common';
 import type { ApiDataResponse } from '@tipme/contracts';
-import { findCheckoutByReference, OperationError } from '@tipme/database';
+import {
+  findCheckoutByReference,
+  findGiftByReference,
+  OperationError,
+} from '@tipme/database';
 import type { Logger } from '@tipme/observability';
 import {
   MOCK_CARDS,
@@ -32,7 +36,11 @@ import {
   mockPaymentScript,
   MOCK_FRAME_PARTS,
 } from './mock-payment-script.js';
-import { mockWebhookUrl, settleMockTip } from './mock-settlement.js';
+import {
+  mockWebhookUrl,
+  settleMockGift,
+  settleMockTip,
+} from './mock-settlement.js';
 import { PAYMENT_PROVIDER_TOKEN } from './payment-provider.provider.js';
 
 const secret = z.string().regex(/^mock_secret_pretend_[0-9a-f]{32}$/);
@@ -227,6 +235,24 @@ export class MockPaymentScriptController implements OnApplicationShutdown {
     method: 'NGN_CARD' | 'NGN_BANK_TRANSFER',
     webhookUrl: string,
   ): Promise<void> {
+    // A gift TipMe collects is opened the same way (own_checkout_gifts).
+    const gift = await findGiftByReference(this.database.db, {
+      provider: 'mock',
+      providerReference: reference,
+    });
+    if (gift) {
+      if (gift.status !== 'pending')
+        throw new OperationError('GIFT_NOT_PAYABLE');
+      return settleMockGift({
+        provider: this.provider,
+        reference,
+        gift,
+        method: method === 'NGN_CARD' ? 'card' : 'bank_transfer',
+        outcome: 'succeed',
+        webhookUrl,
+        secret: this.config.MOCK_PROVIDER_WEBHOOK_SECRET ?? '',
+      });
+    }
     const checkout = await findCheckoutByReference(
       this.database.db,
       'mock',

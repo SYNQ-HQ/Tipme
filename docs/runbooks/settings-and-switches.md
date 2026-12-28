@@ -216,6 +216,35 @@ Off, new tips open the partner's page as before. A payment already opened on our
 tip that had not opened its payment yet gets the partner's page. The live payments hold still closes new
 payments, the ones not opened yet included. Design: `docs/superpowers/specs/2026-12-22-own-checkout-design.md`.
 
+#### Paying a gift on TipMe's own page (28 Dec 2026)
+
+`own_checkout_gifts` (money, off by default, no variable) does the same for a gift: the giver goes to
+`/give/pay/<gift>` on TipMe instead of the payment partner's page. Only gifts TipMe collects use it. A gift paid
+straight to an organisation's own partner account keeps the partner's page, switch on or off. It is apart from
+`own_checkout`: tips and gifts go on and off separately. **Turn it on in production only after `own_checkout` is on and
+settled there** (owner, 28 Dec 2026).
+
+The payment is opened when that page asks for it, not when the gift is made. Everything that can refuse a new gift is
+checked again at that moment: the live payments hold, Giving itself, the organisation (paused, closed or not taking
+gifts), the branch and purpose, the amount limits, and the gift's 30 minutes. A gift has one payment: the first page it
+was opened for, ours or the partner's, is the one it keeps. A gift nobody opened becomes "not paid" after 30 minutes as
+before; one opened here has 30 minutes from when it was opened.
+
+The page is always drawn in the redesigned look, whatever `public_redesign` says: no other look was drawn. The email
+typed for the receipt is already in the field: it stays in the giver's own browser tab and goes from there to the
+partner. No TipMe request, table or log has it beside the payment.
+
+Turning it on, and off, takes two people, as for `own_checkout`. **Check it on staging first**, on an organisation TipMe
+collects for: go through the same steps as for tips (card, code, declined, transfer, reload during a transfer, Back,
+blocked script, switch off in the middle), starting from the organisation's page and ending on the gift's receipt. Then:
+
+1. **Gift with an email for the receipt.** It is already in the payment page's field, and the receipt email still arrives.
+2. **Hold.** Start a gift, turn the live payments hold on, then open its payment page: "Gifts can’t be taken right now".
+3. **An organisation on its own account.** Its gifts still open the partner's page.
+
+To stop new payments at once with one person, use the live payments hold. Off, new gifts open the partner's page; a
+gift already open on our page finishes there, and one not opened yet gets the partner's page.
+
 #### Redesigned dashboard (24 Dec 2026)
 
 `dashboard_redesign` (not money, off by default, no variable) draws the redesigned version of each dashboard screen

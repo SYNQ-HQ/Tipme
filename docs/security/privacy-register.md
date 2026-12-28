@@ -31,7 +31,9 @@ Notes.
   may go through our payment partner's own checks, in which case TipMe may hold few or no documents. The entry is true
   either way: it applies only to documents TipMe itself holds.
 - **No giving profile across gifts.** Nothing links two gifts by email, device or name. The receipt email is not used for
-  anything but the receipt.
+  anything but the receipt. While `own_checkout_gifts` is on, the giver's own browser tab also puts it in the payment
+  page's email field, where they can change it; pressing Pay sends what is there to our payment partner, from the browser.
+  TipMe stores and logs nothing more, and the tab forgets it then.
 - **The gift limiter.** Starting a gift counts the giver's device key (`x-tipme-device`, a random id the give page keeps
   for its browser tab) and network address against a per-minute limit in Redis. The counters expire after 60 seconds and
   are never stored with the gift, so they link nothing beyond that minute.

@@ -36,6 +36,7 @@ import {
   type GiveProblems,
   type GiveTrouble,
 } from '@/lib/giving/give-one';
+import { emailUse } from '@/lib/giving/gift-pay';
 import { startGiftAndLeave } from '@/lib/giving/start-gift';
 import { newUuid } from '@/lib/random-id';
 import { PubButton, PubNote } from './pub-parts';
@@ -620,7 +621,11 @@ function TheForm({
           <div className="pub-opt">
             <Tick
               label={`${name} can see my email`}
-              small="Otherwise we use it only to send your receipt."
+              small={
+                page.organisation.ownPage
+                  ? emailUse(true)
+                  : 'Otherwise we use it only to send your receipt.'
+              }
               checked={draft.shareContact}
               disabled={giving}
               onChange={(on) => edit({ shareContact: on }, 'email')}
@@ -680,7 +685,11 @@ function TheForm({
             aria-describedby={trouble ? `${id}-trouble` : undefined}
           >
             {giving ? (
-              'Opening our payment partner'
+              page.organisation.ownPage ? (
+                'Starting your gift'
+              ) : (
+                'Opening our payment partner'
+              )
             ) : amountMinor !== null ? (
               <span>
                 {trouble?.next === 'again' ? 'Try again · ' : 'Give '}

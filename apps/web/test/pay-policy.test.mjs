@@ -88,6 +88,37 @@ test('its calls: this tip’s payment and status, and how the creator’s page l
   ]);
 });
 
+test('a gift’s payment page is one too, with only that gift’s calls and its organisation’s look', () => {
+  const path = `/give/pay/${ID}`;
+  for (const own of [path, `${path}/`]) assert.equal(isPayPath(own), true, own);
+  for (const other of [
+    '/give/pay',
+    '/give/pay/',
+    `${path}/more`,
+    `/give/grace/${ID}`,
+    `/give/Pay/${ID}`,
+    `/gift/${ID}`,
+  ])
+    assert.equal(isPayPath(other), false, other);
+  const csp = policy({ path });
+  assert.deepEqual(csp.get('connect-src'), [
+    `${API}/v1/gifts/${ID}/payment`,
+    `${API}/v1/gifts/${ID}/receipt`,
+    'tipme.example/api/gift-look/',
+  ]);
+  assert.deepEqual(policy({ path: '/give/pay/a;b' }).get('connect-src'), [
+    'tipme.example/api/gift-look/',
+  ]);
+  // The same script and frames, and the same privacy, as a tip's.
+  assert.deepEqual(csp.get('script-src'), policy().get('script-src'));
+  assert.deepEqual(csp.get('frame-src'), policy().get('frame-src'));
+  const all = headers({ path });
+  for (const key of ['Referrer-Policy', 'X-Robots-Tag', 'Cache-Control'])
+    assert.equal(all.get(key), headers().get(key), key);
+  assert.equal(isQuietPath(path), true);
+  assert.equal(isQuietPath('/give/grace'), false);
+});
+
 test('not indexed, no referrer, never kept', () => {
   const all = headers();
   assert.equal(all.get('Referrer-Policy'), 'no-referrer');
