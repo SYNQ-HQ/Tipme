@@ -57,6 +57,7 @@ test('releaseFlags: each later flag needs business on, and only an explicit true
     businessSignup: false,
     businessOwners: false,
     businessShares: false,
+    developerApi: false,
   };
   assert.deepEqual(releaseFlags(null), off);
   assert.deepEqual(
@@ -85,6 +86,7 @@ test('releaseFlags: each later flag needs business on, and only an explicit true
       businessSignup: false,
       businessOwners: true,
       businessShares: false,
+      developerApi: false,
     },
   );
   assert.equal(
@@ -95,6 +97,16 @@ test('releaseFlags: each later flag needs business on, and only an explicit true
     releaseFlags({ business: false, businessShares: true }).businessShares,
     false,
   );
+});
+
+// The developer API is its own switch: open or not whatever businesses are.
+test('releaseFlags: the developer API follows its own switch', () => {
+  assert.equal(
+    releaseFlags({ business: false, developerApi: true }).developerApi,
+    true,
+  );
+  assert.equal(releaseFlags({ developerApi: 'true' }).developerApi, false);
+  assert.equal(releaseFlags(null).developerApi, false);
 });
 
 test("the flags reader shares the business reader's keeping: a failed read is all off", async () => {

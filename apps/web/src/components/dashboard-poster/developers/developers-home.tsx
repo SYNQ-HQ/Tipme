@@ -211,11 +211,13 @@ function Home({ ctx }: { ctx: DevContext }) {
               docs.usetipme.xyz · Service status at status.usetipme.xyz
             </p>
           </Card>
-          <Card title="Coming later">
-            <p className="dpd-p">
-              Apps that connect to other TipMe accounts come in a later step.
-            </p>
-          </Card>
+          {!overview.oauthApps && (
+            <Card title="Coming later">
+              <p className="dpd-p">
+                Apps that connect to other TipMe accounts come in a later step.
+              </p>
+            </Card>
+          )}
         </div>
       </div>
     </>

@@ -10,13 +10,8 @@ const QRS = [
   { style: 'square-t', r: '-3deg' },
 ] as const;
 
-/** What the home page says Business has (components/landing/business-band.tsx), nothing more. */
-const HAS = [
-  'Branches',
-  'Staff tip pages',
-  'Split tips across staff',
-  'Printed QR codes',
-];
+/** What a business can do today. */
+const HAS = ['Branches', 'Staff tip pages', 'Printed QR codes'];
 
 function Hero({
   title,
