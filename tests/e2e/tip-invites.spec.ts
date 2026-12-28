@@ -30,6 +30,13 @@ const button = (page: Page, name: string | RegExp) =>
 const link = (page: Page, name: string | RegExp) =>
   page.getByRole('link', { name });
 
+/** A process keeps its switches for 15 seconds, and nothing outside the worker says what it holds. */
+let changedAt = 0;
+const workerKnows = () =>
+  expect
+    .poll(() => Date.now() - changedAt, { timeout: 20_000 })
+    .toBeGreaterThan(15_500);
+
 async function setInvites(on: boolean) {
   if (on)
     await sql(
@@ -38,6 +45,7 @@ async function setInvites(on: boolean) {
        ON CONFLICT (key) DO UPDATE SET enabled = true, source = 'staff'`,
     );
   else await sql(`DELETE FROM feature_switches WHERE key = 'tip_invites'`);
+  changedAt = Date.now();
   await expect
     .poll(
       async () => {
@@ -275,6 +283,7 @@ test('made, sent, opened, signed up, ready, tipped @alone', async ({
 
   await theirs.clearCookies({ name: 'tm-redesign' });
   await person.goto('/dashboard/settings');
+  await workerKnows();
   await button(person, 'Make my page live').click();
   await expect(person.getByText('Your page is live')).toBeVisible();
 
