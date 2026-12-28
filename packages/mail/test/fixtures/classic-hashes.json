@@ -500,5 +500,9 @@
   "start_next_tip#previous@settings": "198fcc2531447bce6233f13bdd48ffe7c11aee9e8f6a52b852768ade9f537c7d",
   "start_next_tip#previous@plain": "ecd15d5eec1d7fc25fe7f90bfc3ec52e7f222559500141bfbcf35b1199c0ea08",
   "start_share_page#previous@settings": "445c1485602ae8ee03eb3871d205101078051e6cbb995c6c3c5d1089bf13520b",
-  "start_share_page#previous@plain": "08f9ac1667018542c1ff156657c1ed2223242840bd982cb54564a48bcbf60f5f"
+  "start_share_page#previous@plain": "08f9ac1667018542c1ff156657c1ed2223242840bd982cb54564a48bcbf60f5f",
+  "tip_invite_ready#sample@settings": "402dd84e6e7993e08d3a2b460d296e45501b7aa043c30d4afb81e25fc0c86888",
+  "tip_invite_ready#sample@plain": "d9ce81958736e1758e50ae14c89c7cd812f9deec43241268ec2c81a083744773",
+  "tip_invite_ready#previous@settings": "402dd84e6e7993e08d3a2b460d296e45501b7aa043c30d4afb81e25fc0c86888",
+  "tip_invite_ready#previous@plain": "d9ce81958736e1758e50ae14c89c7cd812f9deec43241268ec2c81a083744773"
 }
