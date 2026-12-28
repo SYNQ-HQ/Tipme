@@ -73,7 +73,8 @@ export function QrControls({
     setLettering,
     downloadSvg,
     label,
-    designs,
+    listed,
+    waiting,
     designsFailed,
     brokenThumbs,
     setBrokenThumbs,
@@ -101,7 +102,7 @@ export function QrControls({
       <NavIcon name="lock" />
     </span>
   );
-  const items = designs ? groupDesigns(designs).flatMap((g) => g.items) : [];
+  const items = groupDesigns(listed).flatMap((g) => g.items);
 
   return (
     <div className="dpq-controls">
@@ -128,7 +129,7 @@ export function QrControls({
       <div className="dpq-field">
         <span className="dpq-lab">
           <span id={`${id}-styles`}>Style</span>
-          {showsProNote(profile.plan, !!designs) && (
+          {showsProNote(profile.plan, items.length > 0) && (
             <span className="dpq-lock">
               <NavIcon name="lock" />
               More styles on Pro
@@ -163,9 +164,10 @@ export function QrControls({
               aria-pressed={viewing === option.id}
               aria-label={styleLabel(option.name, option.locked)}
               title={option.name}
+              disabled={waiting}
               onClick={(e) => press(option.id, option.locked, e.currentTarget)}
             >
-              {brokenThumbs.has(option.id) ? (
+              {waiting || brokenThumbs.has(option.id) ? (
                 <span className="dpq-swatch dpq-swatch-blank" />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element -- a private image from the API

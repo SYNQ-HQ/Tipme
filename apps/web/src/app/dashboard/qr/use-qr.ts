@@ -32,6 +32,7 @@ import { trackOwnPage } from '@/lib/analytics';
 import { hasAvatar } from '@/lib/avatar-source';
 import { apiFetch } from '@/lib/session-client';
 import { fetchArt, useArtImage } from '@/lib/qr-art-client';
+import { waitingDesigns } from '@/lib/qr-groups';
 
 // My QR's state, reads and requests, shared by today's page (qr-studio.tsx) and the poster My QR
 // behind dashboard_poster (plan 2026-12-13-dashboard-qr-fidelity). Moved out of QrStudio as it was:
@@ -105,6 +106,12 @@ export function useQr({
   const [artTries, setArtTries] = useState(0);
   const [designs, setDesigns] = useState<QrArtItem[] | null>(null);
   const [designsFailed, setDesignsFailed] = useState(false);
+  // Until the list arrives each design keeps its place, blank; if it can't be loaded, none do.
+  const waiting = designs === null && !designsFailed;
+  const listed = useMemo(
+    () => designs ?? (waiting ? waitingDesigns(pro) : []),
+    [designs, waiting, pro],
+  );
   // A thumbnail whose picture didn't load is left out, never shown as a broken image (UI audit). The
   // photo mosaic of someone with no photo has none, so it is never asked for.
   const [brokenThumbs, setBrokenThumbs] = useState<ReadonlySet<string>>(
@@ -545,7 +552,8 @@ export function useQr({
     link,
     label,
     pro,
-    designs,
+    listed,
+    waiting,
     designsFailed,
     brokenThumbs,
     setBrokenThumbs,

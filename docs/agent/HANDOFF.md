@@ -7,6 +7,12 @@
 - A control's accessible name holds the words written on it (Tips cards, Earnings bars, Copy link in Campaigns), so voice control can press it.
 - The phone app draft still needs two of these: Home's Business Pro price line, and links into one part of Settings.
 
+# Earlier handoff: My QR holds still while its designs arrive (28 December 2026)
+
+- The names and groups of the QR designs now live in `packages/contracts/src/qr.ts`, so the page can draw every place before the list answers; the API's catalogue reads the same names. A design can be picked only once the list has arrived.
+- If the list can't be loaded, the empty places go and the page says so.
+- `tests/e2e/qr-holds-still.spec.ts` measures what is under the list, before and after, in all three looks.
+
 # Earlier handoff: a daily withdrawal limit for businesses (28 December 2026)
 
 - `business-daily-limit.ts` holds the rule. The quote is already within it; the request checks it again under the business row's lock and answers `BUSINESS_DAILY_LIMIT` (409).
