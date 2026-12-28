@@ -77,7 +77,7 @@ export function ListScreen<T>({
           android && !root ? { paddingBottom: insets.bottom + 32 } : null,
         ]}
       />
-      <Edges bar={root} />
+      <Edges bar={root} clock={root} />
       <Toasts />
     </View>
   );

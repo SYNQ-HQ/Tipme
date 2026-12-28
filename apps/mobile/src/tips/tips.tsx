@@ -293,7 +293,11 @@ const styles = StyleSheet.create({
     borderTopRightRadius: RADIUS.card,
     borderCurve: 'continuous',
   },
-  inCard: { paddingHorizontal: 20 },
+  // The card is drawn in pieces, one a row: they overlap a little, or the ground shows between them.
+  inCard: {
+    marginTop: -1,
+    paddingHorizontal: 20,
+  },
   group: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -306,6 +310,7 @@ const styles = StyleSheet.create({
   cardEnd: {
     padding: 20,
     paddingTop: 12,
+    marginTop: -1,
     borderBottomLeftRadius: RADIUS.card,
     borderBottomRightRadius: RADIUS.card,
     borderCurve: 'continuous',

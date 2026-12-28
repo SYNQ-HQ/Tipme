@@ -134,7 +134,7 @@ export function Screen({
         )}
         {children}
       </KeyboardAwareScrollView>
-      <Edges bar={root === true} />
+      <Edges bar={root === true} clock={root !== false} />
       {foot && (
         <View
           style={[
@@ -151,21 +151,24 @@ export function Screen({
 }
 
 /**
- * The page's top and bottom. Words never run under the clock; and under iOS's glass bar, on the bar's own
- * screens, the page fades into the ground, so the bar's names stay readable over a white card.
+ * The page's top and bottom. Words never run under the clock (on Android a page with a back bar starts below
+ * it, so only the `clock` pages need covering); and under iOS's glass bar, on the bar's own screens, the page
+ * fades into the ground, so the bar's names stay readable over a white card.
  */
-export function Edges({ bar }: { bar: boolean }) {
+export function Edges({ bar, clock }: { bar: boolean; clock: boolean }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   return (
     <>
-      <View
-        style={[
-          styles.clock,
-          { height: insets.top, backgroundColor: t.ground },
-        ]}
-        pointerEvents="none"
-      />
+      {(clock || Platform.OS === 'ios') && (
+        <View
+          style={[
+            styles.clock,
+            { height: insets.top, backgroundColor: t.ground },
+          ]}
+          pointerEvents="none"
+        />
+      )}
       {bar && Platform.OS === 'ios' && (
         <View
           style={[

@@ -27,8 +27,9 @@ export default function Tabs() {
       tintColor={t.ink}
       iconColor={{ default: t.ink, selected: t.ink }}
       labelStyle={tab}
-      // iOS writes a badge in white whatever it is told.
-      badgeBackgroundColor={BRAND.black}
+      // iOS writes a badge in white whatever it is told; Android's bar is black, so there it is the reverse.
+      badgeBackgroundColor={ANDROID ? BRAND.white : BRAND.black}
+      badgeTextColor={BRAND.black}
       // Android's bar is a solid Material one; iOS draws its own glass over the page.
       backgroundColor={ANDROID ? t.card : undefined}
       indicatorColor={ANDROID ? '#7a32f9' : undefined}
