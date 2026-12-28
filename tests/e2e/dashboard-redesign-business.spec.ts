@@ -451,6 +451,74 @@ test('the business’s money is withdrawn with the owner’s PIN; a wrong one is
 });
 
 // Owner, 27 Dec 2026: a changed bank waits a day, and its own row says until when.
+test('over the daily limit the owner takes today’s part, and once it’s used the page says when more can go @mobile', async ({
+  page,
+}, testInfo) => {
+  const { businessId } = await running(page, testInfo);
+  const base = `**/v1/me/businesses/${businessId}`;
+  let leftMinor = '200000000';
+  await page.route(`${base}/balance`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          currency: 'NGN',
+          balanceMinor: '350000000',
+          onTheWayMinor: '0',
+          heldBackMinor: '0',
+          payoutAccount: 'ready',
+        },
+      },
+    }),
+  );
+  await page.route(`${base}/withdrawal-quote`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          state: 'ready',
+          ledgerMinor: '350000000',
+          providerMinor: '350000000',
+          withdrawableMinor: leftMinor,
+          feeMinor: '5000',
+          feePaidBy: 'user',
+          dailyLimit: { limitMinor: '200000000', leftMinor },
+          destination: { bankName: 'Pretend Bank', last4: '0932' },
+          inReview: false,
+        },
+      },
+    }),
+  );
+  await page.goto('/dashboard/business#money');
+  const balance = main(page).getByRole('region', { name: 'Balance' });
+  await expect(balance).toContainText('Ready to withdraw');
+  await expect(balance).toContainText('₦2,000,000');
+  await expect(balance).toContainText(
+    'The business can withdraw up to ₦2,000,000 a day.',
+  );
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+  await balance.getByRole('button', { name: 'Withdraw', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Withdraw', exact: true });
+  await sheet.getByLabel('Amount to withdraw, in naira').fill('3000000');
+  await expect(
+    sheet.getByText(
+      'That’s over today’s limit. You can withdraw up to ₦2,000,000 now.',
+    ),
+  ).toBeVisible();
+  await expectAccessible(page);
+
+  leftMinor = '0';
+  await page.reload();
+  await expect(balance).toContainText('₦3,500,000');
+  await expect(balance).toContainText(
+    'The business has reached its limit of ₦2,000,000 for today.',
+  );
+  await expect(balance.getByRole('button', { name: 'Withdraw' })).toHaveCount(
+    0,
+  );
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+});
+
 test('a changed bank says when withdrawals to it start @mobile', async ({
   page,
 }, testInfo) => {

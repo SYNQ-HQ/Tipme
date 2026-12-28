@@ -922,6 +922,9 @@ refused. Reading needs no fresh code.
   with no wait (the first gifts an organisation receives arrive with no wait; 0 turns it off); and the release
   wait (0 to 168 hours, halved for each clean gift day). Defaults with no row: daily ₦2,000,000, first
   withdrawal ₦500,000, allowance ₦200,000, wait 24 hours.
+- **A business's daily withdrawal limit** (28 Dec 2026) is ₦2,000,000 per Lagos day, in code
+  (`BUSINESS_DAILY_LIMIT_MINOR`), not a setting. Staff give one business a higher limit from its page under
+  Businesses (`business.daily_limit`, `admin-roles.md`). No switch.
 - **Money panel** (`GET /v1/ops/giving/organisations/:id/money`, `giving.manage`). Read-only: the fee in force,
   each partner account apart (kind, status, last six of the reference, balance read from the partner, or
   "couldn't be read"), the bank (name, last four, name-check state), what TipMe holds for the organisation

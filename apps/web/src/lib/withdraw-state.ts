@@ -657,6 +657,8 @@ const SHOWN_BY_PAGE: ReadonlySet<string> = new Set([
   'PAYOUT_SETUP_NEEDED',
   'PAYOUT_DESTINATION_NEEDED',
   'PAYOUT_PROVIDER_UNAVAILABLE',
+  // A business's daily limit (28 Dec 2026): the page, read again, says what is left of it.
+  'BUSINESS_DAILY_LIMIT',
 ]);
 
 /**

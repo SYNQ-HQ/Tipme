@@ -109,6 +109,12 @@ Read the latest report:
 
 It prints `Restore drill PASSED` or the list of problems, then drops the scratch database. Set `BACKUP_FILE=/backups/<file>` to drill a specific backup.
 
+Record each one here:
+
+| Date        | Server  | Backup                                         | Result | By    |
+| ----------- | ------- | ---------------------------------------------- | ------ | ----- |
+| 28 Dec 2026 | staging | `tipme-20261228T131353Z-511504e4d3ad.dump.enc` | PASSED | owner |
+
 ## The point-in-time recovery drill (monthly, and before release day)
 
 ```sh

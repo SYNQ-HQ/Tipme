@@ -14,11 +14,13 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import {
+  opsBusinessDailyLimitSchema,
   opsBusinessListQuerySchema,
   opsReasonSchema,
   type ApiDataResponse,
   type OpsActedAlone,
   type OpsBusinessContact,
+  type OpsBusinessDailyLimitRequest,
   type OpsBusinessDetail,
   type OpsBusinessListQuery,
   type OpsBusinessRow,
@@ -28,6 +30,7 @@ import {
 } from '@tipme/contracts';
 import {
   listOpsBusinesses,
+  BUSINESS_DAILY_LIMIT_ACTION,
   BUSINESS_BANK_NAME_APPROVE_ACTION,
   opsBusinessDetail,
   refuseBusinessBankNameReview,
@@ -65,7 +68,8 @@ const businessIdOf = (value: string) => {
  * TipMe for businesses, lane B2: staff look businesses up with contacts masked, reveal a contact
  * with a reason (`private.view`), suspend and restore (`businesses.manage`, a reason, audited), and
  * verify one as a serious action (`business.verify`). Every change refreshes the public `/b/` pages.
- * Removing an owner is a serious action too (`business.owner_remove`).
+ * Removing an owner is a serious action too (`business.owner_remove`), and so is raising one
+ * business's daily withdrawal limit (`business.daily_limit`).
  *
  * A business's rows in the Bank names queue (listed by You collect's own route) are decided here, on
  * `bank_names.review` with a fresh code and a reason. Approving lets its withdrawals start, so it is a
@@ -280,6 +284,46 @@ export class OpsBusinessesController {
     );
     if ('pending' in answer) return { data: answer.pending };
     this.revalidator.revalidateBusiness(answer.result.revalidateBusiness);
+    signalBusiness(this.database.db, this.publishLive, { businessId });
+    return {
+      data: {
+        ...(await opsBusinessDetail(this.database.db, businessId)),
+        ...(answer.result.actedAlone ? { actedAlone: true as const } : {}),
+      },
+    };
+  }
+
+  /**
+   * One business's daily withdrawal limit (owner, 28 Dec 2026): a higher one, or null for
+   * everyone's. A serious action: a reason, a fresh code and a second person (202 while it waits).
+   */
+  @Post(':id/daily-limit')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('businesses.manage')
+  async dailyLimit(
+    @CurrentOps() ops: OpsContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(opsBusinessDailyLimitSchema))
+    body: OpsBusinessDailyLimitRequest,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<
+    ApiDataResponse<(OpsBusinessDetail & OpsActedAlone) | OpsSeriousPending>
+  > {
+    const businessId = businessIdOf(id);
+    const answer = pendingOr<object>(
+      await requestSeriousAction(this.database.db, {
+        name: BUSINESS_DAILY_LIMIT_ACTION,
+        payload: { businessId, dailyLimitMinor: body.dailyLimitMinor },
+        actorId: ops.userId,
+        grantId: ops.grantId,
+        reason: body.reason,
+        services: this.services,
+      }),
+      response,
+    );
+    if ('pending' in answer) return { data: answer.pending };
     signalBusiness(this.database.db, this.publishLive, { businessId });
     return {
       data: {

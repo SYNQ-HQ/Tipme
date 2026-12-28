@@ -6,6 +6,10 @@ import type {
   OpsBusinessListQuery,
   OpsBusinessRow,
 } from '@tipme/contracts';
+import {
+  BUSINESS_DAILY_LIMIT_MAX_MINOR,
+  BUSINESS_DAILY_LIMIT_MINOR,
+} from '@tipme/domain';
 import { and, asc, eq, gt, inArray, isNull, max, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
@@ -25,6 +29,7 @@ import { maskEmail } from './email-address.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { resolveIssue } from './issues.js';
+import { businessDailyLimitOf } from './business-daily-limit.js';
 import { businessUsage } from './business-limits.js';
 import { mailOwnerChange } from './business-owner-mail.js';
 import { cancelOwnerInvitationsBy } from './business-owner-seat.js';
@@ -149,6 +154,7 @@ export function opsBusinessDetail(
       .where(eq(businesses.id, id));
     const now = new Date();
     const usage = await businessUsage(db, id, now);
+    const limit = await businessDailyLimitOf(db, id);
     const [paid] = await db
       .select({ until: max(proPeriods.endsAt) })
       .from(proPeriods)
@@ -173,6 +179,12 @@ export function opsBusinessDetail(
       ...(row.suspended_reason
         ? { suspendedReason: row.suspended_reason }
         : {}),
+      withdrawalLimit: {
+        dailyMinor: String(limit.limitMinor),
+        usualMinor: String(BUSINESS_DAILY_LIMIT_MINOR),
+        mostMinor: String(BUSINESS_DAILY_LIMIT_MAX_MINOR),
+        own: limit.own,
+      },
       hasLogo: Boolean(logo?.logoPath),
     };
   });
