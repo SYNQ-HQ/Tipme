@@ -12,7 +12,6 @@ import { PRO } from '@/lib/dashboard-nav';
 import { developerHref } from '@/lib/developers/developer-paths';
 import { useDeveloperOpen } from '@/lib/developers/use-developer-open';
 import { printHref, qrFileName } from '@/lib/poster-qr';
-import { TopRow } from '~/shell/top';
 import { Icon } from '~/ui/icon';
 import { Columns, Panel, Row, Stack } from '~/ui/parts';
 import { Button } from '~/ui/press';
@@ -177,8 +176,10 @@ function Whole({ start }: { start: string }) {
   );
   return (
     <>
-      <Screen root top={<TopRow />} scrollRef={pin.scroll}>
-        <View onLayout={pin.pageAt}>
+      <Screen
+        root
+        scrollRef={pin.scroll}
+        top={
           <Txt
             ref={heading}
             kind="title"
@@ -188,6 +189,9 @@ function Whole({ start }: { start: string }) {
           >
             My QR
           </Txt>
+        }
+      >
+        <View onLayout={pin.pageAt}>
           {wide ? (
             <Columns>
               {options}

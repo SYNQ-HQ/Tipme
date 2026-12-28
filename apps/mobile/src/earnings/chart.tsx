@@ -60,7 +60,13 @@ export function Chart({
               maxFontSizeMultiplier={1.3}
               color={best ? t.cardInk : t.cardQuiet}
               // With some names left out, the rest may run under their neighbours' bars.
-              style={every > 1 && !wide ? styles.long : styles.short}
+              style={
+                every === 1 || wide
+                  ? styles.short
+                  : index === bars.length - 1
+                    ? styles.last
+                    : styles.long
+              }
             >
               {named(index) ? bar.label : ''}
             </Txt>
@@ -82,5 +88,7 @@ const styles = StyleSheet.create({
   column: { flex: 1, alignItems: 'center', gap: 7 },
   bar: { alignSelf: 'stretch', borderRadius: 7, borderCurve: 'continuous' },
   long: { width: 72 },
+  // The last one ends with its bar, inside the card.
+  last: { width: 72, alignSelf: 'flex-end', textAlign: 'right' },
   short: { alignSelf: 'stretch' },
 });

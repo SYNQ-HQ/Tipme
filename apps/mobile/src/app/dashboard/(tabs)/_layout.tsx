@@ -3,6 +3,8 @@ import { useShell } from '~/shell/session';
 import { BRAND, useTheme } from '~/ui/theme';
 import { FONT } from '~/ui/type';
 
+const ANDROID = process.env.EXPO_OS === 'android';
+
 /**
  * The bottom bar: the phone's own, so it is Liquid Glass on iOS 26 (and tucks away as the page scrolls), a
  * frosted bar before that, and Material's on Android. It never slides between pages: they are equals.
@@ -16,9 +18,9 @@ export default function Tabs() {
     default: { fontFamily: FONT[700], fontSize: 11 },
     selected: { fontFamily: FONT[700], fontSize: 11 },
   };
-  const badge = (on: boolean) => (
-    <NativeTabs.Trigger.Badge hidden={!on}>!</NativeTabs.Trigger.Badge>
-  );
+  // Left out, not `hidden`: a hidden badge with words in it still shows.
+  const badge = (on: boolean) =>
+    on && <NativeTabs.Trigger.Badge>!</NativeTabs.Trigger.Badge>;
   return (
     <NativeTabs
       minimizeBehavior="onScrollDown"
@@ -28,8 +30,8 @@ export default function Tabs() {
       // iOS writes a badge in white whatever it is told.
       badgeBackgroundColor={BRAND.black}
       // Android's bar is a solid Material one; iOS draws its own glass over the page.
-      backgroundColor={process.env.EXPO_OS === 'android' ? t.card : undefined}
-      indicatorColor={process.env.EXPO_OS === 'android' ? '#7a32f9' : undefined}
+      backgroundColor={ANDROID ? t.card : undefined}
+      indicatorColor={ANDROID ? '#7a32f9' : undefined}
       labelVisibilityMode="labeled"
       hidden={none}
     >

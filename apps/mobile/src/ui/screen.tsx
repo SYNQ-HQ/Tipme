@@ -133,16 +133,7 @@ export function Screen({
         )}
         {children}
       </KeyboardAwareScrollView>
-      {/* Words never run under the clock. */}
-      {root && (
-        <View
-          style={[
-            styles.clock,
-            { height: insets.top, backgroundColor: t.ground },
-          ]}
-          pointerEvents="none"
-        />
-      )}
+      {root && <Edges />}
       {foot && (
         <View
           style={[
@@ -155,6 +146,37 @@ export function Screen({
       )}
       <Toasts />
     </View>
+  );
+}
+
+/**
+ * The top and bottom of the bottom bar's own screens. Words never run under the clock; and under iOS's
+ * glass bar the page fades into the ground, so its names stay readable over a white card.
+ */
+export function Edges() {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <>
+      <View
+        style={[
+          styles.clock,
+          { height: insets.top, backgroundColor: t.ground },
+        ]}
+        pointerEvents="none"
+      />
+      {Platform.OS === 'ios' && (
+        <View
+          style={[
+            styles.under,
+            {
+              experimental_backgroundImage: `linear-gradient(to bottom, ${t.ground}00, ${t.ground}d9 55%, ${t.ground})`,
+            },
+          ]}
+          pointerEvents="none"
+        />
+      )}
+    </>
   );
 }
 
@@ -202,5 +224,6 @@ const styles = StyleSheet.create({
   titleWords: { flexShrink: 1 },
   lead: { marginTop: -4 },
   clock: { position: 'absolute', top: 0, left: 0, right: 0 },
+  under: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 118 },
   foot: { paddingHorizontal: 16, paddingTop: 10 },
 });

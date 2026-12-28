@@ -31,3 +31,17 @@ test('coming back to Home reads the balance again', async () => {
   await act(async () => router.back());
   await waitFor(() => expect(balances()).toBeGreaterThan(before));
 });
+test('only the tab with something to fix is marked', async () => {
+  const screen = await open('/dashboard');
+  await screen.findAllByText(/Femi/);
+  type Drawn = {
+    props?: { badgeValue?: string };
+    children?: unknown[] | null;
+  } | null;
+  const marks = (node: Drawn): string[] => [
+    ...(node?.props?.badgeValue ? [node.props.badgeValue] : []),
+    ...(node?.children ?? []).flatMap((child) => marks(child as Drawn)),
+  ];
+  // The demo's person has no recovery email yet: that is in Settings, under More.
+  expect(marks(screen.toJSON() as Drawn)).toEqual(['!']);
+});

@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useOnline } from '@/components/use-online';
 import { demoOn, setDemo, subscribeDemo } from '~/demo/mode';
 import { Notice } from '~/ui/parts';
+import { Edges } from '~/ui/screen';
 import { BRAND, GAP, useTheme } from '~/ui/theme';
 import { Toasts } from '~/ui/toast';
 
@@ -76,16 +77,7 @@ export function ListScreen<T>({
           android && !root ? { paddingBottom: insets.bottom + 32 } : null,
         ]}
       />
-      {/* Words never run under the clock. */}
-      {root && (
-        <View
-          style={[
-            styles.clock,
-            { height: insets.top, backgroundColor: t.ground },
-          ]}
-          pointerEvents="none"
-        />
-      )}
+      {root && <Edges />}
       <Toasts />
     </View>
   );
@@ -132,5 +124,4 @@ const styles = StyleSheet.create({
     paddingTop: GAP,
     paddingBottom: 32,
   },
-  clock: { position: 'absolute', top: 0, left: 0, right: 0 },
 });
