@@ -78,6 +78,9 @@ export function escapeMdx(text) {
   );
 }
 
+// A note that only says there is nothing to say (as the changelog's own reader has it).
+const NOTHING = /^[_*]*(none|nothing|n\/a)[_*.]*$/i;
+
 const lagosDay = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'long',
@@ -98,7 +101,8 @@ function line(text) {
  * The page: front matter, the "not open" line while the live API is closed, then one section per
  * Lagos day, newest first, each note a bullet. No notes: the board's empty state.
  */
-export function renderWhatsNew(entries, { apiOpen }) {
+export function renderWhatsNew(feed, { apiOpen }) {
+  const entries = feed.filter((e) => !NOTHING.test(e.text.trim()));
   const out = [
     '---',
     "title: What's new",

@@ -3,6 +3,8 @@
 Date: 2026-10-18
 Status: PROPOSED engineering plan based on Master PRD v1.0; NOT an audit of existing source code.
 
+> **History, since 28 December 2026.** This is the plan from before the first line of code, kept as it was. For what exists now read `docs/02-ARCHITECTURE.md`, `docs/architecture/state-machines.md`, `docs/architecture/ERD.md`, `packages/database/src/schema.ts` and `docs/00-DECISIONS.md`. There is no `packages/analytics`, the addresses under "Experience surface inventory" are not the real ones, and Sprint 0 is finished. The LOCKED product decisions below still hold.
+
 ## Established product decisions (LOCKED)
 
 - Appreciation-first personal tipping identity across web links and QR codes.

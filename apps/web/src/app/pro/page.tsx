@@ -12,7 +12,7 @@ import { proFeatureGroupsFor } from '@/lib/pro-features';
 
 export const metadata = marketingMetadata(
   'Pro',
-  'TipMe Pro: grow your appreciation. A page and QR code that look like you, your own tip amounts, up to 8 links, and more on the way.',
+  'TipMe Pro: grow your appreciation. A page and QR code that look like you, your own tip amounts and up to 8 links.',
   '/pro',
 );
 
@@ -54,10 +54,15 @@ const faq = ({ freePercent, proPercent }: PlanFeePercents) => [
     q: 'Does the Pro badge mean TipMe checked me?',
     a: 'No. Pro is a paid plan. It shows a page is on Pro, not that TipMe checked who runs it.',
   },
-  {
-    q: 'What does “Coming” mean?',
-    a: 'We’re still building it. Pro members get each one when it’s ready, at no extra cost.',
-  },
+  // Only while the list has something still being built.
+  ...(GROUPS.some((group) => group.items.some((item) => item.coming))
+    ? [
+        {
+          q: 'What does “Coming” mean?',
+          a: 'We’re still building it. Pro members get each one when it’s ready, at no extra cost.',
+        },
+      ]
+    : []),
 ];
 
 const Tick = () => (

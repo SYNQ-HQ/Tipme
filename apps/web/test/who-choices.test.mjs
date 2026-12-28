@@ -24,7 +24,7 @@ test('each row has the owner’s description and an icon', () => {
   for (const choice of WHO) assert.ok(choice.icon.length > 0, choice.title);
 });
 
-test('Individual and Business link; Giving is words only and says coming soon', () => {
+test('Individual and Business link; Giving says coming soon; Infrastructure waits for the developer API’s switch', () => {
   const [individual, business, giving, infrastructure] = WHO;
   assert.equal(individual.href, '/for-creators');
   assert.equal(business.href, '/for-businesses');

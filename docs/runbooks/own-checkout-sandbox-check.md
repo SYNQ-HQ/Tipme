@@ -1,6 +1,6 @@
 # Own checkout: the sandbox check
 
-For the owner, on your own computer. Test money only. It answers one question before anything is built: can people pay on a TipMe page with the payment partner's embedded fields? Design: `docs/superpowers/specs/2026-12-22-own-checkout-design.md`.
+For the owner, on your own computer. Test money only. It answered one question before anything was built: can people pay on a TipMe page with the payment partner's embedded fields? The page is built now (`/pay/<tip>`, behind the `own_checkout` switch: [settings and switches](settings-and-switches.md)). Run this again when the partner changes its fields. Design: `docs/superpowers/specs/2026-12-22-own-checkout-design.md`.
 
 The script accepts only an `sk_sandbox_` key, talks only to the partner's sandbox, and refuses to start in a live setup. It never prints the key or a payment secret.
 
@@ -9,7 +9,7 @@ The script accepts only an `sk_sandbox_` key, talks only to the partner's sandbo
 `.env` in the main folder needs `BACHS_SANDBOX_API_KEY`.
 
 ```bash
-cd /Users/dev/Workspace/SynqHQ/Tipme/.claude/worktrees/own-checkout && node --env-file=/Users/dev/Workspace/SynqHQ/Tipme/.env scripts/own-checkout-sandbox.mjs
+cd /Users/dev/Workspace/SynqHQ/Tipme && node --env-file=.env scripts/own-checkout-sandbox.mjs
 ```
 
 To check a creator's own account as well, add `--account=` and the id of a sandbox account that can take payments (it starts with `acct_`).

@@ -4,6 +4,21 @@ CI splits the slow suites over parallel jobs by how long each test took in recen
 count or file position, so the jobs finish close together. This page says how that works, how to read
 it, when to refresh the recorded times, and how to roll it back.
 
+## What runs when (owner, 28 December 2026)
+
+A pull request used to run everything and took 16 to 20 minutes, up to an hour when several ran at once.
+
+| Run                                                                                          | Browser tests                                                                                                                                                 | Load test | The rest |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | -------- |
+| Pull request into `dev` or another branch; a push to `dev` that no green run covers          | The core list: signing in, paying, withdrawing (`CORE_SPECS` in `scripts/ci-core.mjs`), and the browser tests it changes: `e2e (core-1)`…, `e2e (core-alone)` | No        | Yes      |
+| Pull request into `main`, a push to `main` that no full run covers, a staging deploy by hand | All of them                                                                                                                                                   | Yes       | Yes      |
+| Every night on `dev` (`e2e-nightly.yml`)                                                     | All of them; a failure is posted to Slack                                                                                                                     | Yes       | No       |
+
+- **Look at the last night's run before opening a release.** A break in a screen outside the core list shows there first.
+- A quick run records its tree as `core-tree <sha>`. That lets the merge into `dev` skip its tests, never a merge into `main`.
+- The burn-in runs only on a pull request with the label `burn-in`: use it for a new test that is touchy, or a fix for one that failed by chance.
+- `all-checks` always reports, and fails when any job failed or was cancelled. It is the check branch protection should ask for.
+
 ## What is split, and how
 
 | Suite                                     | Jobs                                    | Unit dealt                                                                                                                                          | Code                                                                           |
@@ -11,7 +26,7 @@ it, when to refresh the recorded times, and how to roll it back.
 | e2e, numbered shards                      | `e2e (1)` to `e2e (10)`                 | One spec file in one project. A file heavier than half a fair share is split by test, unless it is serial                                           | `scripts/ci-shard-reporter.mjs` (a Playwright reporter), `scripts/run-e2e.mjs` |
 | e2e, `@alone` tests                       | `e2e (alone-1)` … `e2e (alone-N)`       | N from 1 to 4 by recorded time (`scripts/ci-alone.mjs`); whole files, one test at a time in each job                                                | `scripts/run-e2e.mjs`, `scripts/ci-alone.mjs`                                  |
 | e2e, Page Studio render tests             | `e2e (studio)`                          | Not split. Joins the matrix only when needed (below)                                                                                                | `scripts/ci-studio.mjs`                                                        |
-| integration                               | `integration (1)` to `integration (4)`  | One test file; each shard runs its own explicit file list                                                                                           | `scripts/test-integration.mjs`                                                 |
+| integration                               | `integration (1)` to `integration (8)`  | One test file; each shard runs its own explicit file list                                                                                           | `scripts/test-integration.mjs`                                                 |
 | e2e burn-in (changed spec files, 5 times) | `e2e-burn-in-shard (1)`, `(alone-1)`, … | As the numbered shards, and each test's five repeats always stay in one job. At most 4 entries on a normal pull request; up to 12 for a merge train | `scripts/ci-burn-in.mjs`                                                       |
 
 The packing is longest first: each unit goes into the least-loaded shard (`scripts/shard-plan.mjs`). The

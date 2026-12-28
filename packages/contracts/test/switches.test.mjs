@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   FEATURE_SWITCHES,
@@ -732,4 +733,16 @@ test('business_free_limits is a money switch, off by default, and needs the rede
   assert.match(entry.description, /Needs Business Pro on/);
   assert.match(entry.description, /Nobody is removed/);
   assert.match(entry.description, /already started still complete/);
+});
+
+// Staff read the runbook before they turn anything on, so a switch with no words there is a gap.
+test('the runbook covers every switch', () => {
+  const runbook = readFileSync(
+    new URL('../../../docs/runbooks/settings-and-switches.md', import.meta.url),
+    'utf8',
+  );
+  assert.deepEqual(
+    FEATURE_SWITCHES.filter((key) => !runbook.includes(`\`${key}\``)),
+    [],
+  );
 });

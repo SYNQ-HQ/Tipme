@@ -4,6 +4,7 @@
 
 ## The day before
 
+- [ ] **Switches:** list what this release adds to Ops → Switches and who turns each on, in what order ([settings and switches](settings-and-switches.md)). Nothing in a release turns a switch on.
 - [ ] **Code gates on the commit:** CI is green (format, lint, typecheck, unit, build, integration, e2e).
 - [ ] **Migrations:** if the release adds any, run the rollback drill locally ([deploy-and-rollback](deploy-and-rollback.md)).
 - [ ] **Backups:** the restore drill on staging PASSES on last night's backup ([backup-and-restore](backup-and-restore.md)).
@@ -39,11 +40,13 @@ The full check deletes its own account and finishes its run, even when a step fa
 
 ## Stop and do not release if
 
-- any check fails, or reports **live payments** (real money is not approved: D-03 to D-08);
+- any check fails, or staging reports **live payments** (only production may, and there the release check is told what to expect with `--expect-live`);
 - the restore drill fails;
 - a migration is not compatible with the previous release.
 
 ## Afterwards
+
+- Run **Deploy docs** from `main` if the developer API, the tip button or a guide changed ([docs site](docs-site.md)). It is not part of the production deploy.
 
 Record in the release notes:
 

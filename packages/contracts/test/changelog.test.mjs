@@ -143,6 +143,24 @@ test('draftFromPullRequest: a For developers section becomes the developer text'
   assert.equal(forDevelopersSection('## Scope\nx'), null);
   assert.equal(forDevelopersSection(null), null);
   assert.equal(forDevelopersSection('## For developers only\nno'), null);
+  // Many PRs say so in a word: that is an empty section, not a note to print.
+  for (const nothing of ['None.', 'none', 'N/A', '_None_', 'Nothing.']) {
+    assert.equal(
+      forDevelopersSection(`## For developers\n${nothing}\n\n## Next`),
+      null,
+      nothing,
+    );
+    assert.equal(
+      draftFromPullRequest({ title: 't', body: `## For users\n${nothing}` })
+        .audience,
+      'staff',
+      nothing,
+    );
+  }
+  assert.equal(
+    forDevelopersSection('## For developers\nNone of the keys change.'),
+    'None of the keys change.',
+  );
   const long = draftFromPullRequest({
     title: 't',
     body: `## For developers\n${'word '.repeat(300)}`,
