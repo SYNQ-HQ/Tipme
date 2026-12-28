@@ -144,11 +144,8 @@ test('a tip that isn’t simply paid says so in words', () => {
 test('One tip’s steps say how far the money got', () => {
   const steps = (state, reversed = false) =>
     tipSteps(state, reversed).map((s) => [s.label, s.small, s.state]);
-  assert.deepEqual(steps('paid'), [
-    ['Tip sent', '', 'done'],
-    ['Checked', 'Payment confirmed', 'done'],
-    ['In your balance', 'Ready to withdraw', 'done'],
-  ]);
+  // It arrived: the sheet already says Paid and what was kept (owner, 28 Dec 2026).
+  assert.deepEqual(steps('paid'), []);
   assert.deepEqual(steps('confirming'), [
     ['Tip sent', '', 'done'],
     ['Being checked', 'Usually a few minutes', 'next'],

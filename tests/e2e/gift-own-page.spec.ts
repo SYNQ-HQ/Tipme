@@ -219,9 +219,7 @@ test.describe('every drawn state', () => {
     );
     await expect(emailField(page)).toHaveValue(EMAIL);
     await expect(
-      page.getByText(
-        'Our payment partner needs it. It’s the one you gave for your receipt.',
-      ),
+      page.getByText('It’s the one you gave for your receipt.'),
     ).toBeVisible();
     await expect(pay(page)).toHaveText('Pay ₦10,000');
     await expect(pay(page)).toBeEnabled();
@@ -274,9 +272,9 @@ test.describe('every drawn state', () => {
     await visit(page, { email: null });
     await at(page, 'form');
     await expect(emailField(page)).toHaveValue('');
-    await expect(
-      page.getByText('Our payment partner needs it. TipMe doesn’t keep it.'),
-    ).toBeVisible();
+    // The label says enough (owner, 28 Dec 2026).
+    await expect(emailField(page)).toHaveAccessibleDescription('');
+    await expect(page.getByText(/payment partner/)).toHaveCount(0);
     await sound(page, 'nomailyet');
     // By keyboard alone: from the email to the choice, then along it.
     await emailField(page).focus();

@@ -87,6 +87,9 @@ test('by card: the email, the boxes, then the heart carries the tip @mobile', as
     '/@ada',
   );
   await expect(pay(page)).toBeEnabled();
+  // The boxes and the button say it all: no line about the email or the card (owner, 28 Dec 2026).
+  await expect(emailField(page)).toHaveAccessibleDescription('');
+  await expect(page.locator('.pub')).not.toContainText('payment partner');
   await sound(page, 'form');
 
   await pay(page).click();

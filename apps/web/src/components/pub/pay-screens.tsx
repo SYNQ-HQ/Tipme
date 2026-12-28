@@ -112,7 +112,7 @@ function OnCard({
         {...{ flow, state, view }}
         words={{
           declined: 'Your tip wasn’t sent.',
-          ownEmail: 'From your TipMe account. Our payment partner needs it.',
+          ownEmail: 'From your TipMe account.',
           onlyBank: (
             <p className="pub-pay__only">
               <PubIcon d={BANK} />

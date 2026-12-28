@@ -5,20 +5,20 @@ import { feeLine, followsCurrentRule } from '../src/lib/fee-line.ts';
 test('the tip detail’s fee line says what was actually taken', () => {
   // Today's rule: TipMe's 10%, processing paid from it.
   assert.deepEqual(feeLine('17000', '3000'), {
-    label: 'TipMe fee (includes processing)',
+    label: 'TipMe fee',
     minor: '20000',
   });
   // Given the gross, the label names the real share, not a fixed one.
   assert.deepEqual(feeLine('17000', '3000', '200000'), {
-    label: 'TipMe fee (10%, includes processing)',
+    label: 'TipMe fee (10%)',
     minor: '20000',
   });
   assert.deepEqual(feeLine('7000', '3000', '200000'), {
-    label: 'TipMe fee (5%, includes processing)',
+    label: 'TipMe fee (5%)',
     minor: '10000',
   });
   assert.deepEqual(feeLine('14000', '1000', '200000'), {
-    label: 'TipMe fee (7.5%, includes processing)',
+    label: 'TipMe fee (7.5%)',
     minor: '15000',
   });
   // An older fee-free tip: TipMe took nothing; only the provider's processing came off.
@@ -33,24 +33,24 @@ test('the tip detail’s fee line says what was actually taken', () => {
   });
 });
 
-test('only a tip priced under the current rule says "includes processing"', () => {
+test('only a tip priced under the current rule names one share', () => {
   // Current rule, 10%: processing is paid from TipMe's share.
   assert.equal(
     feeLine('17000', '3000', '200000', true).label,
-    'TipMe fee (10%, includes processing)',
+    'TipMe fee (10%)',
   );
   // Current rule, a staff-set 7.5%.
   assert.equal(
     feeLine('12000', '3000', '200000', true).label,
-    'TipMe fee (7.5%, includes processing)',
+    'TipMe fee (7.5%)',
   );
   // Waived under the current rule.
   assert.equal(feeLine('0', '0', '200000', true).label, 'TipMe fee (waived)');
-  // An older policy (10% plus processing on top): no share, never "includes processing".
+  // An older policy (10% plus processing on top): no share.
   const old = feeLine('20000', '3000', '200000', false);
   assert.equal(old.label, 'TipMe fee and payment processing');
   assert.equal(old.minor, '23000');
-  assert.ok(!old.label.includes('includes processing'));
+  assert.doesNotMatch(old.label, /%/);
 });
 
 test('a tip priced under any "processing included" policy (old 10%, Free 7%, Pro 5%) keeps that label', () => {
@@ -87,20 +87,20 @@ test('a tip priced under any "processing included" policy (old 10%, Free 7%, Pro
   // An old 10% tip, after the switch: unchanged.
   assert.equal(
     label('17000', '3000', '200000', 'proposed-v1.1'),
-    'TipMe fee (10%, includes processing)',
+    'TipMe fee (10%)',
   );
   assert.equal(
     label('11000', '3000', '200000', 'v2-free-7pct'),
-    'TipMe fee (7%, includes processing)',
+    'TipMe fee (7%)',
   );
   assert.equal(
     label('7000', '3000', '200000', 'v2-pro-5pct'),
-    'TipMe fee (5%, includes processing)',
+    'TipMe fee (5%)',
   );
   // An odd amount still reads as its plan's whole rate (₦2,000.50 at 7%: ₦140.04 rounded).
   assert.equal(
     label('11003', '3001', '200050', 'v2-free-7pct'),
-    'TipMe fee (7%, includes processing)',
+    'TipMe fee (7%)',
   );
 });
 

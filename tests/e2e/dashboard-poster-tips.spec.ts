@@ -647,6 +647,8 @@ test.describe('the tip sheet', () => {
     await expect(dialog.getByText('Ada M. tipped you')).toBeVisible();
     await expect(dialog.getByText('₦2,000').first()).toBeVisible();
     await expect(dialog.getByText('You keep')).toBeVisible();
+    // It arrived, so no steps say it again (owner, 28 Dec 2026).
+    await expect(dialog.locator('.dpt-steps')).toHaveCount(0);
     await expect(dialog.locator('.dp-paper q')).toHaveText(
       'Thanks for the lovely evening',
     );

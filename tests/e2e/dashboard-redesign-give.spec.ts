@@ -216,6 +216,9 @@ test.describe('with the switch on', () => {
     await expect(page.locator('.pub-bar__who')).toHaveText(
       /To Grace Assembly,\s*for Offering/,
     );
+    await expect(page.locator('.pub-bar')).not.toContainText(
+      'No account needed',
+    );
     await sound(page, 'filled');
     await button(page, 'Give ₦5,000').click();
     await page.waitForURL(/\/mock-checkout\/mock_gift_[0-9a-f-]{36}$/);
