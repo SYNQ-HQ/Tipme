@@ -11,6 +11,7 @@ export * from './take-back.js';
 export * from './business.js';
 export * from './business-plan.js';
 export * from './pro.js';
+export * from './store-pro.js';
 export * from './earnings.js';
 export * from './tip-refund.js';
 export * from './collect.js';

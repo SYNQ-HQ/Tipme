@@ -706,6 +706,41 @@ test('announcement email: secrets and the sender are deploy settings, tunables a
   }
 });
 
+// Pro sold in the phone app (ADR-0019): the stores' keys reach the API (a purchase is checked) and the
+// worker (renewals are read back), empty until the owner's store accounts exist.
+test('the app stores’ keys are deploy settings on the API and the worker, empty by default', () => {
+  const read = (path) =>
+    readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  for (const [setting, times] of [
+    ['APPLE_STORE_ISSUER_ID', 2],
+    ['APPLE_STORE_KEY_ID', 2],
+    ['APPLE_STORE_PRIVATE_KEY', 2],
+    ['GOOGLE_PLAY_SERVICE_ACCOUNT', 2],
+    // The API only: whose test purchases count.
+    ['STORE_TEST_HANDLES', 1],
+  ]) {
+    for (const path of [
+      'deploy/compose.production.yml',
+      'deploy/compose.staging.yml',
+    ])
+      assert.equal(
+        read(path).split(`${setting}: \${${setting}:-}`).length - 1,
+        times,
+        `${path}: ${setting}`,
+      );
+    for (const path of [
+      'deploy/production.env.example',
+      'deploy/staging.env.example',
+      '.env.example',
+    ])
+      assert.match(
+        read(path),
+        new RegExp(`^${setting}=$`, 'm'),
+        `${path}: ${setting}`,
+      );
+  }
+});
+
 // Automatic email failover (owner, 23 Nov 2026): the fallback list is a deploy setting (empty by
 // default, like the default provider); the breaker and code-signal numbers are code defaults.
 test('mail failover: the fallback list is a deploy setting, its tunables are not', () => {

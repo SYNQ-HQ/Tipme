@@ -38,6 +38,12 @@ export type OperationErrorCode =
   | 'HANDLE_CHANGE_LIMIT'
   | 'PRO_REQUIRED'
   | 'PRO_ALREADY_RENEWED'
+  // Pro sold in the phone app (ADR-0019).
+  | 'PRO_PAID_IN_STORE'
+  | 'STORE_PURCHASE_NOT_FOUND'
+  | 'STORE_PURCHASE_OTHER_ACCOUNT'
+  | 'STORE_PURCHASE_PENDING'
+  | 'STORE_PURCHASE_ENDED'
   | 'PLAN_FEES_CONFIRM_REQUIRED'
   | 'DEVELOPER_LIMITS_CONFIRM_REQUIRED'
   // App fees (public API step 9): see the contracts' error list.

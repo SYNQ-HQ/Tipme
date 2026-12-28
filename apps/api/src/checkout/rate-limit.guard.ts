@@ -66,7 +66,8 @@ type RateLimitedRoute =
   | 'developer_test_events'
   | 'oauth_authorize'
   | 'developer_apps'
-  | 'withdrawal_pin';
+  | 'withdrawal_pin'
+  | 'store_purchase';
 
 // Looking up a bank account reveals a stranger's name, so one person gets few, on any address.
 const BANK_RESOLVES_PER_USER_PER_DAY = 10;
@@ -78,6 +79,8 @@ const DEVELOPER_TEST_EVENTS_PER_USER_PER_MIN = 10;
 // TipMe's hosted page for public API live checkouts (step 3), read per address, as the pretend page.
 // Its Pay counts as an intent ('intents'), as the tip page's does.
 const HOSTED_CHECKOUTS_PER_MIN = 30;
+// Each asks Apple or Google something. A phone sends one per purchase, or a few when restoring.
+const STORE_PURCHASES_PER_USER_PER_MIN = 10;
 // Live stream connects per signed-in person per minute: a tab reconnecting with backoff uses few.
 const LIVE_CONNECTS_PER_USER_PER_MIN = 30;
 // A receipt's stream connects per tip (addendum §3.6): a supporter's tabs reconnecting use few in
@@ -223,7 +226,9 @@ export class RateLimitGuard implements CanActivate {
       route === 'tip_live_connect' ||
       route === 'tip_payment' ||
       // Counted by consumeForPerson, only for a withdrawal that carries a PIN.
-      route === 'withdrawal_pin'
+      route === 'withdrawal_pin' ||
+      // Counted by consumeForPerson, only where there is a store to ask.
+      route === 'store_purchase'
     )
       return true;
     if (route === 'business_apply')
@@ -454,11 +459,12 @@ export class RateLimitGuard implements CanActivate {
 
   /**
    * For a route where only some requests count, or that counts per person only once signed in:
-   * `ops_request` (per hour), `live_connect_user` and `withdrawal_pin` (per minute). All fail open,
+   * `ops_request` (per hour), `live_connect_user`, `withdrawal_pin` and `store_purchase` (per minute). All fail open,
    * as count() does.
    */
   async consumeForPerson(
-    route: 'ops_request' | 'live_connect_user' | 'withdrawal_pin',
+    route:
+      'ops_request' | 'live_connect_user' | 'withdrawal_pin' | 'store_purchase',
     userId: string,
   ): Promise<void> {
     const window = {
@@ -472,6 +478,10 @@ export class RateLimitGuard implements CanActivate {
       },
       withdrawal_pin: {
         limit: WITHDRAWAL_PINS_PER_USER_PER_MIN,
+        windowMs: 60_000,
+      },
+      store_purchase: {
+        limit: STORE_PURCHASES_PER_USER_PER_MIN,
         windowMs: 60_000,
       },
     }[route];

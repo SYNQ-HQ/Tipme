@@ -14276,6 +14276,73 @@
         ]
       }
     },
+    "/v1/me/pro/store-purchases": {
+      "post": {
+        "operationId": "Pro.storePurchase",
+        "tags": [
+          "Pro"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "store": {
+                    "type": "string",
+                    "enum": [
+                      "apple",
+                      "google"
+                    ]
+                  },
+                  "purchase": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "pattern": "^[\\w.-]+$"
+                  }
+                },
+                "required": [
+                  "store",
+                  "purchase"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "x-tipme-csrf": true,
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/me/profile": {
       "get": {
         "operationId": "MeProfile.profile",
@@ -37084,6 +37151,13 @@
                   "PRO_PURCHASE_OPEN",
                   "PRO_PAYMENT_IN_REVIEW",
                   "PRO_ALREADY_RENEWED",
+                  "PRO_PAID_IN_STORE",
+                  "STORE_SALES_OFF",
+                  "STORE_PURCHASE_NOT_FOUND",
+                  "STORE_PURCHASE_OTHER_ACCOUNT",
+                  "STORE_PURCHASE_PENDING",
+                  "STORE_PURCHASE_ENDED",
+                  "STORE_UNAVAILABLE",
                   "PRO_CHECKOUT_UNAVAILABLE",
                   "PRO_BILLING_OFF",
                   "PRO_BALANCE_REFUSED",

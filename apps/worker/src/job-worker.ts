@@ -80,6 +80,7 @@ import {
   createBachsProvider,
   createMockProvider,
   recordedProviderName,
+  storeReaders,
   type BachsProvider,
   type MockProvider,
   wiredPaymentProvider,
@@ -171,6 +172,7 @@ import {
   handleProExpire,
   handleProReminders,
   handleProRenew,
+  handleStorePro,
   signalBusinessChanged,
 } from './handlers/pro.js';
 import {
@@ -844,6 +846,7 @@ export async function startJobWorker(
     repeat: { pattern: '0 9-18 * * *', tz: 'Africa/Lagos' },
     logger,
   });
+  const stores = storeReaders(config);
   const proExpireSchedule = ensureSchedule({
     queue,
     id: PRO_EXPIRE_JOB,
@@ -1219,7 +1222,17 @@ export async function startJobWorker(
                   givingOn: await featureOn(database.db, 'giving'),
                   freeLimitsOn: await businessFreeLimitsOn(database.db),
                 }),
-              () => handleBusinessFreeLimits(shared),
+              () =>
+                bothHalves(
+                  () => handleBusinessFreeLimits(shared),
+                  // Then Pro sold in the phone app: a slow store holds up nothing above.
+                  () =>
+                    handleStorePro({
+                      ...shared,
+                      readers: stores,
+                      revalidate: takeBackRevalidate,
+                    }),
+                ),
             );
             processed.add(1, { outcome });
             return outcome;

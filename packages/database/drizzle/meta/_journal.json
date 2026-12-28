@@ -1331,6 +1331,13 @@
       "when": 1798346033094,
       "tag": "0189_business_bank_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "7",
+      "when": 1798439550323,
+      "tag": "0190_store_pro",
+      "breakpoints": true
     }
   ]
 }

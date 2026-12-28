@@ -108,6 +108,11 @@ x-api-env: &api-env
   # Announcements (Brevo): optional; unset, announcements cannot be sent.
   BREVO_API_KEY: ${BREVO_API_KEY:-}
   BREVO_WEBHOOK_TOKEN: ${BREVO_WEBHOOK_TOKEN:-}
+  APPLE_STORE_ISSUER_ID: ${APPLE_STORE_ISSUER_ID:-}
+  APPLE_STORE_KEY_ID: ${APPLE_STORE_KEY_ID:-}
+  APPLE_STORE_PRIVATE_KEY: ${APPLE_STORE_PRIVATE_KEY:-}
+  GOOGLE_PLAY_SERVICE_ACCOUNT: ${GOOGLE_PLAY_SERVICE_ACCOUNT:-}
+  STORE_TEST_HANDLES: ${STORE_TEST_HANDLES:-}
   ANNOUNCEMENT_FROM_ADDRESS: ${ANNOUNCEMENT_FROM_ADDRESS:-}
   # Codes and receipts through Brevo too, when staff switch to it (owner, 23 Nov 2026).
   BREVO_TRANSACTIONAL: ${BREVO_TRANSACTIONAL:-off}
@@ -235,6 +240,10 @@ x-worker: &worker
     # Announcements (Brevo): optional; unset, announcements cannot be sent.
     BREVO_API_KEY: ${BREVO_API_KEY:-}
     BREVO_WEBHOOK_TOKEN: ${BREVO_WEBHOOK_TOKEN:-}
+    APPLE_STORE_ISSUER_ID: ${APPLE_STORE_ISSUER_ID:-}
+    APPLE_STORE_KEY_ID: ${APPLE_STORE_KEY_ID:-}
+    APPLE_STORE_PRIVATE_KEY: ${APPLE_STORE_PRIVATE_KEY:-}
+    GOOGLE_PLAY_SERVICE_ACCOUNT: ${GOOGLE_PLAY_SERVICE_ACCOUNT:-}
     ANNOUNCEMENT_FROM_ADDRESS: ${ANNOUNCEMENT_FROM_ADDRESS:-}
     # Codes and receipts through Brevo too, when staff switch to it (owner, 23 Nov 2026).
     BREVO_TRANSACTIONAL: ${BREVO_TRANSACTIONAL:-off}

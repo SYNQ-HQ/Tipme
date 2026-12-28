@@ -10,6 +10,7 @@ import {
   handleProExpire,
   handleProReminders,
   handleProRenew,
+  handleStorePro,
 } from '../dist/handlers/pro.js';
 
 // Paid Pro (ADR-0015): the expiry sweep every minute and the reminders every 15 minutes. The sweep
@@ -504,4 +505,73 @@ test('the free limits sweep refreshes and signals what changed, and says whether
     /unreachable/,
   );
   assert.deepEqual(seen, [true, false]);
+});
+
+// Pro sold in the phone app (ADR-0019): the stores are asked again every minute about what is due.
+test('Pro from the phone’s stores: each changed page is refreshed and told; one that can’t be told holds up nothing', async () => {
+  const revalidated = [];
+  const published = [];
+  const logged = [];
+  let asked;
+  const readers = { apple: { store: 'apple' }, google: null };
+  const outcome = await handleStorePro({
+    db: {},
+    sealing,
+    now: () => new Date('2026-12-28T09:00:00Z'),
+    readers,
+    revalidate: async (handle) => {
+      revalidated.push(handle);
+      if (handle === 'ada') throw new Error('web is down');
+    },
+    publishLive: async (messages) => published.push(...messages),
+    log: (entry) => logged.push(entry),
+    sync: async (_db, input) => {
+      asked = input;
+      return {
+        read: 3,
+        failed: 1,
+        changed: [
+          { profileId: 'p1', handleLower: 'ada', plan: 'free' },
+          { profileId: 'p2', handleLower: 'tobi', plan: 'pro' },
+        ],
+      };
+    },
+  });
+  assert.equal(outcome, 'swept');
+  assert.equal(asked.readers, readers);
+  assert.deepEqual(asked.now, new Date('2026-12-28T09:00:00Z'));
+  assert.deepEqual(revalidated, ['ada', 'tobi']);
+  assert.deepEqual(published, [
+    { to: { profile: 'p1' }, type: 'profile.changed' },
+    { to: { profile: 'p2' }, type: 'profile.changed' },
+  ]);
+  assert.deepEqual(logged, [
+    { event: 'pro.store_swept', read: 3, failed: 1, changed: 2 },
+  ]);
+});
+
+test('nothing due with the stores: nothing said, nothing logged', async () => {
+  const published = [];
+  const logged = [];
+  await handleStorePro({
+    db: {},
+    sealing,
+    now: () => new Date(),
+    readers: { apple: null, google: null },
+    revalidate: null,
+    publishLive: async (messages) => published.push(...messages),
+    log: (entry) => logged.push(entry),
+    sync: async () => ({ read: 0, failed: 0, changed: [] }),
+  });
+  assert.deepEqual(published, []);
+  assert.deepEqual(logged, []);
+});
+
+test('the stores are asked in the job that runs every minute', () => {
+  const source = readFileSync(
+    new URL('../src/job-worker.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(source, /handleStorePro\(\{/);
+  assert.match(source, /storeReaders\(config\)/);
 });

@@ -29,6 +29,7 @@ export * from './supporters.js';
 export * from './business.js';
 export * from './changelog.js';
 export * from './pro.js';
+export * from './store-pro.js';
 export * from './business-pro.js';
 export * from './plan-fees.js';
 export * from './fee-waivers.js';

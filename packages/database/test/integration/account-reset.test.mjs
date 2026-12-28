@@ -876,6 +876,8 @@ const KEPT_TABLES = [
   'pro_periods',
   'pro_purchases',
   'pro_auto_renew',
+  'store_subscriptions',
+  'store_payments',
   'tips',
   'tip_messages',
   'payment_intents',

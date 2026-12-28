@@ -219,6 +219,18 @@ const messages: Record<ApiErrorCode, string> = {
   PRO_CHECKOUT_UNAVAILABLE:
     'Paying for Pro isn’t available right now. Nothing was charged. Please try again later.',
   PRO_BILLING_OFF: 'Buying Pro isn’t open yet.',
+  PRO_PAID_IN_STORE:
+    'Your Pro is already paid through your phone’s app store. Nothing was charged.',
+  STORE_SALES_OFF: 'Buying Pro in the app isn’t open yet.',
+  STORE_PURCHASE_NOT_FOUND:
+    'We couldn’t find this purchase with the app store.',
+  STORE_PURCHASE_OTHER_ACCOUNT:
+    'This purchase belongs to a different TipMe account. Sign in to that account to use it.',
+  STORE_PURCHASE_PENDING:
+    'The app store hasn’t finished taking this payment yet. Pro starts when it does.',
+  STORE_PURCHASE_ENDED: 'This subscription has ended.',
+  STORE_UNAVAILABLE:
+    'We couldn’t reach the app store to check your purchase. We’ll keep trying.',
   PRO_BALANCE_REFUSED:
     'Our payment partner couldn’t take this from your balance. Nothing was paid. You can pay by card or bank transfer instead.',
   PRO_REFUND_REFUSED: 'This Pro payment can’t be refunded.',
@@ -708,6 +720,15 @@ const operationErrors: Partial<
   PRO_PURCHASE_OPEN: { status: 409, code: 'PRO_PURCHASE_OPEN' },
   PRO_PAYMENT_IN_REVIEW: { status: 409, code: 'PRO_PAYMENT_IN_REVIEW' },
   PRO_ALREADY_RENEWED: { status: 409, code: 'PRO_ALREADY_RENEWED' },
+  // Pro sold in the phone app (ADR-0019).
+  PRO_PAID_IN_STORE: { status: 409, code: 'PRO_PAID_IN_STORE' },
+  STORE_PURCHASE_NOT_FOUND: { status: 404, code: 'STORE_PURCHASE_NOT_FOUND' },
+  STORE_PURCHASE_OTHER_ACCOUNT: {
+    status: 409,
+    code: 'STORE_PURCHASE_OTHER_ACCOUNT',
+  },
+  STORE_PURCHASE_PENDING: { status: 409, code: 'STORE_PURCHASE_PENDING' },
+  STORE_PURCHASE_ENDED: { status: 409, code: 'STORE_PURCHASE_ENDED' },
   PRO_CHECKOUT_UNAVAILABLE: { status: 503, code: 'PRO_CHECKOUT_UNAVAILABLE' },
   PRO_PURCHASE_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
   PRO_BALANCE_REFUSED: { status: 409, code: 'PRO_BALANCE_REFUSED' },

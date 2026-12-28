@@ -48,6 +48,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'pro_billing',
     'pro_pay_from_balance',
     'pro_refunds',
+    'pro_store_sales',
     'public_redesign',
     'referral_device_match',
     'referrals',
@@ -67,10 +68,11 @@ test('the registered switches, page_studio and refund_fee_return included for th
     // developer_api and developer_test_mode (spec 2026-12-16) replaced none either, nor oauth_apps,
     // nor business_pro_billing, own_checkout or sign_in_bot_check (owner, 22 Dec 2026), nor
     // dashboard_redesign and business_free_limits (owner, 24 Dec 2026), nor public_redesign (25 Dec), nor
-    // ops_redesign (27 Dec).
+    // ops_redesign (27 Dec), nor pro_store_sales (28 Dec).
     if (
       key === 'sign_in_bot_check' ||
       key === 'business_pro_billing' ||
+      key === 'pro_store_sales' ||
       key === 'live_payments' ||
       key === 'developer_api' ||
       key === 'developer_test_mode' ||
@@ -109,6 +111,7 @@ test('money switches are exactly the owner’s list (and team tips), and none de
     'pro_billing',
     'pro_pay_from_balance',
     'pro_refunds',
+    'pro_store_sales',
     'refund_fee_return',
     'team_tips',
     'tip_refunds',

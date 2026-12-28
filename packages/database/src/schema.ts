@@ -5076,6 +5076,81 @@ export const proAutoRenew = pgTable('pro_auto_renew', {
 });
 
 /**
+ * Pro bought in the phone app (ADR-0019): one row per subscription at Apple or Google, as the store
+ * last described it to this server. No money of TipMe's moves here: the store charges the buyer and
+ * pays TipMe out later, so nothing is posted to the ledger from it.
+ */
+export const storeSubscriptions = pgTable(
+  'store_subscriptions',
+  {
+    id: uuid('id').primaryKey(),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id),
+    store: text('store').notNull(),
+    // Apple's original transaction id, or Google's purchase token. Never logged.
+    reference: text('reference').notNull(),
+    productId: text('product_id').notNull(),
+    // A tester's or an app reviewer's: nobody paid.
+    sandbox: boolean('sandbox').notNull(),
+    state: text('state').notNull(),
+    renews: boolean('renews').notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+    paidUntil: timestamp('paid_until', { withTimezone: true }).notNull(),
+    // `paid_until`, or the end of the store's own grace.
+    coveredUntil: timestamp('covered_until', { withTimezone: true }).notNull(),
+    readAt: timestamp('read_at', { withTimezone: true }).notNull(),
+    // Null once the store has nothing more to say about it.
+    nextReadAt: timestamp('next_read_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique('store_subscriptions_reference').on(table.store, table.reference),
+    index('store_subscriptions_profile').on(table.profileId),
+    index('store_subscriptions_due')
+      .on(table.nextReadAt)
+      .where(sql`${table.nextReadAt} IS NOT NULL`),
+    check(
+      'store_subscriptions_store',
+      sql`${table.store} IN ('apple', 'google')`,
+    ),
+    check(
+      'store_subscriptions_state',
+      sql`${table.state} IN ('ACTIVE', 'GRACE', 'RETRY', 'ENDED', 'REVOKED')`,
+    ),
+  ],
+);
+
+/**
+ * Each charge a store reported, once, at the price the buyer paid it, in their currency and in
+ * thousandths, as Apple gives it. For matching the stores' own statements; never a tip or a posting.
+ */
+export const storePayments = pgTable(
+  'store_payments',
+  {
+    id: uuid('id').primaryKey(),
+    subscriptionId: uuid('subscription_id')
+      .notNull()
+      .references(() => storeSubscriptions.id),
+    store: text('store').notNull(),
+    reference: text('reference').notNull(),
+    priceMilli: bigint('price_milli', { mode: 'bigint' }),
+    currency: text('currency'),
+    paidUntil: timestamp('paid_until', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique('store_payments_reference').on(table.store, table.reference),
+    index('store_payments_subscription').on(table.subscriptionId),
+    check('store_payments_store', sql`${table.store} IN ('apple', 'google')`),
+    check(
+      'store_payments_price',
+      sql`${table.priceMilli} IS NULL OR ${table.priceMilli} >= 0`,
+    ),
+  ],
+);
+
+/**
  * Business Pro auto-renew (plan Task A1; rulings R10): from the business balance (a TipMe-scheduled
  * collection, under PRO_PAY_FROM_BALANCE) or a saved naira card (under PRO_AUTO_RENEW), as an owner
  * set it. The partner's ids only, never card details. Built by Phase B; Phase A only adds the table.

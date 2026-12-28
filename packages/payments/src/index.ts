@@ -15,3 +15,7 @@ export * from './mock/scenario.js';
 export * from './mock/simulator.js';
 export * from './settings.js';
 export * from './payout-fee.js';
+export * from './stores/store.js';
+export { createAppleStore } from './stores/apple.js';
+export { createGoogleStore } from './stores/google.js';
+export * from './stores/settings.js';

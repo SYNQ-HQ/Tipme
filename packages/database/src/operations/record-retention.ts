@@ -258,7 +258,8 @@ export function clearExpiredPaymentRecords(
          WHERE o.status IN ('PAID', 'FAILED', 'REVERSED') AND greatest(o.created_at, o.paid_at) < ${cutoff}
            AND (o.provider_reference IS NOT NULL OR o.fee_transfer_reference IS NOT NULL
                 OR o.account_reference IS NOT NULL) ${limit})`);
-    const purchases = await run(sql`
+    const purchases =
+      (await run(sql`
       UPDATE pro_purchases SET provider_reference = NULL, checkout_url = NULL, account_reference = NULL,
              charge_reference = NULL
        WHERE id IN (
@@ -267,7 +268,18 @@ export function clearExpiredPaymentRecords(
            AND NOT EXISTS (SELECT 1 FROM pro_refunds r WHERE r.purchase_id = b.id
                             AND r.status NOT IN ('PAID', 'FAILED'))
            AND (b.provider_reference IS NOT NULL OR b.checkout_url IS NOT NULL
-                OR b.account_reference IS NOT NULL OR b.charge_reference IS NOT NULL) ${limit})`);
+                OR b.account_reference IS NOT NULL OR b.charge_reference IS NOT NULL) ${limit})`)) +
+      // Pro bought in the phone app: the store's own numbers, once it is no longer asked about them.
+      (await run(sql`
+        UPDATE store_payments SET reference = 'deleted:' || id WHERE id IN (
+          SELECT m.id FROM store_payments m JOIN store_subscriptions s ON s.id = m.subscription_id
+           WHERE s.next_read_at IS NULL AND greatest(m.created_at, m.paid_until) < ${cutoff}
+             AND m.reference NOT LIKE 'deleted:%' ${limit})`)) +
+      (await run(sql`
+        UPDATE store_subscriptions SET reference = 'deleted:' || id WHERE id IN (
+          SELECT s.id FROM store_subscriptions s
+           WHERE s.next_read_at IS NULL AND greatest(s.created_at, s.paid_until) < ${cutoff}
+             AND s.reference NOT LIKE 'deleted:%' ${limit})`));
     const checkouts = await run(sql`
       UPDATE api_checkouts SET supporter_name = NULL, message = NULL, return_url = NULL, metadata = '{}'::jsonb
        WHERE id IN (

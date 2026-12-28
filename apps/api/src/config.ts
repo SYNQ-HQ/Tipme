@@ -9,6 +9,8 @@ import {
   liveCheckoutSettingsShape,
   paymentSettingsShape,
   paymentWebhookSettingsShape,
+  storeSettingsShape,
+  storeTestHandlesShape,
 } from '@tipme/payments';
 import { z } from 'zod';
 
@@ -83,6 +85,9 @@ export const apiConfigSchema = z
     ...paymentSettingsShape,
     ...liveCheckoutSettingsShape,
     ...paymentWebhookSettingsShape,
+    // Pro sold in the phone app (ADR-0019): one definition with the worker.
+    ...storeSettingsShape,
+    ...storeTestHandlesShape,
     MOCK_PROVIDER_WEBHOOK_SECRET: z.string().min(32).optional(),
     // The public web app; the only CORS origin and the base of checkout return URLs.
     WEB_ORIGIN: z

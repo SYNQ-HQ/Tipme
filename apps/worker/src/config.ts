@@ -5,7 +5,11 @@ import {
 } from '@tipme/contracts';
 import { productionDatabaseUrlProblem } from '@tipme/database';
 import { checkMailSettings, mailSettingsShape } from '@tipme/mail';
-import { checkPaymentSettings, paymentSettingsShape } from '@tipme/payments';
+import {
+  checkPaymentSettings,
+  paymentSettingsShape,
+  storeSettingsShape,
+} from '@tipme/payments';
 import { z } from 'zod';
 
 /** The pretend monthly cash reward budget outside production (D-05 pending). */
@@ -93,6 +97,8 @@ export const workerConfigSchema = z
     WEB_REVALIDATE_SECRET: z.string().min(32).optional(),
     // Provider, live switch and Bachs API keys: one definition with the API (no webhook secrets).
     ...paymentSettingsShape,
+    // Reads Pro sold in the phone app back from its stores (ADR-0019).
+    ...storeSettingsShape,
     // Error reporting (PR-011): Sentry-compatible DSN; unset = off. Never logged.
     SENTRY_DSN: z.url({ protocol: /^https?$/ }).optional(),
     SENTRY_ENVIRONMENT: z
