@@ -322,6 +322,8 @@ test.describe('every drawn state', () => {
 
   test('loading; and getting the account details', async ({ page }) => {
     await visit(page, { view: 'never' });
+    // While the page streams in, its placeholder is there twice for a moment, one of them hidden.
+    await expect(page.locator('[data-pay="loading"]')).toHaveCount(1);
     await expect(page.locator('[data-pay="loading"]')).toBeVisible();
     await sound(page, 'loading');
     await page.unrouteAll({ behavior: 'ignoreErrors' });
