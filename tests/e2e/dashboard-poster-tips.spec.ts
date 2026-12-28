@@ -176,10 +176,8 @@ test.describe('with the switch on', () => {
     await show('Anonymous', /who=anonymous/);
     expect(Math.abs((await barTop()) - barBefore)).toBeLessThan(1);
     await expect(cards).toHaveCount(3);
-    for (const label of await cards.evaluateAll((els) =>
-      els.map((el) => el.getAttribute('aria-label') ?? ''),
-    ))
-      expect(label).toContain('Anonymous');
+    for (const card of await cards.all())
+      await expect(card).toHaveAccessibleName(/Anonymous/);
     await show('Being checked', /status=confirming/);
     await expect(cards).toHaveCount(1);
     await expect(cards.first()).toContainText('Chidi');

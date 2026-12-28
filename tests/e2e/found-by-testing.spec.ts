@@ -106,7 +106,8 @@ for (const [look, stop] of [
     await bell.click();
     await expect(words).toHaveCount(2);
     await page.keyboard.press('Escape');
-    await expectAccessible(page);
+    // The big outlined "tipme" under the poster's footer is decoration, hidden from screen readers.
+    await expectAccessible(page, look === 'poster' ? '.dps-foot .mega' : '');
     expect(await fitsViewport(page)).toBe(true);
     await page.getByRole('button', { name: stop }).first().click();
     await expect(words).toHaveCount(0);
@@ -255,8 +256,8 @@ test('tip cards and bars are called what they read, for voice control', async ({
   await expect(page.locator('.dpt-card.dpt-note')).toHaveAccessibleName(
     /^₦2,000 .*Well done.* — Bola T · /,
   );
-  await page.goto('/dashboard/earnings');
-  const bars = page.locator('.dp-many .dp-col');
+  await page.goto('/dashboard');
+  const bars = page.locator('.dp-chart .dp-col');
   await expect(bars.first()).toBeVisible();
   for (const bar of await bars.all())
     expect(await bar.getAttribute('aria-label')).toContain(
