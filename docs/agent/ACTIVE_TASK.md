@@ -1,4 +1,9 @@
-# Current task: gifts on our own payment page, invites, and fewer words (28 December 2026)
+# Current task: tips from abroad, the screens (29 December 2026)
+
+- Branch `feat/tips-from-abroad-web`, beside the server's `feat/tips-from-abroad`; the two are joined before any PR into `dev`. The owner approved the board. Switch `dollar_tips`, off. No migration on this branch.
+- Built: the tip page, the payment page and the receipt in dollars, From abroad in Tips and One tip, and Dollar tips in Ops.
+
+# Earlier task: gifts on our own payment page, invites, and fewer words (28 December 2026)
 
 - Three PRs into `dev`, in this order; the owner approved merging each once its checks pass.
 - `feat/gift-own-page`: a gift is paid on our own page. Switch `own_checkout_gifts`, off. No migration.
