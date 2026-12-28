@@ -492,12 +492,12 @@ test('printing: one page for each code, in two sizes and colours, or just one', 
   await expect
     .poll(() => scan(sheets.nth(0)))
     .toMatch(new RegExp(`/give/${slug}\\?src=qr$`));
-  expectPrinted(page, Array(6).fill(PAPER.A5));
+  await expectPrinted(page, Array(6).fill(PAPER.A5));
   expect(await sideGaps(at.getByRole('list').locator('canvas'))).toEqual(
     Array(6).fill([0, 0]),
   );
   await at.getByRole('radio', { name: /Table card/ }).check();
-  expectPrinted(page, Array(6).fill(PAPER.A6));
+  await expectPrinted(page, Array(6).fill(PAPER.A6));
 
   await page.goto(
     `/dashboard/giving/codes/print?${new URLSearchParams({ org: organisationId, code: `/give/${slug}/books` })}`,

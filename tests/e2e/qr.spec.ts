@@ -375,7 +375,7 @@ test('the Free card prints its link once, and paper hides the dashboard notices,
   await expect(attention).toBeVisible();
   await expectAccessible(page);
   // "Prints on A6": one A6 page in Chrome too (it printed on Letter: Chromium ignores `A6`).
-  expectPrinted(page, [PAPER.A6]);
+  await expectPrinted(page, [PAPER.A6]);
 });
 
 test('a Pro page chooses a format by its paper picture, and small formats print with a cut line', async ({
@@ -451,7 +451,7 @@ test('a Pro page chooses a format by its paper picture, and small formats print 
     await expect(
       page.locator(`.qr-format--${id} .qr-format__code`),
     ).toBeVisible();
-    expectPrinted(page, [paper], name);
+    await expectPrinted(page, [paper], name);
   }
   await context.close();
 });

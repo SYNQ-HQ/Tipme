@@ -78,7 +78,7 @@ test('a free style prints in three shapes, each alone on one page of its size', 
   ] as const) {
     await shape(page, name).click();
     await expect(page.getByText(words)).toBeVisible();
-    expectPrinted(page, [size], name);
+    await expectPrinted(page, [size], name);
     expect(await readOnPaper(page), name).toBe(
       `${WEB_ORIGIN}/@${handle}?src=qr`,
     );
@@ -123,7 +123,7 @@ test('a Pro design prints in nine shapes, each one page that still reads', async
   ).toHaveText(names);
   for (const name of names) {
     await shape(page, name).click();
-    expectPrinted(
+    await expectPrinted(
       page,
       [
         name === 'Round sticker'

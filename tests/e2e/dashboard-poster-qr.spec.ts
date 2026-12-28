@@ -729,7 +729,7 @@ test.describe('with the switch on', () => {
     await page.waitForURL(/\/dashboard\/qr\/print\?size=tent$/);
     await expect(page.locator('.print-size--tent canvas')).toBeVisible();
     // One A6 page in Chrome too (it printed on Letter: Chromium ignores the `A6` keyword).
-    expectPrinted(page, [PAPER.A6]);
+    await expectPrinted(page, [PAPER.A6]);
     await page.goto('/dashboard/qr');
     await page.getByRole('button', { name: 'Print card' }).click();
     await dialog
@@ -739,12 +739,12 @@ test.describe('with the switch on', () => {
     await dialog.getByRole('link', { name: 'Open the print page' }).click();
     await page.waitForURL(/\/dashboard\/qr\/print\?size=sticker$/);
     await expect(page.locator('.print-size--sticker canvas')).toBeVisible();
-    expectPrinted(page, [PAPER.sticker]);
+    await expectPrinted(page, [PAPER.sticker]);
     // Today's address is unchanged: A6 and no size box.
     await page.goto('/dashboard/qr/print');
     await expect(page.locator('canvas.print-card__canvas')).toBeVisible();
     await expect(page.locator('.print-size')).toHaveCount(0);
-    expectPrinted(page, [PAPER.A6]);
+    await expectPrinted(page, [PAPER.A6]);
   });
 
   test('a Pro design prints as a table tent or a sticker from the sheet', async ({
@@ -774,7 +774,7 @@ test.describe('with the switch on', () => {
       await expect(
         page.locator(`.qr-format--${id} .qr-format__code`),
       ).toBeVisible();
-      expectPrinted(page, [paper], name);
+      await expectPrinted(page, [paper], name);
     }
     await page.goto('/dashboard/qr/print?size=sticker');
     await expect(page.locator('.qr-format--sticker')).toBeVisible();

@@ -86,7 +86,7 @@ test('a verified business shows each sign and badge, and each decodes to its URL
     .poll(() => scan(badge))
     .toBe(`${WEB_ORIGIN}/b/${slug}/vi/${who.handle}?src=qr`);
   // On paper, one 85 × 55 mm page per badge.
-  expectPrinted(page, [PAPER.badge]);
+  await expectPrinted(page, [PAPER.badge]);
 });
 
 test('print page: one sign per page, text names visible, expectAccessible', async ({
@@ -125,7 +125,7 @@ test('print page: one sign per page, text names visible, expectAccessible', asyn
       .toBe(`${WEB_ORIGIN}/b/${slug}/${location}?src=qr`);
   await expectAccessible(page);
   // On paper, one A5 page per sign.
-  expectPrinted(page, [PAPER.A5, PAPER.A5]);
+  await expectPrinted(page, [PAPER.A5, PAPER.A5]);
 
   // The purple style and the table tent decode the same.
   await page.getByRole('radio', { name: 'Purple' }).check();
@@ -134,7 +134,7 @@ test('print page: one sign per page, text names visible, expectAccessible', asyn
     .poll(() => scan(signs.first()))
     .toBe(`${WEB_ORIGIN}/b/${slug}/ikeja?src=qr`);
   // One A6 page per table tent (not Letter: Chromium ignores the `A6` keyword).
-  expectPrinted(page, [PAPER.A6, PAPER.A6]);
+  await expectPrinted(page, [PAPER.A6, PAPER.A6]);
   // Edge to edge on the paper, as the poster prints: no dashboard side padding around a tent.
   expect(await sideGaps(page.locator('.business-print__sheet--tent'))).toEqual([
     [0, 0],
