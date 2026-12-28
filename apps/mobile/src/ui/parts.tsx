@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
   type StyleProp,
   type ViewStyle,
@@ -713,13 +714,14 @@ export function Chips<T extends string>({
   onChange: (next: T) => void;
   on?: On | 'ground';
   label: string;
-  /** Share the width equally instead of sliding. */
+  /** Share the width equally instead of sliding, unless the phone's words are too large to share it. */
   fill?: boolean;
   /** How far the row runs under its card's own padding while it slides. */
   bleed?: number;
 }) {
   const t = useTheme();
   const onSheet = on === 'sheet';
+  const share = useWindowDimensions().fontScale <= 1.3 && fill;
   const chips = options.map((option) => {
     const picked = option.id === value;
     const bg = picked
@@ -745,7 +747,7 @@ export function Chips<T extends string>({
             ? t.ink
             : t.cardInk;
     return (
-      <View key={option.id} style={fill ? styles.grow : undefined}>
+      <View key={option.id} style={share ? styles.grow : undefined}>
         <Press
           accessibilityRole="radio"
           accessibilityState={{ checked: picked, disabled: option.disabled }}
@@ -764,7 +766,7 @@ export function Chips<T extends string>({
       </View>
     );
   });
-  return fill ? (
+  return share ? (
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
