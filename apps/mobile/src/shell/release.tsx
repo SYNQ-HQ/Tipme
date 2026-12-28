@@ -18,30 +18,44 @@ const ReleaseContext = createContext<Partial<ReleaseInfo> | null>(null);
 export const useRelease = () => useContext(ReleaseContext);
 
 const FRESH_MS = 60_000;
+/** Until the first answer, how long before asking again: soon, then every half a minute. */
+const AGAIN_MS = [2_000, 5_000, 15_000, 30_000];
 
 /**
  * What is switched on, and whether payments are real: the API's public /health/release, which the website
  * reads on its server. Read when the app opens and when it comes back after a minute away. Nothing is
- * guessed: unread is all off, and payments closed.
+ * guessed: unread is all off, and payments closed, so until the first answer it keeps asking.
  */
 export function Release({ children }: { children: ReactNode }) {
   const [release, setRelease] = useState<Partial<ReleaseInfo> | null>(null);
   useEffect(() => {
     let readAt = 0;
     let here = true;
+    let tries = 0;
+    let again: ReturnType<typeof setTimeout> | undefined;
     const read = async () => {
       if (Date.now() - readAt < FRESH_MS) return;
+      clearTimeout(again);
       try {
         const response = await fetch(apiUrl('/health/release'));
-        if (!response.ok) return;
-        const { data } = (await response.json()) as {
+        const { data } = (response.ok ? await response.json() : {}) as {
           data?: Partial<ReleaseInfo>;
         };
-        readAt = Date.now();
-        if (here && data) setRelease(data);
+        if (data) {
+          readAt = Date.now();
+          if (here) setRelease(data);
+          return;
+        }
       } catch {
-        // No answer: what was last known stays, and it is asked again when the app comes back.
+        // No answer: what was last known stays.
       }
+      // Once something is known, the next ask is when the app comes back.
+      if (!here || readAt > 0 || AppState.currentState === 'background') return;
+      clearTimeout(again);
+      again = setTimeout(
+        () => void read(),
+        AGAIN_MS[Math.min(tries++, AGAIN_MS.length - 1)],
+      );
     };
     void read();
     const sub = AppState.addEventListener('change', (state) => {
@@ -49,6 +63,7 @@ export function Release({ children }: { children: ReactNode }) {
     });
     return () => {
       here = false;
+      clearTimeout(again);
       sub.remove();
     };
   }, []);

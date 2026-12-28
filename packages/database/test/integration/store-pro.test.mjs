@@ -315,6 +315,42 @@ test('one store failing never stops the others being read', async (t) => {
   assert.equal(await planOf(db, TOBI), 'free');
 });
 
+test('one subscription that can’t be written down never holds up the ones behind it', async (t) => {
+  const db = await setup(t);
+  const apple = shop();
+  apple.sells.set('1001', bought());
+  await link(db, apple);
+  apple.sells.set(
+    '2001',
+    bought({
+      reference: '2001',
+      account: TOBI,
+      payment: null,
+      paidUntil: day(30.001),
+      coveredUntil: day(30.001),
+    }),
+  );
+  await link(db, apple, { profileId: TOBI, purchase: '2001' });
+  // An answer the table refuses, every time it is asked.
+  apple.sells.set('1001', bought({ state: 'SOMETHING_NEW' }));
+  apple.sells.set(
+    '2001',
+    bought({ reference: '2001', account: TOBI, state: 'ENDED' }),
+  );
+  // Ada's comes first, and the run has room for one.
+  const first = await sync(db, apple, day(30.01), { limit: 1 });
+  assert.deepEqual([first.read, first.failed], [0, 1]);
+  const second = await sync(db, apple, day(30.01), { limit: 1 });
+  assert.deepEqual([second.read, second.failed], [1, 0]);
+  assert.equal(await planOf(db, TOBI), 'free');
+  // Hers is asked again later, not at once and not never.
+  const [{ next }] = await q(
+    db,
+    `SELECT next_read_at AS next FROM store_subscriptions WHERE reference = '1001'`,
+  );
+  assert.ok(next > day(30.01));
+});
+
 test('the store has forgotten it: it is over', async (t) => {
   const db = await setup(t);
   const reader = shop();

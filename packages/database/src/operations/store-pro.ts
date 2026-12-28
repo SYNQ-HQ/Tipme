@@ -4,7 +4,11 @@ import { and, asc, eq, inArray, lte } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { profiles, storePayments, storeSubscriptions } from '../schema.js';
 import { mailOwner } from './account-mail.js';
-import { guarded, OperationError } from './errors.js';
+import {
+  guarded,
+  isDatabaseAvailabilityFailure,
+  OperationError,
+} from './errors.js';
 import { newId } from './ids.js';
 import type { MailSealing } from './mail-queue.js';
 import { type ProPlanChange, recomputePlan } from './pro-periods.js';
@@ -327,55 +331,66 @@ export async function syncStoreSubscriptions(
       // Said nothing about the subscription: asked again below.
       unanswered.set(known.store, (unanswered.get(known.store) ?? 0) + 1);
     }
-    const changes = await guarded(() =>
-      db.transaction(async (tx) => {
-        let result: ProPlanChange[];
-        if (answered) {
-          // The store no longer knows it: over, on the dates it last gave.
-          const latest: StoreAnswer & { state: State } = answer
-            ? { ...answer, state: answer.state as State }
-            : {
-                store: known.store as StoreName,
-                reference: known.reference,
-                productId: known.productId,
-                sandbox: known.sandbox,
-                account: null,
-                state: 'ENDED',
-                startedAt: known.startedAt,
-                paidUntil: known.paidUntil,
-                coveredUntil: known.coveredUntil,
-                renews: false,
-                payment: null,
-                replaces: null,
-              };
-          result = (await record(tx, latest, { known, now }))?.changes ?? [];
-        } else {
-          await lockPages(tx, [known.profileId]);
-          await tx
-            .update(storeSubscriptions)
-            .set({ nextReadAt: new Date(now.getTime() + STORE_RETRY_MS) })
-            .where(eq(storeSubscriptions.id, known.id));
-          const { plan, changed, handleLower } = await recomputePlan(
-            tx,
-            known.profileId,
-            now,
-          );
-          result = changed
-            ? [{ profileId: known.profileId, handleLower, plan }]
-            : [];
-        }
-        for (const change of result)
-          if (change.plan === 'free')
-            await mailOwner(tx, input.sealing, {
-              profileId: change.profileId,
-              type: 'pro_ended',
-              data: {},
-              dedupeKey: `pro_ended.store.${known.id}.${known.paidUntil.getTime()}`,
+    const write = (told: boolean) =>
+      guarded(() =>
+        db.transaction(async (tx) => {
+          let result: ProPlanChange[];
+          if (told) {
+            // The store no longer knows it: over, on the dates it last gave.
+            const latest: StoreAnswer & { state: State } = answer
+              ? { ...answer, state: answer.state as State }
+              : {
+                  store: known.store as StoreName,
+                  reference: known.reference,
+                  productId: known.productId,
+                  sandbox: known.sandbox,
+                  account: null,
+                  state: 'ENDED',
+                  startedAt: known.startedAt,
+                  paidUntil: known.paidUntil,
+                  coveredUntil: known.coveredUntil,
+                  renews: false,
+                  payment: null,
+                  replaces: null,
+                };
+            result = (await record(tx, latest, { known, now }))?.changes ?? [];
+          } else {
+            await lockPages(tx, [known.profileId]);
+            await tx
+              .update(storeSubscriptions)
+              .set({ nextReadAt: new Date(now.getTime() + STORE_RETRY_MS) })
+              .where(eq(storeSubscriptions.id, known.id));
+            const { plan, changed, handleLower } = await recomputePlan(
+              tx,
+              known.profileId,
               now,
-            });
-        return result;
-      }),
-    );
+            );
+            result = changed
+              ? [{ profileId: known.profileId, handleLower, plan }]
+              : [];
+          }
+          for (const change of result)
+            if (change.plan === 'free')
+              await mailOwner(tx, input.sealing, {
+                profileId: change.profileId,
+                type: 'pro_ended',
+                data: {},
+                dedupeKey: `pro_ended.store.${known.id}.${known.paidUntil.getTime()}`,
+                now,
+              });
+          return result;
+        }),
+      );
+    let changes: ProPlanChange[] = [];
+    try {
+      changes = await write(answered);
+    } catch (error) {
+      if (isDatabaseAvailabilityFailure(error)) throw error;
+      // This one can't be written down. It goes to the back of the line, as if the store had said
+      // nothing, so it never holds up the ones behind it.
+      if (answered) changes = await write(false).catch(() => []);
+      answered = false;
+    }
     if (answered) read += 1;
     else failed += 1;
     changed.push(...changes);
