@@ -168,6 +168,7 @@ Dependencies of `@tipme/mobile` only (`apps/mobile`, its own install and lockfil
 | `expo-font` | 58.0.12 | MIT | app |
 | `expo-glass-effect` | 58.0.6 | MIT | app |
 | `expo-haptics` | 58.0.8 | MIT | app |
+| `expo-iap` | 6.8.3 | MIT | app; Apple's and Google's own purchase sheets (ADR-0019). By hyochan, not Expo. Only its calls to the phone's store are used: none of its hosted services |
 | `expo-image` | 58.0.19 | MIT | app |
 | `expo-image-manipulator` | 58.0.16 | MIT | app |
 | `expo-image-picker` | 58.0.10 | MIT | app |

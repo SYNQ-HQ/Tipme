@@ -72,6 +72,12 @@ Pro has its own switch, `business_pro_billing`, below.
 | `BUSINESS_OWNERS_ENABLED` | `business_owners` | no    | off     | Co-owners and handover (Phase E). **Not built yet**: can't be turned on (see below)              | #211         |
 | `CAMPAIGN_PAGES_ENABLED`  | `campaign_pages`  | no    | off     | A campaign link's own page (headline, description, cover) above the same tip area                | #220         |
 
+#### Pro in the phone app (28 Dec 2026)
+
+`pro_store_sales` (money, off by default, no variable) lets the phone app sell Pro through Apple and Google
+(ADR-0019). It also needs that store's key on the server; with none, the app offers nothing. Off, Pro already bought
+goes on. Setting it up, step by step: `store-pro.md`.
+
 #### Buying Business Pro (22 Dec 2026)
 
 `business_pro_billing` (money, off by default, no variable) lets an owner of a verified business buy a month of

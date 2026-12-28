@@ -1,3 +1,7 @@
+# Current task: Pro sold in the phone app (28 December 2026)
+
+- The owner decided it the same day (ADR-0019). Branch `feat/store-pro` on top of `feat/mobile-app`; one draft PR into that branch. Not merged, released or switched on. Migration 0190; switch `pro_store_sales`, off.
+
 # Current task: the phone app (28 December 2026)
 
 - The owner asked, in one message, for the full app in React Native in the new dashboard's style, built in one long session: everything a person does on the dashboard, in Giving, in a business and in their work, with the admin side left on the web, Liquid Glass on iPhones that have it and each phone's own newer features. It is left for review: not merged, not released, nothing switched on.

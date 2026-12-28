@@ -209,7 +209,9 @@
 ## DEFERRED
 Native apps, multi-currency routing, stored-value wallets, internal custody, crypto, memberships, NFC and team tipping. Propose separately with evidence.
 
-> **Phone app (owner's request, 28 Dec 2026, ADR-0018, PROPOSED):** the owner asked for a full iPhone and Android app for what a person does on the dashboard, in Giving, in a business and in their work. Building it is no longer deferred; releasing it is not approved. The admin side, the landing page and supporters' pages stay on the web. D-02, D-04, D-06 and D-07 stay OPEN. Still the owner's to decide before anyone outside the team gets it: how Pro is sold inside an app, the store accounts, push notifications, and the release itself.
+> **Phone app (owner's request, 28 Dec 2026, ADR-0018, PROPOSED):** the owner asked for a full iPhone and Android app for what a person does on the dashboard, in Giving, in a business and in their work. Building it is no longer deferred; releasing it is not approved. The admin side, the landing page and supporters' pages stay on the web. D-02, D-04, D-06 and D-07 stay OPEN. Still the owner's to decide before anyone outside the team gets it: the store accounts, push notifications, and the release itself.
+
+> **Pro in the phone app (owner, 28 Dec 2026, ADR-0019, PROPOSED):** the app sells personal Pro through the App Store and Google Play, and nothing else. The website goes on selling it, and TipMe recommends the website first, but only outside the app: the stores don't allow an app to say it. TipMe will apply for Apple's Small Business Program. Built and off (`pro_store_sales`); it needs developer accounts in SYNQ REPUBLIC LIMITED's name, and has not been tried with a real store. Not a legal, tax or store approval.
 
 > **Product-owner decisions (25 Oct 2026, ADR-0014):** TipMe takes a flat 10% of every tip and pays the payment provider out of it. Nobody receives a reduced fee automatically: staff grant fee-free tips and may set a custom fee per account, with a reason and an audit record. Milestones are celebrations only. This supersedes the PR-008 automatic reward notes above.
 

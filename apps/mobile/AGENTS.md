@@ -27,6 +27,8 @@ supporters see stay on the web. Why it is built this way: `docs/adr/ADR-0018-pho
 - Amounts are strings of kobo. Show them with `<Money>`, or `<Sentence>` for words that may hold one, so
   "hide amounts" hides them everywhere. Never `Number()` an amount to do sums.
 - Never name a payment company in words people read. No analytics.
+- The app sells Pro through the phone's own store and nothing else (`src/pro`, ADR-0019). No words, button or link may
+  offer another way to pay for a plan, or name the other phone's store. The price is the store's.
 
 ## How it looks
 
