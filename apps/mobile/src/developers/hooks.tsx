@@ -453,8 +453,8 @@ function OneHook({ dev, id }: { dev: Dev; id: string }) {
               const result = await developerApi.deleteEndpoint(id);
               if (!result.ok) return refusal(result);
               close();
-              if (router.canGoBack()) router.back();
-              else router.replace(developerHref.webhooks as never);
+              // To the list, whatever this was opened from.
+              router.dismissTo(developerHref.webhooks as never);
             }}
           />
         );

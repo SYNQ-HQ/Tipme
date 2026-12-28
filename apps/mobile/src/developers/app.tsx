@@ -179,8 +179,8 @@ function RemoveStep({
     const result = await developerAppsApi.remove(app.clientId, typed);
     if (!result.ok) return refusal(result);
     onClose();
-    if (router.canGoBack()) router.back();
-    else router.replace(developerHref.apps as never);
+    // To the list, whatever this was opened from.
+    router.dismissTo(developerHref.apps as never);
   };
   return (
     <Step title={`Delete ${app.name}?`} busy={busy}>

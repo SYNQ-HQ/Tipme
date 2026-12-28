@@ -8,12 +8,18 @@ export async function open(path: string) {
   return screen;
 }
 
-/** Every word on the screen, in order. */
+/** Every word on the screen, in order: the screens under it, which nobody sees, don't count. */
 export function wordsOn({ toJSON }: { toJSON: typeof screen.toJSON }): string {
   const read = (node: unknown): string[] => {
     if (typeof node === 'string') return [node];
     if (Array.isArray(node)) return node.flatMap(read);
-    return read((node as { children?: unknown[] } | null)?.children ?? []);
+    const one = node as {
+      type?: string;
+      props?: Record<string, unknown>;
+      children?: unknown[];
+    } | null;
+    if (one?.type === 'RNSScreen' && one.props?.['aria-hidden']) return [];
+    return read(one?.children ?? []);
   };
   return read(toJSON() as never).join(' ');
 }

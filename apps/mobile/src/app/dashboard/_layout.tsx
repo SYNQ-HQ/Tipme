@@ -7,6 +7,9 @@ import { UnreadProvider } from '~/shell/unread';
 import { useTheme } from '~/ui/theme';
 import { FONT } from '~/ui/type';
 
+/** Opened by a link, a screen still has Home under it: without it there is no back button and no way out. */
+export const unstable_settings = { anchor: '(tabs)' };
+
 export default function Dashboard() {
   return (
     <Session>
