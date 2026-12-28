@@ -2,6 +2,11 @@
 
 - Branch `feat/mobile-app` from `dev`; one draft PR into `dev`. Everything is in `apps/mobile` (its own install; read its `AGENTS.md`), with ADR-0018. Outside it: `pnpm-workspace.yaml` leaves the folder out, `.prettierignore` skips the generated native projects, and the docs. The website, API and database are unchanged.
 - Not released and not in CI. See ADR-0018 for what the owner must decide first.
+- Looked at in the simulators, mostly in the demo: iPhone 18 Pro (iOS 27.3; there also signed in against the clickable copy, with a pretend tip arriving live), iPhone 17 Pro (iOS 26.5), the foldable iPhone closed, an iPad, and an Android 16 phone. In a release build too. Never run on a real phone, and motion can only be judged there.
+- The foldable, closed, has its clock and the bottom bar down one side (iOS 27). `Screen` pads for the side edges (`sides`); a page drawn without `Screen` must do the same.
+- A page of the bottom bar is told the bar is part of its bottom edge. A sheet covers the bar, so `Sheet` measures the screen itself.
+- Not seen: an iPhone older than iOS 26 (no such simulator here; its blur was looked at by forcing it), the foldable opened, a card payment to its end, the robot check, a real printer.
+- Known and left: the phone's clock stays white over the lilac tip moment on iOS; no tip sound; after paying in the browser sheet the person closes it by hand; animated covers stand still.
 
 # Earlier handoff: what a refund gives back (27 December 2026)
 
