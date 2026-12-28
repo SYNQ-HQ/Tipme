@@ -37,7 +37,13 @@ export function More() {
   const here = currentHat([...shell.hats], usePathname(), '');
   const [leaving, setLeaving] = useState(false);
   return (
-    <Screen root top={<TopRow />} title="More" testID="more">
+    <Screen
+      root
+      // The first page of a login with no tip page, so the logo and the bell are here for them.
+      top={shell.profile ? undefined : <TopRow />}
+      title="More"
+      testID="more"
+    >
       {shell.test && (
         <Card>
           <Txt kind="strong" color={t.cardInk}>

@@ -224,6 +224,8 @@ const styles = StyleSheet.create({
     padding: 0,
     fontFamily: FONT[600],
     fontSize: 17,
+    // Said, because iOS hands a field on with the spacing it had before.
+    letterSpacing: 0,
   },
   many: { minHeight: 78, textAlignVertical: 'top' },
   digits: { fontFamily: MONEY_FONT[600], fontSize: 24, letterSpacing: 9 },

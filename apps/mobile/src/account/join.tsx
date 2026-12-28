@@ -30,7 +30,7 @@ export function JoinScreen({
   const router = useRouter();
   return (
     <Screen
-      root={root}
+      root={root && 'alone'}
       testID={testID}
       top={
         <View style={styles.top}>

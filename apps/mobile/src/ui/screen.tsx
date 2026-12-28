@@ -58,8 +58,8 @@ export function Screen({
   foot?: ReactNode;
   testID?: string;
   scrollRef?: Ref<ScrollView>;
-  /** One of the bottom bar's own screens: nothing above it but the status bar. */
-  root?: boolean;
+  /** Nothing above it but the status bar: one of the bottom bar's own screens, or one that stands `alone`. */
+  root?: boolean | 'alone';
 }) {
   const t = useTheme();
   const online = useOnline();
@@ -134,7 +134,7 @@ export function Screen({
         )}
         {children}
       </KeyboardAwareScrollView>
-      <Edges root={root} />
+      <Edges bar={root === true} />
       {foot && (
         <View
           style={[
@@ -154,7 +154,7 @@ export function Screen({
  * The page's top and bottom. Words never run under the clock; and under iOS's glass bar, on the bar's own
  * screens, the page fades into the ground, so the bar's names stay readable over a white card.
  */
-export function Edges({ root }: { root: boolean }) {
+export function Edges({ bar }: { bar: boolean }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   return (
@@ -166,7 +166,7 @@ export function Edges({ root }: { root: boolean }) {
         ]}
         pointerEvents="none"
       />
-      {root && Platform.OS === 'ios' && (
+      {bar && Platform.OS === 'ios' && (
         <View
           style={[
             styles.under,
