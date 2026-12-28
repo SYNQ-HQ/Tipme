@@ -186,7 +186,10 @@ export async function buyBusinessPro(
     idempotencyKey: input.idempotencyKey,
     now,
     ...(input.held ? { held: true } : {}),
-    ...(customerReference ? { extra: { saveCard: true } } : {}),
+    extra: {
+      provider: providerName,
+      ...(customerReference ? { saveCard: true } : {}),
+    },
     guard: async (tx) => {
       await managerOf(tx, userId, businessId, { owner: true });
       if (customerReference)
