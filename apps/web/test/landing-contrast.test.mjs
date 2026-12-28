@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const dir = new URL('../src/components/landing/styles/', import.meta.url);
@@ -111,4 +111,18 @@ test('the dark-theme ticker amount rule leaves the white lilac card alone', () =
     text,
     /html\[data-theme='dark'\]:not\(\[data-scene='lilac'\]\):has\(/,
   );
+});
+
+// "Claim your handle" sits in the menu, whose links turn purple under the pointer, and a tap on a phone
+// leaves that on: the purple button's words turned purple too and disappeared (owner, 28 Dec 2026).
+test('a rule that recolours links under the pointer leaves the pill buttons alone', () => {
+  const dressed = readdirSync(dir)
+    .filter((file) => file.endsWith('.css'))
+    .flatMap((file) =>
+      [...css(file).matchAll(/([^{}]*\ba[^\s{},]*:hover)\s*\{([^}]*)\}/g)]
+        .filter(([, , body]) => /(?:^|[;\s])color\s*:/.test(body))
+        .map(([, selector]) => `${file}: ${selector.trim()}`),
+    );
+  assert.ok(dressed.length >= 2, 'the menu and the footer have such a rule');
+  for (const rule of dressed) assert.match(rule, /a:not\(\.pill\):hover$/);
 });
