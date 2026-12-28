@@ -1,3 +1,7 @@
+# Current task: notifications on the phone (28 December 2026)
+
+- The owner asked for four the same day (ADR-0020). Branch `feat/phone-notifications` on top of `feat/store-pro`; one draft PR into that branch. Not merged, released or switched on. Migration 0191; switch `phone_alerts`, off.
+
 # Current task: Pro sold in the phone app (28 December 2026)
 
 - The owner decided it the same day (ADR-0019). Branch `feat/store-pro` on top of `feat/mobile-app`; one draft PR into that branch. Not merged, released or switched on. Migration 0190; switch `pro_store_sales`, off.

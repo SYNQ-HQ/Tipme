@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native';
 import type { useAlerts } from '@/components/dashboard-redesign/settings-alerts';
 import { useMomentsOn } from '@/components/dashboard-poster/device-prefs';
 import type { EmailPrefKey } from '@/lib/notification-prefs';
+import { PhoneAlertChoicesPanel } from '~/alerts/choices';
 import { Bones, Columns, Panel, Problem, SwitchRow } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Acts, Soft } from './parts';
@@ -72,6 +73,7 @@ export function SettingsAlerts({ alerts }: { alerts: Alerts }) {
     );
   return (
     <Columns>
+      <PhoneAlertChoicesPanel />
       <EmailsPanel alerts={alerts}>
         Sign-in codes, security, bank changes and withdrawals are always
         emailed.

@@ -30,6 +30,9 @@ supporters see stay on the web. Why it is built this way: `docs/adr/ADR-0018-pho
 - The app sells Pro through the phone's own store and nothing else (`src/pro`, ADR-0019). No words, button or link may
   offer another way to pay for a plan, or name the other phone's store. The price is the store's.
 
+- Notifications on the phone are `src/alerts` (ADR-0020), and only `phone.ts` asks the phone for anything. The phone's
+  own question comes only after someone pressed a button that says so. A tap opens one of our screens or nothing.
+
 ## How it looks
 
 The website's redesigned dashboard, drawn by the phone. The board: `.claude/skills/tipme-redesign/references`.

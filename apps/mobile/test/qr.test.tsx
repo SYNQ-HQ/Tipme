@@ -50,7 +50,7 @@ afterEach(() => {
 
 test('My QR shows the page’s own code, its link and every way to pass it on', async () => {
   const screen = await open('/dashboard/qr');
-  await screen.findByText('usetipme.xyz/@adaeze');
+  await screen.findByText('www.usetipme.xyz/@adaeze');
   for (const name of [
     'Show full screen',
     'Share',
@@ -61,16 +61,16 @@ test('My QR shows the page’s own code, its link and every way to pass it on', 
     expect(screen.getByRole('button', { name })).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Print' })).toBeTruthy();
   expect(
-    screen.getByLabelText('QR code for usetipme.xyz/@adaeze, Purple style'),
+    screen.getByLabelText('QR code for www.usetipme.xyz/@adaeze, Purple style'),
   ).toBeTruthy();
   expect(wordsOn(screen)).toContain('File for a print shop');
 });
 
 test('the drawn code is the website’s own drawing of the tagged link', async () => {
   const screen = await open('/dashboard/qr');
-  await screen.findByText('usetipme.xyz/@adaeze');
+  await screen.findByText('www.usetipme.xyz/@adaeze');
   const drawn = paperCodeSvg(
-    'https://usetipme.xyz/@adaeze?src=qr',
+    'https://www.usetipme.xyz/@adaeze?src=qr',
     paperCode('purple', null),
   );
   const modules = / d="(M[^"]{400,})"/.exec(drawn)?.[1];
@@ -91,7 +91,7 @@ test('the drawn code is the website’s own drawing of the tagged link', async (
 
 test('a campaign’s code holds that campaign’s link', async () => {
   const screen = await open('/dashboard/qr?c=mirror');
-  await screen.findByText('usetipme.xyz/@adaeze/mirror');
+  await screen.findByText('www.usetipme.xyz/@adaeze/mirror');
   expect(wordsOn(screen)).toContain(
     'Tips from this code count under this campaign.',
   );
@@ -102,7 +102,7 @@ test('a campaign that is gone says so and shows the page’s code, never a dead 
   await screen.findByText(
     'We couldn’t find that campaign, so this code opens your page.',
   );
-  expect(wordsOn(screen)).toContain('usetipme.xyz/@adaeze');
+  expect(wordsOn(screen)).toContain('www.usetipme.xyz/@adaeze');
   expect(wordsOn(screen)).not.toContain('/nowhere');
 });
 
@@ -112,12 +112,12 @@ test('what is shared is a picture named for the page, with its link; closing the
     activityType: undefined,
   });
   const screen = await open('/dashboard/qr?c=mirror');
-  await screen.findByText('usetipme.xyz/@adaeze/mirror');
+  await screen.findByText('www.usetipme.xyz/@adaeze/mirror');
   await fireEvent.press(screen.getByRole('button', { name: 'Share' }));
   await waitFor(() => expect(share).toHaveBeenCalled());
   expect(share.mock.calls[0]?.[0]).toEqual({
     url: 'file:///cache/tipme-adaeze-mirror-qr.png',
-    message: 'https://usetipme.xyz/@adaeze/mirror',
+    message: 'https://www.usetipme.xyz/@adaeze/mirror',
   });
   expect(wordsOn(screen)).not.toContain('Picture saved');
   mockTaken.mockRejectedValueOnce(new Error('no picture'));
@@ -133,7 +133,7 @@ test('what is shared is a picture named for the page, with its link; closing the
 
 test('a colour is saved as it is tapped, and put back in words when it is refused', async () => {
   const screen = await open('/dashboard/qr');
-  await screen.findByText('usetipme.xyz/@adaeze');
+  await screen.findByText('www.usetipme.xyz/@adaeze');
   await fireEvent.press(screen.getByRole('radio', { name: 'All black' }));
   await screen.findAllByText('Colour saved');
   expect(sent).toEqual([

@@ -35,6 +35,7 @@ import {
 import { homeSetup } from '@/lib/reset-setup';
 import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
 import { withdrawableNow, withdrawState } from '@/lib/withdraw-state';
+import { OfferAlerts } from '~/alerts/offer';
 import { useMomentOnHome } from '~/shell/arrivals';
 import { Banners, TopRow } from '~/shell/top';
 import { TipSheet } from '~/tips/tip-sheet';
@@ -405,6 +406,8 @@ export function Home() {
       </View>
       {box}
       {actions}
+      {/* Something to put right comes first. */}
+      {!notice && <OfferAlerts />}
       {setupCard}
       <Columns>
         <Stack>

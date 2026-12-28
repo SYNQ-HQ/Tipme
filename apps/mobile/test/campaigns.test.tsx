@@ -31,7 +31,7 @@ test('Campaigns says what each place brought, and never a count that could name 
   );
   await screen.findAllByText('Link copied');
   expect(mockCopied).toHaveBeenLastCalledWith(
-    'https://usetipme.xyz/@adaeze/mirror',
+    'https://www.usetipme.xyz/@adaeze/mirror',
   );
 });
 
@@ -142,7 +142,7 @@ test('its QR code holds its own link', async () => {
   const screen = await open(MIRROR);
   await fireEvent.press(await screen.findByRole('radio', { name: 'QR code' }));
   await screen.findByLabelText(
-    'QR code for usetipme.xyz/@adaeze/mirror, Purple style',
+    'QR code for www.usetipme.xyz/@adaeze/mirror, Purple style',
   );
   expect(wordsOn(screen)).toContain('Put it in one place only');
 });

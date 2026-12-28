@@ -63,6 +63,7 @@ import { paymentModeCopy } from '@/lib/payment-mode-copy';
 import { useReferralConfig } from '@/lib/referral-client';
 import { apiFetch } from '@/lib/session-client';
 import { hasNewUpdates } from '@/lib/whats-new';
+import { PhoneAlerts } from '~/alerts/phone-alerts';
 import { setDemo } from '~/demo/mode';
 import { forgetVisit } from '~/native/window';
 import { Purchases } from '~/pro/purchases';
@@ -414,6 +415,7 @@ export function Session({ children }: { children: ReactNode }) {
             refreshAccount: () => setAccountRead((n) => n + 1),
           }}
         >
+          <PhoneAlerts />
           <WhatsNewContext value={whatsNew}>
             {profile ? (
               <RecipientContext

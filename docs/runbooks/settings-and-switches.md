@@ -78,6 +78,12 @@ Pro has its own switch, `business_pro_billing`, below.
 (ADR-0019). It also needs that store's key on the server; with none, the app offers nothing. Off, Pro already bought
 goes on. Setting it up, step by step: `store-pro.md`.
 
+#### Notifications on the phone (28 Dec 2026)
+
+`phone_alerts` (not money, off by default, no variable) lets the worker send notifications to phones that have the app
+and turned them on (ADR-0020). It also needs Apple's and Google's keys on the worker. Off, the app offers nothing and
+nothing is sent. Setting it up, step by step: `phone-alerts.md`.
+
 #### Buying Business Pro (22 Dec 2026)
 
 `business_pro_billing` (money, off by default, no variable) lets an owner of a verified business buy a month of

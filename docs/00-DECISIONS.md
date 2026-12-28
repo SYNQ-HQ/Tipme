@@ -213,6 +213,8 @@ Native apps, multi-currency routing, stored-value wallets, internal custody, cry
 
 > **Pro in the phone app (owner, 28 Dec 2026, ADR-0019, PROPOSED):** the app sells personal Pro through the App Store and Google Play, and nothing else. The website goes on selling it, and TipMe recommends the website first, but only outside the app: the stores don't allow an app to say it. TipMe will apply for Apple's Small Business Program. Built and off (`pro_store_sales`); it needs developer accounts in SYNQ REPUBLIC LIMITED's name, and has not been tried with a real store. Not a legal, tax or store approval.
 
+> **Notifications on the phone (owner, 28 Dec 2026, ADR-0020, PROPOSED):** four and no others: a tip arrives, a withdrawal lands, a withdrawal fails, something is wrong with the account. Asked for after the first tip, each kind can be turned off, and names and amounts stay off the lock screen until the person shows them. Sent straight to Apple and Google, with no company in between. Built and off (`phone_alerts`); it needs the developer accounts and the Privacy page to say so first, and has not reached a real phone.
+
 > **Product-owner decisions (25 Oct 2026, ADR-0014):** TipMe takes a flat 10% of every tip and pays the payment provider out of it. Nobody receives a reduced fee automatically: staff grant fee-free tips and may set a custom fee per account, with a reason and an audit record. Milestones are celebrations only. This supersedes the PR-008 automatic reward notes above.
 
 > **Covers, Pro and the handle rule (1 Nov 2026), all PROPOSED builder's calls from the design spec (`docs/superpowers/specs/2026-11-01-profile-covers-qr-design.md`) unless said otherwise. The owner has not approved the items marked open:**

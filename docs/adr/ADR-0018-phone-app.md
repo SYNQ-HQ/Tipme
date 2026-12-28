@@ -27,7 +27,7 @@ People run their TipMe from a phone, in a browser. The dashboard was redesigned 
 ## Not decided, or needed before anyone outside the team gets it
 
 - **Buying Pro.** Apple and Google may require their own in-app purchase for a digital plan sold in an app, and take a share. Decided by the owner on 28 December 2026: each phone's store sells it (ADR-0019). Built and off.
-- **Push notifications.** Not built. They need server work (device tokens, sending, consent) and Apple and Google credentials.
+- **Push notifications.** Four, decided by the owner on 28 December 2026 (ADR-0020). Built and off; they need Apple and Google credentials.
 - **Store accounts, signing, privacy labels, age rating and review**, in SYNQ REPUBLIC LIMITED's name. Apple asks that an account can be closed in the app; it can.
 - **Links that open the app** (`usetipme.xyz/...`) need two files on the website and the signing identities.
 - **Old versions.** An app stays on phones for months. Before release the API needs a way to say "update TipMe", and shared answers may only grow.

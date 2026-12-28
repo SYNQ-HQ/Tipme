@@ -131,6 +131,19 @@ has confirmed the periods; D-07 stays open.
   an email, phone or message. Provisional until D-07 and a legal check: this is not a review of that sharing, and
   nothing here says it is lawful or approved.
 
+## Notifications on the phone
+
+`phone_alerts` is off everywhere (ADR-0020). The Privacy page says nothing of this yet, and must before it goes on.
+
+- **What TipMe keeps.** In `phones`: the address Apple or Google gave the phone, which of the two, the sign-in it
+  belongs to, and the four choices. It goes when the person turns notifications off, closes the account, or within
+  about an hour of signing out. In `phone_alerts`: the words waiting to be sent, wiped once sent or given up on; the
+  empty row goes after 7 days.
+- **What leaves TipMe.** Apple or Google receives the phone's address, the words, and which screen a tap opens (which
+  can hold a tip's or a business's id). The words hold a name or an amount only if that phone's owner turned on "Show
+  names and amounts". Never the supporter's note, an email address or bank details.
+- **Who sees it.** Nobody at TipMe is shown a phone's address, and it is never logged.
+
 ## Bot check on sign-in codes
 
 - **What leaves TipMe (`sign_in_bot_check`, off by default).** While it is on, the browser on `/sign-in`, `/sign-up`,

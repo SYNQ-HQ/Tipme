@@ -94,7 +94,7 @@ test('Print prints the chosen shape once, at its real size', async () => {
     () => new Promise<void>((resolve) => (done = resolve)),
   );
   const screen = await open('/dashboard/qr/print?size=a6&c=mirror');
-  await screen.findByText('usetipme.xyz/@adaeze/mirror');
+  await screen.findByText('www.usetipme.xyz/@adaeze/mirror');
   expect(wordsOn(screen)).toContain('A6, postcard size');
   await fireEvent.press(screen.getByRole('radio', { name: 'Sticker' }));
   expect(wordsOn(screen)).toContain('80 mm across');
@@ -109,14 +109,14 @@ test('Print prints the chosen shape once, at its real size', async () => {
   };
   expect([job.width, job.height]).toEqual([227, 227]);
   expect(job.html).toContain('@page{size:80mm 80mm;margin:0}');
-  expect(job.html).toContain('usetipme.xyz/@adaeze/mirror');
+  expect(job.html).toContain('www.usetipme.xyz/@adaeze/mirror');
   await act(async () => done());
 });
 
 test('closing the printer says nothing; a printer that fails is said', async () => {
   mockPrint.mockRejectedValueOnce({ code: 'ERR_PRINT_INCOMPLETE' });
   const screen = await open('/dashboard/qr/print');
-  await screen.findByText('usetipme.xyz/@adaeze');
+  await screen.findByText('www.usetipme.xyz/@adaeze');
   await fireEvent.press(screen.getByRole('button', { name: 'Print' }));
   await waitFor(() =>
     expect(

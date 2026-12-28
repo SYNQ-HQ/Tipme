@@ -3,6 +3,7 @@ import {
   type ConnectedAppView,
   type MyProfile,
   type NotificationPrefsView,
+  type PhoneAlertChoices,
   type RecoveryEmailStatus,
   type SessionView,
   type TipAmounts,
@@ -58,6 +59,7 @@ const fresh = () => ({
   recovery: recorded['/v1/me/recovery-email'].data as RecoveryEmailStatus,
   devices: DEVICES,
   apps: APPS,
+  phone: null as PhoneAlertChoices | null,
 });
 let now = fresh();
 
@@ -181,6 +183,35 @@ export const settings: DemoPart = {
       ({ body }) => {
         now.prefs = { ...now.prefs, ...body };
         return { data: now.prefs };
+      },
+    ],
+
+    [
+      'GET',
+      /^\/v1\/me\/phone-alerts$/,
+      () => ({ data: { available: true, phone: now.phone } }),
+    ],
+    [
+      'PUT',
+      /^\/v1\/me\/phone-alerts$/,
+      ({ body: { platform: _platform, token: _token, ...choices } }) => {
+        now.phone = {
+          tips: true,
+          withdrawals: true,
+          account: true,
+          details: false,
+          ...now.phone,
+          ...choices,
+        };
+        return { data: { available: true, phone: now.phone } };
+      },
+    ],
+    [
+      'DELETE',
+      /^\/v1\/me\/phone-alerts$/,
+      () => {
+        now.phone = null;
+        return DONE;
       },
     ],
 

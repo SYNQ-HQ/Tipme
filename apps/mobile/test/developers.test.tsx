@@ -172,7 +172,7 @@ test('an app is deleted only once its exact name is typed', async () => {
 
 test('the tip button’s code follows what is chosen, and waits for a mistake to be put right', async () => {
   await open('/dashboard/developers/button?tab=link');
-  await screen.findByText('https://usetipme.xyz/@adaeze');
+  await screen.findByText('https://www.usetipme.xyz/@adaeze');
   await type('Name for this place, if you like', 'two words!');
   expect(button('Copy the link')).toBeDisabled();
   await type('Name for this place, if you like', 'website');

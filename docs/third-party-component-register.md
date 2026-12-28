@@ -174,6 +174,7 @@ Dependencies of `@tipme/mobile` only (`apps/mobile`, its own install and lockfil
 | `expo-image-picker` | 58.0.10 | MIT | app |
 | `expo-linking` | 58.0.18 | MIT | app |
 | `expo-network` | 58.0.6 | MIT | app |
+| `expo-notifications` | 58.1.12 | MIT | app; asks the phone, gets its address and hears taps (ADR-0020). Expo's own push service is not used: our worker sends straight to Apple and Google |
 | `expo-print` | 58.0.9 | MIT | app |
 | `expo-router` | 58.1.2 | MIT | app |
 | `expo-sharing` | 58.0.25 | MIT | app |

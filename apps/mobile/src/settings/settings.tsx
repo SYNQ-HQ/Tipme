@@ -38,6 +38,7 @@ import { useShell } from '~/shell/session';
 import { Notice, Panel } from '~/ui/parts';
 import { Screen } from '~/ui/screen';
 import { say } from '~/ui/toast';
+import { PhoneAlertChoicesPanel } from '~/alerts/choices';
 import { EmailsPanel, SettingsAlerts } from './alerts';
 import { SettingsBank } from './bank';
 import { SettingsData } from './data';
@@ -256,6 +257,7 @@ function Pageless({
         action={{ label: 'Start my page', onPress: () => setStarting(true) }}
       />
       <SettingsSecurity sheet={sheet} open={setSheet} recovery={recovery} />
+      <PhoneAlertChoicesPanel />
       {alerts.keys.length > 0 && (
         <EmailsPanel alerts={alerts}>
           Sign-in codes, security and changes to your account are always

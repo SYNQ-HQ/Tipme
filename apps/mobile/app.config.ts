@@ -44,7 +44,15 @@ const config: ExpoConfig = {
     // Someone's sign-in stays on this phone: never in a backup, never on the next phone.
     allowBackup: false,
     // Expo's template asks to draw over other apps, for its own menu; TipMe never does.
-    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'],
+    // Nothing is planned ahead on the phone, so it needn't wake TipMe when it starts.
+    blockedPermissions: [
+      'android.permission.SYSTEM_ALERT_WINDOW',
+      'android.permission.RECEIVE_BOOT_COMPLETED',
+    ],
+    // Google's file for this app, kept out of the public repository. Without it Android gets no notifications.
+    ...(process.env.GOOGLE_SERVICES_FILE
+      ? { googleServicesFile: process.env.GOOGLE_SERVICES_FILE }
+      : {}),
   },
   plugins: [
     // No address of Expo's own: the app stands in the website's (src/native/window.ts).
@@ -56,6 +64,17 @@ const config: ExpoConfig = {
     'expo-image',
     // Pro, sold by the phone's own store (src/pro/shop.ts).
     'expo-iap',
+    // Notifications on the phone (src/alerts, ADR-0020).
+    [
+      'expo-notifications',
+      {
+        icon: './assets/icon-mono.png',
+        color: '#7a32f9',
+        // Builds from a developer's Mac hear Apple's test service, the store's the real one.
+        mode:
+          process.env.TIPME_STORE_BUILD === '1' ? 'production' : 'development',
+      },
+    ],
     [
       'expo-splash-screen',
       {

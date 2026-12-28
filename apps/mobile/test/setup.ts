@@ -21,6 +21,12 @@ jest.mock('react-native-keyboard-controller', () =>
 
 jest.mock('react-native-webview', () => ({ WebView: () => null }));
 
+// No notifications in a test: the demo's pretend phone answers, unless the test says so (phone-alerts.test.tsx).
+jest.mock('expo-notifications', () => ({
+  setNotificationHandler: () => undefined,
+  useLastNotificationResponse: () => null,
+}));
+
 // No store in a test: nothing is for sale unless the test says so (store.test.tsx).
 jest.mock('expo-iap', () => ({
   initConnection: async () => false,
