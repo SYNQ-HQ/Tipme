@@ -10,6 +10,7 @@ A small Cloudflare Worker (`deploy/uptime/`) that looks at TipMe from outside, e
 | Asks the App API whether it reaches its database and queue (`/health/ready`)     | The same                                                                                  | 1 to 2 minutes                   |
 | Asks the App API whether the background workers still write (`/health/payments`) | After 2 checks in a row that say they stopped, once. Again when they run.                 | 30 to 47 minutes after they stop |
 | The same question, with no usable answer                                         | After 10 checks in a row, once: it can't tell whether the workers run. Again when it can. | 10 minutes                       |
+| Reads from the same answer whether the job queue is nearly full                  | After 5 checks in a row at three quarters or more, once. Again when there is room.        | 5 minutes                        |
 | Compares the server's clock with Cloudflare's                                    | After 2 checks more than 45 seconds off, once. Again when it is right.                    | 1 to 2 minutes                   |
 
 A failed question is asked again 5 seconds later, and only then does the minute count as failed. So one slow answer, or a deploy, raises no alarm: a copy that is stopping answers "not ready" for a few seconds, and the workers are paused for far less than 45 minutes.

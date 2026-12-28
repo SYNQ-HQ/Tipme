@@ -19,7 +19,10 @@ export const SITES = [
 ];
 /** 200 only while a copy of the App API reaches its database and queue. */
 export const READY_URL = 'https://api.usetipme.xyz/health/ready';
-/** `stale`: live payments are on and the workers have written nothing for over 45 minutes. */
+/**
+ * `stale`: live payments are on and the workers have written nothing for over 45 minutes.
+ * `queueMemoryHigh`: the job queue is over three quarters full (left out by an older App API).
+ */
 export const WORKERS_URL = 'https://api.usetipme.xyz/health/payments';
 
 const MINUTE = 60_000;
@@ -29,6 +32,8 @@ const RETRY_AFTER_MS = 5_000;
 const MINUTES_TO_CONFIRM = 2;
 /** No answer about the workers is not proof that they stopped, so it waits longer. */
 const MINUTES_UNANSWERED = 10;
+/** A queue fills over days, so a short peak is not worth a message. */
+const MINUTES_QUEUE_FULL = 5;
 const STATUS_REFRESH_MS = 5 * MINUTE;
 const STATUS_DISPATCH_URL =
   'https://api.github.com/repos/SYNQ-HQ/status/actions/workflows/uptime.yml/dispatches';
@@ -205,6 +210,12 @@ function checkBehind(next, ready, workers, now) {
     follow(next, 'workers', stale, MINUTES_TO_CONFIRM, now, {
       bad: '🔴 The background workers have stopped: nothing from them for over 45 minutes. Withdrawals, emails and payment checks are waiting.',
       fine: () => '🟢 The background workers are running again.',
+    });
+  const filling = workers.body?.data?.queueMemoryHigh;
+  if (typeof filling === 'boolean')
+    follow(next, 'queue', filling, MINUTES_QUEUE_FULL, now, {
+      bad: '🟠 The job queue is over three quarters full. When it is full, tips, withdrawals and emails stop. Follow "Redis memory" in the production runbook.',
+      fine: () => '🟢 The job queue has room again.',
     });
 }
 

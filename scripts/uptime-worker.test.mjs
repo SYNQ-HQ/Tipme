@@ -20,6 +20,8 @@ function world() {
     ready: 200,
     workers: 200,
     stale: false,
+    /** `queueMemoryHigh`; undefined is an App API too old to say. */
+    memoryHigh: undefined,
     asked: [],
     clockOffMs: 0,
     slackDown: false,
@@ -51,7 +53,9 @@ function world() {
     if (url === WORKERS_URL) {
       if (!w.workers) throw new Error('The operation timed out');
       return w.workers === 200
-        ? Response.json({ data: { reserveLow: false, stale: w.stale } })
+        ? Response.json({
+            data: { stale: w.stale, queueMemoryHigh: w.memoryHigh },
+          })
         : new Response('no', { status: w.workers });
     }
     const site = SITES.find((s) => s.url === url);
@@ -306,4 +310,26 @@ test('the state the check running today saved still works, and the new one says 
   await w.run();
   assert.equal(w.greetings.length, 1);
   assert.deepEqual(w.slack, []);
+});
+
+test('a queue that is filling up speaks once after five minutes, and once when there is room', async () => {
+  const w = world();
+  await w.run();
+  w.memoryHigh = true;
+  for (let i = 0; i < 4; i += 1) await w.run();
+  assert.deepEqual(w.slack, []);
+  for (let i = 0; i < 4; i += 1) await w.run();
+  assert.equal(w.slack.length, 1);
+  assert.match(w.slack[0], /queue is over three quarters full/);
+  // No answer, or an App API that does not say, changes nothing.
+  w.memoryHigh = undefined;
+  await w.run();
+  w.workers = 0;
+  await w.run();
+  assert.equal(w.slack.length, 1);
+  w.workers = 200;
+  w.memoryHigh = false;
+  await w.run();
+  assert.equal(w.slack.length, 2);
+  assert.match(w.slack[1], /queue has room again/);
 });
