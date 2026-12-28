@@ -4,6 +4,7 @@ import { Navigation } from '@/components/navigation';
 import {
   GetTippedWords,
   HeaderBusinessStart,
+  HeaderInfrastructure,
 } from '@/components/release-flags-slot';
 
 /**
@@ -15,6 +16,7 @@ export function SiteHeader() {
   return (
     <Navigation
       businesses={<BusinessesWho />}
+      infrastructure={<HeaderInfrastructure />}
       claimWords={<GetTippedWords />}
       businessStart={<HeaderBusinessStart />}
     />
