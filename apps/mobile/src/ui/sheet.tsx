@@ -34,7 +34,11 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  initialWindowMetrics,
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { buzz, IconButton } from './press';
 import { RADIUS, useTheme, useWide } from './theme';
@@ -102,22 +106,25 @@ export function Sheet({
       }}
     >
       <GestureHandlerRootView style={styles.fill}>
-        <KeyboardProvider>
-          <SheetBody
-            open={open}
-            onClose={onClose}
-            onGone={() => setMounted(false)}
-            title={title}
-            busy={busy}
-            held={held}
-            onHeldDismiss={onHeldDismiss}
-            footer={footer}
-            testID={testID}
-          >
-            {children}
-          </SheetBody>
-          <ToastInside />
-        </KeyboardProvider>
+        {/* Its own measure of the screen: a page of the bottom bar counts the bar in, and a sheet covers it. */}
+        <SafeAreaProvider initialMetrics={initialWindowMetrics ?? undefined}>
+          <KeyboardProvider>
+            <SheetBody
+              open={open}
+              onClose={onClose}
+              onGone={() => setMounted(false)}
+              title={title}
+              busy={busy}
+              held={held}
+              onHeldDismiss={onHeldDismiss}
+              footer={footer}
+              testID={testID}
+            >
+              {children}
+            </SheetBody>
+            <ToastInside />
+          </KeyboardProvider>
+        </SafeAreaProvider>
       </GestureHandlerRootView>
     </Modal>
   );
