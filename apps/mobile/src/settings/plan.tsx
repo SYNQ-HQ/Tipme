@@ -2,12 +2,11 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { MyBusinessRoles } from '@tipme/contracts';
 import { PRO_GRACE_DAYS } from '@tipme/domain';
-import { businessProPrice } from '@/lib/api-client';
 import { loadBusinessRoles } from '@/lib/business/roles-api';
 import { PRO } from '@/lib/dashboard-nav';
 import { formatNaira } from '@/lib/demo-amount';
 import { dateOf } from '@/lib/lagos-time';
-import { businessCardAction, struckOldPrice } from '@/lib/poster-settings';
+import { businessCardAction } from '@/lib/poster-settings';
 import { chargedOn, keptOf } from '@/lib/redesign-pro';
 import { onFreeAgain, sideBySide } from '@/lib/redesign-settings';
 import { STANDARD_TIP_AMOUNTS } from '@/lib/tip-amounts';
@@ -18,7 +17,7 @@ import { Button } from '~/ui/press';
 import { Sheet } from '~/ui/sheet';
 import { useBigWords, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
-import { Acts, Lead, Price, SetRow, Soft, Under, Words } from './parts';
+import { Acts, Lead, SetRow, Soft, Under, Words } from './parts';
 import { ManageStore, PlanNotices, type Plan } from './plan-notices';
 
 // Not ₦5,000: that is what Pro costs, and the page must never look like it holds a typed-in price.
@@ -284,25 +283,13 @@ function Sides({
   );
 }
 
-/** A business: only while TipMe for businesses is on, at the server's price. */
+/** A business: only while TipMe for businesses is on. No price for its plan, which the app doesn't sell. */
 function Business() {
   const [roles, setRoles] = useState<MyBusinessRoles | null>(null);
-  const [price, setPrice] = useState<{
-    now: string;
-    was: string | null;
-  } | null>(null);
   useEffect(() => {
     let current = true;
     void loadBusinessRoles().then((read) => {
       if (current) setRoles(read);
-    });
-    void businessProPrice().then((result) => {
-      if (!current || !result.ok) return;
-      const { amountMinor, oldAmountMinor } = result.data;
-      setPrice({
-        now: amountMinor,
-        was: struckOldPrice(amountMinor, oldAmountMinor),
-      });
     });
     return () => {
       current = false;
@@ -314,20 +301,6 @@ function Business() {
     <Panel title="Business">
       <Soft>
         One QR code for each place, and tips reach your staff. Free to create.
-        {price && (
-          <>
-            {' Business Pro is '}
-            <Price minor={price.now} />
-            {price.was && (
-              <>
-                {', was '}
-                <Price minor={price.was} />
-                {','}
-              </>
-            )}
-            {' a month.'}
-          </>
-        )}
       </Soft>
       <Acts>
         <Button

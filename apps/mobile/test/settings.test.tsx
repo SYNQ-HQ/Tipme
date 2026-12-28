@@ -266,6 +266,13 @@ test('prices stay in sight while the person’s own money is hidden', async () =
   await said('₦5,000');
 });
 
+test('a business is offered with no price for its plan, which the app doesn’t sell', async () => {
+  await open('/dashboard/settings/plan');
+  await said('One QR code for each place, and tips reach your staff.');
+  await screen.findByRole('link', { name: 'Open my business' });
+  expect(screen.queryByText(/Business Pro/)).toBeNull();
+});
+
 test('in the demo Pro can be ended and got again, at the pretend store', async () => {
   await open('/dashboard/settings/plan');
   await press(/^Manage in/);

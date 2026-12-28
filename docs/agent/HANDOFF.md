@@ -3,7 +3,6 @@
 - Branch `feat/store-pro`, stacked on `feat/mobile-app`. ADR-0019 says how; `docs/runbooks/store-pro.md` says what the owner sets up and what to try first.
 - The server asks the stores (`packages/payments/src/stores`, `operations/store-pro.ts`, the worker's `handleStorePro`). The website only says when a store pays. In the app, `src/pro/shop.ts` is the only file that knows `expo-iap`, and `buying.ts` holds the steps.
 - Never tried with a real store on either phone: there are no developer accounts yet.
-- `src/settings/pay-sheet.tsx` in the app is no longer used by anything. It is left for the owner's yes to delete.
 - A new personal-plan state: `current.paidBy` may be `app_store` or `google_play`. Read `MyPro.store` for what the store is doing.
 
 # Earlier handoff: the phone app (28 December 2026)
