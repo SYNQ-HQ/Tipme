@@ -3,13 +3,18 @@
 - Branch `fix/small-fixes`, on top of #663; one PR into `dev`, not merged. The owner asked for each. No migration, no new route, no permission change.
 - A plan only, nothing built: `docs/superpowers/specs/2026-12-28-abroad-invites-gift-page-plan.md`. It has four decisions for the owner.
 
+# Current task: docs that match the product (28 December 2026)
+
+- Branch `docs/refresh-28-dec` from `dev`; one draft PR into `dev`, not merged. The public guides, the runbooks, the architecture, security and decision pages, checked against the code. No product behaviour changes, except that a changelog note saying only "None." is now left out of What's new.
+- Branch `fix/coming-soon` from `dev`; a second draft PR: words that promised something not built, or called something live "coming soon".
+
 # Current task: an invite link asks before it is remembered (27 December 2026)
 
-- Branch `feat/invite-link-asks`, #663 into `dev`. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration.
+- Branch `feat/invite-link-asks` from `dev`; merged into `dev`. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration.
 
 # Current task: what a refund gives back, said before paying (27 December 2026)
 
-- Branch `feat/refund-line`, #662, merged into `dev`. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration, no money rule.
+- Branch `feat/refund-line` from `dev`; merged into `dev`. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration, no money rule.
 
 # Current task: the website, the tip card and the admin, redesigned (27 December 2026)
 

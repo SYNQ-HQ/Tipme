@@ -2,6 +2,7 @@
 
 Date: 2026-10-20
 Status: ACCEPTED for staging (PR-010). Production will copy this setup after D-03 to D-08. The VPS, DNS and Vercel project are not provisioned yet ("I'd get the VPS and you wire it in later").
+Since then: staging and production run on one server, the website included. It left Vercel on 26 November 2026 (`docs/runbooks/production.md`).
 Owners: Engineering
 
 ## Context

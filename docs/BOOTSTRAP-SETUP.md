@@ -1,5 +1,7 @@
 # Bootstrap setup (PR-001/002)
 
+> For running TipMe today, start with [local setup](01-LOCAL-SETUP.md). These are the notes each early pull request left, oldest first, and a later section corrects an earlier one: the database, sign-in, admin and staging sections are current; "`db:migrate` and `db:seed` deliberately fail" and "Application shells do not connect to Postgres/Redis yet" stopped being true with PR-005.
+
 This supplements the original setup instructions without replacing governance. Use Node **24.22.0** and pnpm **10.33.0**. `.nvmrc`, `.node-version`, `engines`, and `packageManager` pin them. `engine-strict` rejects the wrong runtime. No API keys, `.env` files, database schema, ORM or payment services are required to boot these shells.
 
 ```sh
@@ -79,11 +81,11 @@ It prints the tip's status, the provider evidence and a trace link. `no-reply` i
 - **Settings.** `.env` needs these (see `.env.example`; local values were generated and never printed):
   - `AUTH_CODE_SECRET` (at least 32 characters);
   - `WEB_REVALIDATE_SECRET` (the same value for the API and the web app);
-  - `MESSAGING_PROVIDER=mock`;
+  - `MAIL_DEFAULT_PROVIDER=mock`;
   - optionally `REWARD_CASH_BUDGET_MINOR_PER_MONTH` for the worker.
   - The web app reads `WEB_REVALIDATE_SECRET` and `API_INTERNAL_ORIGIN` (the API as reached from the web server) from its own environment.
-- **Sign in or sign up.** Open `/sign-up` or `/sign-in` and enter an email address. The 6-digit code is in the **pretend inbox** at `/dev/inbox`; nothing is really sent until a messaging provider is approved.
-- **Demo recipients:** Ada (`0800 000 0001`) and Tobi (`0800 000 0002`).
+- **Sign in or sign up.** Open `/sign-up` or `/sign-in` and enter an email address. The 6-digit code is in the **pretend inbox** at `/dev/inbox`; nothing is really sent from your computer.
+- **Demo recipients:** `/@ada` and `/@tobi`. They were made with phone numbers, so nobody can sign in as them; sign up with your own email address.
 - **Weekly report:** `POST http://127.0.0.1:4000/v1/dev/jobs/weekly-report` (optionally `{"isoWeek":"2026-W42","handle":"tobi"}`) builds it now instead of waiting for Monday 07:00 in Lagos.
 - **Pretend money:** withdrawals, cash rewards and fee-free tips are pretend. See ADR-0003, ADR-0009 and the [sign-in runbook](runbooks/sign-in-problems.md).
 
@@ -95,7 +97,7 @@ It prints the tip's status, the provider evidence and a trace link. `no-reply` i
   - `OPS_TRACE_URL_TEMPLATE` (default: local Jaeger outside production).
 - **Become the Owner:**
   1. Run `pnpm ops:grant-owner --email you@example.com` (any address you can sign in with). It prints a one-time enrolment code, valid 30 minutes.
-  2. Open `/ops`, sign in with that number, enter the enrolment code and scan the QR code with an authenticator app.
+  2. Open `/ops`, sign in with that address, enter the enrolment code and scan the QR code with an authenticator app.
 - **Pages:**
   - Overview (health this week against last week);
   - Issues (the inbox, with evidence and actions);
@@ -111,4 +113,4 @@ It prints the tip's status, the provider evidence and a trace link. `no-reply` i
 - **Release-check staff:** `node scripts/staging-local.mjs release-staff` grants and enrols it.
 - **The check:** `node scripts/staging-local.mjs check` (read-only) or `check full`.
 - **Drills:** `node scripts/rollback-drill.mjs <tag>` runs the rollback drill. `pnpm staging:local:down` stops everything.
-- **The real staging server and Vercel:** [staging setup](runbooks/staging-setup.md), [deploy and rollback](runbooks/deploy-and-rollback.md), [backup and restore](runbooks/backup-and-restore.md), [release day](runbooks/release-day.md). See also ADR-0011.
+- **The real staging server** (the website runs there too; it was on Vercel until 26 November 2026): [staging setup](runbooks/staging-setup.md), [deploy and rollback](runbooks/deploy-and-rollback.md), [backup and restore](runbooks/backup-and-restore.md), [release day](runbooks/release-day.md). See also ADR-0011.

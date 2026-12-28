@@ -342,10 +342,9 @@ export function ContactDetails() {
           {emailNote}
         </p>
       </form>
-      <p className="tm-hint">
-        Phone numbers are coming soon.{' '}
-        {profile?.phone ? `Yours on file: ${profile.phone}.` : ''}
-      </p>
+      {profile?.phone && (
+        <p className="tm-hint">Phone number on file: {profile.phone}</p>
+      )}
       {profile?.emailVerified && (
         <label className="tip-remember" htmlFor={`${id}-email-public`}>
           <input

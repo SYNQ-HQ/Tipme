@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from 'react';
 import type { ReleaseFlags } from '@/lib/business/available';
 import { getReleaseFlags } from '@/lib/business/available-api';
+import { InfrastructureRow } from './infrastructure-row';
 import { ReleaseFlagsProvider } from './release-flags-context';
 
 async function Resolved({
@@ -48,6 +49,15 @@ export async function ReleaseFlagsScope({ children }: { children: ReactNode }) {
     <ReleaseFlagsProvider flags={await getReleaseFlags()}>
       {children}
     </ReleaseFlagsProvider>
+  );
+}
+
+/** The header's "Infrastructure": the developer guides, once the developer API is open here. */
+export function HeaderInfrastructure() {
+  return (
+    <ReleaseFlagsSlot fallback={<InfrastructureRow />}>
+      {(flags) => <InfrastructureRow open={flags.developerApi} />}
+    </ReleaseFlagsSlot>
   );
 }
 

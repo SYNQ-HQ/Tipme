@@ -2,6 +2,7 @@
 
 Date: 2026-10-25
 Status: ACCEPTED (product owner). Still pretend money: D-02 to D-04 and D-06 stay open, and no real money moves until they close.
+Since then: the flat 10% was replaced by a fee per plan that staff set in Ops (`docs/runbooks/settings-and-switches.md`, "Plan fees"), and the smallest tip by the fee policy's own (`packages/domain/src/fees.ts`). Per-account fees, staff-granted fee-free tips and no automatic rewards still hold.
 Owners: Product, Engineering
 
 ## Context

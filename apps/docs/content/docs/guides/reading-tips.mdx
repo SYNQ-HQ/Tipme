@@ -1,0 +1,139 @@
+---
+title: Read your tips and balance
+description: List your tips, balance, withdrawals and events from your own server, a page at a time.
+---
+
+Your server can read what your TipMe page has received: to fill a spreadsheet, thank people on your own site or keep your books. Reads never change anything, and no route can move money.
+
+You need a **secret** key with the scope for what you read. A test key reads test data only, and a live key live data only. See [API keys](/guides/api-keys).
+
+| Route               | What you get                              | Scope          |
+| ------------------- | ----------------------------------------- | -------------- |
+| `GET /v1/tips`      | Your paid tips, newest first.             | `tips:read`    |
+| `GET /v1/tips/{id}` | One tip, as it stands now.                | `tips:read`    |
+| `GET /v1/balance`   | What is ready, on its way and held.       | `balance:read` |
+| `GET /v1/payouts`   | Your withdrawals, newest first.           | `payouts:read` |
+| `GET /v1/events`    | The last 30 days of events, newest first. | `events:read`  |
+
+Every amount is in kobo, as a string of digits: `"500000"` is ₦5,000.
+
+## Your tips
+
+```bash
+curl "https://open.usetipme.xyz/v1/tips?limit=50" \
+  -H "Authorization: Bearer $TIPME_SECRET_KEY"
+```
+
+```json title="GET /v1/tips response"
+{
+  "data": [
+    {
+      "object": "tip",
+      "id": "tip_7hRk3MnPq9VxB2wLc6YtD4sZ",
+      "mode": "live",
+      "status": "paid",
+      "page": "ada",
+      "amount": "500000",
+      "fee": "25000",
+      "business_share": "0",
+      "net": "475000",
+      "app_fee": null,
+      "currency": "NGN",
+      "supporter_name": "Bola",
+      "source": "tipme",
+      "tag": "menu",
+      "key": null,
+      "checkout": null,
+      "created_at": "2026-12-17T12:00:00.000Z",
+      "paid_at": "2026-12-17T12:01:30.000Z"
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+- **`net`** is what you keep: `amount` less `fee` (TipMe's fee, payment processing included) and `business_share` (a business's share, when the tip was made at one). The numbers here are an example. Read `fee` from each tip instead of working it out, because rates can change.
+- **`status`** is `paid`; `refunded`, when the money was given back; or `reversed`, when the supporter's bank took it back. `amount`, `fee` and `net` stay as they were when the tip was paid.
+- **`source`** is how the tip came: `tipme` (your tip page, a link, a QR code or the button), `api_key` (a checkout made with one of your keys, named in `key`) or `app` (a checkout made by an app you connected). `checkout` is the checkout's id, when there was one.
+- **`tag`** is the source tag from a link, a QR code or the button. See [Tip links and QR codes](/guides/tip-links-and-qr#a-starting-amount-and-a-source-tag).
+- **`supporter_name`** is what the supporter typed, or `null`. Treat it as untrusted text, and never as proof of who paid.
+- **`message`** is there only when the key also has `tips.messages:read`. It is `null` when there is no message or you hid it.
+
+Supporters' emails and phone numbers are never in the API.
+
+## A page at a time
+
+Lists come 20 at a time; ask for up to 100 with `limit`. When there are more, `next_cursor` holds a value: send it back as `cursor` for the next page. It is `null` on the last page.
+
+```js
+// Node 18 or later, on your server.
+async function allTips() {
+  const tips = [];
+  let cursor = null;
+  do {
+    const url = new URL('https://open.usetipme.xyz/v1/tips');
+    url.searchParams.set('limit', '100');
+    if (cursor) url.searchParams.set('cursor', cursor);
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${process.env.TIPME_SECRET_KEY}` },
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error.code);
+    tips.push(...body.data);
+    cursor = body.next_cursor;
+  } while (cursor);
+  return tips;
+}
+```
+
+Tips are listed by when they were made, not when they were paid, so a slow payment can appear below newer ones. To learn what is new, use [webhooks](/guides/webhooks) or `GET /v1/events`, not the top of this list.
+
+## Your balance
+
+```json title="GET /v1/balance response"
+{
+  "data": {
+    "object": "balance",
+    "mode": "live",
+    "currency": "NGN",
+    "available": "1250000",
+    "waiting": "475000",
+    "held": "0"
+  }
+}
+```
+
+- **`available`** can be withdrawn now. It can be below zero, like `"-50000"`, after a refund or a payment the bank took back.
+- **`waiting`** is being confirmed, or on its way to your account.
+- **`held`** is kept until your bank details are added, or on hold while a refund or a bank's check is settled.
+
+With a test key it is the sum of your test tips.
+
+## Your withdrawals
+
+```json title="GET /v1/payouts response"
+{
+  "data": [
+    {
+      "object": "payout",
+      "id": "po_2wXc5VbN8mLk4JhGf7DsA9qE",
+      "mode": "live",
+      "status": "paid",
+      "amount": "1000000",
+      "fee": "5000",
+      "currency": "NGN",
+      "created_at": "2026-12-17T14:00:00.000Z",
+      "paid_at": "2026-12-17T14:04:00.000Z"
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+- **`status`** goes from `requested` to `processing` to `paid`. A withdrawal the bank didn't take is `failed`, and one it sent back is `reversed`.
+- **`amount`** is what is sent to the bank, and **`fee`** is the withdrawal fee you paid for it.
+- Bank details are never shown, and withdrawals can be made only in your TipMe dashboard. Test mode has none, so a test key gets an empty list.
+
+## Events
+
+`GET /v1/events` lists what happened in the last 30 days, each event with its tip, checkout or withdrawal as it stands now. Use it to catch up on webhooks you missed, or to ask now and then if you can't receive webhooks. A key sees only the events its other scopes let it read. See [Webhooks](/guides/webhooks#events) for each event's name.

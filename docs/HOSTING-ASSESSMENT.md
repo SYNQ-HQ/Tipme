@@ -1,5 +1,7 @@
 # Hosting assessment and initial Git import
 
+> **History, since 28 December 2026.** Neither of the options below was used: the API, the worker and the website run on one server with Docker Compose, and production's Postgres is managed. The listed blockers are closed. See `docs/runbooks/production.md` and `docs/runbooks/staging-setup.md`.
+
 Date: 19 October 2026. Assessment only; no deployment or production configuration changes.
 
 ## Current state

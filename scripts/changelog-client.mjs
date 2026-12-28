@@ -51,6 +51,7 @@ const bytesOf = (payload) => Buffer.byteLength(JSON.stringify(payload), 'utf8');
 const HEADING = /^#{1,6}(\s|$)/;
 const FOR_USERS_HEADING = /^#{1,6}\s*for users\s*$/i;
 const FOR_DEVELOPERS_HEADING = /^#{1,6}\s*for developers\s*$/i;
+const NOTHING = /^[_*]*(none|nothing|n\/a)[_*.]*$/i;
 const withoutComments = (body) => body.replace(/<!--[\s\S]*?(-->|$)/g, '');
 const collapse = (text) => text.replace(/\s+/g, ' ').trim();
 
@@ -80,7 +81,8 @@ function section(body, heading) {
     if (HEADING.test(line.trim())) break;
     found.push(line);
   }
-  return collapse(found.join(' '));
+  const text = collapse(found.join(' '));
+  return NOTHING.test(text) ? '' : text;
 }
 
 export function forUsersSection(body) {

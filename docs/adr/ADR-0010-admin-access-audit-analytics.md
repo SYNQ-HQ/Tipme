@@ -2,6 +2,7 @@
 
 Date: 2026-10-19
 Status: ACCEPTED for development (PR-009). Analytics collection stays **off in production** until D-07 (privacy, consent and retention) is decided. Admin actions never move money.
+Since then: the owner turned visitor analytics on in production on 9 November 2026 (`docs/00-DECISIONS.md`; D-07 stays OPEN), and staff refunds and other serious actions can move money, with a reason, a fresh code and a second person (`docs/runbooks/admin-roles.md`).
 Owners: Engineering
 
 ## Context

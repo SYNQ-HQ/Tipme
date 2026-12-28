@@ -1,5 +1,7 @@
 # Work plan and PR sequence
 
+> **History, since 28 December 2026.** PR-001 to PR-014 are merged, and work now follows the plans in `docs/superpowers/plans/` and `docs/agent/ACTIVE_TASK.md`. Kept for the acceptance paths below, which still apply.
+
 ## Sprint 0: foundation (no live money)
 **PR-001 Governance:** kit files, PRD copy, decisions, readme, editor/agent rule wiring, branch protection checklist.
 **PR-002 Toolchain:** pinned Node + pnpm, Turbo, workspaces, lint/format/strict-ts, CI install + test/build on clean clone.

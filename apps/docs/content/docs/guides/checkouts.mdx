@@ -3,7 +3,7 @@ title: Checkouts
 description: Start a tip from your own site or app, send the supporter to TipMe to pay, and check the result on your server.
 ---
 
-A checkout is a tip waiting to be paid. Your server makes one, sends the supporter to TipMe's page to pay, then checks the result. Card details are only ever entered on TipMe's page, never on yours.
+A checkout is a tip waiting to be paid. Your server makes one, sends the supporter to TipMe's page to pay, then checks the result. Card details are entered on a page TipMe opens, never on yours.
 
 1. Your server calls `POST /v1/checkouts` with the amount, and saves the checkout's `id` on the order.
 2. You send the supporter to the checkout's `url`.

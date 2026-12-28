@@ -84,17 +84,11 @@ for (const size of [PHONE, WIDE]) {
   });
 }
 
-test('only features not built yet say Coming; what Free keeps is listed', async ({
-  page,
-}) => {
+test('nothing says Coming; what Free keeps is listed', async ({ page }) => {
   await page.setViewportSize(WIDE);
   await page.goto('/pro');
   const adds = page.getByRole('region', { name: 'What Pro adds' });
-  for (const name of ['Repeat supporters', 'Early access'])
-    await expect(
-      adds.getByRole('listitem').filter({ hasText: name }),
-      name,
-    ).toContainText('Coming');
+  await expect(adds).not.toContainText(/Coming|Early access/);
   // Built in the Pro train (#188): earnings, the recap, Campaigns and priority support.
   for (const name of [
     'QR studio',
@@ -109,7 +103,7 @@ test('only features not built yet say Coming; what Free keeps is listed', async 
     await expect(
       adds.getByRole('listitem').filter({ hasText: name }),
       name,
-    ).not.toContainText('Coming');
+    ).toBeVisible();
   // Owner, 13 Dec 2026: Page Studio is free with a few styles; Pro opens every one.
   await expect(
     adds.getByRole('listitem').filter({ hasText: 'Every Page Studio style' }),
