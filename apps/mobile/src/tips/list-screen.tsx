@@ -77,7 +77,7 @@ export function ListScreen<T>({
           android && !root ? { paddingBottom: insets.bottom + 32 } : null,
         ]}
       />
-      {root && <Edges />}
+      <Edges root={root} />
       <Toasts />
     </View>
   );

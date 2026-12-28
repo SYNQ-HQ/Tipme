@@ -163,6 +163,8 @@ export function LiveProvider({
       for (const type of [
         'tips.changed',
         'payments.changed',
+        // The balance it went into is what can be withdrawn.
+        'withdrawals.changed',
         'notifications.changed',
       ] as const)
         scheduler.signal(type);

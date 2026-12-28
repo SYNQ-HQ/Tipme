@@ -52,7 +52,7 @@ export function PlaceTop({
   );
   return (
     <View style={styles.top}>
-      <Logo name={business.name} src={logo} size={48} />
+      <Logo name={business.name} src={logo} size={48} onGround />
       <View style={styles.fill}>
         <Txt kind="title" color={t.ink} accessibilityRole="header">
           {business.name}

@@ -262,14 +262,16 @@ function Whole({
             mayWithdraw &&
             !missing &&
             !waits && (
-              <Acts>
-                <Button
-                  label="Withdraw"
-                  kind="white"
-                  disabled={!online}
-                  onPress={onWithdraw}
-                />
-              </Acts>
+              <View style={styles.withdraw}>
+                <Acts>
+                  <Button
+                    label="Withdraw"
+                    kind="white"
+                    disabled={!online}
+                    onPress={onWithdraw}
+                  />
+                </Acts>
+              </View>
             )
           )}
           {pending.inWithdrawalMinor !== '0' && (
@@ -580,4 +582,5 @@ const styles = StyleSheet.create({
   end: { alignItems: 'flex-end', gap: 4 },
   more: { gap: 6, marginTop: 10 },
   facts: { marginTop: 12 },
+  withdraw: { marginBottom: 16 },
 });

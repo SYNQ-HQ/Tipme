@@ -401,6 +401,7 @@ const styles = StyleSheet.create({
     minHeight: TAP,
     flexDirection: 'row',
     flexWrap: 'wrap',
+    alignContent: 'center',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,

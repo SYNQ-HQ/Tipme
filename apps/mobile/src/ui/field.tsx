@@ -168,7 +168,9 @@ export function AmountField({
     : t.sheetInk;
   return (
     <View>
-      <View style={[styles.amount, { borderBottomColor: line }]}>
+      <View
+        style={[styles.amount, styles.amountBox, { borderBottomColor: line }]}
+      >
         <Txt
           color={rest.value ? t.sheetInk : t.sheetQuiet}
           style={styles.amountText}
@@ -246,10 +248,11 @@ const styles = StyleSheet.create({
   amountText: {
     fontFamily: MONEY_FONT[700],
     fontSize: 44,
-    lineHeight: 58,
+    // The font's own line in both, or the sign sits off the figure's line.
+    lineHeight: undefined,
     letterSpacing: -2.2,
-    minHeight: 62,
     padding: 0,
   },
+  amountBox: { minHeight: 62 },
   grow: { flex: 1, minWidth: 0 },
 });

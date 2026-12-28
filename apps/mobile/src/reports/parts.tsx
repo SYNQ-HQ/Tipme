@@ -80,6 +80,7 @@ export const FactList = ({ children }: { children: ReactNode }) => (
 export const AllTips = () => (
   <Card label="All tips" style={styles.row}>
     <Row
+      first
       title="See all tips"
       small="Every tip and note"
       href="/dashboard/tips"

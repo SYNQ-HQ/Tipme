@@ -39,7 +39,7 @@ export function HubTop({
   const t = useTheme();
   return (
     <View style={styles.top}>
-      <Logo name={business.name} src={logo} size={48} />
+      <Logo name={business.name} src={logo} size={48} onGround />
       <View style={styles.name}>
         <Txt kind="title" color={t.ink} accessibilityRole="header">
           {business.name}

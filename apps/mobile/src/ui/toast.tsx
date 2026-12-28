@@ -1,10 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
 import Animated, {
   Easing,
   FadeInDown,
   FadeOutDown,
+  useAnimatedStyle,
 } from 'react-native-reanimated';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { DEMO_REFUSED } from '~/demo/mode';
@@ -56,11 +58,17 @@ function Line({ id }: { id: symbol | null }) {
   const shown = useSyncExternalStore(subscribe, () => now);
   const top = useSyncExternalStore(subscribe, () => hosts.at(-1) ?? null);
   const insets = useSafeAreaInsets();
+  const from = insets.bottom + (id ? 16 : 76);
+  const { height } = useReanimatedKeyboardAnimation();
+  // Above the keyboard while there is one: a line about what was just typed is no use behind it.
+  const above = useAnimatedStyle(() => ({
+    transform: [{ translateY: Math.min(0, height.get() + from - 12) }],
+  }));
   if (!shown.text || top !== id) return null;
   return (
-    <View
+    <Animated.View
       pointerEvents="none"
-      style={[styles.place, { bottom: insets.bottom + (id ? 16 : 76) }]}
+      style={[styles.place, { bottom: from }, above]}
     >
       <Animated.View
         key={shown.key}
@@ -72,7 +80,7 @@ function Line({ id }: { id: symbol | null }) {
           {shown.text}
         </Txt>
       </Animated.View>
-    </View>
+    </Animated.View>
   );
 }
 export function Toasts() {

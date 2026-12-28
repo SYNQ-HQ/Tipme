@@ -35,7 +35,14 @@ export function Preview({ editor }: { editor: StudioEditorModel }) {
           { borderColor: t.look === 'dark' ? '#2f2e33' : '#0b0b0b' },
         ]}
       >
-        <View style={[styles.screen, wide ? styles.wideScreen : null]}>
+        <View
+          style={[
+            styles.screen,
+            wide ? styles.wideScreen : null,
+            // Held here: the page inside scrolls, and must not stretch the phone it is drawn in.
+            { width: size.w, height: size.h },
+          ]}
+        >
           {own ? (
             <NativePreview editor={editor} size={size} />
           ) : (
@@ -49,7 +56,7 @@ export function Preview({ editor }: { editor: StudioEditorModel }) {
       </View>
       {own && (
         <Txt kind="tiny" weight={600} color={t.ink} center>
-          A simple preview. Your real page draws each style in full.
+          A simple preview of your real page.
         </Txt>
       )}
       {failed && (

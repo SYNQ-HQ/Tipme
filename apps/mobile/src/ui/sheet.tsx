@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { usePathname } from 'expo-router';
 import {
   Modal,
   Pressable,
@@ -78,12 +79,18 @@ export function Sheet({
 }) {
   // Kept on screen while it slides away.
   const [mounted, setMounted] = useState(open);
-  if (open && !mounted) setMounted(true);
+  // It belongs to the page it was opened on: a link that leads elsewhere must not leave it on top.
+  const path = usePathname();
+  const [openedOn, setOpenedOn] = useState(path);
+  if (open && !mounted) {
+    setMounted(true);
+    setOpenedOn(path);
+  }
   if (!mounted) return null;
   return (
     <Modal
       transparent
-      visible
+      visible={path === openedOn}
       statusBarTranslucent
       navigationBarTranslucent
       animationType="none"
@@ -277,7 +284,8 @@ function SheetBody({
           </View>
         </GestureDetector>
         <KeyboardAwareScrollView
-          bottomOffset={footer ? 90 : 24}
+          // Room for the button that follows what is being typed.
+          bottomOffset={100}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           contentContainerStyle={[

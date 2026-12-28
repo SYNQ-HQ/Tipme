@@ -255,7 +255,7 @@ function Home({
       ]}
       top={
         <View style={styles.top}>
-          <Logo name={name} src={page.logo} size={52} />
+          <Logo name={name} src={page.logo} size={52} onGround />
           <View style={styles.name}>
             <Txt kind="lead" color={t.ink} accessibilityRole="header">
               {name}

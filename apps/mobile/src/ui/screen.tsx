@@ -81,7 +81,8 @@ export function Screen({
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
-        bottomOffset={foot ? 100 : 24}
+        // Room for the button that follows what is being typed.
+        bottomOffset={100}
         indicatorStyle={t.dark ? 'white' : 'black'}
         refreshControl={
           reads ? (
@@ -133,7 +134,7 @@ export function Screen({
         )}
         {children}
       </KeyboardAwareScrollView>
-      {root && <Edges />}
+      <Edges root={root} />
       {foot && (
         <View
           style={[
@@ -150,10 +151,10 @@ export function Screen({
 }
 
 /**
- * The top and bottom of the bottom bar's own screens. Words never run under the clock; and under iOS's
- * glass bar the page fades into the ground, so its names stay readable over a white card.
+ * The page's top and bottom. Words never run under the clock; and under iOS's glass bar, on the bar's own
+ * screens, the page fades into the ground, so the bar's names stay readable over a white card.
  */
-export function Edges() {
+export function Edges({ root }: { root: boolean }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   return (
@@ -165,7 +166,7 @@ export function Edges() {
         ]}
         pointerEvents="none"
       />
-      {Platform.OS === 'ios' && (
+      {root && Platform.OS === 'ios' && (
         <View
           style={[
             styles.under,

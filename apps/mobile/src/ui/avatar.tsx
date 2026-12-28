@@ -67,10 +67,13 @@ export function Logo({
   name,
   src,
   size = 44,
+  onGround = false,
 }: {
   name: string;
   src: string | null;
   size?: number;
+  /** Straight on the coloured ground, where a purple tile can't be seen. */
+  onGround?: boolean;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   const shape = {
@@ -84,7 +87,10 @@ export function Logo({
       style={[
         styles.mid,
         shape,
-        { backgroundColor: src && failed !== src ? BRAND.white : BRAND.purple },
+        {
+          backgroundColor:
+            onGround || (src && failed !== src) ? BRAND.white : BRAND.purple,
+        },
       ]}
     >
       {src && failed !== src ? (
@@ -97,7 +103,7 @@ export function Logo({
       ) : (
         <Txt
           weight={800}
-          color={BRAND.white}
+          color={onGround ? BRAND.purple : BRAND.white}
           maxFontSizeMultiplier={1}
           style={{
             fontSize: Math.round(size * 0.42),

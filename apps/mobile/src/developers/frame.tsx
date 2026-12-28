@@ -179,6 +179,7 @@ export function Tabs<T extends string>({
           key={id}
           onLayout={(event) => {
             places.current[id] = event.nativeEvent.layout.x;
+            if (id === now) show();
           }}
         >
           <Press
