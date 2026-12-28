@@ -116,16 +116,32 @@ test('the dark-theme ticker amount rule leaves the white lilac card alone', () =
 // "Claim your handle" sits in the menu, whose links turn purple under the pointer, and a tap on a phone
 // leaves that on: the purple button's words turned purple too and disappeared (owner, 28 Dec 2026).
 test('a rule that recolours links under the pointer leaves the pill buttons alone', () => {
-  const dressed = readdirSync(dir)
+  const recolours = readdirSync(dir)
     .filter((file) => file.endsWith('.css'))
     .flatMap((file) =>
-      [...css(file).matchAll(/([^{}]*\ba[^\s{},]*:hover)\s*\{([^}]*)\}/g)]
+      [
+        ...css(file)
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .matchAll(/([^{}]+)\{([^}]*)\}/g),
+      ]
         .filter(([, , body]) => /(?:^|[;\s])color\s*:/.test(body))
-        .map(([, selector]) => `${file}: ${selector.trim()}`),
+        .flatMap(([, selectors]) => selectors.split(','))
+        .map((selector) => selector.trim())
+        .filter((selector) => /\.links\b.*:hover$/.test(selector)),
     );
-  assert.ok(
-    dressed.some((rule) => /\.links\b.*footer/.test(rule)),
-    'the menu and the footer have such a rule',
+  assert.deepEqual(recolours, ['.lp .links .hide-s:hover']);
+  const nav = readFileSync(
+    new URL('../src/components/landing/nav.tsx', import.meta.url),
+    'utf8',
   );
-  for (const rule of dressed) assert.match(rule, /a:not\(\.pill\):hover$/);
+  const pills = [...nav.matchAll(/<Pill\b[^>]*>/g)].map(([tag]) => tag);
+  assert.ok(pills.length >= 2, 'the menu has its buttons');
+  for (const pill of pills) assert.doesNotMatch(pill, /hide-s/);
+  // The menu's plain links keep turning purple: every one carries the class.
+  const inMenu = nav.slice(nav.indexOf('className="links"'));
+  const links = [...inMenu.matchAll(/<(?:a|Link)\b[^>]*>/g)].map(
+    ([tag]) => tag,
+  );
+  assert.ok(links.length >= 5, 'the menu has its links');
+  for (const link of links) assert.match(link, /\bhide-s\b/);
 });

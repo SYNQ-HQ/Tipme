@@ -46,7 +46,8 @@
 .lp .links a {
   text-decoration: none;
 }
-.lp :is(.links, footer) a:not(.pill):hover {
+/* The plain links only: the purple button beside them keeps its white words. */
+.lp .links .hide-s:hover {
   color: var(--p);
 }
 .lp .theme {
@@ -990,6 +991,9 @@ html:not(.js) .lp .menu:target .menul li {
 }
 .lp footer a {
   text-decoration: none;
+}
+.lp footer a:hover {
+  color: var(--p);
 }
 
 /* Small details the prototype set inline */
