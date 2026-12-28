@@ -26,7 +26,7 @@ install -d -o tipme-prod -m 700 /home/tipme-prod/.ssh
 
 ## 2. GitHub settings (owner, once)
 
-The `deploy-production` workflow (hand-run, from `main` only) and `watch-production` (every 5 minutes) read:
+The `deploy-production` workflow (hand-run, from `main` only) and `watch-production` (asked to run every 5 minutes; GitHub delays or skips it, and in December 2026 it ran about 4 times a day, so the check in section 6 is the one that speaks fast) read:
 
 **Environment `production`** (Settings → Environments → New environment):
 
@@ -47,7 +47,7 @@ The `deploy-production` workflow (hand-run, from `main` only) and `watch-product
 
 **Repository secret:** `ALERT_WEBHOOK_URL` (Slack incoming webhook) for the watcher's alerts.
 
-The worker posts payment reserve alerts to the same kind of webhook: set `ALERT_WEBHOOK_URL` (https) in the server's production env file too. It is a secret, and blank means the alert is only written to the worker log (with a startup warning, and the alert is not counted as sent, so it goes out as soon as the address is set). Once `PAYMENTS_LIVE_ENABLED` is true, the production worker refuses to start without it. Optionally set `BACHS_RESERVE_ALERT_MINOR` (kobo, a positive whole number; blank means 100000, which is ₦1,000). The worker reads the reserve every 15 minutes, alerts at the first low reading and at the first unreadable one, then again every 6 hours while it lasts, shows the latest reading on the staff Overview (`analytics.view`), and deletes readings older than 90 days on each check. `GET /health/payments` tells the watcher `reserveLow`, `unreadable` and `stale`, with no amount; the watcher only prints the first two and alarms on `stale`, meaning live payments are on and nothing was read for over 45 minutes (a stopped worker cannot alert for itself). Staging runs the same check against the sandbox: if its `ALERT_WEBHOOK_URL` is the production channel, a sandbox balance under ₦1,000 alerts there every 6 hours; the text says `bachs-sandbox`, so it can be told apart.
+The worker posts payment reserve alerts to the same kind of webhook: set `ALERT_WEBHOOK_URL` (https) in the server's production env file too. It is a secret, and blank means the alert is only written to the worker log (with a startup warning, and the alert is not counted as sent, so it goes out as soon as the address is set). Once `PAYMENTS_LIVE_ENABLED` is true, the production worker refuses to start without it. Optionally set `BACHS_RESERVE_ALERT_MINOR` (kobo, a positive whole number; blank means 100000, which is ₦1,000). The worker reads the reserve every 15 minutes, alerts at the first low reading and at the first unreadable one, then again every 6 hours while it lasts, shows the latest reading on the staff Overview (`analytics.view`), and deletes readings older than 90 days on each check. `GET /health/payments` tells the watcher `reserveLow`, `unreadable` and `stale`, with no amount; the watcher only prints the first two and alarms on `stale` (as the one-minute check does), meaning live payments are on and nothing was read for over 45 minutes (a stopped worker cannot alert for itself). Staging runs the same check against the sandbox: if its `ALERT_WEBHOOK_URL` is the production channel, a sandbox balance under ₦1,000 alerts there every 6 hours; the text says `bachs-sandbox`, so it can be told apart.
 
 ## 3. The edge (once, then only through deploys)
 
@@ -97,7 +97,7 @@ Aiven's backups replace staging's off-site copies (spec §6.9), so prove one ope
 
 ## 6. External uptime ping
 
-Besides the watcher, a scheduled Worker on Cloudflare checks the website, App API, Developer API and developer docs every minute, and the server's clock with them. It posts to Slack and refreshes the status page. It runs away from this server, so it still speaks when the server cannot. Setup, messages and changes: [uptime-check.md](uptime-check.md). It proves that each service answers, no more; a database outage shows in the watcher (readiness).
+Besides the watcher, a scheduled Worker on Cloudflare checks the website, App API, Developer API and developer docs every minute, and with them the App API's database and queue, the background workers and the server's clock. It posts to Slack and refreshes the status page. It runs away from this server, so it still speaks when the server cannot. Setup, messages, how long each takes, and changes: [uptime-check.md](uptime-check.md). The watcher adds what this check does not ask: that live payments are as expected, and that the partner's webhook refuses unsigned calls.
 
 ## 7. Deploy, roll back, override
 
