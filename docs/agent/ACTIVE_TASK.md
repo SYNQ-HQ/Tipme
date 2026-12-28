@@ -1,3 +1,8 @@
+# Current task: the phone app (28 December 2026)
+
+- The owner asked, in one message, for the full app in React Native in the new dashboard's style, built in one long session: everything a person does on the dashboard, in Giving, in a business and in their work, with the admin side left on the web, Liquid Glass on iPhones that have it and each phone's own newer features. It is left for review: not merged, not released, nothing switched on.
+- Branch `feat/mobile-app` from `dev`, one draft PR. Rules: `apps/mobile/AGENTS.md`. Decision and what is open: `docs/adr/ADR-0018-phone-app.md`.
+
 # Current task: what a refund gives back, said before paying (27 December 2026)
 
 - Branch `feat/refund-line` from `dev`; one PR into `dev`, not merged. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration, no money rule.

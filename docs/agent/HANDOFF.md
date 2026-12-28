@@ -1,4 +1,9 @@
-# Current handoff: what a refund gives back (27 December 2026)
+# Current handoff: the phone app (28 December 2026)
+
+- Branch `feat/mobile-app` from `dev`; one draft PR into `dev`. Everything is in `apps/mobile` (its own install; read its `AGENTS.md`), with ADR-0018. Outside it: `pnpm-workspace.yaml` leaves the folder out, `.prettierignore` skips the generated native projects, and the docs. The website, API and database are unchanged.
+- Not released and not in CI. See ADR-0018 for what the owner must decide first.
+
+# Earlier handoff: what a refund gives back (27 December 2026)
 
 - Branch `feat/refund-line` from `dev`; one PR into `dev`. A refund has always kept TipMe's fee (`tipRefundParts`); the redesigned pages now say so first.
 - TipMe's own payment page, by card, above Pay: `GET /v1/tips/:tipId/payment` sends `refundFeeMinor`, the fee on that tip's quote, left out when it is 0. An app's own fee is never part of it.
