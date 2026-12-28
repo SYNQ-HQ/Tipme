@@ -6,7 +6,7 @@ import type { ExpoConfig } from 'expo/config';
  * asks every change to name). Unset, the app opens on demo data only and calls nobody.
  */
 const api = process.env.TIPME_API ?? '';
-const web = process.env.TIPME_WEB ?? 'https://usetipme.xyz';
+const web = process.env.TIPME_WEB ?? 'https://www.usetipme.xyz';
 
 const config: ExpoConfig = {
   name: 'TipMe',

@@ -9,9 +9,12 @@ export function whereTo(
   href: string,
   webOrigin = WEB_ORIGIN,
 ): { kind: 'screen' | 'web' | 'app'; to: string } {
-  const own = href.startsWith(`${webOrigin}/`)
-    ? href.slice(webOrigin.length)
-    : href;
+  // The website answers with and without www.
+  const other = webOrigin.includes('//www.')
+    ? webOrigin.replace('//www.', '//')
+    : webOrigin.replace('//', '//www.');
+  const origin = [webOrigin, other].find((one) => href.startsWith(`${one}/`));
+  const own = origin ? href.slice(origin.length) : href;
   if (/^(mailto|tel|sms|whatsapp):/i.test(own)) return { kind: 'app', to: own };
   if (/^https?:/i.test(own)) return { kind: 'web', to: own };
   if (/^\/(dashboard|sign-in|sign-up|recover|start)([/?#]|$)/.test(own)) {

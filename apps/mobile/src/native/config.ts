@@ -9,7 +9,7 @@ const bare = (origin: string) => origin.replace(/\/+$/, '');
 /** Where the API answers. Empty: this build knows no server, so only the demo opens. */
 export const API_ORIGIN = bare(extra.api ?? '');
 /** The website's own address: people's links, and the Origin the API asks every change to name. */
-export const WEB_ORIGIN = bare(extra.web ?? 'https://usetipme.xyz');
+export const WEB_ORIGIN = bare(extra.web ?? 'https://www.usetipme.xyz');
 /** A stand-in address for calls in a build with no server: they are all answered by the demo. */
 export const DEMO_ORIGIN = 'https://demo.tipme.invalid';
 export const HAS_SERVER = API_ORIGIN !== '';

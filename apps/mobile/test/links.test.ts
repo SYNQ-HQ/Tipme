@@ -1,3 +1,4 @@
+import { WEB_ORIGIN } from '~/native/config';
 import { whereTo } from '~/native/links';
 
 const WEB = 'https://usetipme.xyz';
@@ -12,6 +13,17 @@ test('a dashboard page is a screen, by its path or its full address', () => {
     kind: 'screen',
     to: '/dashboard/withdraw?x=1',
   });
+});
+test('the website answers with and without www, and both are ours', () => {
+  const screen = { kind: 'screen', to: '/dashboard/tips' };
+  expect(at('https://www.usetipme.xyz/dashboard/tips')).toEqual(screen);
+  expect(whereTo(`${WEB}/dashboard/tips`, 'https://www.usetipme.xyz')).toEqual(
+    screen,
+  );
+});
+// The API takes a change only from the website's own address, to the letter (deploy/production.env.example).
+test('a build with no address of its own names the one the API knows', () => {
+  expect(WEB_ORIGIN).toBe('https://www.usetipme.xyz');
 });
 test('a part of Settings is a screen of its own; a part of another page goes along', () => {
   expect(at('/dashboard/settings#get-paid').to).toBe(
