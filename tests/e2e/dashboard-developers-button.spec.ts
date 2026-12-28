@@ -6,7 +6,7 @@ import {
   signedIn,
   stub,
 } from './developer-stubs';
-import { fitsViewport } from './helpers';
+import { allowClipboard, fitsViewport, readClipboard } from './helpers';
 import { sql } from './ops-helpers';
 import { posterOn } from './poster-preview';
 import { WEB_ORIGIN } from './stack';
@@ -45,10 +45,9 @@ test.describe('button & links', () => {
   });
 
   test('a sixth tab with no Test/Live switch; the script snippet copies exactly', async ({
-    context,
     page,
   }, testInfo) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await allowClipboard(page);
     await stub(page, { overview: overview() });
     const handle = await signedIn(page, testInfo);
     await page.goto('/dashboard/developers');
@@ -88,9 +87,7 @@ test.describe('button & links', () => {
     await expect(
       copyCard(page).getByRole('button', { name: /^Copied/ }),
     ).toBeFocused();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      snippet,
-    );
+    expect(await readClipboard(page)).toBe(snippet);
     expect(snippet).toContain(`<script src="${WEB_ORIGIN}/embed/v1.js"`);
     // Copied goes after 3 seconds; the button is Copy again, still focused.
     await expect(

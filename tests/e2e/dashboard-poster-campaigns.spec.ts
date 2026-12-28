@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { signUpRecipient } from './helpers';
+import { allowClipboard, readClipboard, signUpRecipient } from './helpers';
 import { posterOn } from './poster-preview';
 
 // The poster Campaigns behind the dashboard_poster switch: /dashboard/campaigns and
@@ -75,11 +75,10 @@ test.describe('with the switch on', () => {
 
   test('New campaign: the sheet opens on /new, creates, closes and lists it', async ({
     page,
-    context,
   }, testInfo) => {
     await quietStream(page);
     const { handle } = await signUpRecipient(page, testInfo);
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await allowClipboard(page);
     await page.goto('/dashboard/campaigns');
     await page.getByRole('button', { name: 'New campaign' }).click();
     await expect(page).toHaveURL(/\/dashboard\/campaigns\/new$/);
@@ -120,9 +119,7 @@ test.describe('with the switch on', () => {
     await expect(
       page.getByRole('status').filter({ hasText: 'Link copied' }),
     ).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
-      `/@${handle}/office-desk`,
-    );
+    expect(await readClipboard(page)).toContain(`/@${handle}/office-desk`);
     // Its QR is on its own page, as today.
     await made.getByRole('link', { name: 'QR code for Office desk' }).click();
     await expect(page).toHaveURL(/\/dashboard\/campaigns\/[^/]+$/);

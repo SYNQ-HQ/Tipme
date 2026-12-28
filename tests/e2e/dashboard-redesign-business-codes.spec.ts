@@ -5,7 +5,7 @@ import { accountOf, seedBusiness, seedMember } from './business-fixtures';
 import { businessOnlyOwner } from './business-signup-fixtures';
 import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
-import { PAPER, printedPages, sideGaps } from './printed-pages';
+import { PAPER, expectPrinted, sideGaps } from './printed-pages';
 import { redesignOn } from './redesign-preview';
 import { WEB_ORIGIN } from './stack';
 
@@ -179,12 +179,12 @@ test('each sign, table card and badge opens its own page, one on each sheet of p
   await expect.poll(() => scan(signs.first())).toBe(opens('ikeja'));
   await expect.poll(() => scan(signs.last())).toBe(opens('vi'));
   await expect(at.getByRole('button', { name: 'Print 2 pages' })).toBeEnabled();
-  expect(await printedPages(page)).toEqual([PAPER.A5, PAPER.A5]);
+  expectPrinted(page, [PAPER.A5, PAPER.A5]);
 
   await at.getByRole('button', { name: 'Purple' }).click();
   await at.getByRole('radio', { name: /^Table card/ }).check();
   await expect.poll(() => scan(signs.first())).toBe(opens('ikeja'));
-  expect(await printedPages(page)).toEqual([PAPER.A6, PAPER.A6]);
+  expectPrinted(page, [PAPER.A6, PAPER.A6]);
   expect(await sideGaps(signs)).toEqual([
     [0, 0],
     [0, 0],
@@ -194,7 +194,7 @@ test('each sign, table card and badge opens its own page, one on each sheet of p
   const badge = at.getByRole('img', { name: /^Badge for Kemi/ });
   await expect.poll(() => scan(badge)).toBe(opens(`vi/${who.handle}`));
   await expect(at.getByRole('button', { name: 'Print 1 page' })).toBeEnabled();
-  expect(await printedPages(page)).toEqual([PAPER.badge]);
+  expectPrinted(page, [PAPER.badge]);
   await expectAccessible(page);
 });
 

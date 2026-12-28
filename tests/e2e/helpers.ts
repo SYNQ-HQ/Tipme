@@ -78,6 +78,22 @@ export async function expectAccessible(page: Page, exclude?: string) {
   await expect(page).toHaveTitle(/\S/);
   expect(violationLines(await axeViolations(page, exclude))).toEqual([]);
 }
+
+/**
+ * Opens an address while the page may still be on its way somewhere else. The app moves on by itself
+ * after a press (to Home, or to the chosen business), and WebKit reports that late move as an
+ * interruption of ours. It is let finish, then the address is opened again.
+ */
+export async function gotoSettled(page: Page, path: string) {
+  try {
+    await page.goto(path);
+  } catch (error) {
+    if (!/interrupted by another navigation/.test(String(error))) throw error;
+    await page.waitForLoadState();
+    await page.goto(path);
+  }
+}
+
 const engine = (page: Page) => page.context().browser()?.browserType().name();
 
 /**

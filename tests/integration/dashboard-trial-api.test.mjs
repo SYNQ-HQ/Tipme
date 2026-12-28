@@ -322,12 +322,14 @@ test('a missing, altered, expired or poster ticket is today’s dashboard', asyn
   const who = await person('t');
   const entry = await join(who, 'new');
   const { ticket } = (await mine(who)).trial;
-  const flipped = ticket.at(-1) === 'A' ? 'B' : 'A';
+  // Not the last letter: its spare bits can change and leave the same ticket.
+  const flip = (i) =>
+    ticket.slice(0, i) + (ticket[i] === 'A' ? 'B' : 'A') + ticket.slice(i + 1);
   for (const bad of [
     undefined,
     'forged',
-    `${ticket.slice(0, 20)}${ticket[20] === 'A' ? 'B' : 'A'}${ticket.slice(21)}`,
-    `${ticket.slice(0, -2)}${flipped}${flipped}`,
+    flip(20),
+    flip(ticket.length - 3),
   ])
     assert.equal(await check(bad), false, String(bad));
   const day = 86_400_000;

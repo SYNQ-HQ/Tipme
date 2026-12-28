@@ -12,7 +12,7 @@ import { seedGift, seedOrganisation } from './giving-fixtures';
 import { seedPerson } from './giving-poster-lists';
 import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
-import { PAPER, printedPages, sideGaps } from './printed-pages';
+import { PAPER, expectPrinted, sideGaps } from './printed-pages';
 import { redesignOn } from './redesign-preview';
 
 // What people give to, Branches, Codes and printing, and People, in the redesigned Giving (batch 10,
@@ -492,12 +492,12 @@ test('printing: one page for each code, in two sizes and colours, or just one', 
   await expect
     .poll(() => scan(sheets.nth(0)))
     .toMatch(new RegExp(`/give/${slug}\\?src=qr$`));
-  expect(await printedPages(page)).toEqual(Array(6).fill(PAPER.A5));
+  expectPrinted(page, Array(6).fill(PAPER.A5));
   expect(await sideGaps(at.getByRole('list').locator('canvas'))).toEqual(
     Array(6).fill([0, 0]),
   );
   await at.getByRole('radio', { name: /Table card/ }).check();
-  expect(await printedPages(page)).toEqual(Array(6).fill(PAPER.A6));
+  expectPrinted(page, Array(6).fill(PAPER.A6));
 
   await page.goto(
     `/dashboard/giving/codes/print?${new URLSearchParams({ org: organisationId, code: `/give/${slug}/books` })}`,

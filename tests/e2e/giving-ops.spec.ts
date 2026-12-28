@@ -321,9 +321,12 @@ for (const viewport of [PHONE, DESKTOP]) {
 
     test('staff reveal details once: contact, contact person, note and documents as previews, each opened document audited', async ({
       page,
+      browserName,
     }, testInfo) => {
       const desktop = viewport === DESKTOP;
-      // A phone browser without its own PDF viewer (Android Chrome), a desktop one with it.
+      // A phone browser without its own PDF viewer (Android Chrome), a desktop one with it. Safari
+      // says it has one but refuses the frame, so it gets the card at every width.
+      const framed = desktop && browserName !== 'webkit';
       await pdfViewer(page, desktop);
       const owner = await enrolOwner(page, testInfo);
       const org = await sentOrganisationWithDocuments();
@@ -390,7 +393,7 @@ for (const viewport of [PHONE, DESKTOP]) {
         const frame = verification.locator(
           'iframe[title="Registration certificate (CAC), preview"]',
         );
-        if (desktop) {
+        if (framed) {
           await expect(frame).toHaveAttribute('src', /^blob:.*#toolbar=0/);
         } else {
           await expect(verification).toContainText(

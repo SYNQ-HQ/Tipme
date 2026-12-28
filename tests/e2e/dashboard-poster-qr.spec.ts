@@ -1,11 +1,11 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { signUpRecipient } from './helpers';
+import { allowClipboard, readClipboard, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { API_ORIGIN, WEB_ORIGIN } from './stack';
 import { posterOn } from './poster-preview';
-import { PAPER, printedPages } from './printed-pages';
+import { PAPER, expectPrinted } from './printed-pages';
 
 // The poster My QR behind the dashboard_poster switch (plan 2026-12-13-dashboard-qr-fidelity):
 // /dashboard/qr picks it on the server while the switch is on, and today's page otherwise.
@@ -291,9 +291,8 @@ test.describe('with the switch on', () => {
 
   test('a copied link records one share of the page; a refused copy records none', async ({
     page,
-    context,
   }, testInfo) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await allowClipboard(page);
     const { handle } = await signUpRecipient(page, testInfo);
     const shares: unknown[] = [];
     page.on('request', (request) => {
@@ -323,23 +322,19 @@ test.describe('with the switch on', () => {
 
   test('Copy link copies the page link and says so', async ({
     page,
-    context,
   }, testInfo) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await allowClipboard(page);
     const { handle } = await signUpRecipient(page, testInfo);
     await page.goto('/dashboard/qr');
     await page.getByRole('button', { name: 'Copy link' }).click();
     await expect(page.getByTestId('qr-status')).toHaveText('Link copied');
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      `${WEB_ORIGIN}/@${handle}`,
-    );
+    expect(await readClipboard(page)).toBe(`${WEB_ORIGIN}/@${handle}`);
   });
 
   test('which link: the code, the label, the copied link and the print sheet follow the pick', async ({
     page,
-    context,
   }, testInfo) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await allowClipboard(page);
     const { handle } = await signUpRecipient(page, testInfo);
     const ending = `w${testInfo.workerIndex}${Date.now().toString(36)}`;
     await newCampaign(page, 'Front window', ending);
@@ -360,7 +355,7 @@ test.describe('with the switch on', () => {
       .poll(() => scanCard(page))
       .toBe(`${WEB_ORIGIN}/@${handle}/${ending}?src=qr`);
     await page.getByRole('button', { name: 'Copy link' }).click();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    expect(await readClipboard(page)).toBe(
       `${WEB_ORIGIN}/@${handle}/${ending}`,
     );
     await page.getByRole('button', { name: 'Print card' }).click();
@@ -734,7 +729,7 @@ test.describe('with the switch on', () => {
     await page.waitForURL(/\/dashboard\/qr\/print\?size=tent$/);
     await expect(page.locator('.print-size--tent canvas')).toBeVisible();
     // One A6 page in Chrome too (it printed on Letter: Chromium ignores the `A6` keyword).
-    expect(await printedPages(page)).toEqual([PAPER.A6]);
+    expectPrinted(page, [PAPER.A6]);
     await page.goto('/dashboard/qr');
     await page.getByRole('button', { name: 'Print card' }).click();
     await dialog
@@ -744,12 +739,12 @@ test.describe('with the switch on', () => {
     await dialog.getByRole('link', { name: 'Open the print page' }).click();
     await page.waitForURL(/\/dashboard\/qr\/print\?size=sticker$/);
     await expect(page.locator('.print-size--sticker canvas')).toBeVisible();
-    expect(await printedPages(page)).toEqual([PAPER.sticker]);
+    expectPrinted(page, [PAPER.sticker]);
     // Today's address is unchanged: A6 and no size box.
     await page.goto('/dashboard/qr/print');
     await expect(page.locator('canvas.print-card__canvas')).toBeVisible();
     await expect(page.locator('.print-size')).toHaveCount(0);
-    expect(await printedPages(page)).toEqual([PAPER.A6]);
+    expectPrinted(page, [PAPER.A6]);
   });
 
   test('a Pro design prints as a table tent or a sticker from the sheet', async ({
@@ -779,7 +774,7 @@ test.describe('with the switch on', () => {
       await expect(
         page.locator(`.qr-format--${id} .qr-format__code`),
       ).toBeVisible();
-      expect(await printedPages(page), name).toEqual([paper]);
+      expectPrinted(page, [paper], name);
     }
     await page.goto('/dashboard/qr/print?size=sticker');
     await expect(page.locator('.qr-format--sticker')).toBeVisible();

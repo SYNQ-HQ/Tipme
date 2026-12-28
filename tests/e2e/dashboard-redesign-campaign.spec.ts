@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { signUpRecipient } from './helpers';
+import { allowClipboard, readClipboard, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { redesignOn } from './redesign-preview';
 
@@ -32,10 +32,9 @@ const tab = (page: Page, name: string) =>
 
 test('its code holds its own link; renamed; stopping asks first and says what stays @mobile', async ({
   page,
-  context,
 }, testInfo) => {
   const { handle, id, path } = await campaign(page, testInfo);
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await allowClipboard(page);
   await page.goto(path);
   await expect(page.locator('main.dr')).toBeVisible();
   await expect(
@@ -44,9 +43,7 @@ test('its code holds its own link; renamed; stopping asks first and says what st
   await expect(page.getByText('No tips from this link yet.')).toBeVisible();
   await page.getByRole('button', { name: 'Copy link' }).click();
   await expect(page.getByText('Link copied')).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
-    new RegExp(`/@${handle}/mirror$`),
-  );
+  expect(await readClipboard(page)).toMatch(new RegExp(`/@${handle}/mirror$`));
 
   await tab(page, 'QR code').click();
   await expect(
