@@ -420,6 +420,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/pro/auto-renew/off` | yes | – | – |
 | POST | `/v1/me/pro/purchases` | yes | – | – |
 | GET | `/v1/me/pro/purchases/{purchaseId}` | n/a (read) | – | – |
+| POST | `/v1/me/pro/store-purchases` | yes | – | – |
 | GET | `/v1/me/profile` | n/a (read) | – | – |
 | PATCH | `/v1/me/profile` | yes | – | – |
 | GET | `/v1/me/qr-art` | n/a (read) | `qr_art` | – |
