@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import { formatDemoAmount, formatNaira } from '@/lib/demo-amount';
+import { formatDollars, type TipCurrency } from '@/lib/dollars';
 
 /**
  * An amount of naira as people see it: ₦2,000 (or NGN 2,000.00 with `code`, for the staff console
@@ -8,11 +9,14 @@ import { formatDemoAmount, formatNaira } from '@/lib/demo-amount';
  */
 export function Money({
   minor,
+  currency = 'NGN',
   code = false,
   className,
   breakAtGroups = false,
 }: {
   minor: string | number | bigint;
+  /** Dollars (then `minor` is cents) only on a tip from abroad's own pages: ADR-0018. */
+  currency?: TipCurrency;
   code?: boolean;
   className?: string;
   /**
@@ -22,7 +26,12 @@ export function Money({
    */
   breakAtGroups?: boolean;
 }) {
-  const text = code ? formatDemoAmount(Number(minor)) : formatNaira(minor);
+  const text =
+    currency === 'USD'
+      ? formatDollars(minor)
+      : code
+        ? formatDemoAmount(Number(minor))
+        : formatNaira(minor);
   return (
     <span className={className ? `money ${className}` : 'money'}>
       {breakAtGroups

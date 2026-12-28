@@ -225,6 +225,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
               handle={profile.handle}
               recognition={profile.recognition === true}
               refundFeeBps={profile.refundFeeBps}
+              {...(profile.dollars ? { dollars: profile.dollars } : {})}
               {...(profile.tipAmounts
                 ? { tipAmounts: profile.tipAmounts }
                 : {})}

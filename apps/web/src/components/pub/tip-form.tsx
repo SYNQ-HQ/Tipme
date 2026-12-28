@@ -1,5 +1,11 @@
 'use client';
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useEffect,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { InputField } from '@tipme/ui';
 import { Money } from '@/components/money';
 import {
@@ -100,6 +106,8 @@ export function TipForm({
     tapTyped,
     typedChoiceGroup,
     typeAmount,
+    currency,
+    chooseCurrency,
     choosePurpose,
     typeMessage,
     typeName,
@@ -132,6 +140,8 @@ export function TipForm({
   const locked =
     submitting || trouble?.next === 'wait' || trouble?.next === 'check';
   const typed = selection === 'other';
+  const abroad = currency === 'USD';
+  const total = amount ? <Money minor={amount} currency={currency} /> : null;
   const longest = Math.max(...presets.map((p) => p.label.length + 1), 5);
   return (
     // No browser form restoration: after Back, the controls must match React's state.
@@ -260,13 +270,16 @@ export function TipForm({
                 type="radio"
                 name={`amount-${id}`}
                 value={String(preset.minor)}
-                aria-label={`${preset.label} NGN`}
+                aria-label={abroad ? undefined : `${preset.label} NGN`}
                 ref={index === 0 ? firstChoice : undefined}
                 checked={selection === String(preset.minor)}
                 onChange={() => choosePreset(preset.minor)}
                 onClick={() => tapPreset(preset.minor)}
               />
-              <span className="money">₦{preset.label}</span>
+              <span className="money">
+                {options.symbol}
+                {preset.label}
+              </span>
             </label>
           ))}
           <label>
@@ -290,8 +303,9 @@ export function TipForm({
           <InputField
             id={`${id}-custom`}
             className="money"
-            label="Your amount"
-            hint={`${options.rangeText}.`}
+            label={abroad ? 'Your amount, in dollars' : 'Your amount'}
+            // In dollars the answer to a wrong amount is this same line, so it is said once.
+            hint={abroad && error ? undefined : `${options.rangeText}.`}
             inputMode="decimal"
             autoComplete="off"
             maxLength={16}
@@ -303,6 +317,20 @@ export function TipForm({
           />
         </div>
       </fieldset>
+      {settings.dollars && (
+        <p className="pub-abroad">
+          <button
+            type="button"
+            className="pub-link"
+            disabled={locked}
+            onClick={() => chooseCurrency(abroad ? 'NGN' : 'USD')}
+          >
+            {abroad
+              ? 'Pay in naira instead'
+              : 'Card from another country? Pay in dollars'}
+          </button>
+        </p>
+      )}
       {celebration && (
         <Tick
           label="Add to the celebration"
@@ -341,8 +369,15 @@ export function TipForm({
         ) : (
           <PubButton
             kind="go"
-            type="submit"
+            type={trouble?.next === 'naira' ? 'button' : 'submit'}
             busy={submitting}
+            {...(trouble?.next === 'naira' && {
+              onClick: (event: MouseEvent) => {
+                // This press turns it into the naira tip's button; it must not also send that tip.
+                event.preventDefault();
+                chooseCurrency('NGN');
+              },
+            })}
             // Asked again before TipMe has checked, the answer would be the same.
             disabled={trouble?.next === 'wait'}
           >
@@ -350,14 +385,12 @@ export function TipForm({
               'Starting your tip'
             ) : trouble?.next === 'check' ? (
               'Check again'
-            ) : trouble?.next === 'again' && amount ? (
-              <span>
-                Try again · <Money minor={amount} />
-              </span>
-            ) : amount ? (
-              <span>
-                Tip <Money minor={amount} />
-              </span>
+            ) : trouble?.next === 'naira' ? (
+              'Tip in naira'
+            ) : trouble?.next === 'again' && total ? (
+              <span>Try again · {total}</span>
+            ) : total ? (
+              <span>Tip {total}</span>
             ) : (
               'Tip'
             )}
