@@ -10,6 +10,7 @@ import {
   Platform,
   RefreshControl,
   StyleSheet,
+  useWindowDimensions,
   View,
   type ScrollView,
 } from 'react-native';
@@ -165,11 +166,14 @@ export function Screen({
 /**
  * The page's top and bottom. Words never run under the clock (on Android a page with a back bar starts below
  * it, so only the `clock` pages need covering); and under iOS's glass bar, on the bar's own screens, the page
- * fades into the ground, so the bar's names stay readable over a white card (not when the bar stands at the side).
+ * fades into the ground, so the bar's names stay readable over a white card.
  */
 export function Edges({ bar, clock }: { bar: boolean; clock: boolean }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  // On an iPad the bar is at the top, and on a closed foldable at the side.
+  const below =
+    useWindowDimensions().width < 600 && !insets.left && !insets.right;
   return (
     <>
       {(clock || Platform.OS === 'ios') && (
@@ -181,7 +185,7 @@ export function Edges({ bar, clock }: { bar: boolean; clock: boolean }) {
           pointerEvents="none"
         />
       )}
-      {bar && Platform.OS === 'ios' && !insets.left && !insets.right && (
+      {bar && Platform.OS === 'ios' && below && (
         <View
           style={[
             styles.under,
