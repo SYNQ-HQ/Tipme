@@ -479,8 +479,10 @@ function normalizeReversal(
     family === 'dispute' &&
     (/\.won$/.test(event.type) || event.data['status'] === 'won');
   const refundState = REFUND_STATES[event.type] ?? null;
-  // Bachs collects naira only; an event that names its currency is read in it.
-  const currency = stringValue(event.data['currency']) ?? 'NGN';
+  // An event that names its currency is read in it, and says so: a refund is booked only in the
+  // currency its payment was in (applyTipRefundEvent).
+  const stated = nullableString(event.data['currency']);
+  const currency = stated ?? 'NGN';
   const paid = refundState === 'paid';
   return {
     kind: 'reversal',
@@ -496,6 +498,7 @@ function normalizeReversal(
     partnerReversalId: objectId ? `${family}.${objectId}` : null,
     disputeWon,
     refundState,
+    ...(paid && stated ? { currency: stated } : {}),
     refundedMinor: paid
       ? (amountOf(event.data['refunded_amount'], currency) ?? null)
       : null,

@@ -39,6 +39,7 @@ import {
 } from './payout-start.js';
 import { recordPayoutOutcome, type PayoutFailure } from './payouts.js';
 import { recordProviderEvent } from './provider-events.js';
+import type { PaidMethodName } from './paid-method.js';
 
 /**
  * What reconciliation needs from a provider: an authoritative, server-to-server status check.
@@ -69,7 +70,7 @@ export interface TransactionVerifier {
     /** TipMe's own account: the partner's charge, which a collect tip's refund or dispute names. */
     chargeReference?: string;
     /** How it was paid, when the provider says. */
-    method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER';
+    method?: PaidMethodName;
   }>;
 }
 

@@ -58,6 +58,7 @@ import { scheduleCollectRecover } from './share-transfers.js';
 import { recordTipEvent } from './api-events.js';
 import { recordTransition } from './transitions.js';
 import { queueReferralCheck } from './referral-check.js';
+import type { PaidMethodName } from './paid-method.js';
 
 /*
  * Staff "Refund tip" (owner, 14 Nov 2026), behind the `tip_refunds` switch (off by default). TipMe keeps its fee:
@@ -1225,7 +1226,7 @@ export interface TipRefundProvider {
   }>;
   /** How a collect tip was paid, read from TipMe's own account (a bank transfer can't be refunded). */
   verifyTransaction?(providerReference: string): Promise<{
-    method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER';
+    method?: PaidMethodName;
     chargeReference?: string;
   }>;
   /** TipMe's own balances, signed, every currency. */

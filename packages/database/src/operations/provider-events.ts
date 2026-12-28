@@ -34,6 +34,7 @@ import {
   scheduleCollectTransfer,
 } from './collect-transfers.js';
 import { personOf } from './owner.js';
+import type { PaidMethodName } from './paid-method.js';
 
 /** A provider message about a payment. Only signature-verified events may reach this function. */
 export interface PaymentEvent {
@@ -54,7 +55,7 @@ export interface PaymentEvent {
   environment?: 'sandbox' | 'live';
   chargeReference?: string | null;
   /** How it was paid, when a verified read says. Kept on a succeeded attempt; never checked. */
-  method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER';
+  method?: PaidMethodName;
   signatureVerified: true;
   payload: unknown;
   traceId?: string | null;
@@ -535,7 +536,7 @@ type AttemptMethod = 'card' | 'bank_transfer';
 
 /** The stored form of a reported method; anything else is not recorded, never refused. */
 function attemptMethod(method: unknown): AttemptMethod | null {
-  if (method === 'NGN_CARD') return 'card';
+  if (method === 'NGN_CARD' || method === 'USD_CARD') return 'card';
   if (method === 'NGN_BANK_TRANSFER') return 'bank_transfer';
   return null;
 }

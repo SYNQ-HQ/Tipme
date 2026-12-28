@@ -45,3 +45,6 @@ export const browserSecretKey = (prefix: string, secret: string) =>
 /** Own checkout: what the pretend browser script saved for a payment (the email, a transfer). */
 export const browserPaymentKey = (prefix: string, reference: string) =>
   `mockprovider:${prefix}:browser-payment:${reference}`;
+/** Tips from abroad: how the pretend partner answers when asked for its dollar rate. */
+export const exchangeRateKey = (prefix: string) =>
+  `mockprovider:${prefix}:exchange-rate`;

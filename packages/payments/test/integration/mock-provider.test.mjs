@@ -6,8 +6,10 @@ import { Redis } from 'ioredis';
 import {
   CollectTransferRefusedError,
   DisputeEvidenceRefusedError,
+  ProRefundRefusedError,
   UncertainProviderOutcomeError,
   createMockProvider,
+  mockProviderFee,
   planScenario,
   runScenario,
   verifySignature,
@@ -610,4 +612,67 @@ test('a saved-card charge whose answer was lost is found by its reference; one n
     await mock.findSavedCardCharge({ reference: randomUUID() }),
     null,
   );
+});
+
+// Tips from abroad (ADR-0018).
+const dollars = (attemptId) => ({
+  ...collect(attemptId, 'embedded'),
+  amountMinor: 1116n,
+  currency: 'USD',
+  paymentMethods: ['international_card'],
+});
+
+test('the pretend partner charges dollars on our page, takes its dollar fee and refunds dollars', async () => {
+  const mock = provider();
+  // $10.00 + $1.16: 6.5% of $11.16 is 72.54 cents, so 73, and 43 more.
+  assert.equal(mockProviderFee(1116n, 'USD'), 116n);
+  const opened = await mock.initializeCollectCheckout(dollars(randomUUID()));
+  const { payment } = await mock.browser.read(opened.clientSecret);
+  assert.equal(payment.currency, 'USD');
+  assert.equal(payment.amount, '11.160000000000000000');
+  assert.deepEqual(payment.paymentMethods, ['card']);
+  await mock.markStatus(opened.providerReference, 'succeeded');
+  const read = await mock.verifyTransaction(opened.providerReference);
+  assert.deepEqual(
+    [read.status, read.amountMinor, read.currency, read.feeMinor, read.method],
+    ['succeeded', 1116n, 'USD', 116n, 'USD_CARD'],
+  );
+  const refund = (over) =>
+    mock.refundPlatformCharge({
+      chargeReference: read.chargeReference,
+      amountMinor: 950n,
+      currency: 'USD',
+      reference: 'tipme-tip-refund-1',
+      idempotencyKey: 'tipme-tip-refund-1',
+      ...over,
+    });
+  await assert.rejects(refund({ currency: 'NGN' }), ProRefundRefusedError);
+  await assert.rejects(refund({ currency: undefined }), ProRefundRefusedError);
+  await assert.rejects(refund({ amountMinor: 1117n }), ProRefundRefusedError);
+  assert.equal((await refund()).status, 'processing');
+  assert.ok((await mock.platformBalances()).some((b) => b.currency === 'USD'));
+});
+
+test('the pretend partner refuses dollars anywhere but on our page, by an international card', async () => {
+  const mock = provider();
+  for (const over of [{ ui: undefined }, { paymentMethods: ['card'] }])
+    await assert.rejects(
+      mock.initializeCollectCheckout({ ...dollars(randomUUID()), ...over }),
+    );
+});
+
+test('the pretend partner’s dollar rate can move, fail and come late', async () => {
+  const mock = provider();
+  const ask = () => mock.readExchangeRate({ from: 'USD', to: 'NGN' });
+  assert.deepEqual(await ask(), { rateMinor: 148500n });
+  await mock.markExchangeRate({ rateMinor: 137179n });
+  assert.deepEqual(await ask(), { rateMinor: 137179n });
+  await mock.markExchangeRate({ fails: true });
+  await assert.rejects(ask(), UncertainProviderOutcomeError);
+  await mock.markExchangeRate({ delayMs: 60 });
+  const asked = Date.now();
+  await ask();
+  assert.ok(Date.now() - asked >= 55);
+  await mock.markExchangeRate(null);
+  assert.deepEqual(await ask(), { rateMinor: 148500n });
 });

@@ -82,7 +82,7 @@ export class OpsTipRefundsController {
         const read = await provider.verifyTransaction(facts.providerReference);
         return read.method === 'NGN_BANK_TRANSFER'
           ? 'bank_transfer'
-          : read.method === 'NGN_CARD'
+          : read.method === 'NGN_CARD' || read.method === 'USD_CARD'
             ? 'card'
             : undefined;
       } catch {
