@@ -140,8 +140,16 @@ export function QrOptions({
 }
 
 function Styles({ model }: { model: Model }) {
-  const { id, designs, brokenThumbs, setBrokenThumbs, viewing, pick, pro } =
-    model;
+  const {
+    id,
+    listed,
+    waiting,
+    brokenThumbs,
+    setBrokenThumbs,
+    viewing,
+    pick,
+    pro,
+  } = model;
   return (
     <>
       <Group name="Free styles">
@@ -163,51 +171,51 @@ function Styles({ model }: { model: Model }) {
           </Tile>
         ))}
       </Group>
-      {designs &&
-        groupDesigns(designs).map((group) => (
-          <Group key={group.id} name={group.legend} pro={!pro}>
-            {group.items.map((option) => (
-              <Tile
-                key={option.id}
-                id={`${id}-${option.id}`}
-                name={option.name}
-                locked={option.locked}
-                pressed={viewing === option.id}
-                onPick={() => pick(option.id)}
-              >
-                <i>
-                  {brokenThumbs.has(option.id) ? (
-                    // No picture of it (the photo mosaic before there is a photo): a plain code.
-                    <span
-                      className="dr-qrtile__free dr-qrtile__none"
-                      dangerouslySetInnerHTML={{
-                        __html: paperCodeSvg(
-                          'tipme',
-                          paperCode('clean', 'black'),
-                        ),
-                      }}
-                    />
-                  ) : (
-                    // eslint-disable-next-line @next/next/no-img-element -- a private image from the API
-                    <img
-                      src={artSrc(option.thumb)}
-                      alt=""
-                      loading="lazy"
-                      onError={() =>
-                        setBrokenThumbs((now) => new Set(now).add(option.id))
-                      }
-                    />
-                  )}
-                  {option.locked && (
-                    <em>
-                      <NavIcon name="lock" />
-                    </em>
-                  )}
-                </i>
-              </Tile>
-            ))}
-          </Group>
-        ))}
+      {groupDesigns(listed).map((group) => (
+        <Group key={group.id} name={group.legend} pro={!pro}>
+          {group.items.map((option) => (
+            <Tile
+              key={option.id}
+              id={`${id}-${option.id}`}
+              name={option.name}
+              locked={option.locked}
+              waiting={waiting}
+              pressed={viewing === option.id}
+              onPick={() => pick(option.id)}
+            >
+              <i>
+                {waiting ? null : brokenThumbs.has(option.id) ? (
+                  // No picture of it (the photo mosaic before there is a photo): a plain code.
+                  <span
+                    className="dr-qrtile__free dr-qrtile__none"
+                    dangerouslySetInnerHTML={{
+                      __html: paperCodeSvg(
+                        'tipme',
+                        paperCode('clean', 'black'),
+                      ),
+                    }}
+                  />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element -- a private image from the API
+                  <img
+                    src={artSrc(option.thumb)}
+                    alt=""
+                    loading="lazy"
+                    onError={() =>
+                      setBrokenThumbs((now) => new Set(now).add(option.id))
+                    }
+                  />
+                )}
+                {option.locked && (
+                  <em>
+                    <NavIcon name="lock" />
+                  </em>
+                )}
+              </i>
+            </Tile>
+          ))}
+        </Group>
+      ))}
     </>
   );
 }
@@ -239,6 +247,7 @@ function Tile({
   id,
   name,
   locked = false,
+  waiting = false,
   pressed,
   onPick,
   children,
@@ -246,6 +255,8 @@ function Tile({
   id: string;
   name: string;
   locked?: boolean;
+  /** Its picture is on its way: the tile keeps its place, and can't be picked yet. */
+  waiting?: boolean;
   pressed: boolean;
   onPick: () => void;
   children: ReactNode;
@@ -256,6 +267,7 @@ function Tile({
       type="button"
       aria-pressed={pressed}
       aria-label={styleLabel(name, locked)}
+      disabled={waiting}
       onClick={onPick}
     >
       {children}

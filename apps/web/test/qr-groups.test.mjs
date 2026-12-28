@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { groupDesigns } from '../src/lib/qr-groups.ts';
+import { PRO_QR_STYLES } from '@tipme/contracts';
+import { groupDesigns, waitingDesigns } from '../src/lib/qr-groups.ts';
 
 const item = (id, kind) => ({
   id,
@@ -50,4 +51,19 @@ test('an unknown kind joins Patterns; an empty group is dropped', () => {
     ],
   );
   assert.deepEqual(groupDesigns([]), []);
+});
+
+test('while the list is on its way, every design has its place, named and in its group', () => {
+  const waiting = waitingDesigns(false);
+  assert.deepEqual(waiting.map((d) => d.id).sort(), [...PRO_QR_STYLES].sort());
+  assert.deepEqual(
+    groupDesigns(waiting).map((g) => g.id),
+    ['patterns', 'cards', 'photo'],
+  );
+  for (const design of waiting) {
+    assert.ok(design.name);
+    assert.equal(design.thumb, '', 'no picture is asked for yet');
+    assert.equal(design.locked, true, 'locked on Free, as the list will say');
+  }
+  assert.ok(waitingDesigns(true).every((design) => !design.locked));
 });
