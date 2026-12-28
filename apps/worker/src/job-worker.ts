@@ -105,6 +105,7 @@ import {
   FEE_WAIVERS_LOCK_TTL_MS,
   handleFeeWaivers,
 } from './handlers/fee-waivers.js';
+import { handleIssueAlerts } from './handlers/issue-alerts.js';
 import { handlePlatformRefusal } from './handlers/platform-refusal.js';
 import {
   DEVELOPER_WEBHOOKS_JOB,
@@ -194,6 +195,10 @@ const MONTHLY_MOMENTS_JOB = 'moments.monthly';
 const ANALYTICS_DAILY_JOB = 'analytics.daily';
 const REHEARSAL_SWEEP_JOB = 'rehearsals.sweep';
 const APPROVALS_EXPIRE_JOB = 'approvals.expire';
+// One line to staff when a money issue opens (28 Dec 2026). The lock outlasts a run: one short post
+// per kind, and it frees itself if the process dies.
+const ISSUE_ALERTS_JOB = 'issues.alerts';
+const ISSUE_ALERTS_LOCK_TTL_MS = 10 * 60_000;
 const USERNAME_TAKE_BACKS_JOB = 'usernames.take-backs';
 // Staff announcements (14 Nov 2026): the next batch, at the configured rate.
 const ANNOUNCEMENTS_JOB = 'announcements.send';
@@ -823,6 +828,12 @@ export async function startJobWorker(
     every: 60_000,
     logger,
   });
+  const issueAlertsSchedule = ensureSchedule({
+    queue,
+    id: ISSUE_ALERTS_JOB,
+    every: 60_000,
+    logger,
+  });
   // Username take-backs: notice, reminder, deadline and the 14-day path, driven by the database.
   const takeBacksSchedule = ensureSchedule({
     queue,
@@ -1162,6 +1173,33 @@ export async function startJobWorker(
             logger.info({ event: 'approvals.expired', ...result });
             processed.add(1, { outcome: 'approvals_swept' });
             return 'approvals_swept';
+          }
+          if (job.name === ISSUE_ALERTS_JOB) {
+            const result = await runUnlessRunning(
+              markers,
+              {
+                key: `${config.QUEUE_PREFIX}:lock:${ISSUE_ALERTS_JOB}`,
+                ttlMs: ISSUE_ALERTS_LOCK_TTL_MS,
+              },
+              () =>
+                handleIssueAlerts({
+                  db: database.db,
+                  redis: markers,
+                  keyPrefix: config.QUEUE_PREFIX,
+                  url: config.ALERT_WEBHOOK_URL,
+                  webOrigin: config.WEB_ORIGIN,
+                  now: new Date(),
+                  log: (entry) => logger.warn({ ...entry, ...fields }),
+                }),
+            );
+            if (!result.ran) {
+              processed.add(1, { outcome: 'issue_alerts_skipped' });
+              return 'skipped';
+            }
+            if (result.value.posted > 0)
+              logger.info({ event: 'issue_alerts.posted', ...result.value });
+            processed.add(1, { outcome: 'issue_alerts' });
+            return 'ran';
           }
           if (job.name === USERNAME_TAKE_BACKS_JOB) {
             const outcome = await handleUsernameTakeBacks({
@@ -1886,6 +1924,7 @@ export async function startJobWorker(
       await collectReconSchedule?.stop();
       await rehearsalSchedule?.stop();
       await approvalsSchedule.stop();
+      await issueAlertsSchedule.stop();
       await takeBacksSchedule.stop();
       await announcementsSchedule.stop();
       await gettingStartedSchedule.stop();
