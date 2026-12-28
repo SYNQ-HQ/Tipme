@@ -98,10 +98,6 @@
 .pub-inv-from {
   margin-top: 16px !important;
 }
-.pub-inv-under {
-  margin-top: 8px !important;
-  text-align: center;
-}
 .pub-inv-way {
   display: flex;
   flex-wrap: wrap;

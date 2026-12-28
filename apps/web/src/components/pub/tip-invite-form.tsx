@@ -203,9 +203,6 @@ export function TipInviteForm({
             {busy ? 'Making the link' : failed ? 'Try again' : 'Make the link'}
           </PubButton>
         </div>
-        <p className="pub-hint pub-inv-under">
-          Nothing is charged now. You send the link yourself.
-        </p>
       </form>
     </div>
   );
