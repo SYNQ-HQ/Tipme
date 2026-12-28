@@ -164,6 +164,8 @@ test('the lines under each part: an unread number is left out, never guessed', (
   assert.equal(lines.cats, '');
   assert.equal(lines.gifts, '');
   assert.equal(lines.branches, 'Part of Giving Pro');
+  // Opening it says so, so the list says it first (28 Dec 2026).
+  assert.equal(lines.reports, 'Part of Giving Pro');
   assert.equal(lines.plan, 'Giving Free');
   const pro = givingHubLines({
     plan: 'pro',
@@ -176,6 +178,7 @@ test('the lines under each part: an unread number is left out, never guessed', (
   assert.equal(pro.people, '3 people');
   assert.equal(pro.gifts, 'None yet');
   assert.equal(pro.branches, 'Your places');
+  assert.equal(pro.reports, 'Any dates, to print or save');
   assert.equal(pro.plan, 'Giving Pro');
   const one = givingHubLines({
     plan: 'pro',

@@ -10,7 +10,6 @@ const groups = [
       { href: '/#how', label: 'How it works' },
       { href: '/for-creators', label: 'For individuals' },
       { href: '/for-businesses', label: 'For Businesses' },
-      { href: '/#our-promise', label: 'Our promise' },
     ],
   },
   {

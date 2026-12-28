@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { allowClipboard, readClipboard } from './helpers';
 import {
   copyThenSave,
   endpoint,
@@ -308,10 +309,9 @@ test.describe('developer dashboard', () => {
   });
 
   test('D2: Close anyway closes before a copy; once copied, Escape and the backdrop close it', async ({
-    context,
     page,
   }, testInfo) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await allowClipboard(page);
     let n = 10;
     const api: Api = { keys: [] };
     api.on = {
@@ -355,7 +355,7 @@ test.describe('developer dashboard', () => {
     await make();
     await sheet.getByRole('button', { name: 'Copy' }).click();
     await expect(sheet.getByRole('button', { name: 'Copied' })).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    expect(await readClipboard(page)).toBe(
       'tm_test_sk_aaaaaaaaaaaaaaaaaaaaZx12',
     );
     await page.keyboard.press('Escape');

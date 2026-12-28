@@ -11,7 +11,6 @@ import {
 import type { OwnPayoutDestinationState } from '@tipme/contracts';
 import { useProPlan } from '@/app/dashboard/settings/sections/plan';
 import {
-  useEmailMove,
   useNumberMove,
   useRecoveryEmail,
 } from '@/app/dashboard/settings/sections/use-security';
@@ -172,7 +171,8 @@ function Settings() {
   useLiveEvents(PLAN_SIGNALS, plan.load, { resync: false });
   const recovery = useRecoveryEmail();
   const alerts = useAlerts(say);
-  const bank = useBankLine();
+  const collect = useCollectStatus();
+  const bank = useBankLine(collect);
   const [look] = useLook();
   const { profile } = useRecipient();
   const studioOn = useStudioOn(profile.plan);
@@ -224,7 +224,7 @@ function Settings() {
   const PART: Record<SettingsId, () => ReactNode> = {
     page: () => <SettingsPage {...shared} studioOn={studioOn} />,
     yours: () => <SettingsThanks thanks={thanks} say={say} />,
-    paid: () => <SettingsBank />,
+    paid: () => <SettingsBank status={collect} />,
     notifications: () => <SettingsAlerts alerts={alerts} />,
     security: () => <SettingsSecurity {...shared} recovery={recovery} />,
     plan: () => <SettingsPlan plan={plan} />,
@@ -297,8 +297,11 @@ function Settings() {
 }
 
 /** The bank in one line; empty until it is known, so nothing wrong is said for a moment. */
-function useBankLine(): string {
-  const { collect, known, failed } = useCollectStatus();
+function useBankLine({
+  collect,
+  known,
+  failed,
+}: ReturnType<typeof useCollectStatus>): string {
   const own = usePanel<OwnPayoutDestinationState>('/v1/me/payout-destination', {
     resync: false,
   });
@@ -312,30 +315,12 @@ function useBankLine(): string {
   return bank ? `${bank.bankName} ••${bank.last4}` : 'Not added yet';
 }
 
-/** Someone asked to move this account: said above every part, until it is stopped. */
+/** Someone asked to move this account to a new number: said above every part, until it is stopped. */
 function Moves() {
-  const email = useEmailMove();
   const number = useNumberMove();
   const other = number.pending[0];
   return (
     <>
-      {email.first && (
-        <div className="dr-notice" role="alert">
-          <span>
-            <b>Your account is being moved</b>
-            It moves to {email.first.newEmailHint} on{' '}
-            {whenAt(email.first.effectiveAt)}. If this wasn’t you, stop it now.
-            {email.failed && ' That didn’t go through. Try again now.'}
-          </span>
-          <button
-            type="button"
-            className="dr-btn dr-btn--black dr-btn--small"
-            onClick={() => void email.cancel()}
-          >
-            Stop it
-          </button>
-        </div>
-      )}
       {other && (
         <div className="dr-notice" role="alert">
           <span>

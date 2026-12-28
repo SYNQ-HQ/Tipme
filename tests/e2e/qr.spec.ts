@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test, type Locator } from '@playwright/test';
 import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
 import { makePagePro } from './ops-helpers';
-import { PAPER, printedPages } from './printed-pages';
+import { PAPER, expectPrinted } from './printed-pages';
 import { WEB_ORIGIN } from './stack';
 
 const WEB_HOST = new URL(WEB_ORIGIN).host;
@@ -375,7 +375,7 @@ test('the Free card prints its link once, and paper hides the dashboard notices,
   await expect(attention).toBeVisible();
   await expectAccessible(page);
   // "Prints on A6": one A6 page in Chrome too (it printed on Letter: Chromium ignores `A6`).
-  expect(await printedPages(page)).toEqual([PAPER.A6]);
+  await expectPrinted(page, [PAPER.A6]);
 });
 
 test('a Pro page chooses a format by its paper picture, and small formats print with a cut line', async ({
@@ -451,7 +451,7 @@ test('a Pro page chooses a format by its paper picture, and small formats print 
     await expect(
       page.locator(`.qr-format--${id} .qr-format__code`),
     ).toBeVisible();
-    expect(await printedPages(page), name).toEqual([paper]);
+    await expectPrinted(page, [paper], name);
   }
   await context.close();
 });

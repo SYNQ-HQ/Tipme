@@ -8,7 +8,6 @@ import { SettingsChapter } from './section';
 import {
   useDevices,
   useEmailChange,
-  useEmailMove,
   useNumberMove,
   useRecoveryEmail,
   useRemoveRecovery,
@@ -31,25 +30,6 @@ export function PendingRecovery() {
       <Button variant="secondary" onClick={() => void cancel()}>
         Cancel the change
       </Button>
-    </StandingWarning>
-  );
-}
-
-/** A recovery of this account is waiting out its 24 hours: the owner can stop it. */
-export function EmailMoveNotice() {
-  const { first, failed, cancel } = useEmailMove();
-  if (!first) return null;
-  return (
-    <StandingWarning title="Your account is being moved">
-      Your account is being moved to {first.newEmailHint} on{' '}
-      {new Date(first.effectiveAt).toLocaleString('en-NG', {
-        timeZone: 'Africa/Lagos',
-      })}
-      . If this wasn’t you, cancel it now.{' '}
-      <Button variant="secondary" onClick={() => void cancel()}>
-        Cancel the move
-      </Button>
-      {failed && <p role="alert">That didn’t go through. Try again now.</p>}
     </StandingWarning>
   );
 }
@@ -392,11 +372,10 @@ export function Devices() {
   );
 }
 
-/** Sign-in and security (ScreenSettings): a pending move first, then email, recovery and devices. */
+/** Sign-in and security (ScreenSettings): email, recovery and devices. */
 export function SecuritySection() {
   return (
     <SettingsChapter id="security">
-      <EmailMoveNotice />
       <ContactDetails />
       <RecoveryEmailCard />
       <Devices />

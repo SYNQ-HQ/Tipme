@@ -21,6 +21,10 @@ import type {
 import { Button, Container, Skeleton, Slip } from '@tipme/ui';
 import { RecipientContext } from '@/components/account/recipient-context';
 import { AccountContext } from '@/components/account/account-context';
+import {
+  AccountMoveNotice,
+  AccountMoveProvider,
+} from '@/components/account/account-move';
 import { HatSwitcher } from '@/components/dashboard/hat-switcher';
 import {
   DashboardPreviewToggle,
@@ -32,6 +36,7 @@ import { accountOnlyRoute } from '@/lib/account-only';
 import { loadAccountOnly } from '@/lib/account-only-api';
 import { useReleaseFlags } from '@/components/release-flags-context';
 import { NotificationBell } from '@/components/dashboard/notification-bell';
+import { OfflineLinks } from '@/components/dashboard/offline-links';
 import { TestModePill } from '@/components/dashboard/test-mode-pill';
 import {
   useWhatsNewLoader,
@@ -78,8 +83,10 @@ import { Banner } from '@/components/dashboard-poster/banner';
 import { bannerIcon } from '@/lib/poster-banners';
 import { PubFrame } from '@/components/pub/pub-frame';
 import { RedesignFrame } from '@/components/dashboard-redesign/frame';
+import { MakeLive } from '@/components/dashboard-redesign/make-live';
 import { InRedesign } from '@/components/dashboard-redesign/redesign-or';
 import { TipArrivals } from '@/components/dashboard-redesign/tip-arrivals';
+import { useToast } from '@/components/dashboard-redesign/toast';
 import { useLook } from '@/components/dashboard-redesign/use-look';
 import { drawsRedesign, type RedesignDrawnBy } from '@/lib/dashboard-redesign';
 import { clearDashboardTickets } from '@/lib/dashboard-tickets';
@@ -467,6 +474,13 @@ export function DashboardShell({
       Questions? Reply to any TipMe email or contact support.
     </Slip>
   );
+  // A short line from the shell itself: an offline tap, a page put live from its notice.
+  const { text: said, say } = useToast();
+  // Every page but the welcome: this protects the account, and an email about it can be missed.
+  const moveNotice = (redesign: boolean) =>
+    pathname !== '/dashboard/welcome' && (
+      <AccountMoveNotice redesign={redesign} />
+    );
   const attentionSlips = shown &&
     shown.length > 0 &&
     pathname !== '/dashboard/welcome' && (
@@ -538,13 +552,25 @@ export function DashboardShell({
                 <b>{item.title}</b>
                 {item.body}
               </span>
-              {item.action && (
-                <Link
-                  className="dr-btn dr-btn--black dr-btn--small"
-                  href={item.action.href}
-                >
-                  {item.action.label}
-                </Link>
+              {item.id === 'page_offline' &&
+              item.action &&
+              profile &&
+              pathname === '/dashboard/settings' ? (
+                <MakeLive
+                  label={item.action.label}
+                  profile={profile}
+                  setProfile={setProfile}
+                  say={say}
+                />
+              ) : (
+                item.action && (
+                  <Link
+                    className="dr-btn dr-btn--black dr-btn--small"
+                    href={item.action.href}
+                  >
+                    {item.action.label}
+                  </Link>
+                )
               )}
             </div>
           ))}
@@ -649,10 +675,19 @@ export function DashboardShell({
         onProfile={readProfile}
         onPayments={readPayments}
         onCollect={readCollect}
-        home={shouldReadCollect({ pathname })}
+        // An ordinary page's answer is "nothing here" (404): once known, it isn't asked for again
+        // on every resync, only when a bank is added or something about the money changes.
+        home={
+          shouldReadCollect({ pathname }) &&
+          !(collectRead.known && !collectRead.collect)
+        }
         onAccount={() => setAccountRound((n) => n + 1)}
       />
-      {frame}
+      <AccountMoveProvider signedIn={signedIn}>{frame}</AccountMoveProvider>
+      <OfflineLinks say={say} />
+      <div role="status" className="toast-region">
+        {said && <div className="toast">{said}</div>}
+      </div>
     </LiveProvider>
   );
 
@@ -716,6 +751,7 @@ export function DashboardShell({
             banners={
               <>
                 {pilot}
+                {moveNotice(true)}
                 {redesignNotices}
               </>
             }
@@ -763,6 +799,7 @@ export function DashboardShell({
             banners={
               <>
                 {pilot}
+                {moveNotice(false)}
                 {suspendedSlip}
                 {posterAttention}
               </>
@@ -834,6 +871,7 @@ export function DashboardShell({
           {pathname !== '/dashboard/welcome' && previewToggle()}
           {/* Withdraw carries its own beside the Withdraw action. */}
           {pilot}
+          {moveNotice(false)}
           {suspendedSlip}
           {/* Not on the welcome, which walks through the same steps itself. */}
           {attentionSlips}

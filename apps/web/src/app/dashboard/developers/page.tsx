@@ -7,7 +7,7 @@ import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 import { drawnPage } from '@/lib/drawn-page';
 
-export const metadata: Metadata = { title: 'Developers · Developers' };
+export const metadata: Metadata = { title: 'Developers' };
 
 // The dashboard renders only after the signed-in profile loads in the browser (dashboard-shell),
 // so this segment has nothing to prerender for instant navigation.

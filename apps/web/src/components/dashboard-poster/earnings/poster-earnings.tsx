@@ -223,8 +223,7 @@ function FreeEarnings({ model }: { model: Model }) {
         label: 'Fees paid',
         value: formatNaira(figures.feesMinor),
         small:
-          feesWords(figures.grossMinor, figures.feesMinor, 'free') ??
-          'Nothing yet',
+          feesWords(figures.grossMinor, figures.feesMinor) ?? 'Nothing yet',
       },
       {
         label: 'Best month',

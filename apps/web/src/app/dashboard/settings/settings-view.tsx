@@ -13,7 +13,6 @@ import { PlanSection } from './sections/plan';
 import {
   ContactDetails,
   Devices,
-  EmailMoveNotice,
   PendingRecovery,
   RecoveryEmailCard,
   SecuritySection,
@@ -104,7 +103,6 @@ function AccountOnlySettings() {
       <PendingRecovery />
       <div className="settings-chapters">
         <OwnPageCard place="settings" />
-        <EmailMoveNotice />
         <ContactDetails />
         <RecoveryEmailCard />
         <Devices />
