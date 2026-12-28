@@ -20,7 +20,6 @@ export function BusinessNotices({
   sharesOn,
   signup,
   plan,
-  onBuy,
   onChoose,
 }: {
   business: BusinessDetail;
@@ -29,7 +28,6 @@ export function BusinessNotices({
   sharesOn: boolean;
   signup: boolean;
   plan: PlanModel | null;
-  onBuy: () => void;
   onChoose: () => void;
 }) {
   const owner = business.you.role === 'owner';
@@ -126,21 +124,11 @@ export function BusinessNotices({
           acts={
             owner && (
               <>
-                {plan?.canBuy ? (
-                  <Button
-                    label={
-                      told.kind === 'grace' ? 'Pay now' : 'Renew Business Pro'
-                    }
-                    small
-                    onPress={onBuy}
-                  />
-                ) : (
-                  <Button
-                    label="See your plan"
-                    small
-                    href={partHref(business.id, 'plan')}
-                  />
-                )}
+                <Button
+                  label="See your plan"
+                  small
+                  href={partHref(business.id, 'plan')}
+                />
                 {business.freeLimits?.overLimit && (
                   <Button
                     label={
@@ -157,7 +145,13 @@ export function BusinessNotices({
             )
           }
         >
-          {told.body}
+          {plan?.graceEndsAt && told.kind === 'grace'
+            ? // Not the website's "Pay by": the app takes no payment for it.
+              told.body.replace(
+                /^Pay by .*? to keep it\./,
+                `You keep it until ${longDateOf(plan.graceEndsAt)}.`,
+              )
+            : told.body}
         </Told>
       )}
     </>

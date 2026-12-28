@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import type { BusinessBalance, BusinessDetail } from '@tipme/contracts';
 import {
   useBusinessWeek,
@@ -12,7 +11,6 @@ import { useBusinessRevision } from '@/lib/business/use-business-live';
 import { tipCountWord } from '@/lib/poster-tips';
 import { hubLines, partsFor, type BusinessPart } from '@/lib/redesign-business';
 import { apiFetch } from '@/lib/session-client';
-import { followHref } from '~/native/links';
 import { Logo } from '~/ui/avatar';
 import { Money } from '~/ui/money';
 import { Dot, Row, Tag } from '~/ui/parts';
@@ -24,7 +22,6 @@ import { FreeChoice } from './free';
 import { BusinessNotices, OwnPageOffer } from './notices';
 import type { PartProps } from './page';
 import { ListPanel, partHref } from './parts';
-import { Buy } from './plan';
 import { Flow } from './sheets';
 import { usePlan, type PlanModel } from './use-plan';
 
@@ -78,9 +75,8 @@ function Parts({
   plan: PlanModel | null;
 }) {
   const t = useTheme();
-  const router = useRouter();
   const owner = business.you.role === 'owner';
-  const [sheet, setSheet] = useState<'buy' | 'free' | null>(null);
+  const [sheet, setSheet] = useState<'free' | null>(null);
   const staff = useStaff(business);
   const across = useWeekAcross(business);
   const totals = useBusinessWeek(business, across.attempt);
@@ -153,7 +149,6 @@ function Parts({
         sharesOn={page.sharesOn}
         signup={page.signup}
         plan={plan}
-        onBuy={() => setSheet('buy')}
         onChoose={() => setSheet('free')}
       />
       <ListPanel>
@@ -175,22 +170,9 @@ function Parts({
       </ListPanel>
       {page.accountOnly && <OwnPageOffer />}
       <Flow
-        onClose={() => {
-          plan?.clearProblem();
-          close();
-        }}
+        onClose={close}
         step={
-          sheet === 'buy' && plan ? (
-            <Buy
-              key="buy"
-              business={business}
-              model={plan}
-              onBack={() => {
-                close();
-                followHref(router, partHref(business.id, 'plan'));
-              }}
-            />
-          ) : sheet === 'free' && free && members ? (
+          sheet === 'free' && free && members ? (
             <FreeChoice
               key="free"
               business={business}

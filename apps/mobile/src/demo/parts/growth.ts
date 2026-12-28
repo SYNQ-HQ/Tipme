@@ -1,18 +1,20 @@
 import {
   CAMPAIGN_MIN_TIPS,
   PRO_CAMPAIGN_LIMIT,
+  PRO_STORE_PRODUCTS,
   SUPPORT_OPEN_LIMIT,
   type CampaignDetail,
   type CampaignPageSettings,
   type MyPro,
   type MyReferrals,
   type MySupportRequest,
-  type ProPurchase,
   type SupportTopic,
   type WhatsNewEntry,
 } from '@tipme/contracts';
 import type { DemoAnswer, DemoPart } from '../answer';
+import { PHONE_STORE } from '~/pro/shop';
 import recorded from '../data/me.json';
+import { setDemoPlan } from './me';
 import { onRecord } from './tips';
 
 const refuse = (status: number, code: string): DemoAnswer => ({
@@ -186,32 +188,46 @@ const NOT_FOUND = refuse(404, 'NOT_FOUND');
 
 /* ---------- Pro ---------- */
 
+/** Bought on this phone. Ended and bought again as they like: demo/shop.ts is the store. */
+const STORE_SALES: MyPro['storeSales'] = {
+  account: 'demo',
+  products: PRO_STORE_PRODUCTS,
+};
 const PRO: MyPro = {
   ...(recorded['/v1/me/pro'].data as unknown as MyPro),
   source: 'paid',
   current: {
     startsAt: '2026-12-09T11:00:00.000Z',
     endsAt: '2027-01-08T11:00:00.000Z',
-    graceEndsAt: '2027-01-11T11:00:00.000Z',
-    paidBy: 'card',
+    graceEndsAt: '2027-01-08T11:00:00.000Z',
+    paidBy: PHONE_STORE === 'apple' ? 'app_store' : 'google_play',
   },
-  autoRenew: { available: true, on: false, refused: false },
+  store: {
+    name: PHONE_STORE,
+    renews: true,
+    paidUntil: '2027-01-08T11:00:00.000Z',
+    paymentFailed: false,
+  },
+  storeSales: STORE_SALES,
 };
-const NEXT = {
-  startsAt: '2027-01-08T11:00:00.000Z',
-  endsAt: '2027-02-07T11:00:00.000Z',
+const ON_FREE: MyPro = {
+  ...PRO,
+  plan: 'free',
+  source: null,
+  current: null,
+  store: null,
 };
-/** Paid the moment it is made: the demo opens no payment page (pro/buying.ts). */
-const purchase = (status: ProPurchase['status']): ProPurchase => ({
-  purchaseId: 'demo-pro-month',
-  status,
-  amountMinor: '500000',
-  currency: 'NGN',
-  checkoutUrl:
-    status === 'PENDING' ? 'https://demo.tipme.invalid/checkout' : null,
-  expiresAt: null,
-  paidAt: status === 'PAID' ? onRecord(Date.now()) : null,
-});
+const proIs = (on: boolean) => {
+  now.pro = on;
+  setDemoPlan(on ? 'pro' : 'free');
+};
+/** The pretend store's "cancel", at once so there is something to buy. */
+export function endDemoPro(): void {
+  proIs(false);
+  window.dispatchEvent(
+    Object.assign(new Event('pageshow'), { persisted: true }),
+  );
+}
 
 /* ---------- Referrals, help and what's new ---------- */
 
@@ -276,7 +292,7 @@ const ASKED: MySupportRequest = {
 const fresh = () => ({
   places: [...PLACES],
   requests: [ASKED],
-  paid: false,
+  pro: true,
 });
 let now = fresh();
 
@@ -353,20 +369,15 @@ export const growth: DemoPart = {
         return place ? { data: place.page } : NOT_FOUND;
       },
     ],
-    [
-      'GET',
-      /^\/v1\/me\/pro$/,
-      () => ({ data: now.paid ? { ...PRO, next: NEXT } : PRO }),
-    ],
+    ['GET', /^\/v1\/me\/pro$/, () => ({ data: now.pro ? PRO : ON_FREE })],
     [
       'POST',
-      /^\/v1\/me\/pro\/purchases$/,
+      /^\/v1\/me\/pro\/store-purchases$/,
       () => {
-        now.paid = true;
-        return { status: 201, data: purchase('PENDING') };
+        proIs(true);
+        return { data: { plan: 'pro' } };
       },
     ],
-    ['GET', /^\/v1\/me\/pro\/purchases\//, () => ({ data: purchase('PAID') })],
     [
       'GET',
       /^\/v1\/me\/support$/,

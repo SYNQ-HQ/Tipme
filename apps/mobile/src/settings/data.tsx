@@ -9,11 +9,13 @@ import {
   type CloseAccountMoney,
 } from '@/lib/poster-settings';
 import { apiDownload, apiFetch } from '@/lib/session-client';
+import { useStoreCharging } from '@/lib/use-store-charging';
 import { PRESSED } from '~/account/form';
 import { demoOn } from '~/demo/mode';
+import { PHONE_STORE } from '~/pro/shop';
 import { Field } from '~/ui/field';
 import { Money } from '~/ui/money';
-import { Bones, Columns, Panel, Problem, Stack } from '~/ui/parts';
+import { Bones, Columns, Panel, Problem, Slip, Stack } from '~/ui/parts';
 import { Button, Press, TextButton } from '~/ui/press';
 import { Sheet } from '~/ui/sheet';
 import { RADIUS, useTheme } from '~/ui/theme';
@@ -145,6 +147,7 @@ function Close({ open, onClose }: Job) {
   const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
   const { confirm, setConfirm, error, remove } = useCloseAccount(words);
+  const charging = useStoreCharging(PHONE_STORE);
   useEffect(() => {
     let current = true;
     void apiFetch<DashboardSummary>('/v1/me/dashboard').then((result) => {
@@ -219,6 +222,7 @@ function Close({ open, onClose }: Job) {
       ) : (
         <>
           <Soft>{words.body}</Soft>
+          {charging && <Slip>{charging}</Slip>}
           <Field
             label={words.label}
             autoComplete="off"

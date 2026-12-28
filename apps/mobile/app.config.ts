@@ -54,6 +54,8 @@ const config: ExpoConfig = {
     'expo-sharing',
     'expo-web-browser',
     'expo-image',
+    // Pro, sold by the phone's own store (src/pro/shop.ts).
+    'expo-iap',
     [
       'expo-splash-screen',
       {

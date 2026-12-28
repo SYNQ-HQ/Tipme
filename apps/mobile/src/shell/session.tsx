@@ -65,6 +65,7 @@ import { apiFetch } from '@/lib/session-client';
 import { hasNewUpdates } from '@/lib/whats-new';
 import { setDemo } from '~/demo/mode';
 import { forgetVisit } from '~/native/window';
+import { Purchases } from '~/pro/purchases';
 import { LoadFailed } from '~/ui/parts';
 import { Waiting } from './waiting';
 
@@ -428,6 +429,7 @@ export function Session({ children }: { children: ReactNode }) {
                     payments === undefined ? null : Boolean(payments?.enabled),
                 }}
               >
+                <Purchases />
                 {children}
               </RecipientContext>
             ) : (

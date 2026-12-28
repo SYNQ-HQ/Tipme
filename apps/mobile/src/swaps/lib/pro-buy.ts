@@ -1,16 +1,17 @@
-import { startPurchase as start } from '@web/lib/pro-buy';
+import type { BalanceResult, StartResult } from '@web/lib/pro-buy';
 
 export * from '@web/lib/pro-buy';
 
-let starting: ReturnType<typeof start> | null = null;
-
 /**
- * The website's purchase, step for step. Two
- * taps faster than the button can grey are one purchase.
+ * The app sells only what the phone's own store sells (~/pro/buying, ADR-0019). The website's two ways to
+ * pay for a plan, its payment page and the TipMe balance, ask for nothing here, whoever calls them.
  */
-export const startPurchase: typeof start = (...asked) => {
-  starting ??= start(...asked).finally(() => {
-    starting = null;
-  });
-  return starting;
-};
+const NOT_HERE = { ok: false, message: 'This isn’t sold in the app.' } as const;
+
+export const startPurchase = async (
+  ..._asked: unknown[]
+): Promise<StartResult> => NOT_HERE;
+
+export const payFromBalance = async (
+  ..._asked: unknown[]
+): Promise<BalanceResult> => NOT_HERE;

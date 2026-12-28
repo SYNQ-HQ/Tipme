@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { STUDIO_FREE_STYLES, STUDIO_STYLE_IDS } from '@tipme/contracts';
 import { useProPlan } from '@/app/dashboard/settings/sections/plan';
@@ -6,22 +6,17 @@ import { useStudioOn } from '@/components/dashboard-poster/lower/use-studio-on';
 import { useLiveEvents } from '@/components/live/live-provider';
 import { useOnline } from '@/components/use-online';
 import { formatNaira } from '@/lib/demo-amount';
-import { dateOf } from '@/lib/lagos-time';
-import { ASK_FOR_PRO, PLAN_HREF } from '@/lib/pro-buy';
+import { PLAN_HREF } from '@/lib/pro-buy';
 import {
-  IF_YOU_STOP,
   keptOf,
-  onProWords,
   paysForItselfMinor,
-  payWords,
   PRO_LIST,
   type ProItem,
 } from '@/lib/redesign-pro';
 import { PlainTag } from '~/help/plain-tag';
 import { MonthRow } from '~/home/look-back-rows';
-import { Fresh, Price, Words } from '~/settings/parts';
-import { PaySheet } from '~/settings/pay-sheet';
-import { canPay, PlanNotices, type Plan } from '~/settings/plan-notices';
+import { Price, Words } from '~/settings/parts';
+import { ManageStore, PlanNotices, type Plan } from '~/settings/plan-notices';
 import { Heart } from '~/ui/heart';
 import { Money } from '~/ui/money';
 import {
@@ -31,14 +26,24 @@ import {
   LoadFailed,
   Notice,
   Panel,
+  Problem,
   Row,
   Stack,
 } from '~/ui/parts';
-import { Button } from '~/ui/press';
+import { Button, TextButton } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { BRAND, RADIUS, useBigWords, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
-import { PRO_BUYING } from './buying';
+import {
+  getPro,
+  restore,
+  sells,
+  STORE,
+  useBuying,
+  useStorePrice,
+} from './buying';
+import type { StorePrice } from './shop';
+import { IF_YOU_STOP, planWords } from './words';
 
 const PRO_SIGNALS = ['pro.changed', 'profile.changed'] as const;
 /** The tip the two rates are shown on. */
@@ -46,24 +51,23 @@ const PRO_SIGNALS = ['pro.changed', 'profile.changed'] as const;
 const SAMPLE_TIP_MINOR = 1_000_000;
 
 /**
- * TipMe Pro: what it costs and gives, when it pays for itself, and paying for it. The plan and the
- * payments are useProPlan()'s, and the sheet and notices are Settings' own, so paying has one path.
+ * TipMe Pro: what it costs and gives, when it pays for itself, and getting it from the phone's store,
+ * which happens here and nowhere else in the app. The plan is useProPlan()'s; the notices are Settings'.
  */
 export function Pro() {
   const plan = useProPlan();
-  const [paying, setPaying] = useState(false);
   const studioOn = useStudioOn(plan.pro?.plan);
-  const { pro, price, onPro, checkAgain, load } = plan;
+  const { pro, onPro, load } = plan;
+  const { said } = useBuying();
+  const sale = sells(plan);
+  const price = useStorePrice(sale !== null);
   useLiveEvents(PRO_SIGNALS, load, { resync: false });
-  // Back from the payment's page (buying.ts says so): follow what was started, as a new visit does.
+  // Bought, here or on another screen (buying.ts says so).
   useEffect(() => {
-    const back = () => {
-      checkAgain();
-      void load();
-    };
+    const back = () => void load();
     window.addEventListener('pageshow', back);
     return () => window.removeEventListener('pageshow', back);
-  }, [checkAgain, load]);
+  }, [load]);
 
   if (!pro)
     return (
@@ -84,77 +88,61 @@ export function Pro() {
 
   const rates =
     plan.planFeeRead.state === 'read' ? plan.planFeeRead.fees : null;
-  const pay = canPay(plan) ? () => setPaying(true) : undefined;
-  // Joined just now, from the server's own reading of the payment: the one place the heart is glad here.
-  const joined = plan.followed?.kind === 'paid' && onPro && !pro.next;
+  // Joined just now, by our server's own word: the one place the heart is glad here.
+  const joined = said === 'done' && plan.inStore !== null;
+  const offered = !onPro || sale !== null;
   const even =
-    price && rates ? paysForItselfMinor(price.amountMinor, rates) : null;
+    price?.nairaMinor && rates
+      ? paysForItselfMinor(price.nairaMinor, rates)
+      : null;
   return (
-    <>
-      <Screen title="TipMe Pro" reads={[{ reload: load }]}>
-        <Stack>
-          {joined && (
-            <Joined
-              words={[
-                pro.current && `Until ${dateOf(pro.current.endsAt)}.`,
-                rates &&
-                  `From now, you keep ${100 - rates.proPercent}% of every tip.`,
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              studioOn={studioOn}
-            />
-          )}
-          {plan.grace && pro.current && (
-            <Notice
-              title="Your Pro month has ended"
-              body={`Pay by ${dateOf(pro.current.graceEndsAt)} to keep Pro. After that your page goes back to Free. Nothing is deleted.`}
-              {...(pay
-                ? { action: { label: payWords(true, true), onPress: pay } }
-                : {})}
-            />
-          )}
-          <PlanNotices
-            // The welcome above already says the payment is in.
-            plan={joined ? { ...plan, followed: null } : plan}
-            onPay={pay}
+    <Screen title="TipMe Pro" reads={[{ reload: load }]}>
+      <Stack>
+        {joined && (
+          <Joined
+            words={[
+              rates &&
+                `From now, you keep ${100 - rates.proPercent}% of every tip.`,
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            studioOn={studioOn}
           />
-          <Columns>
-            {onPro ? (
-              <Mine plan={plan} onPay={pay} />
-            ) : (
-              <Offer plan={plan} onPay={pay} />
-            )}
-            {onPro ? (
-              <UseIt studioOn={studioOn} />
-            ) : (
-              <Stack>
-                {even !== null && price && (
-                  <PaysForItself
-                    evenMinor={even.toString()}
-                    priceMinor={price.amountMinor}
-                  />
-                )}
+        )}
+        {plan.grace && pro.current && (
+          <Notice
+            title="Your Pro month has ended"
+            body={planWords(pro, { grace: true, price: null }).body}
+          />
+        )}
+        <PlanNotices plan={plan} />
+        <Columns>
+          {offered ? (
+            <Offer plan={plan} account={sale?.account ?? null} price={price} />
+          ) : (
+            <Mine plan={plan} />
+          )}
+          {!offered ? (
+            <UseIt studioOn={studioOn} />
+          ) : (
+            <Stack>
+              {even !== null && price && (
+                <PaysForItself
+                  evenMinor={even.toString()}
+                  price={price.shown}
+                />
+              )}
+              {sale && (
                 <Card title="If you stop">
                   <Quiet>{IF_YOU_STOP}</Quiet>
                 </Card>
-              </Stack>
-            )}
-          </Columns>
-          <ProList />
-        </Stack>
-      </Screen>
-      <Fresh open={paying}>
-        <PaySheet
-          plan={plan}
-          open={paying}
-          onClose={() => {
-            setPaying(false);
-            plan.clearProblem();
-          }}
-        />
-      </Fresh>
-    </>
+              )}
+            </Stack>
+          )}
+        </Columns>
+        <ProList />
+      </Stack>
+    </Screen>
   );
 }
 
@@ -194,39 +182,41 @@ function Joined({ words, studioOn }: { words: string; studioOn: boolean }) {
   );
 }
 
-/** On Free: the price, what is kept of the same tip on each plan, and buying it. */
-function Offer({ plan, onPay }: { plan: Plan; onPay?: () => void }) {
+/** On Free, or when a month has ended: the store's price, what is kept of a tip on each plan, and Get Pro. */
+function Offer({
+  plan,
+  account,
+  price,
+}: {
+  plan: Plan;
+  /** The page it is bought for; null where it isn't on sale. */
+  account: string | null;
+  /** Undefined while the store is asked. */
+  price: StorePrice | null | undefined;
+}) {
   const t = useTheme();
   const online = useOnline();
   const under = useBigWords();
-  const { price, pro, planFeeRead } = plan;
+  const { busy, said } = useBuying();
+  const { pro, planFeeRead } = plan;
   const rates = planFeeRead.state === 'read' ? planFeeRead.fees : null;
   const saved = pro?.savings?.amountMinor;
+  // The store has a payment of theirs already: never a second one.
+  const owed = said === 'checking' || said === 'waiting';
   return (
     <Panel title="Keep more of every tip">
-      {price ? (
+      {account && price && (
         <View style={styles.price} accessible>
           <Txt kind="big" color={t.sheetInk}>
-            <Price minor={price.amountMinor} />
+            <Words of={price.shown} />
           </Txt>
           <Txt weight={600} color={t.sheetInk}>
             a month
           </Txt>
-          {price.oldAmountMinor && (
-            <Txt
-              weight={600}
-              color={t.sheetQuiet}
-              accessibilityLabel={`It was ${formatNaira(price.oldAmountMinor)}`}
-              style={styles.old}
-            >
-              <Price minor={price.oldAmountMinor} />
-            </Txt>
-          )}
         </View>
-      ) : (
-        <Txt kind="big" color={t.sheetInk} style={styles.soon}>
-          Price coming soon
-        </Txt>
+      )}
+      {account && price === undefined && (
+        <Bones on="sheet" label="Loading the price" heights={[44]} />
       )}
       {rates && (
         <>
@@ -246,31 +236,51 @@ function Offer({ plan, onPay }: { plan: Plan; onPay?: () => void }) {
           </Soft>
         </>
       )}
-      {onPay ? (
+      {account && !owed ? (
         <View style={styles.acts}>
-          <Button
-            full
-            kind="purple"
-            label={online ? 'Get Pro' : 'Get Pro when you’re back online'}
-            disabled={!online}
-            onPress={onPay}
-          />
+          {price === null ? (
+            <Soft>{`We couldn’t get the price from ${STORE}. Check your connection, then try again.`}</Soft>
+          ) : (
+            <Button
+              full
+              kind="purple"
+              label={
+                !online
+                  ? 'Get Pro when you’re back online'
+                  : busy === 'checking'
+                    ? 'Confirming…'
+                    : 'Get Pro'
+              }
+              busy={busy === 'buying' || busy === 'checking'}
+              disabled={!online || !price || busy !== null}
+              onPress={() => void getPro(account)}
+            />
+          )}
+          <Problem>
+            {said !== null && typeof said === 'object' ? said.problem : null}
+          </Problem>
           <Soft>
-            One month at a time. It doesn’t renew unless you turn that on.
+            {`${price ? `${price.shown} a month. ` : ''}It renews each month until you cancel it in ${STORE}.`}
           </Soft>
-        </View>
-      ) : PRO_BUYING === 'off' ? (
-        <Soft>You can get Pro on the website.</Soft>
-      ) : (
-        !plan.canBuy && (
-          <View style={styles.acts}>
-            <Button full kind="purple" label="Ask for Pro" href={ASK_FOR_PRO} />
-            <Soft>
-              Pro isn’t open to buy yet. The TipMe team can turn it on for your
-              page.
-            </Soft>
+          <View style={styles.small}>
+            <TextButton
+              label={
+                busy === 'restoring' ? 'Looking for it…' : 'Restore a purchase'
+              }
+              color={t.sheetLink}
+              onPress={() => void restore()}
+            />
+            <TextButton label="Terms" color={t.sheetLink} href="/legal/terms" />
+            <TextButton
+              label="Privacy"
+              color={t.sheetLink}
+              href="/legal/privacy"
+            />
           </View>
-        )
+        </View>
+      ) : (
+        !account &&
+        !plan.retrying && <Soft>Pro isn’t available in the app yet.</Soft>
       )}
     </Panel>
   );
@@ -303,10 +313,10 @@ function Kept({ plan, percent }: { plan: 'Free' | 'Pro'; percent: number }) {
 
 const PaysForItself = ({
   evenMinor,
-  priceMinor,
+  price,
 }: {
   evenMinor: string;
-  priceMinor: string;
+  price: string;
 }) => {
   const t = useTheme();
   return (
@@ -315,20 +325,18 @@ const PaysForItself = ({
         <Price minor={evenMinor} /> in tips a month
       </Txt>
       <Quiet>
-        Above that, the lower fee saves you more than{' '}
-        <Price minor={priceMinor} />. Below it, you’re paying for what’s in the
-        list.
+        Above that, the lower fee saves you more than <Words of={price} />.
+        Below it, you’re paying for what’s in the list.
       </Quiet>
     </Card>
   );
 };
 
-/** On Pro: until when, what it kept, and the next month. */
-function Mine({ plan, onPay }: { plan: Plan; onPay?: () => void }) {
-  const online = useOnline();
+/** On Pro: until when, and what it kept. */
+function Mine({ plan }: { plan: Plan }) {
   const { pro, price, grace } = plan;
   if (!pro) return null;
-  const words = onProWords(pro, {
+  const words = planWords(pro, {
     grace,
     price: price && formatNaira(price.amountMinor),
   });
@@ -354,17 +362,7 @@ function Mine({ plan, onPay }: { plan: Plan; onPay?: () => void }) {
         </View>
       )}
       <View style={styles.acts}>
-        {onPay && (
-          <Button
-            full
-            kind="purple"
-            label={
-              online ? payWords(true, grace) : 'Pay when you’re back online'
-            }
-            disabled={!online}
-            onPress={onPay}
-          />
-        )}
+        <ManageStore plan={plan} />
         <Button full kind="quiet" label="See my plan" href={PLAN_HREF} />
       </View>
     </Panel>
@@ -460,8 +458,6 @@ const styles = StyleSheet.create({
     columnGap: 8,
     marginTop: 8,
   },
-  old: { fontSize: 20, lineHeight: 26, textDecorationLine: 'line-through' },
-  soon: { marginTop: 8 },
   keep: { flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 6 },
   under: { flexDirection: 'column' },
   kept: {
@@ -474,5 +470,6 @@ const styles = StyleSheet.create({
   },
   one: { flexBasis: 'auto', marginTop: 14 },
   acts: { gap: 8, marginTop: 16 },
+  small: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 18 },
   list: { marginTop: 14, marginHorizontal: 4 },
 });

@@ -20,3 +20,17 @@ jest.mock('react-native-keyboard-controller', () =>
 );
 
 jest.mock('react-native-webview', () => ({ WebView: () => null }));
+
+// No store in a test: nothing is for sale unless the test says so (store.test.tsx).
+jest.mock('expo-iap', () => ({
+  initConnection: async () => false,
+  fetchProducts: async () => [],
+  getAvailablePurchases: async () => [],
+  restorePurchases: async () => undefined,
+  requestPurchase: async () => {
+    throw Object.assign(new Error('no store'), { code: 'iap-not-available' });
+  },
+  finishTransaction: async () => undefined,
+  purchaseUpdatedListener: () => ({ remove() {} }),
+  purchaseErrorListener: () => ({ remove() {} }),
+}));

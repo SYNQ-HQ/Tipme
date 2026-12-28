@@ -207,6 +207,46 @@ test('the plan says what is paid for and what it covers', async () => {
   await waitFor(() => expect(wordsOn(screen)).toMatch(/7\s+of 25/));
 });
 
+test('when its month has ended, Business Pro says until when, and asks for no payment', async () => {
+  const day = 86_400_000;
+  const ended = (body: { data: object }) => ({
+    data: {
+      ...body.data,
+      plan: 'pro',
+      next: null,
+      openPurchase: null,
+      paymentUnderReview: false,
+      current: {
+        startsAt: new Date(Date.now() - 31 * day).toISOString(),
+        endsAt: new Date(Date.now() - day).toISOString(),
+        graceEndsAt: new Date(Date.now() + 2 * day).toISOString(),
+      },
+    },
+  });
+  const plain = globalThis.fetch;
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    const response = await plain(input, init);
+    return /businesses\/[\w-]+\/pro$/.test(input)
+      ? new Response(JSON.stringify(ended(await response.json())), {
+          status: 200,
+        })
+      : response;
+  }) as typeof fetch;
+  try {
+    for (const at of [AT, `${AT}&part=plan`]) {
+      const shown = await open(at);
+      await waitFor(() =>
+        expect(wordsOn(shown)).toMatch(/You keep it until \d+ \w+/),
+      );
+      expect(wordsOn(shown)).not.toMatch(/Pay (by|now|for)|website/);
+      expect(shown.queryByRole('button', { name: /Pay|Renew|Get/ })).toBeNull();
+      await shown.unmount();
+    }
+  } finally {
+    globalThis.fetch = plain;
+  }
+});
+
 test('details are saved, and a locked name says who can change it', async () => {
   await open(`${AT}&part=details`);
   const name = await screen.findByLabelText('Business name');

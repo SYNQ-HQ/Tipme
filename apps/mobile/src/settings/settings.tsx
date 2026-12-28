@@ -133,15 +133,23 @@ function List() {
         : pro.next
           ? `Pro until ${dateOf(pro.next.endsAt)}`
           : plan.grace && pro.current
-            ? `Pro ended. Pay by ${dateOf(pro.current.graceEndsAt)}`
+            ? `Pro ended. Free after ${dateOf(pro.current.graceEndsAt)}`
             : pro.source === 'staff' || !pro.current
               ? 'Pro, from the TipMe team'
-              : `Pro until ${dateOf(pro.current.endsAt)}`,
+              : plan.inStore?.paymentFailed
+                ? 'Pro. Your last payment failed'
+                : plan.inStore?.renews
+                  ? `Pro. Renews on ${dateOf(plan.inStore.paidUntil)}`
+                  : `Pro until ${dateOf(pro.current.endsAt)}`,
     device: `${LOOK_LABEL[look]} dashboard`,
     data: 'Download, or close your account',
   };
   const needs = (id: SettingsId) =>
-    (id === 'security' && noWayBack) || (id === 'plan' && plan.grace);
+    (id === 'security' && noWayBack) ||
+    (id === 'plan' &&
+      (plan.grace ||
+        Boolean(plan.retrying) ||
+        plan.inStore?.paymentFailed === true));
 
   return (
     <Screen title="Settings" testID="settings" reads={[{ reload: readAll }]}>

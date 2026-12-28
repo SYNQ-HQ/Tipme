@@ -73,21 +73,13 @@ test('a payment that is waited for can’t be paid a second time', async () => {
   await press(screen, 'Check again');
   await screen.findByText('Still waiting.');
 });
-test('Giving Pro is bought at the price shown, and a refusal is said, never called done', async () => {
+test('Giving Pro is only described here: nothing sells it, or says where it is sold', async () => {
   await churchAs({ plan: 'free' });
   answer('GET', `${MINE}/pro`, () => ({ data: PRO }));
-  const buy = answer('POST', `${MINE}/pro/purchases`, () => ({
-    status: 503,
-    error: { code: 'GIVING_PRO_UNAVAILABLE' },
-  }));
   const screen = await open(at('plan'));
-  await screen.findByText(/₦25,000/);
-  await press(screen, 'Get Giving Pro');
-  await waitFor(() => expect(buy).toHaveBeenCalledTimes(1));
-  expect(JSON.stringify(buy.mock.calls[0]![0].body)).toContain('2500000');
-  await screen.findByText(/^Something went wrong on our side/);
-  screen.getByRole('button', { name: 'Get Giving Pro' });
-  expect(wordsOn(screen)).not.toContain('Giving Pro is on');
+  await screen.findByText('Giving Free');
+  expect(wordsOn(screen)).not.toMatch(/₦25,000|website|card or bank/i);
+  expect(screen.queryByRole('button', { name: /Get|Renew|Pay/ })).toBeNull();
 });
 test('details aren’t sent to TipMe while something is missing: each says so', async () => {
   await churchAs({ status: 'pending', verification: 'draft' });

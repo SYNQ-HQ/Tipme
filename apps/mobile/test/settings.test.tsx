@@ -46,7 +46,7 @@ test('the list says what is set now, and opens each part', async () => {
     'Pretend bank ••0000',
     'emails on, sound on',
     'Add a recovery email',
-    /Pro until \d+ \w+/,
+    /Pro\. Renews on \d+ \w+/,
     'Purple dashboard',
     'Download, or close your account',
   ])
@@ -262,19 +262,19 @@ test('with the balance unknown there is no way to close the account', async () =
 test('prices stay in sight while the person’s own money is hidden', async () => {
   writeAmountsHidden(true);
   await open('/dashboard/settings/plan');
+  await press(/^Manage in/);
   await said('₦5,000');
-  await said('Go back to Free');
 });
 
-test('a month of Pro is started once, and is only paid when the server says so', async () => {
+test('in the demo Pro can be ended and got again, at the pretend store', async () => {
   await open('/dashboard/settings/plan');
-  const asked = watch();
-  await press('Pay for next month');
-  await said('Nothing is taken until you pay on the next page.');
-  await press('Continue to payment');
-  await said('Payment confirmed');
-  const POST = 'POST /v1/me/pro/purchases';
-  expect(asked.filter((one) => one === POST)).toHaveLength(1);
+  await press(/^Manage in/);
+  await said('You’re on Free');
+  await fireEvent.press(
+    await screen.findByRole('link', { name: 'See what Pro gives' }),
+  );
+  await press('Get Pro');
+  await said('You’re on Pro');
 });
 
 test('the bank’s form opens from the saved bank, and can be left', async () => {

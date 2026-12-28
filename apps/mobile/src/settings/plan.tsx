@@ -2,26 +2,24 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { MyBusinessRoles } from '@tipme/contracts';
 import { PRO_GRACE_DAYS } from '@tipme/domain';
-import { useOnline } from '@/components/use-online';
 import { businessProPrice } from '@/lib/api-client';
 import { loadBusinessRoles } from '@/lib/business/roles-api';
 import { PRO } from '@/lib/dashboard-nav';
 import { formatNaira } from '@/lib/demo-amount';
 import { dateOf } from '@/lib/lagos-time';
 import { businessCardAction, struckOldPrice } from '@/lib/poster-settings';
-import { ASK_FOR_PRO } from '@/lib/pro-buy';
-import { chargedOn, keptOf, onProWords, payWords } from '@/lib/redesign-pro';
+import { chargedOn, keptOf } from '@/lib/redesign-pro';
 import { onFreeAgain, sideBySide } from '@/lib/redesign-settings';
 import { STANDARD_TIP_AMOUNTS } from '@/lib/tip-amounts';
-import { PRO_BUYING } from '~/pro/buying';
+import { sells, useStorePrice } from '~/pro/buying';
+import { planWords } from '~/pro/words';
 import { Bones, Columns, Pair, Panel } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Sheet } from '~/ui/sheet';
 import { useBigWords, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
-import { Acts, Fresh, Lead, Price, SetRow, Soft, Under, Words } from './parts';
-import { PaySheet } from './pay-sheet';
-import { canPay, inHand, PlanNotices, type Plan } from './plan-notices';
+import { Acts, Lead, Price, SetRow, Soft, Under, Words } from './parts';
+import { ManageStore, PlanNotices, type Plan } from './plan-notices';
 
 // Not ₦5,000: that is what Pro costs, and the page must never look like it holds a typed-in price.
 const SAMPLE_TIP_MINOR = 1_000_000;
@@ -32,21 +30,18 @@ const amounts = `${naira.slice(0, -1).join(', ')} and ${naira.at(-1)}`;
 
 /** The plan now, what the other one has, and a business. Every request is useProPlan()'s. */
 export function SettingsPlan({ plan }: { plan: Plan }) {
-  const [open, setOpen] = useState<'pay' | 'stop' | 'free' | null>(null);
-  const online = useOnline();
-  const { pro, price, checkAgain, load } = plan;
-  // Back from the payment's page (pro/buying.ts says so): follow what was started, as a new visit does.
+  const [open, setOpen] = useState<'stop' | 'free' | null>(null);
+  const { pro, price, load } = plan;
+  const selling = sells(plan) !== null;
+  const storePrice = useStorePrice(selling);
+  // Bought on another screen (pro/buying.ts says so).
   useEffect(() => {
-    const back = () => {
-      checkAgain();
-      void load();
-    };
+    const back = () => void load();
     window.addEventListener('pageshow', back);
     return () => window.removeEventListener('pageshow', back);
-  }, [checkAgain, load]);
+  }, [load]);
   const rates =
     plan.planFeeRead.state === 'read' ? plan.planFeeRead.fees : null;
-  const pay = canPay(plan) ? () => setOpen('pay') : undefined;
   const close = () => {
     setOpen(null);
     plan.clearProblem();
@@ -64,11 +59,14 @@ export function SettingsPlan({ plan }: { plan: Plan }) {
         <Bones on="sheet" heights={[26, 48, 56]} label="Loading your plan" />
       </Panel>
     );
-  const shownPrice = price && formatNaira(price.amountMinor);
-  const words = onProWords(pro, { grace: plan.grace, price: shownPrice });
+  const words = planWords(pro, {
+    grace: plan.grace,
+    // What the saved card pays, on the website's own plan.
+    price: price && formatNaira(price.amountMinor),
+  });
   const month = pro.current;
   const sides = sideBySide({
-    price: shownPrice,
+    price: storePrice?.shown ?? null,
     rates,
     kept: rates && {
       label: `You keep, on ${formatNaira(SAMPLE_TIP_MINOR)}`,
@@ -78,7 +76,7 @@ export function SettingsPlan({ plan }: { plan: Plan }) {
   });
   return (
     <>
-      <PlanNotices plan={plan} onPay={pay} />
+      <PlanNotices plan={plan} />
       <Columns>
         <Panel title={plan.onPro ? words.title : 'You’re on Free'}>
           {plan.onPro ? (
@@ -89,19 +87,15 @@ export function SettingsPlan({ plan }: { plan: Plan }) {
                 </Soft>
               )}
               <Acts>
-                {pay && (
+                {selling && (
                   <Button
-                    label={
-                      online
-                        ? payWords(true, plan.grace)
-                        : 'Pay when you’re back online'
-                    }
+                    label="See what Pro gives"
                     kind="purple"
                     full
-                    disabled={!online}
-                    onPress={pay}
+                    href={PRO}
                   />
                 )}
+                <ManageStore plan={plan} />
                 {plan.renewOn && (
                   <Button
                     label="Turn off auto-renew"
@@ -111,7 +105,7 @@ export function SettingsPlan({ plan }: { plan: Plan }) {
                   />
                 )}
               </Acts>
-              {month && pro.source !== 'staff' && (
+              {month && pro.source !== 'staff' && !plan.inStore && (
                 <View style={styles.after}>
                   <SetRow
                     title="Go back to Free"
@@ -126,7 +120,7 @@ export function SettingsPlan({ plan }: { plan: Plan }) {
               <Soft>
                 {`${rates ? `TipMe keeps ${rates.freePercent}% of each tip. ` : ''}There’s nothing to pay each month.`}
               </Soft>
-              {inHand(plan) ? null : plan.canBuy ? (
+              {selling && (
                 <Acts>
                   <Button
                     label="See what Pro gives"
@@ -135,23 +129,6 @@ export function SettingsPlan({ plan }: { plan: Plan }) {
                     href={PRO}
                   />
                 </Acts>
-              ) : (
-                PRO_BUYING === 'web' && (
-                  <>
-                    <Soft>
-                      Pro isn’t open to buy yet. The TipMe team can turn it on
-                      for your page.
-                    </Soft>
-                    <Acts>
-                      <Button
-                        label="Ask for Pro"
-                        kind="purple"
-                        full
-                        href={ASK_FOR_PRO}
-                      />
-                    </Acts>
-                  </>
-                )
               )}
             </>
           )}
@@ -164,9 +141,6 @@ export function SettingsPlan({ plan }: { plan: Plan }) {
         </Panel>
       </Columns>
       <Business />
-      <Fresh open={open === 'pay'}>
-        <PaySheet plan={plan} open={open === 'pay'} onClose={close} />
-      </Fresh>
       {month && (
         <>
           <Sheet
@@ -213,8 +187,8 @@ export function SettingsPlan({ plan }: { plan: Plan }) {
             </Lead>
             <Soft>
               {plan.grace
-                ? `Your month ended on ${dateOf(month.endsAt)}. If you don’t pay by ${dateOf(month.graceEndsAt)}, your page moves to Free by itself.`
-                : `You’ve paid until ${dateOf((pro.next ?? month).endsAt)}. You keep all of Pro until then. After that you have ${PRO_GRACE_DAYS} more days to pay before your page moves to Free by itself. It can’t end sooner, so you never lose days you paid for.`}
+                ? `Your month ended on ${dateOf(month.endsAt)}. Your page moves to Free by itself after ${dateOf(month.graceEndsAt)}.`
+                : `You’ve paid until ${dateOf((pro.next ?? month).endsAt)}. You keep all of Pro until then. After that you have ${PRO_GRACE_DAYS} more days, and then your page moves to Free by itself. It can’t end sooner, so you never lose days you paid for.`}
             </Soft>
             <Under>What changes on that day</Under>
             {onFreeAgain({ rates, amounts }).map((row, i) => (

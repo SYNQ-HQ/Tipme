@@ -3,7 +3,7 @@
 import type { MyPro, MyProStore, StoreName } from '@tipme/contracts';
 import { dateOf } from './lagos-time.ts';
 
-const NAMES: Record<StoreName, string> = {
+export const STORE_CALLED: Record<StoreName, string> = {
   apple: 'the App Store',
   google: 'Google Play',
 };
@@ -15,7 +15,7 @@ const NAMES: Record<StoreName, string> = {
 const nameOf = (store: MyProStore, phone?: StoreName) =>
   phone && phone !== store.name
     ? 'the app store on your other phone'
-    : NAMES[store.name];
+    : STORE_CALLED[store.name];
 const first = (words: string) => words[0]!.toUpperCase() + words.slice(1);
 
 /** Whether a store sold the month running now. */

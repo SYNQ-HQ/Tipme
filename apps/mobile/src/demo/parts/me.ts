@@ -3,6 +3,10 @@ import recorded from '../data/me.json';
 
 let changed: Record<string, unknown> = {};
 let read = new Set<string>();
+/** The page's plan, when the demo's store starts or ends Pro (growth.ts). */
+export const setDemoPlan = (plan: 'free' | 'pro') => {
+  changed = { ...changed, plan };
+};
 const notices = () =>
   recorded['/v1/me/notifications'].data.map((one) =>
     read.has(one.id) ? { ...one, read: true } : one,

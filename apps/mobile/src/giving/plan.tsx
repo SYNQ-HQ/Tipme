@@ -12,27 +12,16 @@ import {
   useShowing,
 } from '@/components/dashboard-redesign/giving-reads';
 import { useOnline } from '@/components/use-online';
-import { formatNaira } from '@/lib/demo-amount';
-import {
-  keepChoices,
-  paidUntil,
-  type GivingPlanView,
-} from '@/lib/giving/pro-plan';
+import { keepChoices, paidUntil } from '@/lib/giving/pro-plan';
 import { listGivingAdmins, loadGivingKeep } from '@/lib/giving/setup-api';
-import { unfinishedCheckout } from '@/lib/pro-buy';
 import {
-  buyWords,
   keptLongest,
   landed,
-  PLAN_PERKS,
   planLine,
   planUse,
   refusalWords,
   UNCONFIRMED,
 } from '@/lib/redesign-giving-running';
-import { Priced } from '~/business/parts';
-import { openOutside } from '~/native/leave';
-import { PRO_BUYING } from '~/pro/buying';
 import { Icon } from '~/ui/icon';
 import {
   Bones,
@@ -50,21 +39,13 @@ import { BRAND, useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
 import { useVisits, type Opened } from './page';
-import {
-  Acts,
-  Caption,
-  ListPanel,
-  SheetActs,
-  Soft,
-  Strong,
-  useSheet,
-} from './parts';
+import { Acts, ListPanel, SheetActs, Soft, Strong, useSheet } from './parts';
 
 const WORDS = GIVING_COPY.setup.plan;
 
 /**
- * The owner's plan: what it is and until when, one month at a time, and what happens when it ends. The
- * payment itself is on the payment page.
+ * The owner's plan: what it is and until when, and what happens when it ends. The app doesn't sell Giving
+ * Pro (ADR-0019), so a payment made on the website is followed here and none is started.
  */
 export function GivingPlan({ organisation, page }: Opened) {
   const model = useGivingPlan(organisation, page.onChange, { keep: true });
@@ -125,13 +106,11 @@ export function GivingPlan({ organisation, page }: Opened) {
         <>
           {waiting && <Waiting state={state} read={read} line={model.line} />}
           <Now organisation={organisation} state={state} visits={visits} />
-          <Buy
-            organisation={organisation}
-            state={state}
-            view={view}
-            model={model}
-            problem={model.line || (unconfirmed ? UNCONFIRMED : '')}
-          />
+          {unconfirmed && (
+            <Panel>
+              <Problem>{UNCONFIRMED}</Problem>
+            </Panel>
+          )}
           {(view.kind === 'pro' || view.kind === 'grace') && (
             <Ends id={organisation.id} />
           )}
@@ -229,7 +208,6 @@ function Waiting({
   const online = useOnline();
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState('');
-  const resume = unfinishedCheckout(state.openPurchase);
   const check = async () => {
     setBusy(true);
     setSaid('');
@@ -248,13 +226,6 @@ function Waiting({
       </Soft>
       <Problem>{refusalWords(line)}</Problem>
       <Acts>
-        {resume && (
-          <Button
-            label="Go back to paying"
-            kind="purple"
-            onPress={() => void openOutside(resume)}
-          />
-        )}
         <Button
           label="Check again"
           kind="quiet"
@@ -266,104 +237,6 @@ function Waiting({
       <View accessibilityLiveRegion="polite">
         {said !== '' && <Soft>{said}</Soft>}
       </View>
-    </Panel>
-  );
-}
-
-function Buy({
-  organisation,
-  state,
-  view,
-  model: { busy, buy },
-  problem,
-}: {
-  organisation: GivingOrganisationDetail;
-  state: GivingPro;
-  view: GivingPlanView;
-  model: ReturnType<typeof useGivingPlan>;
-  problem: string;
-}) {
-  const t = useTheme();
-  const online = useOnline();
-  if (view.kind === 'confirming' || PRO_BUYING === 'off') return null;
-  const pro = state.plan === 'pro';
-  const month = view.kind === 'pro' || view.kind === 'grace';
-  // The next month is paid already.
-  if (month && view.nextEndsAt) return null;
-  const price = view.kind === 'not_for_sale' ? null : view.priceMinor;
-  const open = month ? view.renewable : view.kind === 'for_sale';
-  const again = pro || state.lapsedAt !== null;
-  if (month && !open)
-    return (
-      <>
-        <Caption>{buyWords('pro', organisation)}</Caption>
-        {problem !== '' && (
-          <Panel>
-            <Problem>{refusalWords(problem)}</Problem>
-          </Panel>
-        )}
-      </>
-    );
-  return (
-    <Panel title={pro ? 'Renew for another month' : 'Giving Pro'}>
-      {price ? (
-        <Txt kind="big" color={t.sheetInk} style={styles.price}>
-          <Priced of={formatNaira(price)} />
-          <Txt kind="small" color={t.sheetQuiet}>
-            {' a month'}
-          </Txt>
-        </Txt>
-      ) : (
-        <Soft>
-          <Strong>It isn’t on sale yet.</Strong>
-          {' This is what it adds.'}
-        </Soft>
-      )}
-      <Problem>{refusalWords(problem)}</Problem>
-      {price && open ? (
-        <>
-          <Button
-            label={
-              busy
-                ? WORDS.starting
-                : again
-                  ? 'Renew Giving Pro'
-                  : 'Get Giving Pro'
-            }
-            kind="purple"
-            full
-            disabled={!online}
-            busy={busy}
-            onPress={() => {
-              void buy(price);
-            }}
-            style={styles.buy}
-          />
-          <Soft>
-            Card or bank transfer. It’s never taken from gifts, and it doesn’t
-            renew by itself.
-          </Soft>
-        </>
-      ) : (
-        price && <Soft>{buyWords('free', organisation)}</Soft>
-      )}
-      {!pro && (
-        <View style={styles.perks}>
-          {PLAN_PERKS.map(({ title, small }) => (
-            <View key={title} style={styles.perk} accessible>
-              <Icon name="check" size={20} color={t.sheetLink} />
-              <View style={styles.grow}>
-                <Txt weight={600} color={t.sheetInk}>
-                  {title}
-                </Txt>
-                <Txt kind="tiny" color={t.sheetQuiet}>
-                  {small}
-                </Txt>
-              </View>
-            </View>
-          ))}
-        </View>
-      )}
     </Panel>
   );
 }
@@ -589,10 +462,6 @@ const styles = StyleSheet.create({
   use: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
   track: { height: 8, borderRadius: 4, overflow: 'hidden', marginTop: 6 },
   fill: { height: 8, borderRadius: 4, backgroundColor: BRAND.pale },
-  price: { marginTop: 6 },
-  buy: { marginTop: 14 },
-  perks: { gap: 14, marginTop: 20 },
-  perk: { flexDirection: 'row', gap: 10 },
   legend: { marginTop: 18 },
   tick: {
     flexDirection: 'row',
