@@ -132,8 +132,7 @@ function OnCard({ flow, state, view, giftId }: Props & { view: GiftPay }) {
         {...{ flow, state, view }}
         words={{
           declined: 'Your gift wasn’t sent.',
-          ownEmail:
-            'Our payment partner needs it. It’s the one you gave for your receipt.',
+          ownEmail: 'It’s the one you gave for your receipt.',
           onlyBank: <h2 className="pub-pay__say">Pay by bank transfer</h2>,
         }}
       />

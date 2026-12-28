@@ -189,7 +189,11 @@ function Paying({
             readOnly={!form}
             className={note === 'email' ? 'pay-bad' : undefined}
             aria-invalid={note === 'email' || undefined}
-            aria-describedby={`${id}-hint`}
+            aria-describedby={
+              note === 'email' || (own && email === own)
+                ? `${id}-hint`
+                : undefined
+            }
             onChange={(event) => {
               setTyped(event.target.value);
               flow.typed();
@@ -200,11 +204,12 @@ function Paying({
               Enter your email, like name@example.com.
             </FieldError>
           ) : (
-            <p className="tpr-fld__hint" id={`${id}-hint`}>
-              {own && email === own
-                ? 'From your TipMe account. Our payment partner needs it.'
-                : 'Our payment partner needs it. TipMe doesn’t keep it.'}
-            </p>
+            own &&
+            email === own && (
+              <p className="tpr-fld__hint" id={`${id}-hint`}>
+                From your TipMe account.
+              </p>
+            )
           )}
         </div>
       )}
@@ -312,7 +317,7 @@ function Paying({
           {byCard ? <span>Pay {total}</span> : 'Show account details'}
         </MainButton>
       )}
-      {(form || stage === 'working') && <Trust bank={!byCard} />}
+      {(form || stage === 'working') && !byCard && <Trust />}
     </>
   );
 }
@@ -449,7 +454,7 @@ function Transfer({
           <GhostButton onPress={flow.ask}>Use another way to pay</GhostButton>
         )}
       </div>
-      {!low && !refused && <Trust bank />}
+      {!low && !refused && <Trust />}
     </>
   );
 }

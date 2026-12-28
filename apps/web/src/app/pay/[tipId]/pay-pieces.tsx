@@ -314,14 +314,13 @@ export function FieldError({
   );
 }
 
-export function Trust({ bank = false }: { bank?: boolean }) {
+export function Trust() {
   return (
     <p className="tpr-trust">
       <Icon d={LOCK} />
       <span>
-        {bank
-          ? 'The account details come from our payment partner. Your tip is confirmed once they receive the money.'
-          : 'Your card details go straight to our payment partner. TipMe never sees them.'}
+        The account details come from our payment partner. Your tip is confirmed
+        once they receive the money.
       </span>
     </p>
   );

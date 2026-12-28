@@ -1,4 +1,11 @@
-# Current task: what a day of testing found (28 December 2026)
+# Current task: gifts on our own payment page, invites, and fewer words (28 December 2026)
+
+- Three PRs into `dev`, in this order; the owner approved merging each once its checks pass.
+- `feat/gift-own-page`: a gift is paid on our own page. Switch `own_checkout_gifts`, off. No migration.
+- `feat/tip-invites`: a supporter invites someone who isn't on TipMe. Switch `tip_invites`, off. Migration 0191.
+- `fix/fewer-words`: five lines that repeated what the screen already says come off the tip, giving, payment and one tip screens. No switch, no migration, no money rule.
+
+# Earlier task: what a day of testing found (28 December 2026)
 
 - Branch `fix/testing-findings` from `dev`; one PR into `dev`. The owner asked for the fixes, and decided against a largest tip. Web only: no migration, no switch, no money rule.
 

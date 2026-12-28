@@ -89,7 +89,9 @@ test('One tip: opens at its own address, Back closes it, and focus returns @mobi
   await expect(page).toHaveURL(/\/dashboard\/tips\/[^/]+$/);
   await expect(sheet).toContainText(NOTE);
   await expect(sheet).toContainText('You keep');
-  await expect(sheet).toContainText('Ready to withdraw');
+  // It arrived: "You keep" says so, and no steps repeat it (owner, 28 Dec 2026).
+  await expect(sheet).not.toContainText('Checked');
+  await expect(sheet).not.toContainText('Ready to withdraw');
   const link = page.url();
 
   await page.goBack();

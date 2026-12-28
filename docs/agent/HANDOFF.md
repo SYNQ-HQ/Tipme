@@ -1,4 +1,13 @@
-# Current handoff: what a day of testing found (28 December 2026)
+# Current handoff: gifts on our own payment page, invites, and fewer words (28 December 2026)
+
+- **Before `own_checkout_gifts` goes on:** a real gift on staging; in production only once `own_checkout` is on and settled.
+- **Before `tip_invites` goes on:** the Privacy page has to cover invites (the names kept, the one-use email, two cookies). It also needs `public_redesign`.
+- **Fewer words** (owner, 28 December): gone are "No account needed. You pay exactly this amount.", the lines under the email and the card boxes on the payment page, "includes processing" beside the fee, and the steps on a tip that has arrived. A tip still on its way, declined or taken back keeps its steps. "Your bank statement will say TipMe", the reference and the refund line stay.
+- `tipSteps` answers an empty list for a paid tip, in both looks; the sheet then draws no steps.
+- The older tip form keeps its first line: it shows only in test mode.
+- The phone app draft has to copy the fee label and the missing steps.
+
+# Earlier handoff: what a day of testing found (28 December 2026)
 
 - **Sign-up** keeps where someone is in this tab (`lib/sign-up-place.ts`): the choice, the email and that a code was sent, never the code. A reload goes on from the same step; Back returns to the choice.
 - **An account being moved** is said above every dashboard page and in the bell (`components/account/account-move.tsx`), in all three looks, with the way to stop it.

@@ -160,6 +160,11 @@ export function Paying<V extends PayView>({
   const step = stage === 'step';
   const byCard = method === 'card';
   const badEmail = note === 'email';
+  const hint = badEmail
+    ? 'Enter your email, like name@example.com.'
+    : own && email === own
+      ? words.ownEmail
+      : null;
   const badCard = form && note === 'card';
   return (
     <>
@@ -195,22 +200,20 @@ export function Paying<V extends PayView>({
             value={email}
             readOnly={!form}
             aria-invalid={badEmail || undefined}
-            aria-describedby={`${id}-hint`}
+            aria-describedby={hint ? `${id}-hint` : undefined}
             onChange={(event) => {
               setTyped(event.target.value);
               flow.typed();
             }}
           />
-          <p
-            className={badEmail ? 'tm-field-error' : 'tm-hint'}
-            id={`${id}-hint`}
-          >
-            {badEmail
-              ? 'Enter your email, like name@example.com.'
-              : own && email === own
-                ? words.ownEmail
-                : 'Our payment partner needs it. TipMe doesn’t keep it.'}
-          </p>
+          {hint && (
+            <p
+              className={badEmail ? 'tm-field-error' : 'tm-hint'}
+              id={`${id}-hint`}
+            >
+              {hint}
+            </p>
+          )}
         </div>
       )}
       {!step &&
@@ -308,12 +311,6 @@ export function Paying<V extends PayView>({
           </PayButton>
         )}
       </div>
-      {!step && byCard && (
-        <Safe>
-          Your card details go straight to our payment partner. TipMe never sees
-          them.
-        </Safe>
-      )}
     </>
   );
 }

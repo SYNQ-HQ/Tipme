@@ -700,7 +700,6 @@ function TheForm({
             )}
           </PubButton>
         )}
-        <p>No account needed. You pay exactly this amount.</p>
       </div>
     </form>
   );

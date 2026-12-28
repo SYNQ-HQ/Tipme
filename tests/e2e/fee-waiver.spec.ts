@@ -251,7 +251,7 @@ test('@alone staff set a tip and a withdrawal waiver; a second person approves; 
     const normalTip = await newestTipId(profileId, waivedTip);
     receipt = await openTip(me, normalTip);
     await expect(receipt.locator('.rrow').nth(1).locator('dt')).toHaveText(
-      'TipMe fee (5%, includes processing)',
+      'TipMe fee (5%)',
     );
     await expect(receipt.locator('.rrow').nth(1).locator('dd')).toHaveText(
       '−₦100',
@@ -265,7 +265,7 @@ test('@alone staff set a tip and a withdrawal waiver; a second person approves; 
         timeout: 15_000,
       });
       await expect(receipt.locator('.rrow').nth(1).locator('dt')).toHaveText(
-        'TipMe fee (5%, includes processing)',
+        'TipMe fee (5%)',
       );
     });
     // The tip it covered still says so: its quote recorded the waiver.

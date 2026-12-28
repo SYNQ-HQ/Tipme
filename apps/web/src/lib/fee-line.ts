@@ -36,7 +36,7 @@ export function feeLine(
   /**
    * Whether the tip was priced under a rule where processing is paid from TipMe's share
    * (followsCurrentRule with PROCESSING_INCLUDED_FEE_VERSIONS). Older tips had processing
-   * on top, so "includes processing" and a single share would be untrue for them.
+   * on top, so a single share would be untrue for them.
    */
   currentRule = true,
 ): { label: string; minor: string } {
@@ -62,9 +62,7 @@ export function feeLine(
       ? percent(Number((total * BPS * BigInt(2) + gross) / (gross * BigInt(2))))
       : null;
   return {
-    label: share
-      ? `TipMe fee (${share}, includes processing)`
-      : 'TipMe fee (includes processing)',
+    label: share ? `TipMe fee (${share})` : 'TipMe fee',
     minor: String(total),
   };
 }

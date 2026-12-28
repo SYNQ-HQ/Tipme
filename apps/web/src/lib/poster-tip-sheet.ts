@@ -17,6 +17,7 @@ export interface TipStep {
 /**
  * The reference's three steps (tipSheet 1469–1472). The first step's `small` is the tip's "when",
  * which the sheet fills in. A declined or expired tip has no third step: it never reached a balance.
+ * A paid one has none: it already reads as paid (owner, 28 Dec 2026).
  */
 export function tipSteps(state: TipState): TipStep[] {
   const sent: TipStep = { label: 'Tip sent', small: '', on: true };
@@ -30,11 +31,7 @@ export function tipSteps(state: TipState): TipStep[] {
       { label: 'Being checked', small: 'Usually a few minutes', on: false },
       { label: 'In your balance', small: 'Once it clears', on: false },
     ];
-  return [
-    sent,
-    { label: 'Checked', small: 'Payment confirmed', on: true },
-    { label: 'In your balance', small: 'Ready to withdraw', on: true },
-  ];
+  return [];
 }
 
 export interface FeeLine {
