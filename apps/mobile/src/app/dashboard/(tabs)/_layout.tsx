@@ -14,18 +14,22 @@ export default function Tabs() {
   const { profile, needsFix, unreadMore } = useBar();
   // A login with only a business has no Home, Tips, QR or Withdraw: its menu is its first page.
   const none = !profile;
-  const tab = {
-    default: { fontFamily: FONT[700], fontSize: 11 },
-    selected: { fontFamily: FONT[700], fontSize: 11 },
+  // Android's bar is dark in every look, so what is on it is always white. iOS's glass takes the page's ink.
+  const on = ANDROID ? BRAND.white : t.ink;
+  const word = {
+    fontFamily: FONT[700],
+    fontSize: 11,
+    ...(ANDROID ? { color: on } : {}),
   };
+  const tab = { default: word, selected: word };
   // Left out, not `hidden`: a hidden badge with words in it still shows.
-  const badge = (on: boolean) =>
-    on && <NativeTabs.Trigger.Badge>!</NativeTabs.Trigger.Badge>;
+  const badge = (marked: boolean) =>
+    marked && <NativeTabs.Trigger.Badge>!</NativeTabs.Trigger.Badge>;
   return (
     <NativeTabs
       minimizeBehavior="onScrollDown"
-      tintColor={t.ink}
-      iconColor={{ default: t.ink, selected: t.ink }}
+      tintColor={on}
+      iconColor={{ default: on, selected: on }}
       labelStyle={tab}
       // iOS writes a badge in white whatever it is told; Android's bar is black, so there it is the reverse.
       badgeBackgroundColor={ANDROID ? BRAND.white : BRAND.black}
