@@ -64,7 +64,7 @@ async function setInvites(on: boolean) {
 
 /** Every width, light and dark: no sideways scroll, big enough to tap, readable, and no wrong words. */
 async function sound(page: Page, name: string) {
-  const words = (await page.locator('.pub-main').innerText()).toLowerCase();
+  const words = (await page.getByRole('main').innerText()).toLowerCase();
   for (const partner of ['bachs', 'paystack', 'flutterwave', 'monnify'])
     expect(words, name).not.toContain(partner);
   expect(words, name).not.toMatch(/!|money is waiting|waiting for you/);
@@ -240,7 +240,7 @@ test('made, sent, opened, signed up, ready, tipped @alone', async ({
   await page.reload();
   await expect(h1(page, 'Now send it to Tola')).toBeVisible();
   await expect(page.getByText('We’ll email you')).toBeVisible();
-  await expect(page.locator('.pub-main')).not.toContainText(supporterEmail);
+  await expect(page.getByRole('main')).not.toContainText(supporterEmail);
 
   // Their own link says so.
   await page.goto(url);
@@ -418,7 +418,7 @@ test('making one: what is missing or wrong, a lost connection, and the keyboard 
   await page.getByLabel('Your amount').fill('7,500');
   await answer(page, '', 'drop');
   await make.click();
-  const note = page.getByRole('alert');
+  const note = page.locator('.pub-note[role=alert]');
   await expect(note).toContainText('Your invite wasn’t made');
   await expect(note).toContainText('We couldn’t reach TipMe.');
   await expect(page.getByLabel('Your amount')).toHaveValue('7,500');
@@ -511,7 +511,7 @@ test('ten waiting, long names, a paused page and a list that didn’t load @alon
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await answer(page, '', 'drop');
   await page.goto('/invite');
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(page.locator('.pub-note[role=alert]')).toContainText(
     'We couldn’t load your invites',
   );
   await sound(page, 'list net');
