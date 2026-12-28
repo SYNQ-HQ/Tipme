@@ -3373,6 +3373,27 @@ a.ops-people__card:hover {
   }
 }
 
+/* Staging only: a waiting switch its reader may approve, under the switch. */
+.ops-own-approval {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  min-width: 0;
+}
+
+.ops-own-approval > * {
+  margin: 0;
+}
+
+.ops-switch-row__act > .ops-own-approval {
+  justify-self: stretch;
+  text-align: left;
+}
+
+.dps .ops-own-approval {
+  margin: 0 0 24px;
+}
+
 /* Info issues: a recessed tag (board .b-info); money and account use the state colours above. */
 .ops-severity--info {
   background: var(--surface-recessed);
