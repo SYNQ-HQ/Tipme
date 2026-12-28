@@ -10,14 +10,11 @@ import {
 import type { ApiDataResponse, GiftReceipt } from '@tipme/contracts';
 import { giftReceiptView } from '@tipme/database';
 import type { Response } from 'express';
-import { z } from 'zod';
 import { API_CONFIG, type ApiConfig } from '../config.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { DatabaseProvider } from '../infra/database.js';
-import { verifyGiftToken } from './gift-token.js';
+import { requireGiftToken } from './gift-token.js';
 import { GivingEnabledGuard } from './giving-enabled.guard.js';
-
-const giftIdSchema = z.uuid();
 
 /**
  * A giver's receipt (Task 12, spec §6.1 "Receipts"). Readable only with the gift's status token; a
@@ -42,15 +39,7 @@ export class GiftReceiptController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<ApiDataResponse<GiftReceipt>> {
     response.setHeader('Cache-Control', 'private, no-store');
-    const token = /^Bearer ([A-Za-z0-9_-]{1,128})$/.exec(
-      authorization ?? '',
-    )?.[1];
-    if (
-      !token ||
-      !giftIdSchema.safeParse(giftId).success ||
-      !verifyGiftToken(this.config.STATUS_TOKEN_SECRET, giftId, token)
-    )
-      throw new CodedHttpException(404, 'NOT_FOUND');
+    requireGiftToken(this.config.STATUS_TOKEN_SECRET, giftId, authorization);
     const view = await giftReceiptView(this.database.db, giftId);
     if (!view) throw new CodedHttpException(404, 'NOT_FOUND');
     return { data: view };

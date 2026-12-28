@@ -292,6 +292,8 @@ export const apiErrorCodes = [
   'GIVING_NOT_TAKING_GIFTS',
   // The live payments hold (spec 2026-12-14): no new gift starts, in words that blame nobody (409).
   'GIVING_NOT_OPEN',
+  // Paying a gift on TipMe's own page (28 Dec 2026): it is decided, or its half hour is over (409).
+  'GIFT_NOT_PAYABLE',
   'GIVING_AMOUNT_TOO_SMALL',
   'GIVING_AMOUNT_TOO_LARGE',
   'GIVING_COLLECTION_NOT_CHOSEN',

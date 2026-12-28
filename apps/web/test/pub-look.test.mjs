@@ -178,7 +178,7 @@ const org = (style, accent = null) => ({
   look: { style, accent },
 });
 
-test('an organisation on Classic is lilac; any other style reaches its own two pages only', () => {
+test('an organisation on Classic is lilac; any other style reaches its own pages only', () => {
   assert.equal(giftLook(org('classic')), null);
   assert.equal(giftLook(org('classic', 'green')), null);
   const { style, css } = giftLook(org('linen'));
@@ -193,6 +193,8 @@ test('an organisation on Classic is lilac; any other style reaches its own two p
       head,
       /^(html:has\()?\.pub\.pub\[data-pub='give'\].*,\.pub\.pub\[data-pub='gift'\]/,
     );
+  // Paying the gift too (28 Dec 2026), on a page of its own name: a tip's is never dressed by this.
+  assert.match(css, /data-pub='gift-pay'/);
   assert.doesNotMatch(css, /data-pub='(pay|receipt|checkout)'/);
   assert.deepEqual(pageGuardProblems(css, 'gift-look'), []);
 });

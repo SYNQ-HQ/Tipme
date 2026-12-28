@@ -20,6 +20,7 @@ import {
   type GiveStep,
 } from '@/lib/giving/give-flow';
 import { giftStartBody, giveRefusal, refusalStep } from '@/lib/giving/give-api';
+import { emailUse } from '@/lib/giving/gift-pay';
 import { startGiftAndLeave } from '@/lib/giving/start-gift';
 import { newUuid } from '@/lib/random-id';
 import { amountOptions, keyLayout } from '@/lib/tip-amounts';
@@ -415,7 +416,7 @@ export function GiveForm({
             id={`${id}-email`}
             type="email"
             label={COPY.emailLabel}
-            hint={COPY.emailHint}
+            hint={emailUse(page.organisation.ownPage)}
             maxLength={EMAIL_LIMIT}
             autoComplete="email"
             inputMode="email"

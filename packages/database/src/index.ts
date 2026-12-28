@@ -194,6 +194,7 @@ export * from './operations/giving-withdraw-routes.js';
 export * from './operations/giving-withdraw-limits.js';
 export * from './operations/giving-settlement-account.js';
 export * from './operations/giving-gifts.js';
+export * from './operations/giving-gift-payment.js';
 export * from './operations/giving-money.js';
 export * from './operations/giving-direct-accounts.js';
 export * from './operations/giving-route-switch.js';

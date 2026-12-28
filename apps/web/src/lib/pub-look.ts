@@ -27,8 +27,8 @@ import { ON_SCREEN, lookFaces, type ReceiptLook } from './receipt-look.ts';
 const pages = (labels: string[]) =>
   labels.map((label) => `.pub.pub[data-pub='${label}']`);
 const PAYING = pages(['pay', 'receipt', 'checkout']);
-/** Giving to an organisation, and the giver's receipt (approved 27 Dec 2026). */
-const GIVING = pages(['give', 'gift']);
+/** Giving to an organisation, paying the gift, and the giver's receipt (approved 27 and 28 Dec 2026). */
+const GIVING = pages(['give', 'gift', 'gift-pay']);
 
 /** What a style has no value for follows its mode, as pub.css and pub-lilac.css have it. */
 const MODE_FIXED = {

@@ -48,6 +48,11 @@
 .pub-pay__back {
   margin-top: 8px !important;
 }
+/* What a gift is for, under the organisation (/give/pay/<gift>). */
+.pub-pay__for {
+  margin-top: 10px !important;
+  font-weight: 700;
+}
 .pub-amount {
   font-size: clamp(44px, 8vw, 60px);
   font-weight: 700;

@@ -44,6 +44,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'oauth_apps',
     'ops_redesign',
     'own_checkout',
+    'own_checkout_gifts',
     'page_studio',
     'pro_auto_renew',
     'pro_billing',
@@ -78,6 +79,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
       key === 'developer_test_mode' ||
       key === 'oauth_apps' ||
       key === 'own_checkout' ||
+      key === 'own_checkout_gifts' ||
       key === 'dashboard_redesign' ||
       key === 'public_redesign' ||
       key === 'ops_redesign' ||
@@ -108,6 +110,7 @@ test('money switches are exactly the owner’s list (and team tips), and none de
     'giving_collect',
     'live_payments',
     'own_checkout',
+    'own_checkout_gifts',
     'pro_auto_renew',
     'pro_billing',
     'pro_pay_from_balance',
@@ -564,6 +567,23 @@ test('own_checkout is a money switch, off by default, with no variable, and neve
   assert.equal(entry.env, null);
   // The page is built (step 2), so staff can turn it on, with two people as for any money switch.
   assert.equal(entry.notBuilt, undefined);
+  assert.match(entry.description, /already opened/);
+  assert.doesNotMatch(entry.description, /bachs/i);
+});
+
+// The same for gifts (owner, 28 Dec 2026): a switch of its own, so tips can settle there first.
+test('own_checkout_gifts is a money switch, off by default, with no variable, and says which gifts', () => {
+  const entry = FEATURE_SWITCH_CATALOGUE.own_checkout_gifts;
+  assert.equal(entry.label, 'Paying a gift on TipMe’s own page');
+  assert.equal(entry.money, true);
+  assert.equal(entry.default, false);
+  assert.equal(entry.env, null);
+  assert.equal(entry.notBuilt, undefined);
+  assert.equal(
+    entry.closesAlone,
+    FEATURE_SWITCH_CATALOGUE.own_checkout.closesAlone,
+  );
+  assert.match(entry.description, /Gifts that TipMe collects/);
   assert.match(entry.description, /already opened/);
   assert.doesNotMatch(entry.description, /bachs/i);
 });

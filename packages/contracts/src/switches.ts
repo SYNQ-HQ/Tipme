@@ -77,6 +77,9 @@ export const FEATURE_SWITCHES = [
   // Paying on TipMe's own page (spec 2026-12-22-own-checkout-design; owner, 22 Dec 2026): tips TipMe
   // collects open at /pay/<tip> instead of the payment partner's page. Off everywhere.
   'own_checkout',
+  // The same for gifts TipMe collects, at /give/pay/<gift> (owner, 28 Dec 2026). Apart from tips' own,
+  // which goes on in production first. Off everywhere.
+  'own_checkout_gifts',
   // The redesigned dashboard (owner, 24 Dec 2026): its own switch, apart from dashboard_poster. Only
   // screens that are rebuilt and approved change; every other one keeps the look it has today.
   'dashboard_redesign',
@@ -428,6 +431,15 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     env: null,
     // Step 2 (22 Dec 2026) built the page and removed `notBuilt`. Staging first: the runbook has the
     // owner's checks (settings-and-switches.md, "Paying on TipMe's own page").
+  },
+  own_checkout_gifts: {
+    label: 'Paying a gift on TipMe’s own page',
+    description:
+      'Gifts that TipMe collects are paid on TipMe’s own page instead of our payment partner’s. Gifts paid straight to an organisation’s own account are unchanged, and so are tips. Off, new gifts use the partner’s page; a payment already opened finishes where it started.',
+    money: true,
+    default: false,
+    env: null,
+    // Turn it on in production only after own_checkout is on and settled there (owner, 28 Dec 2026).
   },
   dashboard_redesign: {
     label: 'Redesigned dashboard',
