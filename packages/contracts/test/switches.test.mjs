@@ -56,6 +56,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'sign_in_bot_check',
     'supporter_recognition',
     'team_tips',
+    'tip_invites',
     'tip_refunds',
     'withdrawal_pin',
     'you_collect',
@@ -83,6 +84,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
       key === 'getting_started_emails' ||
       key === 'delete_closed_notes' ||
       key === 'delete_expired_records' ||
+      key === 'tip_invites' ||
       key === 'withdrawal_pin' ||
       key === 'business_free_limits' ||
       key === 'developer_app_fees'
@@ -506,7 +508,7 @@ test('live_payments is a money switch, seeded on, closed by default, with no var
   assert.doesNotMatch(entry.description, /bachs/i);
 });
 
-test('only live_payments, public_redesign, getting_started_emails and the two deletion switches close alone, and every switch but live_payments seeds at its default', async () => {
+test('only live_payments, public_redesign, getting_started_emails, tip_invites and the two deletion switches close alone, and every switch but live_payments seeds at its default', async () => {
   const { featureSwitchSeed } = await import('../dist/index.js');
   for (const key of FEATURE_SWITCHES) {
     if (key === 'live_payments') continue;
@@ -516,6 +518,7 @@ test('only live_payments, public_redesign, getting_started_emails and the two de
         'getting_started_emails',
         'delete_closed_notes',
         'delete_expired_records',
+        'tip_invites',
       ].includes(key)
     )
       assert.equal(FEATURE_SWITCH_CATALOGUE[key].closesAlone, undefined, key);
@@ -627,7 +630,7 @@ test('ops_redesign is its own switch, off by default, moves no money, and one pe
   assert.match(entry.description, /Nobody else/);
 });
 
-test('a second person: money switches, and public_redesign, getting_started_emails and the two deletion switches to turn on only', async () => {
+test('a second person: money switches, and public_redesign, getting_started_emails, tip_invites and the two deletion switches to turn on only', async () => {
   const { featureSwitchNeedsSecondPerson: needs } =
     await import('../dist/index.js');
   assert.equal(needs('public_redesign', true), true);
@@ -638,6 +641,8 @@ test('a second person: money switches, and public_redesign, getting_started_emai
   assert.equal(needs('delete_closed_notes', false), false);
   assert.equal(needs('delete_expired_records', true), true);
   assert.equal(needs('delete_expired_records', false), false);
+  assert.equal(needs('tip_invites', true), true);
+  assert.equal(needs('tip_invites', false), false);
   assert.equal(needs('live_payments', true), true);
   assert.equal(needs('live_payments', false), false);
   for (const key of FEATURE_SWITCHES) {
@@ -647,6 +652,7 @@ test('a second person: money switches, and public_redesign, getting_started_emai
         'getting_started_emails',
         'delete_closed_notes',
         'delete_expired_records',
+        'tip_invites',
         'live_payments',
       ].includes(key)
     )

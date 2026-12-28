@@ -23,6 +23,14 @@ export const apiErrorCodes = [
   'SIGN_IN_CHECK_NOT_SET_UP',
   'SIGN_IN_CHECK_KEYS_REFUSED',
   'SIGN_IN_CHECK_UNREACHABLE',
+  // Invites to get a tip (28 Dec 2026): unknown or not theirs; used, over or cancelled; their own; ten
+  // waiting; no name to put on it; a page TipMe paused.
+  'TIP_INVITE_NOT_FOUND',
+  'TIP_INVITE_CLOSED',
+  'TIP_INVITE_OWN',
+  'TIP_INVITES_FULL',
+  'TIP_INVITE_NAME_NEEDED',
+  'TIP_INVITES_NOT_ALLOWED',
   'HANDLE_TAKEN',
   'HANDLE_CHANGE_PRO_REQUIRED',
   'HANDLE_CHANGE_LIMIT',

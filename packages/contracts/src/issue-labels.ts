@@ -76,6 +76,7 @@ export const ISSUE_KIND_LABELS: Record<string, string> = {
   pending_recovery: 'Pending phone recovery',
   message_reported: 'Reported message',
   profile_reported: 'Reported page',
+  invite_reported: 'Reported invite',
   // Giving phase 2: each slice's labels live in its own file (typed against its kinds).
   ...GIVING_ROUTE_ISSUE_LABELS,
   ...GIVING_SETTLEMENT_ISSUE_LABELS,
