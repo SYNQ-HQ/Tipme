@@ -6,6 +6,7 @@ import { takeJoinCode } from '@/lib/business/join-link';
 import { handleFromSearch } from '@/lib/handle-hint';
 import { apiFetch } from '@/lib/session-client';
 import { businessAskedWhileClosed, signUpPath } from '@/lib/sign-up-path';
+import { afterCodeWithInvite } from '@/lib/tip-invites/words';
 import type { ForkChoice } from './fork';
 
 const tippedSteps = ['Your email', 'The code', 'Your username'] as const;
@@ -121,7 +122,9 @@ export function useSignUpFlow({
   const onCodeStep = (next: 'email' | 'code') => setCodeSent(next === 'code');
   const onSignedIn = (result: SignInVerified) => {
     if (business) setStep('business');
-    else if (result.hasProfile) router.replace('/dashboard');
+    // Invited to get a tip, with a page already: they say yes on the invite itself.
+    else if (result.hasProfile)
+      router.replace(afterCodeWithInvite(result) ?? '/dashboard');
     else setStep('handle');
   };
 

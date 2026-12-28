@@ -1,6 +1,6 @@
 // What may leave the browser or the web server in a Sentry event (ADR-0005, D-07): no query
-// strings or fragments (a receipt link carries the tip's status token), no referral code from a
-// link's path, no user, cookies or headers, and no breadcrumbs that can carry what someone typed
+// strings or fragments (a receipt link carries the tip's status token), no referral or invite code from
+// a link's path, no user, cookies or headers, and no breadcrumbs that can carry what someone typed
 // (console output, form input).
 
 type Breadcrumb = {
@@ -44,10 +44,11 @@ const TYPED_TEXT = new Set(['console', 'ui.input']);
 
 /**
  * A referral link's code (spec 2026-12-08-referral-links-design §4): `/r/<code>` on the web and
- * `/v1/referrals/r/<code>` on the API, as a path or after an origin.
+ * `/v1/referrals/r/<code>` on the API, as a path or after an origin. And an invite's, `/i/<code>`
+ * (28 Dec 2026): whoever has it can use the invite.
  */
-const REFERRAL_CODE =
-  /^((?:[a-z]+:\/\/[^/\s]+)?(?:\/v1\/referrals)?\/r\/)[^/?#\s]+/i;
+const LINK_CODE =
+  /^((?:[a-z]+:\/\/[^/\s]+)?(?:(?:\/v1\/referrals)?\/r|\/i)\/)[^/?#\s]+/i;
 
 /**
  * `/tip/1?token=x#y` → `/tip/1`, and `/r/K7M3PQ2` → `/r/[code]`; absolute URLs keep their origin
@@ -56,7 +57,7 @@ const REFERRAL_CODE =
 export function withoutQuery(url: string): string {
   const end = url.search(/[?#]/);
   const path = end === -1 ? url : url.slice(0, end);
-  return path.replace(REFERRAL_CODE, '$1[code]');
+  return path.replace(LINK_CODE, '$1[code]');
 }
 
 /** Span attributes that only ever hold a query string or fragment: dropped whole. */

@@ -11,6 +11,7 @@ import {
 } from '@/components/tip-receipt-poster/tip-receipt-poster';
 import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { getGivePosterOn } from '@/lib/dashboard-poster-switch-api';
+import { getTipInvitesOn } from '@/lib/tip-invites/switch-api';
 import { StatusView } from './status-view';
 
 export const metadata: Metadata = {
@@ -38,10 +39,12 @@ export default async function TipStatusPage() {
       { PubFrame },
       { PubReceiptStyles },
       { TipReceipt, TipReceiptLoading },
+      invites,
     ] = await Promise.all([
       import('@/components/pub/pub-frame'),
       import('@/components/pub/pub-receipt-styles'),
       import('@/components/pub/tip-receipt'),
+      getTipInvitesOn(),
     ]);
     return (
       <PubFrame
@@ -62,7 +65,7 @@ export default async function TipStatusPage() {
         </noscript>
         <Suspense fallback={<TipReceiptLoading />}>
           <PaymentModeScope>
-            <TipReceipt pilotNotice={<PilotNotice />} />
+            <TipReceipt pilotNotice={<PilotNotice />} invites={invites} />
           </PaymentModeScope>
         </Suspense>
       </PubFrame>

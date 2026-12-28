@@ -7,6 +7,7 @@ import { safeNext, signedInRedirect } from '@/lib/safe-next';
 import { apiFetch } from '@/lib/session-client';
 import { keepWaiting, SIGN_IN_WAIT_CLASS } from '@/lib/sign-in-gate';
 import { signedInLanding } from '@/lib/signed-in-landing';
+import { afterCodeWithInvite } from '@/lib/tip-invites/words';
 
 /**
  * /sign-in's session check and where a right code goes, shared by today's view (sign-in-view.tsx)
@@ -39,6 +40,10 @@ export function useSignIn(businessSignup: boolean) {
   }, [router, requested]);
 
   return (result: SignInVerified) => {
+    // Invited to get a tip, with a page already: they say yes on the invite, unless they came to sign
+    // in for something else.
+    const invite = requested ? null : afterCodeWithInvite(result);
+    if (invite) return router.replace(invite);
     // Staff may have no page of their own: the admin area never needs one. A business-only
     // login (business sign-up) lands on its business, never /sign-up.
     const next = safeNext(requested, location.origin);

@@ -944,6 +944,21 @@ html:has(
   min-height: 54px;
   margin-top: 29px;
 }
+.pub-nobody {
+  width: 128px;
+  margin-bottom: 10px;
+}
+.pub-nobody .dr-squeeze {
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+}
+.pub-nobody .dr-heart {
+  width: 100%;
+}
 .pub-closed__tell {
   display: grid;
   gap: 10px;
