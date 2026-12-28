@@ -91,6 +91,9 @@ export class GiftController {
             ).collectOn,
             urls: { webOrigin: this.config.WEB_ORIGIN },
             ...(held ? { held: true } : {}),
+            ...((await featureOn(this.database.db, 'own_checkout_gifts'))
+              ? { ownPage: true }
+              : {}),
             receiptTokenOf: (giftId) =>
               giftTokenOf(this.config.STATUS_TOKEN_SECRET, giftId),
           },

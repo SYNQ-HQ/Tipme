@@ -1,4 +1,8 @@
-import type { findCheckoutByReference } from '@tipme/database';
+import { randomUUID } from 'node:crypto';
+import type {
+  findCheckoutByReference,
+  findGiftByReference,
+} from '@tipme/database';
 import type { Logger } from '@tipme/observability';
 import {
   mockProviderFee,
@@ -55,4 +59,46 @@ export async function settleMockTip(o: {
   }
   await deliver(plan);
   await settle();
+}
+
+/**
+ * Pays (or declines) a pretend gift: the pretend partner settles first, then says so in a signed
+ * webhook, which TipMe reads back. Only the first outcome plays.
+ */
+export async function settleMockGift(o: {
+  provider: MockProvider;
+  reference: string;
+  gift: NonNullable<Awaited<ReturnType<typeof findGiftByReference>>>;
+  method: 'card' | 'bank_transfer';
+  outcome: 'succeed' | 'decline';
+  webhookUrl: string;
+  secret: string;
+}): Promise<void> {
+  const { provider, reference, gift, outcome } = o;
+  if (!(await provider.chooseScenario(reference, outcome))) return;
+  await provider.markMethod(
+    reference,
+    o.method === 'card' ? 'NGN_CARD' : 'NGN_BANK_TRANSFER',
+  );
+  await provider.settle(reference);
+  await runScenario({
+    plan: [
+      {
+        body: {
+          id: `evt_${randomUUID()}`,
+          type: outcome === 'decline' ? 'payment.failed' : 'payment.succeeded',
+          data: {
+            reference,
+            amountMinor: gift.amountMinor.toString(),
+            currency: gift.currency,
+            feeMinor: mockProviderFee(gift.amountMinor).toString(),
+          },
+        },
+        signed: true,
+        delayMs: 0,
+      },
+    ],
+    webhookUrl: o.webhookUrl,
+    secret: o.secret,
+  });
 }

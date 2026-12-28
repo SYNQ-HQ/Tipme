@@ -43,6 +43,7 @@ type RateLimitedRoute =
   | 'live_connect_user'
   | 'tip_live_connect'
   | 'tip_payment'
+  | 'gift_payment'
   | 'business_public'
   | 'business_note'
   | 'business_apply'
@@ -222,6 +223,7 @@ export class RateLimitGuard implements CanActivate {
     if (
       route === 'tip_live_connect' ||
       route === 'tip_payment' ||
+      route === 'gift_payment' ||
       // Counted by consumeForPerson, only for a withdrawal that carries a PIN.
       route === 'withdrawal_pin'
     )
@@ -526,6 +528,14 @@ export class RateLimitGuard implements CanActivate {
   /** Reading or opening a tip's payment, counted as consumeForTip counts a stream connect. */
   async consumeTipPayment(tipId: string): Promise<void> {
     await this.count('tip_payment', `tip:${tipId}`, {
+      limit: TIP_PAYMENT_PER_MIN,
+      windowMs: 60_000,
+    });
+  }
+
+  /** The same for a gift's payment, counted apart. */
+  async consumeGiftPayment(giftId: string): Promise<void> {
+    await this.count('gift_payment', `gift:${giftId}`, {
       limit: TIP_PAYMENT_PER_MIN,
       windowMs: 60_000,
     });

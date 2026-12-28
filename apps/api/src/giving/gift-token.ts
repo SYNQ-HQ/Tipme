@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { CodedHttpException } from '../http/coded.exception.js';
 import {
   createStatusToken,
   verifyStatusToken,
@@ -15,3 +17,25 @@ export const verifyGiftToken = (
   giftId: string,
   token: string,
 ): boolean => verifyStatusToken(secret, `gift:${giftId}`, token);
+
+const giftIdSchema = z.uuid();
+
+/**
+ * Only the holder of the gift's token goes on. A missing or wrong token, and an id that is not one,
+ * read exactly as an unknown gift (404).
+ */
+export function requireGiftToken(
+  secret: string,
+  giftId: string,
+  authorization: string | undefined,
+): void {
+  const token = /^Bearer ([A-Za-z0-9_-]{1,128})$/.exec(
+    authorization ?? '',
+  )?.[1];
+  if (
+    !token ||
+    !giftIdSchema.safeParse(giftId).success ||
+    !verifyGiftToken(secret, giftId, token)
+  )
+    throw new CodedHttpException(404, 'NOT_FOUND');
+}

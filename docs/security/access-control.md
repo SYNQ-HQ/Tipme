@@ -188,6 +188,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 
 | Method | Path | Needs CSRF check | Rate limit | Pretend only |
 | --- | --- | --- | --- | --- |
+| GET | `/v1/gifts/{giftId}/payment` | n/a (read) | – | – |
+| POST | `/v1/gifts/{giftId}/payment` | – | – | – |
 | POST | `/v1/tips/{tipId}/business-note` | – | `business_note` | – |
 | GET | `/v1/tips/{tipId}/events` | n/a (read) | `live_connect` | – |
 | GET | `/v1/tips/{tipId}/payment` | n/a (read) | – | – |

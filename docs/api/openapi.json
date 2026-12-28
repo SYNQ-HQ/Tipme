@@ -1688,6 +1688,109 @@
         "x-tipme-rate-limit": "gift_start"
       }
     },
+    "/v1/gifts/{giftId}/payment": {
+      "get": {
+        "operationId": "GiftPayment.view",
+        "tags": [
+          "GiftPayment"
+        ],
+        "parameters": [
+          {
+            "name": "giftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "status-token"
+      },
+      "post": {
+        "operationId": "GiftPayment.open",
+        "tags": [
+          "GiftPayment"
+        ],
+        "parameters": [
+          {
+            "name": "giftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ui": {
+                    "type": "string",
+                    "enum": [
+                      "embedded",
+                      "hosted"
+                    ]
+                  }
+                },
+                "required": [
+                  "ui"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "status-token"
+      }
+    },
     "/v1/gifts/{giftId}/receipt": {
       "get": {
         "operationId": "GiftReceipt.receipt",
@@ -37278,6 +37381,7 @@
                   "GIVING_PRO_NOT_FOR_SALE",
                   "GIVING_NOT_TAKING_GIFTS",
                   "GIVING_NOT_OPEN",
+                  "GIFT_NOT_PAYABLE",
                   "GIVING_AMOUNT_TOO_SMALL",
                   "GIVING_AMOUNT_TOO_LARGE",
                   "GIVING_COLLECTION_NOT_CHOSEN",

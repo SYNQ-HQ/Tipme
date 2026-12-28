@@ -9,6 +9,7 @@ import { ProfilesModule } from '../profiles/profiles.module.js';
 import { giftCollectionProvider } from './gift-collection.provider.js';
 import { GiftController } from './gift.controller.js';
 import { GiftRateLimit } from './gift-rate-limit.js';
+import { GiftPaymentController } from './gift-payment.controller.js';
 import { GiftReceiptController } from './gift-receipt.controller.js';
 import { GivingAdminsController } from './giving-admins.controller.js';
 import { GivingBranchesController } from './giving-branches.controller.js';
@@ -50,6 +51,7 @@ import { GivingVerificationController } from './giving-verification.controller.j
     GivingBranchesController,
     GivingPublicController,
     GiftController,
+    GiftPaymentController,
     GiftReceiptController,
     GivingDashboardController,
     GivingProController,
