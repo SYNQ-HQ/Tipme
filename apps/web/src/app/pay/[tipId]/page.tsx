@@ -26,12 +26,12 @@ export const instant = false;
  */
 export default async function PayPage() {
   if (await getPublicRedesignOn()) {
-    const [{ PayFrame }, { PayScreens, PayScreensLoading }] = await Promise.all(
-      [
+    const [{ PayFrame }, { PayScreens }, { PayScreensLoading }] =
+      await Promise.all([
         import('@/components/pub/pay-frame'),
         import('@/components/pub/pay-screens'),
-      ],
-    );
+        import('@/components/pub/pay-parts'),
+      ]);
     return (
       <PayFrame>
         <noscript>

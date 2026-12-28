@@ -1,11 +1,15 @@
 import type { GiftStart } from '@tipme/contracts';
-import { startGift } from '@/lib/api-client';
-import { giveDeviceKey } from './give-api';
-import { giftTokenKey } from './pending-gift';
+import { startGift } from '../api-client.ts';
+import { leaveEmail } from '../pay/own-email.ts';
+import { isPayPath } from '../pay/pay-path.ts';
+import { giveDeviceKey } from './give-api.ts';
+import { withGiftToken } from './gift-pay.ts';
+import { giftTokenKey } from './pending-gift.ts';
 
 /**
- * Starts a gift and leaves for our payment partner's page: null when leaving, else the API's code
- * for why it didn't start. Shared by today's giving form and the redesigned one.
+ * Starts a gift and leaves for its payment page, our payment partner's or our own: null when leaving,
+ * else the API's code for why it didn't start. Shared by today's giving form and the redesigned one.
+ * The email typed for the receipt waits for our own page in this tab alone, so it is in no address.
  */
 export async function startGiftAndLeave(
   gift: GiftStart,
@@ -27,6 +31,14 @@ export async function startGiftAndLeave(
   } catch {
     // Without session storage the receipt asks for its link; the email carries it too.
   }
-  location.assign(result.data.checkoutUrl);
+  const next = withGiftToken(
+    result.data.checkoutUrl,
+    result.data.giftId,
+    result.data.receiptToken,
+  );
+  const page = new URL(next, location.origin);
+  if (page.origin === location.origin && isPayPath(page.pathname))
+    leaveEmail(result.data.giftId, gift.email ?? null);
+  location.assign(next);
   return null;
 }

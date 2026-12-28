@@ -16,6 +16,7 @@
     [data-pub='receipt'],
     [data-pub='checkout'],
     [data-pub='give'],
+    [data-pub='gift-pay'],
     [data-pub='gift']
   ) {
   font-family: var(

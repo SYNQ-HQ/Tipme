@@ -680,7 +680,11 @@ function TheForm({
             aria-describedby={trouble ? `${id}-trouble` : undefined}
           >
             {giving ? (
-              'Opening our payment partner'
+              page.organisation.ownPage ? (
+                'Starting your gift'
+              ) : (
+                'Opening our payment partner'
+              )
             ) : amountMinor !== null ? (
               <span>
                 {trouble?.next === 'again' ? 'Try again · ' : 'Give '}
