@@ -97,6 +97,8 @@ const config: ExpoConfig = {
   plugins: [
     // No address of Expo's own: the app stands in the website's (src/native/window.ts).
     ['expo-router', { origin: false }],
+    // The iPhone's half of `allowBackup: false` above.
+    './plugins/no-backup.js',
     'expo-font',
     'expo-sqlite',
     'expo-sharing',
