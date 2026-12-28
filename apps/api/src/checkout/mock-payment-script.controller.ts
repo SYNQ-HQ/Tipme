@@ -24,6 +24,7 @@ import {
   MOCK_CARDS,
   type MockBrowserPayment,
   type MockProvider,
+  type PaidMethod,
 } from '@tipme/payments';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
@@ -63,6 +64,10 @@ const frameQuery = z.object({
   text: colour.default('#1d1a17'),
   edge: colour.default('#6f6a63'),
 });
+
+/** What a card pays with, as the partner names it: a tip from abroad is a card charged in dollars. */
+const cardOf = (payment: MockBrowserPayment): PaidMethod =>
+  payment.currency === 'USD' ? 'USD_CARD' : 'NGN_CARD';
 
 /** How long a pretend transfer takes to arrive. */
 const ARRIVES_MS = 6_000;
@@ -157,7 +162,7 @@ export class MockPaymentScriptController implements OnApplicationShutdown {
       // An open transfer must be cancelled first, as at the partner.
       if (payment.instructions) throw new OperationError('TIP_NOT_PAYABLE');
       if (body.card !== 'ok') return { data: { result: body.card } };
-      await this.settle(reference, 'NGN_CARD', mockWebhookUrl(request));
+      await this.settle(reference, cardOf(payment), mockWebhookUrl(request));
       return { data: { result: 'succeeded' } };
     }
     const fresh = !payment.instructions;
@@ -181,9 +186,9 @@ export class MockPaymentScriptController implements OnApplicationShutdown {
     @Body(new ZodValidationPipe(verifyBody)) body: z.infer<typeof verifyBody>,
     @Req() request: Request,
   ): Promise<ApiDataResponse<{ result: 'succeeded' | 'declined' }>> {
-    const { reference } = await this.findOpen(body.secret);
+    const { reference, payment } = await this.findOpen(body.secret);
     if (/^0+$/.test(body.code)) return { data: { result: 'declined' } };
-    await this.settle(reference, 'NGN_CARD', mockWebhookUrl(request));
+    await this.settle(reference, cardOf(payment), mockWebhookUrl(request));
     return { data: { result: 'succeeded' } };
   }
 
@@ -232,7 +237,7 @@ export class MockPaymentScriptController implements OnApplicationShutdown {
 
   private async settle(
     reference: string,
-    method: 'NGN_CARD' | 'NGN_BANK_TRANSFER',
+    method: PaidMethod,
     webhookUrl: string,
   ): Promise<void> {
     // A gift TipMe collects is opened the same way (own_checkout_gifts).
@@ -247,7 +252,7 @@ export class MockPaymentScriptController implements OnApplicationShutdown {
         provider: this.provider,
         reference,
         gift,
-        method: method === 'NGN_CARD' ? 'card' : 'bank_transfer',
+        method: method === 'NGN_BANK_TRANSFER' ? 'bank_transfer' : 'card',
         outcome: 'succeed',
         webhookUrl,
         secret: this.config.MOCK_PROVIDER_WEBHOOK_SECRET ?? '',

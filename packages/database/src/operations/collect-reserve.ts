@@ -123,7 +123,7 @@ async function collectInUse(
 }
 
 /** One open issue of a kind per spell (a closed one never swallows the next): opened says it's new. */
-async function openSpellIssue(
+export async function openSpellIssue(
   tx: Tx,
   i: { kind: IssueKind; scope: string; note: string; now: Date },
 ): Promise<boolean> {

@@ -13,12 +13,14 @@ import {
   paymentAttempts,
   paymentIntents,
   profiles,
+  tipDollarCharges,
   tipMessages,
   tipQuotes,
   tips,
 } from '../schema.js';
 import { tipPublicIds } from './api-reads.js';
 import { noteWindowStart } from './business-notes.js';
+import { dollarChargeView, dollarsOf } from './dollar-charge.js';
 import { guarded } from './errors.js';
 import { tipIsRecognised } from './supporters.js';
 import { paidTipRefund } from './tip-refunds.js';
@@ -67,6 +69,7 @@ export function tipStatusView(
         collectionMode: tipQuotes.collectionMode,
         appFeeMinor: tipQuotes.appFeeMinor,
         appName: oauthApps.name,
+        dollars: tipDollarCharges,
       })
       .from(tips)
       .innerJoin(profiles, eq(profiles.id, tips.profileId))
@@ -75,6 +78,7 @@ export function tipStatusView(
       .leftJoin(paymentIntents, eq(paymentIntents.id, tips.intentId))
       .leftJoin(tipQuotes, eq(tipQuotes.id, paymentIntents.quoteId))
       .leftJoin(oauthApps, eq(oauthApps.id, tipQuotes.appId))
+      .leftJoin(tipDollarCharges, eq(tipDollarCharges.quoteId, tipQuotes.id))
       .where(eq(tips.id, tipId));
     if (!tip) return null;
     let state: TipStatusState;
@@ -184,6 +188,7 @@ export function tipStatusView(
         : undefined;
     // A refund TipMe made (owner, 14 Nov 2026), once the partner confirmed it.
     const refund = state === 'paid' ? await paidTipRefund(db, tipId) : null;
+    const charge = dollarsOf(tip.dollars);
     return {
       state,
       recipient: {
@@ -217,6 +222,8 @@ export function tipStatusView(
             },
           }
         : {}),
+      // A tip from abroad: what the card is charged. The amounts above stay in naira.
+      ...(charge ? { charge: dollarChargeView(charge) } : {}),
     };
   });
 }

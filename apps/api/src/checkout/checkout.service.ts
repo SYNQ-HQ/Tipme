@@ -2,6 +2,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type {
   TipIntentCreated,
   TipIntentRequest,
+  DollarTipQuoteRequest,
   TipPaymentOpened,
   TipPaymentRequest,
   TipPaymentView,
@@ -16,6 +17,7 @@ import {
   claimAttemptStart,
   createPaymentIntent,
   createQuote,
+  dollarChargeView,
   pageHandleOf,
   quoteHandleOf,
   findAttemptStart,
@@ -28,10 +30,12 @@ import {
   OperationError,
   featureOn,
   previewCollectionMode,
+  quotablePageOf,
   screenCollectionMode,
   tipFeeBpsNow,
   tipStatusView,
   guarded,
+  type DollarQuote,
   type QuoteApp,
 } from '@tipme/database';
 import {
@@ -45,6 +49,7 @@ import {
   type BachsProvider,
   type CheckoutSession,
   type CollectCheckoutInput,
+  type DollarCheckoutInput,
   type MockProvider,
   type PaymentProvider,
 } from '@tipme/payments';
@@ -61,6 +66,7 @@ import {
 } from './payment-provider.provider.js';
 import { intentAddressKey } from './address-key.js';
 import { quoteRouting } from './collection-mode.js';
+import { DollarRates, dollarTipsOpen } from './dollar-tips.js';
 import { createStatusToken } from './status-token.js';
 
 /** Guest checkout through the PR-005 operations; prices and fees only ever come from the server. */
@@ -131,6 +137,8 @@ type CheckoutUi = TipPaymentRequest['ui'];
 interface OpeningPlan {
   provider: 'bachs' | 'mock';
   collect: boolean;
+  /** Charged in dollars (ADR-0018): only ever on TipMe's own page. */
+  dollars: boolean;
   quoteExpiresAt: Date;
   /** A direct start's account, re-checked by the claim under the page's profile lock. */
   recipientAccountReference?: string;
@@ -145,6 +153,7 @@ interface OpeningPlan {
 @Injectable()
 export class CheckoutService {
   private readonly webOrigin: string;
+  private readonly dollarRates: DollarRates;
 
   constructor(
     @Inject(API_CONFIG) private readonly config: ApiConfig,
@@ -157,6 +166,12 @@ export class CheckoutService {
     @Inject(LOGGER) private readonly logger: Logger,
   ) {
     this.webOrigin = new URL(config.WEB_ORIGIN).origin;
+    this.dollarRates = new DollarRates(
+      database.db,
+      defaultProvider.name === 'mock' ? mockProvider : bachsProvider,
+      quoteRouting(defaultProvider.name, bachsProvider?.environment),
+      logger,
+    );
   }
 
   /**
@@ -204,20 +219,24 @@ export class CheckoutService {
       )
     )
       throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
-    if (request.chargeCurrency === 'USD')
-      throw new CodedHttpException(409, 'DOLLAR_TIPS_CLOSED');
-    const sharesOn = request.businessMemberId ? await this.sharesOn() : false;
+    const dollars =
+      request.chargeCurrency === 'USD'
+        ? await this.dollarQuote(request, options.app)
+        : null;
+    const businessMemberId =
+      request.chargeCurrency === 'USD' ? undefined : request.businessMemberId;
+    const sharesOn = businessMemberId ? await this.sharesOn() : false;
     // You collect (R7): read once per quote. On, an undecided recipient is decided against this
     // copy's partner accounts; off, the quote takes their mode as it stands.
     const youCollectOn = await featureOn(this.database.db, 'you_collect');
     const result = await createQuote(this.database.db, {
       handle: request.handle,
-      tipMinor: BigInt(request.amountMinor),
-      currency: request.currency,
+      ...(dollars ? { dollars } : { tipMinor: BigInt(request.amountMinor) }),
+      currency: 'NGN',
       // Fee waivers (W6): this adapter's reserve readings can pause tip waivers.
       activeProvider: this.config.PAYMENT_PROVIDER,
-      ...(sharesOn && request.businessMemberId
-        ? { businessMemberId: request.businessMemberId, sharesOn: true }
+      ...(sharesOn && businessMemberId
+        ? { businessMemberId, sharesOn: true }
         : {}),
       // The same inputs every screen's preview uses (collection-mode.ts), so they never disagree.
       ...(youCollectOn
@@ -266,7 +285,32 @@ export class CheckoutService {
             },
           }
         : {}),
+      ...(result.charge ? { charge: dollarChargeView(result.charge) } : {}),
     };
+  }
+
+  /**
+   * What a tip from abroad is priced with (ADR-0018): the settings in force and the partner's rate now.
+   * Every check that needs no rate comes first, so a page that takes no dollars never costs a request
+   * to the partner. A developer app's checkout takes none.
+   */
+  private async dollarQuote(
+    request: DollarTipQuoteRequest,
+    app: QuoteApp | undefined,
+  ): Promise<DollarQuote> {
+    const { db } = this.database;
+    const settings = app ? null : await dollarTipsOpen(db, this.config);
+    if (!settings) throw new CodedHttpException(409, 'DOLLAR_TIPS_CLOSED');
+    const profileId = await quotablePageOf(db, request.handle);
+    if (!profileId) throw new OperationError('PROFILE_NOT_FOUND');
+    if (!(await this.paysOnOwnPage(profileId)))
+      throw new CodedHttpException(409, 'DOLLAR_TIPS_CLOSED');
+    const tipMinor = BigInt(request.amountMinor);
+    if (tipMinor < settings.minMinor)
+      throw new OperationError('AMOUNT_OUT_OF_RANGE');
+    const reading = await this.dollarRates.now(settings);
+    if (!reading) throw new CodedHttpException(409, 'DOLLAR_TIPS_CLOSED');
+    return { tipMinor, settings, reading };
   }
 
   /** Business release 2: shares need both switches; off, nothing about a share is read or fixed. */
@@ -298,18 +342,25 @@ export class CheckoutService {
     // The hold: only a replay by this key answers.
     const closed = !(await featureOn(this.database.db, 'live_payments'));
     const { db } = this.database;
-    const [recognitionOn, businessOn, sharesOn, freeLimitsOn, measureOn] =
-      await Promise.all([
-        featureOn(db, 'supporter_recognition'),
-        featureOn(db, 'business'),
-        featureOn(db, 'business_shares'),
-        // Business Free's limits: unreadable, they are off and the tip goes ahead.
-        businessFreeLimitsOn(db),
-        // A measurement never fails a tip: a switch that can't be read records nothing.
-        request.measure && visitor
-          ? featureOn(db, 'analytics').catch(() => false)
-          : false,
-      ]);
+    const [
+      recognitionOn,
+      businessOn,
+      sharesOn,
+      freeLimitsOn,
+      measureOn,
+      dollars,
+    ] = await Promise.all([
+      featureOn(db, 'supporter_recognition'),
+      featureOn(db, 'business'),
+      featureOn(db, 'business_shares'),
+      // Business Free's limits: unreadable, they are off and the tip goes ahead.
+      businessFreeLimitsOn(db),
+      // A measurement never fails a tip: a switch that can't be read records nothing.
+      request.measure && visitor
+        ? featureOn(db, 'analytics').catch(() => false)
+        : false,
+      dollarTipsOpen(db, this.config),
+    ]);
     // Keyed with the receipt-token secret under its own label (see intentAddressKey).
     const addressKey = intentAddressKey(this.config.STATUS_TOKEN_SECRET, ip);
     const intent = await createPaymentIntent(db, {
@@ -317,6 +368,7 @@ export class CheckoutService {
       idempotencyKey,
       // Closed: only a replay by this key answers; nothing new is written.
       held: closed,
+      dollarsOpen: dollars !== null,
       message: request.message,
       payerDisplayLabel: request.payerDisplayLabel,
       purpose: request.purpose,
@@ -373,7 +425,10 @@ export class CheckoutService {
       quoteId: request.quoteId,
     };
     const plan = await this.planOpening(opening, providerName);
-    if (plan.collect && (await featureOn(db, 'own_checkout'))) {
+    if (
+      plan.dollars ||
+      (plan.collect && (await featureOn(db, 'own_checkout')))
+    ) {
       // Paid on TipMe's own page, which opens the payment itself (openPayment). A courtesy check:
       // the claim's binds when it opens.
       if (plan.quoteExpiresAt.getTime() <= Date.now())
@@ -472,7 +527,9 @@ export class CheckoutService {
           }
         : {}),
       totalMinor: quote.payerTotalMinor.toString(),
-      ...(refundFeeMinor > 0n
+      ...(view.charge ? { charge: view.charge } : {}),
+      // In naira, so never said about a card charged in dollars.
+      ...(refundFeeMinor > 0n && !quote.charge
         ? { refundFeeMinor: refundFeeMinor.toString() }
         : {}),
       supporterLabel: tip.supporterLabel,
@@ -516,7 +573,12 @@ export class CheckoutService {
       quoteId: tip.quoteId,
     };
     const plan = await this.planOpening(opening, providerName);
-    const own = plan.collect && (await featureOn(db, 'own_checkout'));
+    // Never the partner's page for a tip in dollars. One already made is finished here whatever the
+    // switches say now, as its price is fixed.
+    if (plan.dollars && ui === 'hosted')
+      throw new CodedHttpException(502, 'PAYMENT_START_REJECTED');
+    const own =
+      plan.dollars || (plan.collect && (await featureOn(db, 'own_checkout')));
     return this.open(opening, plan, own ? ui : 'hosted');
   }
 
@@ -534,6 +596,8 @@ export class CheckoutService {
   private async methodsOf(
     quote: NonNullable<Awaited<ReturnType<typeof findQuoteCharge>>>,
   ) {
+    // A tip from abroad is paid by card alone.
+    if (quote.charge) return ['card' as const];
     return checkoutMethodsFor({
       amountMinor: quote.payerTotalMinor,
       tipmeShareMinor: quote.platformFeeMinor + quote.providerFeeMinor,
@@ -582,6 +646,7 @@ export class CheckoutService {
     const plan = {
       provider: providerName,
       collect,
+      dollars: quote.charge !== null,
       quoteExpiresAt: quote.expiresAt,
     } as const;
     if (providerName === 'bachs' && !this.bachsProvider)
@@ -594,7 +659,21 @@ export class CheckoutService {
         providerName === 'bachs' ? this.bachsProvider! : this.mockProvider;
       if (!provider.initializeCollectCheckout)
         throw new CodedHttpException(503, 'DEPENDENCY_UNAVAILABLE');
-      const { currency } = quote;
+      const { charge, currency } = quote;
+      if (charge) {
+        const input: DollarCheckoutInput = {
+          attemptId: o.attemptId,
+          amountMinor: charge.totalMinor,
+          currency: charge.currency,
+          ...urls,
+          paymentMethods: ['international_card'],
+        };
+        return {
+          ...plan,
+          begin: () =>
+            provider.initializeCollectCheckout!({ ...input, ui: 'embedded' }),
+        };
+      }
       if (currency !== 'NGN') throw new OperationError('TIP_NOT_PAYABLE');
       const input: CollectCheckoutInput = {
         attemptId: o.attemptId,

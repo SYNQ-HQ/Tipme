@@ -7,6 +7,7 @@ import {
   paymentAttempts,
   paymentIntents,
   profiles,
+  tipDollarCharges,
   tipMessages,
   tipQuotes,
   tips,
@@ -51,6 +52,11 @@ export interface CreatePaymentIntentInput {
    * started before the hold can finish; anything new is refused with LIVE_PAYMENTS_HELD.
    */
   held?: boolean;
+  /**
+   * Tips from abroad (ADR-0018) are open right now. A quote in dollars makes a new tip only while they
+   * are, and never one at a business; a replay by this key always answers. Off unless passed.
+   */
+  dollarsOpen?: boolean;
   payerDisplayLabel?: string;
   /** One of the contract's tip purposes; the API validates it before it gets here. */
   purpose?: TipPurpose;
@@ -244,6 +250,13 @@ export async function createPaymentIntent(
       const earlier = await replay();
       if (earlier) return earlier;
       if (input.held) throw new OperationError('LIVE_PAYMENTS_HELD');
+      if (!input.dollarsOpen || input.businessMemberId !== undefined) {
+        const [charge] = await tx
+          .select({ quoteId: tipDollarCharges.quoteId })
+          .from(tipDollarCharges)
+          .where(eq(tipDollarCharges.quoteId, quote.id));
+        if (charge) throw new OperationError('DOLLAR_TIPS_CLOSED');
+      }
       if (quote.expiresAt.getTime() < now.getTime())
         throw new OperationError('QUOTE_EXPIRED');
       // Business Free's limits: no new tip starts where their tips are paused. Nobody has paid yet,

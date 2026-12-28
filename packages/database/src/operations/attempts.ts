@@ -8,6 +8,7 @@ import {
   payouts,
   issues,
   profiles,
+  tipDollarCharges,
   tipQuotes,
   tips,
 } from '../schema.js';
@@ -778,7 +779,10 @@ export function findCheckoutByReference(
   attemptId: string;
   attemptStatus: string;
   tipId: string;
-  /** What the provider charges: the quote's payer total (the amount the supporter agreed to). */
+  /**
+   * What the provider charges, in `currency`: the quote's payer total (the amount the supporter
+   * agreed to), or a tip from abroad's whole charge in cents.
+   */
   chargeMinor: bigint;
   currency: string;
   recipientDisplayName: string;
@@ -792,6 +796,7 @@ export function findCheckoutByReference(
         chargeMinor: tipQuotes.payerTotalMinor,
         currency: tipQuotes.currency,
         recipientDisplayName: profiles.displayName,
+        dollars: tipDollarCharges,
       })
       .from(paymentAttempts)
       .innerJoin(tips, eq(tips.intentId, paymentAttempts.intentId))
@@ -801,13 +806,22 @@ export function findCheckoutByReference(
       )
       .innerJoin(tipQuotes, eq(tipQuotes.id, paymentIntents.quoteId))
       .innerJoin(profiles, eq(profiles.id, tips.profileId))
+      .leftJoin(tipDollarCharges, eq(tipDollarCharges.quoteId, tipQuotes.id))
       .where(
         and(
           eq(paymentAttempts.provider, provider),
           eq(paymentAttempts.providerReference, providerReference),
         ),
       );
-    return row ?? null;
+    if (!row) return null;
+    const { dollars, ...checkout } = row;
+    return dollars
+      ? {
+          ...checkout,
+          chargeMinor: dollars.totalMinor,
+          currency: dollars.currency,
+        }
+      : checkout;
   });
 }
 
