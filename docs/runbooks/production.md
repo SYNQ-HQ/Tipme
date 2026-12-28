@@ -121,6 +121,19 @@ Besides the watcher, a scheduled Worker on Cloudflare checks the website, App AP
 
 **Migrations and the workers:** drizzle applies every pending migration in one transaction, and the old workers' short jobs deadlocked with it (40P01) on both tries of the November 2026 release deploy (0070 → 0112), so the workers are paused while it runs; queued jobs wait in Redis. If the deploy stops before the new workers replace them (a failed migration, an unhealthy colour, a dropped SSH session), the exit trap runs `docker compose start` on the same containers and logs `==> Workers resumed (<why>)`: production is as it was. If it cannot, it prints the `compose.sh start …` command to run by hand. The migration itself waits at most 10 s for any table lock (`lock_timeout`) and, after a deadlock or a lock timeout, runs again up to 3 attempts in all (5 s, then 15 s apart): each failed attempt rolls back entirely. Staging's `deploy.sh` pauses its `worker` the same way.
 
+**A weekly, monthly or nightly job missed while the workers were stopped** runs by itself. Each finished run leaves a mark in Redis for its week, month or night; three minutes after they start, the workers run what has no mark (`apps/worker/src/catch-up.ts`). Nobody gets a report twice, even with two workers starting together or with the marks lost: the database keeps one report per page and week, one recap per page and month, and one email of each.
+
+| Job                                                       | Due (Lagos)      | Still run if the workers are back by          |
+| --------------------------------------------------------- | ---------------- | --------------------------------------------- |
+| `reports.weekly`: last week's reports, Giving summaries   | Monday 07:00     | Thursday 07:00                                |
+| `moments.monthly`: best month, Pro recaps                 | the 1st, 07:00   | the 8th, 07:00                                |
+| `analytics.daily`: daily totals, clean-up, referral notes | every day, 01:00 | midnight; the next run covers the last 3 days |
+| `collect.recon`: transfers and disputes at the partner    | every day, 02:00 | midnight; the next run covers the last 3 days |
+
+A late weekly or monthly run waits for the day (07:00 to 21:00), because it sends email. After the limit nothing is sent and the log says `schedule.too_late` with the job and period; the first start after the release that added this may say so once for periods that did run. A run that was queued says `schedule.catch_up`.
+
+**One page's data fails:** the log says `job.page_skipped` with the job, the page is reported to error tracking, and every other page still gets its own. The skipped page is tried again at the next start of a worker, inside the same limits. The log never names a page; to find who has no report for a week, compare the pages tipped in it with `weekly_reports` (`iso_week`), or `monthly_recaps` (`month`) for Pro pages.
+
 If the new colour never becomes healthy (API or website), both its services are stopped and the old colour keeps serving; nothing is recorded.
 
 **Override** (only when staging cannot run the commit, e.g. a production-only fix): fill `override_reason` with a sentence a reviewer can check later. The reason and the override show in the job summary. Deploy the same commit to staging afterwards.

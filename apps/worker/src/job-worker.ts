@@ -153,6 +153,14 @@ import {
   businessTipSignals,
 } from './live-signals.js';
 import { handleWithdrawalsSwitchChanged } from './handlers/withdrawals-switch.js';
+import {
+  catchUpMissedRuns,
+  doneKey,
+  DONE_TTL_SECONDS,
+  isCatchUp,
+  latestRun,
+  type PeriodJob,
+} from './catch-up.js';
 import { handleGivingWeekly } from './handlers/giving-weekly.js';
 import { handleReferralNotices } from './handlers/referral-notices.js';
 import { handleGivingRetention } from './handlers/giving-retention.js';
@@ -233,7 +241,6 @@ const PAYMENT_RESERVE_LOCK_TTL_MS = 5 * 60_000;
 // recently active recipient's transfers, so it may take minutes; a run still going makes the next
 // skip, and the lock frees itself well before the following day if the process dies mid-run.
 const COLLECT_RECON_JOB = 'collect.recon';
-const COLLECT_RECON_LOCK_TTL_MS = 60 * 60_000;
 const COLLECT_TRANSFERS_JOB = 'collect.transfers';
 const COLLECT_TRANSFERS_INTERVAL_MS = 2 * 60_000;
 const COLLECT_TRANSFERS_LOCK_TTL_MS = 110_000;
@@ -254,6 +261,9 @@ function previousMonth(now: Date): string {
   const date = new Date(Date.UTC(year, month - 2, 1));
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
 }
+/** Weekly, monthly and nightly runs: renewed while they work, so a crash frees them soon. */
+const PERIOD_LOCK_TTL_MS = 2 * 60_000;
+const PERIOD_LOCK_KEEP_MS = 60 * 60_000;
 const JOB_TIMEOUT_MS = 5000;
 const DRAIN_TIMEOUT_MS = 10_000;
 const PROCESSED_TTL_SECONDS = 86_400;
@@ -583,6 +593,11 @@ export interface JobWorker {
 
 export interface JobWorkerOptions {
   logDestination?: DestinationStream;
+  /**
+   * For tests: catch up on missed weekly, monthly and nightly runs, as only a deployed copy does,
+   * with this clock and this long after the start.
+   */
+  catchUp?: { now: () => Date; afterMs: number };
 }
 
 export async function startJobWorker(
@@ -953,6 +968,29 @@ export async function startJobWorker(
         logger,
       })
     : null;
+  // The same times as the four schedules above. Each keeps a mark when a period is done, and what was
+  // missed while no worker ran is queued now (catch-up.ts).
+  const periodClock = options.catchUp?.now ?? (() => new Date());
+  const periodJobs: PeriodJob[] = [
+    { job: WEEKLY_REPORTS_JOB, every: 'week', hour: 7 },
+    { job: MONTHLY_MOMENTS_JOB, every: 'month', hour: 7 },
+    { job: ANALYTICS_DAILY_JOB, every: 'night', hour: 1 },
+    ...(collectRecon
+      ? [{ job: COLLECT_RECON_JOB, every: 'night' as const, hour: 2 }]
+      : []),
+  ];
+  const catchUp =
+    options.catchUp || config.NODE_ENV === 'production'
+      ? catchUpMissedRuns({
+          queue,
+          marks: markers,
+          prefix: config.QUEUE_PREFIX,
+          jobs: periodJobs,
+          now: periodClock,
+          afterMs: options.catchUp?.afterMs,
+          logger,
+        })
+      : null;
   // Per-provider balances (spec §7, P12): the daily split check, always scheduled. With no
   // withdraw-only provider nobody is split, but money at a provider no longer connected is still
   // flagged once a day.
@@ -1006,6 +1044,50 @@ export async function startJobWorker(
       PROCESSED_TTL_SECONDS,
       'NX',
     )) === 'OK';
+
+  /**
+   * One run of a weekly, monthly or nightly job: never two at once, and marked as done for its
+   * period. A run that skipped a page is not marked, so the next start tries that page again.
+   */
+  const runForPeriod = async <T>(
+    job: Job,
+    now: Date,
+    work: (skipPage: (error: unknown) => void) => Promise<T>,
+  ): Promise<{ ran: true; value: T } | { ran: false }> => {
+    const periodJob = periodJobs.find((one) => one.job === job.name);
+    const latest = periodJob && latestRun(periodJob, now);
+    const done =
+      latest && doneKey(config.QUEUE_PREFIX, latest.job, latest.period);
+    // Done since it was queued, by the schedule or by another worker.
+    if (isCatchUp(job.id) && done && (await markers.exists(done)) === 1)
+      return { ran: false };
+    let skipped = 0;
+    const result = await runUnlessRunning(
+      markers,
+      {
+        key: `${config.QUEUE_PREFIX}:lock:${job.name}`,
+        ttlMs: PERIOD_LOCK_TTL_MS,
+        keepForMs: PERIOD_LOCK_KEEP_MS,
+      },
+      () =>
+        work((error) => {
+          skipped += 1;
+          logger.warn({
+            event: 'job.page_skipped',
+            job_name: job.name,
+            error: error instanceof Error ? error.name : 'unknown',
+            ...databaseFailureFields(error),
+          });
+          reporter.capture(error, { job: job.name });
+        }),
+    );
+    if (result.ran && skipped === 0 && done)
+      // A mark that isn't kept costs one more run, which makes nothing twice.
+      await markers
+        .set(done, '1', 'EX', DONE_TTL_SECONDS)
+        .catch(() => undefined);
+    return result;
+  };
 
   // Announcements go through their own provider (Brevo), never the ones that send sign-in codes
   // (owner, 14 Nov 2026).
@@ -1226,58 +1308,75 @@ export async function startJobWorker(
             return 'reconciled';
           }
           if (job.name === WEEKLY_REPORTS_JOB) {
-            const isoWeek = previousIsoWeek(new Date());
-            // Moments first, so the report can show "best week so far".
-            await evaluatePeriodMoments(database.db, {
-              period: 'week',
-              periodKey: isoWeek,
-              now: new Date(),
-              budgetPerMonthMinor: config.REWARD_CASH_BUDGET_MINOR_PER_MONTH,
-              sealing,
+            const now = periodClock();
+            const isoWeek = previousIsoWeek(now);
+            const result = await runForPeriod(job, now, async (skipPage) => {
+              // Moments first, so the report can show "best week so far".
+              await evaluatePeriodMoments(database.db, {
+                period: 'week',
+                periodKey: isoWeek,
+                now,
+                budgetPerMonthMinor: config.REWARD_CASH_BUDGET_MINOR_PER_MONTH,
+                sealing,
+                onPageFailure: skipPage,
+              });
+              const { created, profileIds } = await runWeeklyReports(
+                database.db,
+                { sealing, isoWeek, onPageFailure: skipPage },
+              );
+              logger.info({
+                event: 'reports.weekly.completed',
+                iso_week: isoWeek,
+                created,
+              });
+              // Each report and its notification committed on its own; ids go to Redis, not the log.
+              void publishLive(
+                jobSignalsFor(WEEKLY_REPORTS_JOB, 'reported', { profileIds }),
+              );
+              // TipMe Giving (Task 15): Giving Pro organisations' weekly summaries, on this same run.
+              await handleGivingWeekly({
+                db: database.db,
+                sealing,
+                now: () => now,
+                givingOn: await featureOn(database.db, 'giving'),
+                log: (entry) => logger.info({ ...entry, ...fields }),
+                onFailure: skipPage,
+              });
             });
-            const { created, profileIds } = await runWeeklyReports(
-              database.db,
-              { sealing, isoWeek },
-            );
-            logger.info({
-              event: 'reports.weekly.completed',
-              iso_week: isoWeek,
-              created,
-            });
-            // Each report and its notification committed on its own; ids go to Redis, not the log.
-            void publishLive(
-              jobSignalsFor(WEEKLY_REPORTS_JOB, 'reported', { profileIds }),
-            );
-            // TipMe Giving (Task 15): Giving Pro organisations' weekly summaries, on this same run.
-            await handleGivingWeekly({
-              db: database.db,
-              sealing,
-              now: () => new Date(),
-              givingOn: await featureOn(database.db, 'giving'),
-              log: (entry) => logger.info({ ...entry, ...fields }),
-            });
+            if (!result.ran) {
+              processed.add(1, { outcome: 'reports_skipped' });
+              return 'skipped';
+            }
             processed.add(1, { outcome: 'reported' });
             return 'reported';
           }
           if (job.name === MONTHLY_MOMENTS_JOB) {
-            const now = new Date();
-            const { created } = await evaluatePeriodMoments(database.db, {
-              period: 'month',
-              periodKey: previousMonth(now),
-              now,
-              budgetPerMonthMinor: config.REWARD_CASH_BUDGET_MINOR_PER_MONTH,
-              sealing,
+            const now = periodClock();
+            const result = await runForPeriod(job, now, async (skipPage) => {
+              const { created } = await evaluatePeriodMoments(database.db, {
+                period: 'month',
+                periodKey: previousMonth(now),
+                now,
+                budgetPerMonthMinor: config.REWARD_CASH_BUDGET_MINOR_PER_MONTH,
+                sealing,
+                onPageFailure: skipPage,
+              });
+              logger.info({ event: 'moments.monthly.completed', created });
+              // After the moments, so the month is whole: Pro pages' recaps (and their emails).
+              const recaps = await runMonthlyRecaps(database.db, {
+                sealing,
+                month: previousMonth(now),
+                onPageFailure: skipPage,
+              });
+              logger.info({
+                event: 'recaps.monthly.completed',
+                created: recaps.created,
+              });
             });
-            logger.info({ event: 'moments.monthly.completed', created });
-            // After the moments, so the month is whole: Pro pages' recaps (and their emails).
-            const recaps = await runMonthlyRecaps(database.db, {
-              sealing,
-              month: previousMonth(now),
-            });
-            logger.info({
-              event: 'recaps.monthly.completed',
-              created: recaps.created,
-            });
+            if (!result.ran) {
+              processed.add(1, { outcome: 'recaps_skipped' });
+              return 'skipped';
+            }
             processed.add(1, { outcome: 'celebrated' });
             return 'celebrated';
           }
@@ -1431,56 +1530,62 @@ export async function startJobWorker(
             return 'swept';
           }
           if (job.name === ANALYTICS_DAILY_JOB) {
-            const now = new Date();
-            for (const date of lagosDaysBefore(now, 3))
-              await rollupAnalytics(database.db, { date });
-            const purged = await purgeAnalytics(database.db, {
-              before: new Date(now.getTime() - ANALYTICS_RETENTION_MS),
+            const now = periodClock();
+            const result = await runForPeriod(job, now, async () => {
+              for (const date of lagosDaysBefore(now, 3))
+                await rollupAnalytics(database.db, { date });
+              const purged = await purgeAnalytics(database.db, {
+                before: new Date(now.getTime() - ANALYTICS_RETENTION_MS),
+              });
+              // Page reports are kept 180 days (PR-013), purged on the same daily run.
+              const reportsPurged = await purgeProfileReports(database.db, {
+                now,
+              });
+              // Unshared receipt emails past 180 days (Giving §8). No switch read: expired personal
+              // data goes even while `giving` is off.
+              await handleGivingRetention({
+                db: database.db,
+                now: () => now,
+                log: (entry) => logger.info(entry),
+              });
+              // Referral links (spec §10): device marks past 30 days go first, with no switch read:
+              // expired data goes while `referrals` is off. Stages then move whatever the switch;
+              // only the notices follow it.
+              const marksPurged = await purgeExpiredDeviceMarks(database.db, {
+                now,
+              });
+              const referralsOn = await featureOn(database.db, 'referrals');
+              const referrals = await advanceReferralStages(database.db, {
+                now,
+                notices: referralsOn,
+              });
+              // Welcomes for BRMs nobody has told yet, then the daily referral summaries.
+              await handleReferralNotices({
+                db: database.db,
+                sealing,
+                now: () => now,
+                referralsOn,
+                log: (entry) => logger.info(entry),
+              });
+              // Old notes and records (27 Dec 2026), last: each half only while its own switch is on.
+              await handleRecordRetention({
+                db: database.db,
+                now: () => now,
+                switchOn: (key) => featureOn(database.db, key),
+                log: (entry) => logger.info(entry),
+              });
+              logger.info({
+                event: 'analytics.daily.completed',
+                purged,
+                reportsPurged,
+                referralMarksPurged: marksPurged.deleted,
+                referrals,
+              });
             });
-            // Page reports are kept 180 days (PR-013), purged on the same daily run.
-            const reportsPurged = await purgeProfileReports(database.db, {
-              now,
-            });
-            // Unshared receipt emails past 180 days (Giving §8). No switch read: expired personal
-            // data goes even while `giving` is off.
-            await handleGivingRetention({
-              db: database.db,
-              now: () => now,
-              log: (entry) => logger.info(entry),
-            });
-            // Referral links (spec §10): device marks past 30 days go first, with no switch read:
-            // expired data goes while `referrals` is off. Stages then move whatever the switch;
-            // only the notices follow it.
-            const marksPurged = await purgeExpiredDeviceMarks(database.db, {
-              now,
-            });
-            const referralsOn = await featureOn(database.db, 'referrals');
-            const referrals = await advanceReferralStages(database.db, {
-              now,
-              notices: referralsOn,
-            });
-            // Welcomes for BRMs nobody has told yet, then the daily referral summaries.
-            await handleReferralNotices({
-              db: database.db,
-              sealing,
-              now: () => now,
-              referralsOn,
-              log: (entry) => logger.info(entry),
-            });
-            // Old notes and records (27 Dec 2026), last: each half only while its own switch is on.
-            await handleRecordRetention({
-              db: database.db,
-              now: () => now,
-              switchOn: (key) => featureOn(database.db, key),
-              log: (entry) => logger.info(entry),
-            });
-            logger.info({
-              event: 'analytics.daily.completed',
-              purged,
-              reportsPurged,
-              referralMarksPurged: marksPurged.deleted,
-              referrals,
-            });
+            if (!result.ran) {
+              processed.add(1, { outcome: 'rollup_skipped' });
+              return 'skipped';
+            }
             processed.add(1, { outcome: 'rolled_up' });
             return 'rolled_up';
           }
@@ -1681,18 +1786,12 @@ export async function startJobWorker(
           }
           if (job.name === COLLECT_RECON_JOB) {
             if (!collectRecon) return 'skipped';
-            const result = await runUnlessRunning(
-              markers,
-              {
-                key: `${config.QUEUE_PREFIX}:lock:${COLLECT_RECON_JOB}`,
-                ttlMs: COLLECT_RECON_LOCK_TTL_MS,
-              },
-              () =>
-                handleCollectRecon({
-                  db: database.db,
-                  provider: collectRecon,
-                  log: (entry) => logger.info({ ...entry, ...fields }),
-                }),
+            const result = await runForPeriod(job, periodClock(), () =>
+              handleCollectRecon({
+                db: database.db,
+                provider: collectRecon,
+                log: (entry) => logger.info({ ...entry, ...fields }),
+              }),
             );
             if (!result.ran) {
               processed.add(1, { outcome: 'collect_recon_skipped' });
@@ -2037,6 +2136,7 @@ export async function startJobWorker(
       await feeWaiversSchedule.stop();
       await developerWebhooksSchedule.stop();
       await collectReconSchedule?.stop();
+      catchUp?.stop();
       await rehearsalSchedule?.stop();
       await approvalsSchedule.stop();
       await issueAlertsSchedule.stop();

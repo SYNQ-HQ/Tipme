@@ -10,6 +10,7 @@ import { earningsPeriod } from './earnings.js';
 import { guarded } from './errors.js';
 import { newId } from './ids.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
+import { pageByPage, type OnPageFailure } from './page-by-page.js';
 
 // Monthly recap (Pro; ProAdditions §5, approved 5 Nov 2026), built on the earnings analytics.
 
@@ -91,11 +92,16 @@ export function buildMonthlyRecap(
 
 /**
  * Makes last month's recap for every Pro page tipped in it, once each however often this runs,
- * and, for a verified email with report emails on, queues the "recap ready" email.
+ * and, for a verified email with report emails on, queues the "recap ready" email. A page that
+ * fails is skipped, and gets its recap when the month runs again.
  */
 export function runMonthlyRecaps(
   db: Database,
-  input: { sealing: MailSealing; month: string },
+  input: {
+    sealing: MailSealing;
+    month: string;
+    onPageFailure?: OnPageFailure;
+  },
 ): Promise<{ created: number; profileIds: string[] }> {
   if (!RECAP_MONTH_PATTERN.test(input.month))
     return Promise.reject(new RangeError('month must be YYYY-MM'));
@@ -108,40 +114,44 @@ export function runMonthlyRecaps(
          AND (t.completed_at AT TIME ZONE ${ZONE})::date BETWEEN ${from}::date AND ${to}::date`);
     let created = 0;
     const profileIds: string[] = [];
-    for (const { profile_id: profileId } of pages.rows) {
-      const data = await buildMonthlyRecap(db, profileId, input.month);
-      const made = await db.transaction(async (tx) => {
-        const inserted = await tx
-          .insert(monthlyRecaps)
-          .values({ id: newId(), profileId, month: input.month, data })
-          .onConflictDoNothing()
-          .returning({ id: monthlyRecaps.id });
-        if (!inserted[0]) return false;
-        const [owner] = await tx
-          .select({
-            userId: profiles.userId,
-            email: users.email,
-            verified: users.emailVerifiedAt,
-            wants: profiles.notifyWeeklyReports,
-          })
-          .from(profiles)
-          .leftJoin(users, eq(users.id, profiles.userId))
-          .where(eq(profiles.id, profileId));
-        if (owner?.userId && owner.wants && owner.email && owner.verified)
-          await enqueueMail(tx, input.sealing, {
-            type: 'monthly_recap',
-            to: owner.email,
-            userId: owner.userId,
-            data: { month: input.month, tipCount: data.tipCount },
-            dedupeKey: `monthly_recap.${profileId}.${input.month}`,
-          });
-        return true;
-      });
-      if (made) {
-        created += 1;
-        profileIds.push(profileId);
-      }
-    }
+    await pageByPage(
+      pages.rows,
+      async ({ profile_id: profileId }) => {
+        const data = await buildMonthlyRecap(db, profileId, input.month);
+        const made = await db.transaction(async (tx) => {
+          const inserted = await tx
+            .insert(monthlyRecaps)
+            .values({ id: newId(), profileId, month: input.month, data })
+            .onConflictDoNothing()
+            .returning({ id: monthlyRecaps.id });
+          if (!inserted[0]) return false;
+          const [owner] = await tx
+            .select({
+              userId: profiles.userId,
+              email: users.email,
+              verified: users.emailVerifiedAt,
+              wants: profiles.notifyWeeklyReports,
+            })
+            .from(profiles)
+            .leftJoin(users, eq(users.id, profiles.userId))
+            .where(eq(profiles.id, profileId));
+          if (owner?.userId && owner.wants && owner.email && owner.verified)
+            await enqueueMail(tx, input.sealing, {
+              type: 'monthly_recap',
+              to: owner.email,
+              userId: owner.userId,
+              data: { month: input.month, tipCount: data.tipCount },
+              dedupeKey: `monthly_recap.${profileId}.${input.month}`,
+            });
+          return true;
+        });
+        if (made) {
+          created += 1;
+          profileIds.push(profileId);
+        }
+      },
+      input.onPageFailure,
+    );
     return { created, profileIds };
   });
 }
