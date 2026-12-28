@@ -1,5 +1,8 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import type { OpsDollarTips, OpsDollarTipsRow } from '../../packages/contracts/src';
+import type {
+  OpsDollarTips,
+  OpsDollarTipsRow,
+} from '../../packages/contracts/src';
 import { expectAccessible, fitsViewport } from './helpers';
 import { enrolOwner } from './ops-helpers';
 
