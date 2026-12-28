@@ -11,6 +11,7 @@ import {
   MAX_SHARDS,
   NORMAL_ENTRIES,
   RELEASE_DEV_SKIP_NOTE,
+  NOT_ASKED_NOTE,
   RELEASE_SKIP_NOTE,
   SUITE_BUDGET,
   TRAIN_BUDGET,
@@ -283,6 +284,18 @@ test('a release PR into main plans 0 entries with a clear summary; a PR into dev
   }
 });
 
+test('it runs only when asked: without the label a pull request plans 0 entries and says how to ask', () => {
+  const specs = [spec('ops-collect')];
+  const quiet = cliPlan(specs, { BASE_REF: 'dev', BURN_IN: 'false' });
+  assert.equal(
+    quiet.out,
+    'count=0\nshards=[]\nsuite_shards=0\nalone_shards=0\n',
+  );
+  assert.ok(quiet.summary.includes(NOT_ASKED_NOTE), quiet.summary);
+  const asked = cliPlan(specs, { BASE_REF: 'dev', BURN_IN: 'true' });
+  assert.match(asked.out, /^count=1\n/);
+});
+
 /** "[project] › file:line:col › titles" lines of a listing, with the plan line from stderr. */
 async function list(args, env = {}) {
   const clean = { ...process.env, ...env };
@@ -454,7 +467,7 @@ test('CI keeps one e2e-burn-in result that fails when any entry did', () => {
 test('CI passes the base ref to the plan, and e2e-burn-in passes with 0 shards', () => {
   assert.match(
     job('e2e-burn-in-plan'),
-    /BASE_REF: \$\{\{ github\.base_ref \}\}\n\s+run: node scripts\/ci-burn-in\.mjs plan/,
+    /BASE_REF: \$\{\{ github\.base_ref \}\}\n\s+BURN_IN: [^\n]+\n\s+run: node scripts\/ci-burn-in\.mjs plan/,
   );
   // 0 shards (skipped or no spec): the aggregate exits 0 before looking at the shard result.
   assert.match(job('e2e-burn-in'), /if \[ "\$COUNT" = 0 \]; then exit 0; fi/);

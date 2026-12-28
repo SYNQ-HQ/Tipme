@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   candidateHeads,
   commitTree,
+  recordOf,
   testedTree,
   TESTED_CONTEXT,
 } from './ci-reuse.mjs';
@@ -64,6 +65,29 @@ test('only the newest status for the context counts (the API lists newest first)
       status('success', `tree ${TREE}`),
     ]),
     true,
+  );
+});
+
+test('a run without every browser test is good enough for dev, never for main', () => {
+  const core = [status('success', recordOf(TREE, false))];
+  const all = [status('success', recordOf(TREE, true))];
+  assert.equal(testedTree(TREE, core, true), false, 'main, core run');
+  assert.equal(testedTree(TREE, core), false, 'unless told otherwise');
+  assert.equal(testedTree(TREE, core, false), true, 'dev, core run');
+  assert.equal(testedTree(TREE, all, true), true, 'main, full run');
+  assert.equal(testedTree(TREE, all, false), true, 'dev, full run');
+  // A later core run on the same commit is the newest word on it.
+  assert.equal(testedTree(TREE, [...core, ...all], true), false);
+  // Only dev takes less, and what a run records comes from what it ran.
+  const script = readFileSync('scripts/ci-reuse.mjs', 'utf8');
+  assert.match(
+    script,
+    /const full = process\.env\.GITHUB_REF !== 'refs\/heads\/dev';/,
+  );
+  assert.match(script, /const full = process\.env\.FULL === 'true';/);
+  assert.match(
+    jobBody('record-tested-tree'),
+    /FULL: \$\{\{ needs\.changes\.outputs\.full \}\}/,
   );
 });
 
@@ -180,7 +204,10 @@ const BURN_IN_PARTS = ['e2e-burn-in-plan', 'e2e-burn-in-shard'];
 test('record-tested-tree needs every test job, and each one must have passed', () => {
   const needs = jobNeeds('record-tested-tree');
   const expected = jobNames.filter(
-    (j) => j !== 'record-tested-tree' && !BURN_IN_PARTS.includes(j),
+    (j) =>
+      j !== 'record-tested-tree' &&
+      j !== 'all-checks' &&
+      !BURN_IN_PARTS.includes(j),
   );
   assert.deepEqual([...needs].sort(), [...expected].sort());
   const condition = jobIf('record-tested-tree');
@@ -223,6 +250,21 @@ test('no tree is recorded when any needed job failed, was cancelled or was skipp
       run.results[job] = result;
       assert.equal(records(run), false, `${job} ${result}`);
     }
+});
+
+test('the load test may be left out only of a run that is not a full one', () => {
+  for (const [full, expected] of [
+    ['false', true],
+    ['true', false],
+    ['', false],
+  ]) {
+    const run = greenRun();
+    run.outputs.changes.full = full;
+    run.results.load = 'skipped';
+    assert.equal(records(run), expected, `full: ${full}`);
+    run.results.load = 'failure';
+    assert.equal(records(run), false, `full: ${full}, failed`);
+  }
 });
 
 test('no tree is recorded for a cancelled run, a documentation-only run or a push', () => {
