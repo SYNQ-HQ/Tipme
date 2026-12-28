@@ -117,6 +117,8 @@ export class GivingWithdrawController {
               inReview,
               // A person's You collect limits only (G1); never sent for this account.
               limitRoomMinor: null,
+              // A business's only; never set for an organisation.
+              dailyLimit: undefined,
               withdrawableMinor: quote.withdrawableMinor.toString(),
               ledgerMinor: quote.ledgerMinor.toString(),
               providerMinor: quote.providerMinor.toString(),

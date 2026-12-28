@@ -1315,6 +1315,19 @@ const wired = {
         )[0].referrer_user_id === toUser,
     };
   },
+  'business.daily_limit': async () => {
+    const { businessId } = await seedBusiness(database);
+    return {
+      payload: { businessId, dailyLimitMinor: '500000000' },
+      happened: async () =>
+        (
+          await q(
+            `SELECT daily_withdrawal_limit_minor::text AS own FROM businesses WHERE id = $1`,
+            [businessId],
+          )
+        )[0].own === '500000000',
+    };
+  },
   'business.owner_remove': async () => {
     const { businessId } = await seedBusiness(database);
     const second = await seedManager(database, {

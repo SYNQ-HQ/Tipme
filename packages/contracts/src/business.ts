@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { opsReasonSchema } from './ops.js';
 import type { PublicProfile } from './profiles.js';
 import { cleanThanksLine, hasLink } from './thanks.js';
 
@@ -801,6 +802,14 @@ export interface OpsBusinessDetail extends OpsBusinessRow {
   usage: BusinessUsage;
   /** When the last month paid for ends (its grace comes after); null with none covering now or later. */
   paidUntil: string | null;
+  /** What it can withdraw in a Lagos day (28 Dec 2026), in kobo: its own limit, or the usual one. */
+  withdrawalLimit: {
+    dailyMinor: string;
+    usualMinor: string;
+    /** The most staff can raise it to. */
+    mostMinor: string;
+    own: boolean;
+  };
   /** Whether the owners uploaded a logo; staff read it through their own route, whatever the status. */
   hasLogo?: boolean;
 }
@@ -815,6 +824,21 @@ export const opsBusinessListQuerySchema = z
   })
   .strict();
 export type OpsBusinessListQuery = z.infer<typeof opsBusinessListQuerySchema>;
+/**
+ * `POST /v1/ops/businesses/:id/daily-limit`: a higher daily limit for one business in kobo, or null
+ * for everyone's, with a reason. The bounds are the server's, in the serious action.
+ */
+export const opsBusinessDailyLimitSchema = opsReasonSchema
+  .extend({
+    dailyLimitMinor: z
+      .string()
+      .regex(/^[1-9][0-9]{0,11}$/)
+      .nullable(),
+  })
+  .strict();
+export type OpsBusinessDailyLimitRequest = z.infer<
+  typeof opsBusinessDailyLimitSchema
+>;
 /** PR B2: what a `private.view` reveal with a reason shows. Managers without an email say so. */
 export interface OpsBusinessContact {
   contactName: string;

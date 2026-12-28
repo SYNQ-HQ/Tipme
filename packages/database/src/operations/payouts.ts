@@ -88,6 +88,7 @@ import {
 } from './owner.js';
 import { recordGivingAudit } from './giving-audit.js';
 import { businessBankBlock, type BusinessBankBlock } from './business-bank.js';
+import { businessWithdrawalRoom } from './business-daily-limit.js';
 import {
   mayWithdrawUnderLock,
   organisationBalanceIn,
@@ -1169,6 +1170,8 @@ export type WithdrawalQuoteResult =
        * Null with no such limit. Never set for a business or an organisation.
        */
       limitRoomMinor?: bigint | null;
+      /** A business: its daily limit and what is left of it; `withdrawableMinor` is within it. */
+      dailyLimit?: { limitMinor: bigint; leftMinor: bigint };
     }
   | { state: 'setup_needed'; requirementsDue: string[]; onboardingUrl?: string }
   | { state: 'no_destination' }
@@ -2182,9 +2185,11 @@ async function quoteFor(
   const feePaidBy = payers[parts.indexOf(carrier)] ?? 'user';
   // You collect (Task 12, spec §8): a collect recipient's new-account limits lower what the quote
   // offers, as the request would refuse more. An organisation's own limits always do (§7, call
-  // S10). Nothing for a direct recipient or a business.
+  // S10), and so does a business's daily limit (28 Dec 2026). Nothing for a direct recipient.
   let ordinalToday = 1;
   let room: Awaited<ReturnType<typeof collectWithdrawalRoom>> | null = null;
+  let dailyLimit: Awaited<ReturnType<typeof businessWithdrawalRoom>> | null =
+    null;
   switch (ownerKind(owner)) {
     case 'person':
       ordinalToday =
@@ -2201,6 +2206,9 @@ async function quoteFor(
       );
       break;
     case 'business':
+      dailyLimit = await guarded(() =>
+        businessWithdrawalRoom(db, ownerId(owner), now),
+      );
       break;
   }
   const withdrawable = parts.reduce((sum, part) => sum + part.takeMinor, 0n);
@@ -2212,7 +2220,10 @@ async function quoteFor(
     state: 'ready',
     withdrawableMinor: room
       ? notNegative(withinCollectLimits(withdrawable, room))
-      : withdrawable,
+      : dailyLimit
+        ? lower(withdrawable, dailyLimit.leftMinor)
+        : withdrawable,
+    ...(dailyLimit ? { dailyLimit } : {}),
     ...(ownerKind(owner) === 'person'
       ? { limitRoomMinor: room ? limitRoomOf(room) : null }
       : {}),
@@ -2765,7 +2776,8 @@ async function requestFor(
       // You collect (Task 12, spec §8): a collect recipient's first withdrawal is capped, and their
       // Lagos day limited until ID checks exist, on the request's total. An organisation's own
       // limits (§7, call S10) are held the same way. Under the owner lock, so two at once can't
-      // both use the same room. A direct recipient and a business have no such limits.
+      // both use the same room, as a business's daily limit is (28 Dec 2026). A direct recipient
+      // has none.
       switch (kind) {
         case 'person':
           if (collecting)
@@ -2780,8 +2792,15 @@ async function requestFor(
             await organisationWithdrawalRoom(tx, ownerId(owner), now),
           );
           break;
-        case 'business':
+        case 'business': {
+          const room = await businessWithdrawalRoom(tx, ownerId(owner), now);
+          if (input.amountMinor > room.leftMinor)
+            throw new OperationError(
+              'BUSINESS_DAILY_LIMIT',
+              String(room.limitMinor),
+            );
           break;
+        }
       }
       // The smallest tip is the smallest withdrawal (owner, 14 Nov 2026), for a person and a
       // business alike, except to take all that can be taken: nobody is left with money they

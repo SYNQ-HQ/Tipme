@@ -206,7 +206,7 @@ export function TipRefund({ tipId }: { tipId: string }) {
           field="Why is this tip being refunded?"
           submit="Ask for the refund"
           hint="Recorded in the audit log with your name and the time. A second person approves before anything is refunded."
-          onSubmit={ask}
+          onSubmit={(reason) => ask(reason)}
         />
       ) : (
         <Slip dense tone="neutral" title="Can’t be refunded">
