@@ -310,6 +310,24 @@ What can't be deleted: the ledger, the status history and partner events nobody 
 Not covered: a business's or an organisation's own bank, and gifts (Giving has its own periods in the privacy register).
 The log lines are `retention.closed_notes` and `retention.expired_records`, with counts only.
 
+#### Invites to get a tip (28 Dec 2026)
+
+`tip_invites` (not money, off by default, no variable) lets anyone make a link that asks one person who isn't on TipMe to
+make a page. No money is taken, held or promised: once the page is open, the supporter tips from it as today. Turning it
+on takes a second person; turning it off takes one.
+
+- **On:** `/invite` (make one, and see your own) and `/i/<code>` (the person opening it) work. The way in shows at an
+  address nobody has and on a paid tip's receipt, both only with `public_redesign` on as well.
+- **Off:** the way in is gone, `/v1/tip-invites` answers 404, and both pages say "Invites are closed right now". Nothing
+  is deleted: invites work again if it goes back on before their 14 days end. Nobody is told a page is ready while it is
+  off; the next sweep after it goes on tells those still inside their 14 days.
+- **Limits, set in the code** (`TIP_INVITE_*`, `packages/database/src/operations/tip-invites.ts`): 14 days, 10 waiting per
+  supporter.
+- **Emails left by people without an account** are sealed, used once and deleted. The worker's `tip_invites.sweep`, every
+  15 minutes, deletes those of invites that ended, whatever this switch says, and clears the address, words and masked
+  address of the sent email. Its log line `tip_invites.swept` holds counts only.
+- **"I don't know this person"** closes the invite and opens one `invite_reported` issue (issues-inbox.md).
+
 #### Withdrawal PIN (24 Dec 2026)
 
 `withdrawal_pin` (money, off by default, no variable) makes a person enter a 4-digit PIN on each withdrawal of
