@@ -23,3 +23,7 @@ da348d4d61d0931d518d5dce2db33717b82bd1fa:packages/payments/test/bachs-disputes.t
 bbca3a4f802551bf80413deb6834d28e43fa5806:apps/docs/content/docs/guides/api-keys.mdx:curl-auth-header:30
 bbca3a4f802551bf80413deb6834d28e43fa5806:apps/docs/content/docs/quick-start.mdx:curl-auth-header:51
 bbca3a4f802551bf80413deb6834d28e43fa5806:apps/docs/content/docs/quick-start.mdx:curl-auth-header:58
+# False positives on feat/mobile-app: the names of made-up celebrations (milestone.10.<made-up id>,
+# note.2026-W52.<made-up id>) in the phone app's demo data.
+5de756092e19ec7900fd8bd9ce61d284de481360:apps/mobile/src/demo/data/me.json:generic-api-key:745
+5de756092e19ec7900fd8bd9ce61d284de481360:apps/mobile/src/demo/data/me.json:generic-api-key:761
