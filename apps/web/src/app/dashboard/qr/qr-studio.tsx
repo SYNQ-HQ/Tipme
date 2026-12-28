@@ -13,7 +13,8 @@ export function QrStudio() {
   const {
     id,
     label,
-    designs,
+    listed,
+    waiting,
     designsFailed,
     brokenThumbs,
     setBrokenThumbs,
@@ -165,50 +166,50 @@ export function QrStudio() {
             ))}
           </fieldset>
           {/* Three lists, one radio group: arrow keys move through every design. */}
-          {designs &&
-            groupDesigns(designs).map((group) => (
-              <fieldset key={group.id} className="qr-styles qr-designs">
-                <legend>{group.legend}</legend>
-                {group.items.map((option) => (
-                  <label
-                    key={option.id}
-                    className="qr-style qr-style--design"
-                    htmlFor={`${id}-${option.id}`}
-                  >
-                    <input
-                      id={`${id}-${option.id}`}
-                      type="radio"
-                      name={`${id}-style`}
-                      value={option.id}
-                      checked={viewing === option.id}
-                      onChange={() => pick(option.id)}
+          {groupDesigns(listed).map((group) => (
+            <fieldset key={group.id} className="qr-styles qr-designs">
+              <legend>{group.legend}</legend>
+              {group.items.map((option) => (
+                <label
+                  key={option.id}
+                  className="qr-style qr-style--design"
+                  htmlFor={`${id}-${option.id}`}
+                >
+                  <input
+                    id={`${id}-${option.id}`}
+                    type="radio"
+                    name={`${id}-style`}
+                    value={option.id}
+                    checked={viewing === option.id}
+                    disabled={waiting}
+                    onChange={() => pick(option.id)}
+                  />
+                  {waiting || brokenThumbs.has(option.id) ? (
+                    <span className="qr-style__thumb" aria-hidden="true" />
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element -- a private image from the API
+                    <img
+                      className="qr-style__thumb"
+                      src={artSrc(option.thumb)}
+                      alt=""
+                      loading="lazy"
+                      width={40}
+                      height={40}
+                      onError={() =>
+                        setBrokenThumbs((now) => new Set(now).add(option.id))
+                      }
                     />
-                    {brokenThumbs.has(option.id) ? (
-                      <span className="qr-style__thumb" aria-hidden="true" />
-                    ) : (
-                      // eslint-disable-next-line @next/next/no-img-element -- a private image from the API
-                      <img
-                        className="qr-style__thumb"
-                        src={artSrc(option.thumb)}
-                        alt=""
-                        loading="lazy"
-                        width={40}
-                        height={40}
-                        onError={() =>
-                          setBrokenThumbs((now) => new Set(now).add(option.id))
-                        }
-                      />
+                  )}
+                  <span>
+                    {option.name}
+                    {option.locked && (
+                      <small className="qr-style__premium">Pro design</small>
                     )}
-                    <span>
-                      {option.name}
-                      {option.locked && (
-                        <small className="qr-style__premium">Pro design</small>
-                      )}
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-            ))}
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          ))}
           {designsFailed && (
             <p role="alert" className="tm-hint">
               The Pro designs couldn’t be loaded, so only your free styles are
