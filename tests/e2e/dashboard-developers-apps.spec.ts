@@ -80,9 +80,11 @@ test.describe('developers → apps', () => {
       nav(page).getByRole('link', { name: 'API keys' }),
     ).toBeVisible();
     await expect(nav(page).getByRole('link', { name: 'Apps' })).toHaveCount(0);
+    await expect(page.getByText('Coming later')).toBeVisible();
     api.overview = overview({}, true, true);
     await page.reload();
     await expect(nav(page).getByRole('link', { name: 'Apps' })).toBeVisible();
+    await expect(page.getByText('Coming later')).toHaveCount(0);
     const names = await nav(page).getByRole('link').allTextContents();
     expect(names.indexOf('Apps')).toBe(names.indexOf('Button & links') - 1);
   });
