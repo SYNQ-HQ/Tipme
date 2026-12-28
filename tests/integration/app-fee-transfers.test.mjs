@@ -1290,6 +1290,30 @@ test('N-3 (round 5): money landing on a deleted app stays visible and withdrawab
   assert.equal(await ops.findOwnerApp(database.db, owner, app.clientId), null);
 });
 
+test('an app withdrawal said failed after it was paid: one issue for staff, App earnings unchanged', async () => {
+  const app = await connectedApp();
+  const tip = await paidTip(app);
+  await ownerVerified();
+  await moveFee(app, tip);
+  const out = await withdraw(app, APP_NET);
+  await payoutOutcome(out.payoutId, 'paid');
+  const earnings = () =>
+    q(
+      `SELECT e.side, e.amount_minor FROM ledger_entries e
+         JOIN ledger_accounts a ON a.id = e.account_id
+        WHERE a.code = 'app_payable' ORDER BY e.id`,
+    );
+  const before = await earnings();
+  await payoutOutcome(out.payoutId, 'failed');
+  await payoutOutcome(out.payoutId, 'failed');
+  assert.deepEqual(await earnings(), before);
+  const rows = await q(
+    `SELECT id FROM issues WHERE kind = 'payout_conflict' AND subject->>'payoutId' = $1`,
+    [out.payoutId],
+  );
+  assert.equal(rows.length, 1);
+});
+
 test('closing the owner’s account waits for their apps’ money; a balance below zero doesn’t stop it', async () => {
   const app = await connectedApp();
   const owner = await userOf(TOBI);

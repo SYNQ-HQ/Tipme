@@ -1080,6 +1080,18 @@ async function recordPayoutOutcomeIn(
       });
       return finish('conflict', payout.status);
     }
+    if (to === 'FAILED' && payout.status === 'PAID') {
+      // The provider says it failed, or the bank sent it back, after TipMe booked it as paid. Staff
+      // check where the money is; one issue per payout, whoever's it is, and no balance changes.
+      await openIssue(tx, {
+        dedupeKey: `payout_conflict.failed_after_paid.${payout.id}`,
+        kind: 'payout_conflict',
+        subject: { payoutId: payout.id },
+        note: 'It says the withdrawal failed or was returned after TipMe recorded it as paid. No balance was changed: check at the provider where the money is.',
+        now: input.now ?? new Date(),
+      });
+      return finish('conflict', payout.status);
+    }
     return finish('ignored', payout.status);
   }
 

@@ -8,7 +8,7 @@ Status: pretend money. Names follow the PRD (§6.3) and will be mapped onto the 
 
 1. **Only a verified provider answer finishes a payment.** A redirect, a return address or a browser poll never marks a tip paid. The verdict comes from a signed webhook or a server-to-server status query, and is checked against the amount and currency TipMe quoted.
 2. **A transition must be allowed.** Every change goes through `canTransition` under a row lock, in the same database transaction as its ledger postings and its outbox event. Two workers cannot both finish the same tip.
-3. **A repeated or late event changes nothing.** A provider event is stored once, by its id; a second copy, or one that would move a finished attempt, is stored and ignored. Only a _success_ that arrives after a failure or expiry is flagged to staff.
+3. **A repeated or late event changes nothing.** A provider event is stored once, by its id; a second copy, or one that would move a finished attempt, is stored and ignored. Two are flagged to staff: a _success_ that arrives after a failure or expiry, and a _failure_ that arrives for a withdrawal already paid.
 4. **Money moves only with a balanced ledger entry.** The books balance per currency for every business operation; a wrong entry is reversed by a new one, never edited.
 5. **A refund or dispute must be a separate record,** not a rewritten tip. Not built yet: it needs a real provider.
 
@@ -139,7 +139,7 @@ stateDiagram-v2
 | `FAILED`     | The provider confirmed it failed                | A verified failure                                                                   | The reservation is released                           |
 | `REVERSED`   | Not used today                                  | —                                                                                    | —                                                     |
 
-The minimum withdrawal is ₦1,000 (the whole balance may always be withdrawn). A success reported after `FAILED` opens a payout-conflict issue. A failure reported after `PAID` is stored and ignored, with no issue; payout reversals are not built (threat model, M12).
+The minimum withdrawal is ₦1,000 (the whole balance may always be withdrawn). A success reported after `FAILED` opens a payout-conflict issue. A failure reported after `PAID` (a bank that sent the money back) opens one payout-conflict issue per withdrawal and changes no balance; payout reversals are not built (threat model, M12), so staff settle it with the provider.
 
 ## Provider events: what happens to each
 
