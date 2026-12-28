@@ -282,7 +282,7 @@ test('a balance over the daily limit: the owner can take the rest of today’s, 
   assert.deepEqual(state.extraNotices, [
     {
       title: 'There’s a daily limit',
-      body: 'The business can withdraw up to ₦2,000,000 a day. The rest stays safe in its balance, and you can withdraw more tomorrow.',
+      body: 'The business can withdraw up to ₦2,000,000 a day. The rest of its ₦3,500,000 stays safe, and you can withdraw more tomorrow.',
     },
   ]);
   // Part of today's used already: what is left is offered, and the limit is still the limit.

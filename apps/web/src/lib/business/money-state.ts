@@ -54,7 +54,7 @@ function dailyLimitWords(quote: WithdrawalQuoteResponse | null): string | null {
   const allOfToday = quote.withdrawableMinor === leftMinor;
   if (!allOfToday || BigInt(quote.ledgerMinor) <= BigInt(leftMinor))
     return null;
-  return `The business can withdraw up to ${formatNaira(limitMinor)} a day. The rest stays safe in its balance, and you can withdraw more tomorrow.`;
+  return `The business can withdraw up to ${formatNaira(limitMinor)} a day. The rest of its ${formatNaira(quote.ledgerMinor)} stays safe, and you can withdraw more tomorrow.`;
 }
 
 /** "28 Dec, 14:05": when withdrawals to a changed bank start, as the server says, on Lagos time. */
