@@ -16,6 +16,8 @@ export default defineConfig({
   ...base,
   testDir: '.',
   outputDir: resolve(root, 'test-results/review'),
+  // The base's own reporter is a path from the repository root too; a review run deals no shards.
+  reporter: [['list']],
   globalSetup: resolve(root, 'tests/e2e/global-setup.ts'),
   fullyParallel: false,
   workers: 1,

@@ -17,7 +17,11 @@
   min-width: 0;
   color: inherit;
   font-weight: 700;
-  font-size: clamp(46px, 14vw, 62px);
+  /* The screen less the page's edges and the button, shared between the amount's letters. */
+  font-size: min(
+    clamp(46px, 14vw, 62px),
+    calc((100vw - 92px) / (var(--dr-long, 6) * 0.5))
+  );
   letter-spacing: -0.055em;
   line-height: 1.1;
 }

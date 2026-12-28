@@ -1,9 +1,12 @@
+import type { Metadata } from 'next';
 import { PosterEarnings } from '@/components/dashboard-poster/earnings/poster-earnings';
 import { RedesignEarnings } from '@/components/dashboard-redesign/earnings';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 import { drawnPage } from '@/lib/drawn-page';
 import EarningsPage from './earnings-view';
+
+export const metadata: Metadata = { title: 'Earnings' };
 
 // The dashboard renders only after the signed-in profile loads in the browser (dashboard-shell),
 // so this segment has nothing to prerender for instant navigation.

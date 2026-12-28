@@ -1,9 +1,12 @@
+import type { Metadata } from 'next';
 import { PosterTips } from '@/components/dashboard-poster/tips/poster-tips';
 import { RedesignTips } from '@/components/dashboard-redesign/tips';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 import { drawnPage } from '@/lib/drawn-page';
 import TipsPage from './tips-view';
+
+export const metadata: Metadata = { title: 'Tips' };
 
 // The dashboard renders only after the signed-in profile loads in the browser (dashboard-shell),
 // so this segment has nothing to prerender for instant navigation.

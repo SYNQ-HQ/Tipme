@@ -1,9 +1,12 @@
+import type { Metadata } from 'next';
 import { PosterCampaigns } from '@/components/dashboard-poster/campaigns/poster-campaigns';
 import { RedesignCampaigns } from '@/components/dashboard-redesign/campaigns';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 import { drawnPage } from '@/lib/drawn-page';
 import NewCampaignPage from './new-campaign-view';
+
+export const metadata: Metadata = { title: 'New campaign' };
 
 export const instant = false;
 

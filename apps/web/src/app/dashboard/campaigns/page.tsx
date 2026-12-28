@@ -1,9 +1,12 @@
+import type { Metadata } from 'next';
 import { PosterCampaigns } from '@/components/dashboard-poster/campaigns/poster-campaigns';
 import { RedesignCampaigns } from '@/components/dashboard-redesign/campaigns';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 import { drawnPage } from '@/lib/drawn-page';
 import CampaignsPage from './campaigns-view';
+
+export const metadata: Metadata = { title: 'Campaigns' };
 
 // The dashboard renders only after the signed-in profile loads in the browser (dashboard-shell),
 // so this segment has nothing to prerender for instant navigation.

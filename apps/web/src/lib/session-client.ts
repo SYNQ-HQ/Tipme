@@ -45,13 +45,23 @@ interface ApiFetchInit {
   /** A file sent as it is (a photo upload, PR-013), with its own content type. */
   file?: Blob;
   headers?: Record<string, string>;
-  /** Gives up after this long, as a network failure; the outcome of a write is then unknown. */
+  /**
+   * Gives up after this long, as a network failure; the outcome of a write is then unknown. Without
+   * one, a read gives up after READ_LIMIT_MS and a write waits.
+   */
   timeoutMs?: number;
   /** Cancels the call (a newer keystroke replaces a check); it then ends as a network failure. */
   signal?: AbortSignal;
 }
 
 const READ_RETRY_MS = 400;
+
+/**
+ * How long a read with no time limit of its own waits for an answer (28 Dec 2026): a server that took
+ * the request and never answered left "Loading your dashboard" up for good, with no Try again. The
+ * same as a panel's (panel-read.ts). Never a write: giving up would hide whether it happened.
+ */
+const READ_LIMIT_MS = 15_000;
 
 /**
  * One quiet second try for a read the API couldn't serve for a moment: its own "temporarily
@@ -175,22 +185,29 @@ interface Sent<T> {
 }
 
 async function sendOnce<T>(path: string, init: ApiFetchInit): Promise<Sent<T>> {
+  const limit =
+    (init.method ?? 'GET') === 'GET' && !init.timeoutMs
+      ? AbortSignal.timeout(READ_LIMIT_MS)
+      : undefined;
   const abort =
-    init.timeoutMs || init.signal ? new AbortController() : undefined;
+    init.timeoutMs || init.signal || limit ? new AbortController() : undefined;
   const timer =
     abort && init.timeoutMs
       ? setTimeout(() => abort.abort(), init.timeoutMs)
       : undefined;
   // The caller's own cancel ends the call the same way as the time limit.
   const forward = () => abort?.abort();
-  if (init.signal?.aborted) forward();
-  init.signal?.addEventListener('abort', forward, { once: true });
+  for (const ends of [init.signal, limit]) {
+    if (ends?.aborted) forward();
+    ends?.addEventListener('abort', forward, { once: true });
+  }
   try {
     return await sendWith<T>(path, init, abort);
   } finally {
     // An answered call no longer needs its time limit (and must not keep a timer alive).
     clearTimeout(timer);
     init.signal?.removeEventListener('abort', forward);
+    limit?.removeEventListener('abort', forward);
   }
 }
 

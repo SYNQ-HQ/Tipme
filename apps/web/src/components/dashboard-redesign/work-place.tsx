@@ -1,6 +1,6 @@
 'use client';
 /* eslint-disable @next/next/no-img-element -- the API's own logo address, already sized */
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import type {
   MyMembership,
   MySharedTips,
@@ -8,8 +8,9 @@ import type {
   WorkNoteView,
 } from '@tipme/contracts';
 import { useAccount } from '@/components/account/account-context';
+import { RecipientContext } from '@/components/account/recipient-context';
 import { useOnline } from '@/components/use-online';
-import { API_ORIGIN, businessLogoSource } from '@/lib/avatar-source';
+import { API_ORIGIN, businessLogoSource, hasAvatar } from '@/lib/avatar-source';
 import { saveShareAmounts } from '@/lib/business/insights-api';
 import { shareDate } from '@/lib/business/shares-api';
 import {
@@ -21,6 +22,7 @@ import {
   noCodeWords,
   shareLines,
   shiftWords,
+  shownLine,
   takesTips,
 } from '@/lib/redesign-work';
 import { Problem, SetRow, Switch } from './settings-parts';
@@ -52,6 +54,7 @@ export function WorkPlace({
   reload: () => void;
 }) {
   const { roles } = useAccount();
+  const hasPhoto = hasAvatar(useContext(RecipientContext)?.profile.avatarPath);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const { memberId, business, location } = membership;
   const here = (shares ?? []).filter((view) => view.memberId === memberId);
@@ -96,7 +99,7 @@ export function WorkPlace({
           <div className="dr-panel dr-setlist">
             <SetRow
               title="How customers see you"
-              now={`${membership.shownName}, ${membership.showPhoto ? 'with your photo' : 'without your photo'}`}
+              now={shownLine(membership, hasPhoto)}
               onClick={() => setSheet('shown')}
             />
             <ShowTotal membership={membership} say={say} />

@@ -232,8 +232,9 @@ test.describe('with the switch on', () => {
     await withMixedTips(page, browser, testInfo);
     const note = page.locator('.dpt-card.dpt-note');
     await expect(note).toHaveCount(1);
-    const described = await note.getAttribute('aria-describedby');
-    const tipId = described?.replace('dpt-note-', '');
+    // Its name is what it says: the amount, the note, who from.
+    await expect(note).toHaveAccessibleName(/₦.*Thanks for the patience\./);
+    const tipId = await note.getAttribute('data-tip');
     expect(tipId).toBeTruthy();
     await sql(
       `INSERT INTO message_flags (tip_id, hidden_at) VALUES ($1, now())`,

@@ -1,9 +1,12 @@
+import type { Metadata } from 'next';
 import { PosterMonth } from '@/components/dashboard-poster/reports/poster-month';
 import { RedesignMonth } from '@/components/dashboard-redesign/month';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 import { drawnPage } from '@/lib/drawn-page';
 import MonthlyRecapPage from './recap-view';
+
+export const metadata: Metadata = { title: 'Your month' };
 
 export const instant = false;
 

@@ -20,8 +20,16 @@ import { STANDARD_TIP_AMOUNTS } from '@/lib/tip-amounts';
 // requests, drawn two ways.
 
 /** Whether the page is live, and turning it on or off. */
-export function usePageState() {
-  const { profile, setProfile } = useRecipient();
+export const usePageState = () => usePageStateOf(useRecipient());
+
+/** The same, where the page is handed in: the dashboard's own notice is outside that context. */
+export function usePageStateOf({
+  profile,
+  setProfile,
+}: {
+  profile: MyProfile;
+  setProfile: (profile: MyProfile) => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const live = profile.pageState === 'live';

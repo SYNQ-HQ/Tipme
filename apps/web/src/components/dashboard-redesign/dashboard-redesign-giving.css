@@ -5,9 +5,18 @@
  */
 
 /* ---------- the top: whose it is ---------- */
+/* A long name keeps its words whole: the buttons go under it when there is no room beside it. Only a
+   word longer than the row is ever cut. */
+.dr .dr-give .dr-place__top {
+  flex-wrap: wrap;
+}
 .dr .dr-give .dr-give__name {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: auto;
+  max-width: 100%;
+}
+.dr .dr-give .dr-give__name h1 {
+  overflow-wrap: break-word;
 }
 .dr .dr-give .dr-give__top {
   display: flex;
