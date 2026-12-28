@@ -1,8 +1,7 @@
-import { createPrivateKey } from 'node:crypto';
 import { z } from 'zod';
+import { googleAccess } from './google-access.js';
 import {
   askStore,
-  signJwt,
   StoreUnavailableError,
   type StoreReader,
   type StoreSubscription,
@@ -11,7 +10,6 @@ import {
 /** The Google Play Developer API (`purchases.subscriptionsv2`). */
 const API =
   'https://androidpublisher.googleapis.com/androidpublisher/v3/applications';
-const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
 const time = z.iso
   .datetime({ offset: true })
@@ -76,44 +74,15 @@ export function createGoogleStore(options: {
   now?: () => Date;
 }): StoreReader {
   const { packageName, productId } = options;
-  const key = createPrivateKey(options.privateKey);
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? (() => new Date());
-  let access: { token: string; until: number } | null = null;
-
-  const accessToken = async (): Promise<string> => {
-    if (access && now().getTime() < access.until) return access.token;
-    const iat = Math.floor(now().getTime() / 1000);
-    const { status, body } = await askStore('google', fetchImpl, TOKEN_URL, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-        assertion: signJwt(
-          { alg: 'RS256', typ: 'JWT' },
-          {
-            iss: options.clientEmail,
-            scope: 'https://www.googleapis.com/auth/androidpublisher',
-            aud: TOKEN_URL,
-            iat,
-            exp: iat + 3600,
-          },
-          key,
-        ),
-      }).toString(),
-    });
-    const answer = z
-      .object({ access_token: z.string().min(1), expires_in: z.number() })
-      .safeParse(body);
-    if (status !== 200 || !answer.success)
-      throw new StoreUnavailableError('google', `sign-in status ${status}`);
-    access = {
-      token: answer.data.access_token,
-      // Renewed a minute early, so it never runs out on the way.
-      until: now().getTime() + (answer.data.expires_in - 60) * 1000,
-    };
-    return access.token;
-  };
+  const accessToken = googleAccess({
+    clientEmail: options.clientEmail,
+    privateKey: options.privateKey,
+    scope: 'https://www.googleapis.com/auth/androidpublisher',
+    fetchImpl,
+    now,
+  });
 
   const ask = async (path: string, init: RequestInit = {}) =>
     askStore('google', fetchImpl, `${API}/${packageName}/purchases/${path}`, {

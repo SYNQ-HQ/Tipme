@@ -138,6 +138,8 @@ import { handlePayoutSetup } from './handlers/payout-setup.js';
 import { handleTraceProbe } from './handlers/trace-probe.js';
 import { startMailDelivery } from './mail-delivery-loop.js';
 import { mailHealthAlerter } from './handlers/mail-failover.js';
+import { startPhoneAlerts } from './phone-alerts-loop.js';
+import { phoneSenders } from './push/settings.js';
 import { startOutboxRelay } from './outbox-relay-loop.js';
 import { createWorkerLivePublisher } from './live-publisher.js';
 import {
@@ -847,6 +849,8 @@ export async function startJobWorker(
     logger,
   });
   const stores = storeReaders(config);
+  // Read at the start, so a key pasted wrongly stops the start, not the first alert.
+  const senders = phoneSenders(config);
   const proExpireSchedule = ensureSchedule({
     queue,
     id: PRO_EXPIRE_JOB,
@@ -1817,6 +1821,11 @@ export async function startJobWorker(
     fixedCache = { fixed, at: Date.now() };
     return fixed;
   };
+  const phoneAlerts = startPhoneAlerts({
+    db: database.db,
+    senders,
+    logger,
+  });
   const mailDelivery = startMailDelivery({
     ...(failoverOn
       ? {
@@ -1908,6 +1917,7 @@ export async function startJobWorker(
       stopSwitchErrors();
       await relay.stop();
       await mailDelivery.stop();
+      await phoneAlerts.stop();
       // Let in-flight jobs finish, but never wait forever: a hung close is abandoned.
       await closeWithin(
         DRAIN_TIMEOUT_MS,

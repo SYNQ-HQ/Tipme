@@ -14,6 +14,8 @@ import {
   ANNOUNCEMENT_STATUSES,
   ANNOUNCEMENT_TEMPLATES,
   OPS_PERMISSIONS,
+  PHONE_ALERT_KINDS,
+  PHONE_PLATFORMS,
   REFERRAL_BASES,
   REFERRAL_NOTIFICATION_KINDS,
   REFERRAL_FLAG_KINDS,
@@ -7712,5 +7714,72 @@ export const webhookDeliveries = pgTable(
       table.createdAt.desc(),
     ),
     index('webhook_deliveries_created').on(table.createdAt),
+  ],
+);
+
+/**
+ * Phones that asked for notifications (ADR-0020). One row a session: signing out, on the phone or from
+ * another device, ends them. The token is Apple's or Google's address for this app on that phone.
+ */
+export const phones = pgTable(
+  'phones',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    sessionId: uuid('session_id')
+      .notNull()
+      .unique('phones_session')
+      .references(() => sessions.id),
+    platform: text('platform').notNull(),
+    token: text('token').notNull().unique('phones_token'),
+    tips: boolean('tips').notNull().default(true),
+    withdrawals: boolean('withdrawals').notNull().default(true),
+    account: boolean('account').notNull().default(true),
+    // Names and amounts on the lock screen: only if the person asks for them.
+    details: boolean('details').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('phones_platform', inList('platform', PHONE_PLATFORMS)),
+    index('phones_user').on(table.userId),
+  ],
+);
+
+/**
+ * What waits to go to a phone, written with the event it tells of. One row a phone and event, so a
+ * replayed event tells nobody twice. The words are wiped once it is settled.
+ */
+export const phoneAlerts = pgTable(
+  'phone_alerts',
+  {
+    id: uuid('id').primaryKey(),
+    phoneId: uuid('phone_id')
+      .notNull()
+      .references(() => phones.id, { onDelete: 'cascade' }),
+    dedupeKey: text('dedupe_key').notNull(),
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    href: text('href').notNull(),
+    status: text('status').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', {
+      withTimezone: true,
+    }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('phone_alerts_kind', inList('kind', PHONE_ALERT_KINDS)),
+    check(
+      'phone_alerts_status',
+      sql`${table.status} IN ('pending', 'sent', 'failed')`,
+    ),
+    unique('phone_alerts_once').on(table.phoneId, table.dedupeKey),
+    index('phone_alerts_due')
+      .on(table.nextAttemptAt)
+      .where(sql`status = 'pending'`),
+    index('phone_alerts_created').on(table.createdAt),
   ],
 );

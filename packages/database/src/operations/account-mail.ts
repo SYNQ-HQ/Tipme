@@ -25,6 +25,7 @@ import { guarded } from './errors.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
 import { qualifiedApprovers } from './serious-actions.js';
 import { personOf } from './owner.js';
+import { alertPhones } from './phone-alerts.js';
 import { tellOrganisationWithdrawalOutcome } from './giving-withdraw-notices.js';
 
 type Owner = { userId: string } | { profileId: string };
@@ -338,7 +339,7 @@ export function mailForDomainEvent(
       // after the app is deleted: the money was theirs). Never split into parts.
       if (payout.oauthAppId !== null) {
         const [app] = await db
-          .select({ ownerUserId: oauthApps.ownerUserId })
+          .select({ ownerUserId: oauthApps.ownerUserId, name: oauthApps.name })
           .from(oauthApps)
           .where(eq(oauthApps.id, payout.oauthAppId));
         if (!app) return;
@@ -349,6 +350,13 @@ export function mailForDomainEvent(
           type,
           data: { amountMinor: payout.amount.toString() },
           dedupeKey: `${type}.${payoutId}`,
+        });
+        await alertPhones(db, {
+          userId: app.ownerUserId,
+          kind: 'withdrawals',
+          key: `${type}.${payoutId}`,
+          event: { kind: type, amountMinor: payout.amount, whose: app.name },
+          href: '/dashboard/developers/apps',
         });
         return;
       }
@@ -420,7 +428,7 @@ export function mailForDomainEvent(
             ),
           );
         for (const outcome of outcomes)
-          for (const owner of owners)
+          for (const owner of owners) {
             await mailOwner(db, sealing, {
               userId: owner.userId,
               type: outcome.type,
@@ -430,15 +438,45 @@ export function mailForDomainEvent(
               },
               dedupeKey: `${outcome.type}.${outcome.key}.${owner.userId}`,
             });
+            await alertPhones(db, {
+              userId: owner.userId,
+              kind: 'withdrawals',
+              key: `${outcome.type}.${outcome.key}`,
+              event: {
+                kind: outcome.type,
+                amountMinor: outcome.amountMinor,
+                whose: owner.name,
+              },
+              href: `/dashboard/business?business=${payout.businessId}`,
+            });
+          }
         return;
       }
-      for (const outcome of outcomes)
+      const profileId = personOf(payout.profileId);
+      const [person] = await db
+        .select({ userId: profiles.userId })
+        .from(profiles)
+        .where(eq(profiles.id, profileId));
+      for (const outcome of outcomes) {
         await mailOwner(db, sealing, {
-          profileId: personOf(payout.profileId),
+          profileId,
           type: outcome.type,
           data: { amountMinor: outcome.amountMinor.toString() },
           dedupeKey: `${outcome.type}.${outcome.key}`,
         });
+        if (person?.userId)
+          await alertPhones(db, {
+            userId: person.userId,
+            kind: 'withdrawals',
+            key: `${outcome.type}.${outcome.key}`,
+            event: {
+              kind: outcome.type,
+              amountMinor: outcome.amountMinor,
+              whose: null,
+            },
+            href: '/dashboard/withdraw',
+          });
+      }
       return;
     }
     // You collect (Task 9): the in-app notice went with the hold; this is its email.

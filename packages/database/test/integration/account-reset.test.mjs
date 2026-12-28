@@ -878,6 +878,9 @@ const KEPT_TABLES = [
   'pro_auto_renew',
   'store_subscriptions',
   'store_payments',
+  // The phone is the person's, and so are its choices (ADR-0020).
+  'phones',
+  'phone_alerts',
   'tips',
   'tip_messages',
   'payment_intents',

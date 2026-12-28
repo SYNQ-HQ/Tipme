@@ -44,6 +44,7 @@ import { givingOwnerUserId } from './giving-access.js';
 import { holdsOf, withdrawalsFrozen } from './payouts.js';
 import type { MoneyOwner } from './owner.js';
 import type { MailSealing } from './mail-queue.js';
+import { alertAccountProblem } from './phone-alerts.js';
 import {
   bachsAccountEnvironment,
   type PaymentAccountEnvironment,
@@ -738,17 +739,25 @@ async function tellBankRejected(
     .select({ userId: profiles.userId })
     .from(profiles)
     .where(eq(profiles.id, input.profileId));
-  if (owner?.userId)
+  if (owner?.userId) {
+    const key = `payout_bank_rejected.${input.destinationId}`;
     await tx
       .insert(notifications)
       .values({
-        id: idFromKey(`payout_bank_rejected.${input.destinationId}`),
+        id: idFromKey(key),
         userId: owner.userId,
         kind: 'payout_bank_rejected',
         title: PAYOUT_BANK_REJECTED_NOTICE.title,
         body: PAYOUT_BANK_REJECTED_NOTICE.body,
       })
       .onConflictDoNothing();
+    await alertAccountProblem(tx, {
+      userId: owner.userId,
+      key,
+      notice: PAYOUT_BANK_REJECTED_NOTICE,
+      href: '/dashboard/settings#get-paid',
+    });
+  }
   await enqueueOutbox(tx, {
     eventType: PAYOUT_DESTINATION_REJECTED_EVENT,
     aggregateId: input.destinationId,

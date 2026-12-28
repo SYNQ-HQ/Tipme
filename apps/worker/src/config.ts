@@ -11,6 +11,7 @@ import {
   storeSettingsShape,
 } from '@tipme/payments';
 import { z } from 'zod';
+import { pushSettingsShape } from './push/settings.js';
 
 /** The pretend monthly cash reward budget outside production (D-05 pending). */
 const PRETEND_REWARD_CASH_BUDGET_MINOR = 25_000_000n;
@@ -99,6 +100,8 @@ export const workerConfigSchema = z
     ...paymentSettingsShape,
     // Reads Pro sold in the phone app back from its stores (ADR-0019).
     ...storeSettingsShape,
+    // Sends notifications to people's phones (ADR-0020).
+    ...pushSettingsShape,
     // Error reporting (PR-011): Sentry-compatible DSN; unset = off. Never logged.
     SENTRY_DSN: z.url({ protocol: /^https?$/ }).optional(),
     SENTRY_ENVIRONMENT: z

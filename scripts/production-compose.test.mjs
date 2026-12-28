@@ -741,6 +741,36 @@ test('the app stores’ keys are deploy settings on the API and the worker, empt
   }
 });
 
+// Phone notifications (ADR-0020): the worker sends them, so only it holds the keys.
+test('the phone notification keys are the worker’s alone, empty by default', () => {
+  const read = (path) =>
+    readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  for (const setting of [
+    'APPLE_PUSH_TEAM_ID',
+    'APPLE_PUSH_KEY_ID',
+    'APPLE_PUSH_PRIVATE_KEY',
+    'GOOGLE_PUSH_SERVICE_ACCOUNT',
+  ]) {
+    for (const path of [
+      'deploy/compose.production.yml',
+      'deploy/compose.staging.yml',
+    ]) {
+      const [before, after, ...more] = read(path).split(
+        `${setting}: \${${setting}:-}`,
+      );
+      assert.equal(more.length, 0, `${path}: ${setting}`);
+      assert.ok(after, `${path}: ${setting}`);
+      assert.match(before, /\n {2}worker:|\nx-worker:/, path);
+    }
+    for (const path of [
+      'deploy/production.env.example',
+      'deploy/staging.env.example',
+      '.env.example',
+    ])
+      assert.match(read(path), new RegExp(`^${setting}=$`, 'm'), path);
+  }
+});
+
 // Automatic email failover (owner, 23 Nov 2026): the fallback list is a deploy setting (empty by
 // default, like the default provider); the breaker and code-signal numbers are code defaults.
 test('mail failover: the fallback list is a deploy setting, its tunables are not', () => {

@@ -18,4 +18,5 @@ export * from './payout-fee.js';
 export * from './stores/store.js';
 export { createAppleStore } from './stores/apple.js';
 export { createGoogleStore } from './stores/google.js';
+export { googleAccess } from './stores/google-access.js';
 export * from './stores/settings.js';

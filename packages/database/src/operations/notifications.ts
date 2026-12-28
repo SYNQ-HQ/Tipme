@@ -13,6 +13,7 @@ import {
 import { guarded } from './errors.js';
 import { newId } from './ids.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
+import { alertPhones } from './phone-alerts.js';
 
 /**
  * Tells the recipient about a confirmed tip: an in-app notification, and an email in the pretend
@@ -79,6 +80,13 @@ export function notifyTipSucceeded(
         .onConflictDoNothing()
         .returning({ id: notifications.id });
       if (inserted.length === 0) return 'duplicate' as const;
+      await alertPhones(tx, {
+        userId: row.userId,
+        kind: 'tips',
+        key: `tip.${input.tipId}`,
+        event: { kind: 'tip', netMinor: row.net, from: row.label },
+        href: `/dashboard/tips/${input.tipId}`,
+      });
       // The in-app notice always goes; the email only if the recipient wants tip emails (PR-013).
       if (row.email && row.emailVerifiedAt && row.wantsEmail) {
         await enqueueMail(tx, input.sealing, {
