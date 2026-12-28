@@ -52,11 +52,11 @@ test('the poster My QR holds still while the designs arrive @mobile', async ({
   context,
   page,
 }, testInfo) => {
-  await signUpRecipient(page, testInfo);
   await posterOn(context);
+  await signUpRecipient(page, testInfo);
   await staysPut(
     page,
-    page.getByRole('link', { name: 'Tip button for your website' }),
+    page.getByRole('group', { name: 'Card colour' }),
     page.getByRole('button', { name: 'Heart modules (Pro)' }),
   );
 });
