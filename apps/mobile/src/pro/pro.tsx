@@ -128,7 +128,7 @@ export function Pro() {
               onReadPrice={readPrice}
             />
           ) : (
-            <Mine plan={plan} />
+            <Mine plan={plan} joined={joined} />
           )}
           {!offered ? (
             <UseIt studioOn={studioOn} />
@@ -283,9 +283,7 @@ function Offer({
           <Problem>
             {said !== null && typeof said === 'object' ? said.problem : null}
           </Problem>
-          <Soft>
-            {`${price ? `${price.shown} a month. ` : ''}It renews each month until you cancel it in ${STORE}.`}
-          </Soft>
+          <Soft>{`It renews each month until you cancel it in ${STORE}.`}</Soft>
           <View style={styles.small}>
             <TextButton
               label={
@@ -357,8 +355,8 @@ const PaysForItself = ({
   );
 };
 
-/** On Pro: until when, and what it kept. */
-function Mine({ plan }: { plan: Plan }) {
+/** On Pro: until when, and what it kept. `joined`: the news above it already says they're on Pro. */
+function Mine({ plan, joined }: { plan: Plan; joined: boolean }) {
   const { pro, price, grace } = plan;
   if (!pro) return null;
   const words = planWords(pro, {
@@ -367,7 +365,7 @@ function Mine({ plan }: { plan: Plan }) {
   });
   const saved = pro.savings?.amountMinor;
   return (
-    <Panel title={words.title}>
+    <Panel title={joined ? 'Your plan' : words.title}>
       {words.body !== '' && (
         <Soft>
           <Words of={words.body} />

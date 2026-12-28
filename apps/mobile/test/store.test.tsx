@@ -125,12 +125,16 @@ beforeEach(() => {
   });
 });
 const getPro = { name: 'Get Pro' };
+/** The store's own, kobo and all. */
+const PRICE = /₦5,900 ?\.00 a month/g;
 const words = (what: string | RegExp) =>
   typeof what === 'string'
     ? expect.stringContaining(what)
     : expect.stringMatching(what);
-const says = (screen: Awaited<ReturnType<typeof open>>, what: string) =>
-  waitFor(() => expect(wordsOn(screen)).toEqual(words(what)));
+const says = (
+  screen: Awaited<ReturnType<typeof open>>,
+  what: string | RegExp,
+) => waitFor(() => expect(wordsOn(screen)).toEqual(words(what)));
 
 test('Pro is sold at the store’s own price, and is on only once our server has checked it', async () => {
   const becomes = await planIs({});
@@ -139,7 +143,8 @@ test('Pro is sold at the store’s own price, and is on only once our server has
   server.answers[TOLD] = () =>
     new Promise<Response>((resolve) => (answer = resolve));
   const screen = await open('/dashboard/pro');
-  await says(screen, '₦5,900.00');
+  await says(screen, PRICE);
+  expect(wordsOn(screen).match(PRICE)).toHaveLength(1);
   await says(screen, 'It renews each month until you cancel it');
   expect(screen.getByRole('link', { name: 'Terms' })).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Privacy' })).toBeTruthy();
@@ -159,7 +164,9 @@ test('Pro is sold at the store’s own price, and is on only once our server has
   expect(wordsOn(screen)).not.toContain('You’re on Pro');
   becomes(IN_STORE);
   await act(async () => answer(json({ data: { plan: 'pro' } })));
-  await screen.findAllByText('You’re on Pro');
+  // Said once, where it is good news; the plan below it is only named.
+  await screen.findByText('Your plan');
+  expect(screen.getAllByText('You’re on Pro')).toHaveLength(1);
   expect(iap.finishTransaction).toHaveBeenCalledTimes(1);
   expect(paid()).toEqual([]);
 });
@@ -382,7 +389,7 @@ test('a price that didn’t load is tried again from the screen', async () => {
   const screen = await open('/dashboard/pro');
   await says(screen, 'We couldn’t get the price from the App Store');
   await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
-  await says(screen, '₦5,900.00');
+  await says(screen, PRICE);
   await screen.findByRole('button', getPro);
 });
 
