@@ -13,6 +13,11 @@ import { redesignOn } from './redesign-preview';
 
 test.describe.configure({ timeout: 120_000 });
 
+// The dashboard asks again by itself, so an answer can still be on its way when a test ends.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 /** Marks Ngozi's tip as from abroad in every answer about it, and answers the filter with it. */
 async function fromAbroad(page: Page) {
   const asked: string[] = [];
