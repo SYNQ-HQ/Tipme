@@ -78,6 +78,57 @@ export function clearReferralCookie(
   });
 }
 
+/**
+ * Invites to get a tip (28 Dec 2026). `tipme_invites`: a random secret that proves this browser made its
+ * invites; only its hash is stored. It outlives the last one's 14 days waiting and 14 ready, and is set
+ * only when an invite is made signed out. `tipme_invite_join`: the invite someone came to sign up with,
+ * kept a day so the emailed code and a reload don't lose it.
+ */
+export const TIP_INVITES_COOKIE = 'tipme_invites';
+const TIP_INVITES_COOKIE_LIFE_MS = 30 * 86_400_000;
+export const TIP_INVITE_JOIN_COOKIE = 'tipme_invite_join';
+const TIP_INVITE_JOIN_COOKIE_LIFE_MS = 86_400_000;
+
+export function setTipInvitesCookie(
+  response: Response,
+  config: ApiConfig,
+  secret: string,
+): void {
+  response.cookie(TIP_INVITES_COOKIE, secret, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    secure: !isLocalHttp(config),
+    maxAge: TIP_INVITES_COOKIE_LIFE_MS,
+  });
+}
+
+export function setTipInviteJoinCookie(
+  response: Response,
+  config: ApiConfig,
+  code: string,
+): void {
+  response.cookie(TIP_INVITE_JOIN_COOKIE, code, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    secure: !isLocalHttp(config),
+    maxAge: TIP_INVITE_JOIN_COOKIE_LIFE_MS,
+  });
+}
+
+export function clearTipInviteJoinCookie(
+  response: Response,
+  config: ApiConfig,
+): void {
+  response.clearCookie(TIP_INVITE_JOIN_COOKIE, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    secure: !isLocalHttp(config),
+  });
+}
+
 export function clearSessionCookie(
   response: Response,
   config: ApiConfig,

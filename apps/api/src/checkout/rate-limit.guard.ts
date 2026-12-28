@@ -8,6 +8,7 @@ import {
   type CanActivate,
   type ExecutionContext,
 } from '@nestjs/common';
+import { createHmac } from 'node:crypto';
 import { isIPv4, isIPv6 } from 'node:net';
 import { Reflector } from '@nestjs/core';
 import type { Logger } from '@tipme/observability';
@@ -66,7 +67,12 @@ type RateLimitedRoute =
   | 'developer_test_events'
   | 'oauth_authorize'
   | 'developer_apps'
-  | 'withdrawal_pin';
+  | 'withdrawal_pin'
+  | 'tip_invites_read'
+  | 'tip_invites_make'
+  | 'tip_invites_act'
+  | 'tip_invite_joins'
+  | 'tip_invite_email';
 
 // Looking up a bank account reveals a stranger's name, so one person gets few, on any address.
 const BANK_RESOLVES_PER_USER_PER_DAY = 10;
@@ -129,6 +135,17 @@ const CHANGELOG_INGEST_PER_MIN = 60;
  * lever to raise.
  */
 const SIGN_IN_CODE_WIDE_RATIO = 10;
+
+// Invites to get a tip (28 Dec 2026), per address, which is counted by a keyed hash and never as it is.
+// A browser can drop the ten-waiting limit by clearing its cookies; this is what stops it then. Carriers
+// put many people behind one address, so reading (a link sent to a group) gets far more than making.
+const TIP_INVITE_READS_PER_MIN = 300;
+const TIP_INVITES_MADE_PER_HOUR = 40;
+const TIP_INVITE_ACTS_PER_HOUR = 200;
+// Per account and per email address left, a day: using an invite may send its supporter one email, so
+// nobody can turn a page and a pile of their own invites into a stream of mail to someone else.
+const TIP_INVITE_JOINS_PER_USER_PER_DAY = 10;
+const TIP_INVITE_EMAILS_PER_ADDRESS_PER_DAY = 10;
 
 type LimitedRequest = Request & { auth?: { userId: string } };
 
@@ -223,7 +240,10 @@ export class RateLimitGuard implements CanActivate {
       route === 'tip_live_connect' ||
       route === 'tip_payment' ||
       // Counted by consumeForPerson, only for a withdrawal that carries a PIN.
-      route === 'withdrawal_pin'
+      route === 'withdrawal_pin' ||
+      // Counted by consumeTipInvite.
+      route === 'tip_invite_joins' ||
+      route === 'tip_invite_email'
     )
       return true;
     if (route === 'business_apply')
@@ -419,6 +439,12 @@ export class RateLimitGuard implements CanActivate {
         limit: REFERRAL_MARKS_PER_IP_PER_DAY,
         windowMs: DAY_MS,
       },
+      tip_invites_read: { limit: TIP_INVITE_READS_PER_MIN, windowMs: 60_000 },
+      tip_invites_make: {
+        limit: TIP_INVITES_MADE_PER_HOUR,
+        windowMs: 3_600_000,
+      },
+      tip_invites_act: { limit: TIP_INVITE_ACTS_PER_HOUR, windowMs: 3_600_000 },
       auth_code: {
         limit: this.config.RATE_LIMIT_AUTH_PER_HOUR,
         windowMs: 3_600_000,
@@ -448,7 +474,9 @@ export class RateLimitGuard implements CanActivate {
         route === 'developer_apps') &&
       request.auth
         ? `user:${request.auth.userId}`
-        : ip;
+        : route.startsWith('tip_invites_')
+          ? this.hashed(ip)
+          : ip;
     return this.count(route, subject, window);
   }
 
@@ -476,6 +504,27 @@ export class RateLimitGuard implements CanActivate {
       },
     }[route];
     await this.count(route, `user:${userId}`, window);
+  }
+
+  /** An address (network or email) as a counter's key: a keyed hash, so Redis never holds it. */
+  private hashed(value: string): string {
+    return `h:${createHmac('sha256', this.config.AUTH_CODE_SECRET)
+      .update(`rate-limit:${value}`)
+      .digest('base64url')}`;
+  }
+
+  /** Using an invite, per account, and leaving an email on one, per address left. Fail open. */
+  async consumeTipInvite(
+    route: 'tip_invite_joins' | 'tip_invite_email',
+    subject: string,
+  ): Promise<void> {
+    await this.count(route, this.hashed(subject.trim().toLowerCase()), {
+      limit:
+        route === 'tip_invite_joins'
+          ? TIP_INVITE_JOINS_PER_USER_PER_DAY
+          : TIP_INVITE_EMAILS_PER_ADDRESS_PER_DAY,
+      windowMs: DAY_MS,
+    });
   }
 
   /**

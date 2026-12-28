@@ -487,6 +487,13 @@ const messages: Record<ApiErrorCode, string> = {
   OAUTH_APP_STATE: 'That can’t be done while the app is in this state.',
   OAUTH_APP_HAS_EARNINGS:
     'You can’t delete this app while it has App earnings. Withdraw what’s ready and wait for fees on their way. Once App earnings read ₦0, you can delete it.',
+  TIP_INVITE_NOT_FOUND: 'We couldn’t find that invite.',
+  TIP_INVITE_CLOSED: 'This invite can’t be used any more.',
+  TIP_INVITE_OWN: 'This is the invite you made. Send it to them.',
+  TIP_INVITES_FULL:
+    'You have as many invites waiting as you can have at one time.',
+  TIP_INVITE_NAME_NEEDED: 'Add your name, so they know who it’s from.',
+  TIP_INVITES_NOT_ALLOWED: 'Your page can’t use invites right now.',
   GIVING_ORG_HAS_MONEY:
     'Your Giving organisation still has money in it, or on its way. Withdraw it first.',
   // Ops → Developers (public API step 10).
@@ -969,6 +976,13 @@ const operationErrors: Partial<
   OAUTH_APP_STATE: { status: 409, code: 'OAUTH_APP_STATE' },
   OAUTH_APP_HAS_EARNINGS: { status: 409, code: 'OAUTH_APP_HAS_EARNINGS' },
   GIVING_ORG_HAS_MONEY: { status: 409, code: 'GIVING_ORG_HAS_MONEY' },
+  // Invites to get a tip (28 Dec 2026).
+  TIP_INVITE_NOT_FOUND: { status: 404, code: 'TIP_INVITE_NOT_FOUND' },
+  TIP_INVITE_CLOSED: { status: 409, code: 'TIP_INVITE_CLOSED' },
+  TIP_INVITE_OWN: { status: 409, code: 'TIP_INVITE_OWN' },
+  TIP_INVITES_FULL: { status: 409, code: 'TIP_INVITES_FULL' },
+  TIP_INVITE_NAME_NEEDED: { status: 400, code: 'TIP_INVITE_NAME_NEEDED' },
+  TIP_INVITES_NOT_ALLOWED: { status: 403, code: 'TIP_INVITES_NOT_ALLOWED' },
   // Ops → Developers (public API step 10).
   DEVELOPER_LIMITS_CONFIRM_REQUIRED: {
     status: 400,
