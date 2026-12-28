@@ -208,6 +208,9 @@ services:
       PREVIEW_COOKIE_DOMAIN: ${PREVIEW_COOKIE_DOMAIN:-}
       WEB_REVALIDATE_SECRET: ${WEB_REVALIDATE_SECRET:?}
       API_INTERNAL_ORIGIN: http://staging-api:4000
+      # Which links open the phone app (public; docs/runbooks/app-links.md). Blank: none do.
+      APP_LINKS_APPLE_TEAM_ID: ${APP_LINKS_APPLE_TEAM_ID:-}
+      APP_LINKS_ANDROID_CERTS: ${APP_LINKS_ANDROID_CERTS:-}
       # Deprecated (set in admin at /ops/switches): read only until staff set it there.
       PILOT_NOTICE: ${PILOT_NOTICE:-}
       # Passed only when set in the env file: a blank value would be read as a malformed launch time.

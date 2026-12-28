@@ -1,6 +1,7 @@
 # Current task: notifications on the phone (28 December 2026)
 
 - The owner asked for four the same day (ADR-0020). Branch `feat/phone-notifications` on top of `feat/store-pro`; one draft PR into that branch. Not merged, released or switched on. Migration 0191; switch `phone_alerts`, off.
+- Links that open the app, asked for the same day (ADR-0021). Branch `feat/app-links` on top of `feat/phone-notifications`; one draft PR into that branch. Off until `APP_LINKS_APPLE_TEAM_ID` and `APP_LINKS_ANDROID_CERTS` are set.
 
 # Current task: Pro sold in the phone app (28 December 2026)
 

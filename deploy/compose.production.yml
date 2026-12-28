@@ -298,6 +298,9 @@ x-web: &web
   # baked into the image with the browser's settings, as is the web's Sentry DSN.
   environment:
     WEB_REVALIDATE_SECRET: ${WEB_REVALIDATE_SECRET:?}
+    # Which links open the phone app (public; docs/runbooks/app-links.md). Blank: none do.
+    APP_LINKS_APPLE_TEAM_ID: ${APP_LINKS_APPLE_TEAM_ID:-}
+    APP_LINKS_ANDROID_CERTS: ${APP_LINKS_ANDROID_CERTS:-}
     # Deprecated (set in admin at /ops/switches): read only until staff set it there.
     PILOT_NOTICE: ${PILOT_NOTICE:-}
     # Passed only when set in the env file: a blank value would be read as a malformed launch time.

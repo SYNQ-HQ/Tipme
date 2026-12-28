@@ -1,4 +1,11 @@
-# Current handoff: notifications on the phone (28 December 2026)
+# Current handoff: links that open the phone app (28 December 2026)
+
+- Branch `feat/app-links`, stacked on `feat/phone-notifications`. ADR-0021 says how; `docs/runbooks/app-links.md` says what the owner sets and what to try first.
+- Website: `apps/web/src/lib/app-links.ts` holds the paths and both answers. App: `app.config.ts` holds Android's list, `+native-intent.tsx` takes the link, `dashboard/[...missing].tsx` stands in for a page this version lacks.
+- Never opened from a real link on a phone: there are no developer accounts yet.
+- A signed-out person who taps a link comes back to its page after signing in, without what follows a `?`.
+
+# Earlier handoff: notifications on the phone (28 December 2026)
 
 - Branch `feat/phone-notifications`, stacked on `feat/store-pro`. ADR-0020 says how; `docs/runbooks/phone-alerts.md` says what the owner sets up and what to try first.
 - Server: `operations/phone-alerts.ts` leaves word inside the event's own transaction and hands rows out; `apps/worker/src/push` talks to Apple and Google; `phone-alerts-loop.ts` runs both. A new event calls `alertPhones` or `alertAccountProblem` beside its bell notice.

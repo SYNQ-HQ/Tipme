@@ -8,6 +8,37 @@ import type { ExpoConfig } from 'expo/config';
 const api = process.env.TIPME_API ?? '';
 const web = process.env.TIPME_WEB ?? 'https://www.usetipme.xyz';
 
+/**
+ * Links that open the app (ADR-0021). Only the website's own address: the one without www answers with a
+ * redirect, which neither phone follows when it asks. The website says yes (apps/web/src/lib/app-links.ts).
+ */
+const host = new URL(web).host;
+/**
+ * Android reads no `?` and no `#`, so it can't tell Settings from Settings coming back from a payment.
+ * Settings, and the first pages of Giving and Business, open in the browser there for that reason.
+ */
+const androidLinks = [
+  { path: '/dashboard' },
+  { path: '/sign-up/claim' },
+  ...[
+    'campaigns',
+    'developers',
+    'earnings',
+    'giving/',
+    'help',
+    'pro',
+    'qr',
+    'referrals',
+    'reports/',
+    'studio',
+    'tips',
+    'welcome',
+    'whats-new',
+    'withdraw',
+    'work',
+  ].map((page) => ({ pathPrefix: `/dashboard/${page}` })),
+];
+
 const config: ExpoConfig = {
   name: 'TipMe',
   slug: 'tipme',
@@ -21,6 +52,7 @@ const config: ExpoConfig = {
   ios: {
     supportsTablet: true,
     bundleIdentifier: 'xyz.usetipme.app',
+    associatedDomains: [`applinks:${host}`],
     infoPlist: {
       // Without it iOS holds the app's own motion at 60 frames a second on 120 Hz screens.
       CADisableMinimumFrameDurationOnPhone: true,
@@ -35,6 +67,14 @@ const config: ExpoConfig = {
   },
   android: {
     package: 'xyz.usetipme.app',
+    intentFilters: [
+      {
+        action: 'VIEW',
+        autoVerify: true,
+        data: androidLinks.map((link) => ({ scheme: 'https', host, ...link })),
+        category: ['BROWSABLE', 'DEFAULT'],
+      },
+    ],
     adaptiveIcon: {
       foregroundImage: './assets/icon-foreground.png',
       monochromeImage: './assets/icon-mono.png',
