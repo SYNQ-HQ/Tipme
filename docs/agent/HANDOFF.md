@@ -2,7 +2,7 @@
 
 - Everything shows only when the server says so: `dollars` on a tip page, `charge` on an intent, a payment page or a receipt, `hasAbroad` in the tip totals. Without them each screen is as it was.
 - No price, fee or rate is worked out in the browser. `lib/dollars.ts` only writes and reads dollar amounts.
-- A supporter is charged in dollars; a creator sees naira, with the dollars as a fact beside it. No screen shows a rate, except Dollar tips in Ops.
+- A supporter is charged in dollars; a creator sees naira only, and that the tip came from abroad. No screen shows a rate, except Dollar tips in Ops.
 - Dollar cards use one box for the number, date and code. The pretend partner's box is `apps/api/src/checkout/mock-payment-script.ts`; compare it with the real one on staging.
 - Ops has its own page, `/ops/plan-fees/dollar-tips` (`fees.manage`): card cost, smallest tip and what comes off the rate; two people for each change.
 - Page Studio tip pages don't offer dollars yet.
