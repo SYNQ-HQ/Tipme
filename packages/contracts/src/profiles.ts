@@ -10,6 +10,7 @@ import {
   type QrCodeColour,
 } from './qr.js';
 import type { ThanksChoice } from './thanks.js';
+import type { PublicDollarTips } from './dollar-tips.js';
 import type { SocialLink } from './social-links.js';
 
 /**
@@ -209,6 +210,8 @@ export interface PublicProfile {
    * limited to named pages). Checkout enforces the same rule. Older APIs send nothing.
    */
   tippingOpen?: boolean;
+  /** Tips from abroad (ADR-0018): what this page offers in dollars. Absent when it doesn't. */
+  dollars?: PublicDollarTips;
   /**
    * TipMe's fee on a tip here in basis points, which it keeps if the tip is refunded. Sent only when
    * the tip would be paid away from TipMe's own payment page, which says it in naira instead, and

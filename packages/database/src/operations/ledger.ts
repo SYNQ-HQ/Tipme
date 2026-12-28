@@ -30,6 +30,10 @@ const KIND: Record<AccountCode, 'asset' | 'liability' | 'revenue' | 'expense'> =
     organisation_payable: 'liability',
     // Public API step 9: what TipMe owes an OAuth app for its fees (App earnings).
     app_payable: 'liability',
+    // Tips from abroad (ADR-0018; codes illustrative pending finance sign-off, ADR-0006).
+    currency_exchange: 'asset',
+    awaiting_exchange: 'asset',
+    exchange_difference: 'expense',
     dispute_fee_expense: 'expense',
     dispute_loss_expense: 'expense',
     refund_loss_expense: 'expense',

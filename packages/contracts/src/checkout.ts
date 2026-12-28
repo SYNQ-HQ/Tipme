@@ -1,4 +1,5 @@
 import type { ShareDisclosure, TipBusinessNote } from './business.js';
+import type { DollarCharge } from './dollar-tips.js';
 import { z } from 'zod';
 import {
   AMOUNT_CHOICES,
@@ -10,17 +11,37 @@ import { SUPPORTER_KEY_PATTERN } from './supporters.js';
 import { tipLinkTag } from './tip-link.js';
 import type { ThanksSlip } from './thanks.js';
 
-/** Guest checkout wire shapes. Amounts travel as decimal strings of minor units; NGN only (illustrative). */
-export const tipQuoteRequestSchema = z
+/** Guest checkout wire shapes. Amounts travel as decimal strings of minor units. */
+const nairaTipQuoteRequestSchema = z
   .object({
     handle: z.string().min(1).max(60),
     amountMinor: z.string().regex(/^\d{1,12}$/),
     currency: z.literal('NGN'),
     /** The business membership the tip page is for: its share, if any, is shown before paying. */
     businessMemberId: z.uuid().optional(),
+    /** Never sent: its absence is what makes this a naira tip. */
+    chargeCurrency: z.undefined().optional().meta({ not: {} }),
   })
   .strict();
+
+/**
+ * A tip from abroad (ADR-0018): the tip in cents. The server answers with the naira tip it is worth
+ * and what the card is charged. Not at a business: dollars aren't offered there.
+ */
+const dollarTipQuoteRequestSchema = z
+  .object({
+    handle: z.string().min(1).max(60),
+    chargeCurrency: z.literal('USD'),
+    amountMinor: z.string().regex(/^\d{1,12}$/),
+  })
+  .strict();
+
+export const tipQuoteRequestSchema = z.discriminatedUnion('chargeCurrency', [
+  nairaTipQuoteRequestSchema,
+  dollarTipQuoteRequestSchema,
+]);
 export type TipQuoteRequest = z.infer<typeof tipQuoteRequestSchema>;
+export type DollarTipQuoteRequest = z.infer<typeof dollarTipQuoteRequestSchema>;
 
 export interface TipQuote {
   quoteId: string;
@@ -51,6 +72,11 @@ export interface TipQuote {
    * account and passes the recipient's share on. The card statement then shows TipMe.
    */
   collectedByTipMe?: true;
+  /**
+   * A tip from abroad (ADR-0018): what the card is charged, in cents. Every other amount here stays
+   * in naira. Absent on a naira tip.
+   */
+  charge?: DollarCharge;
 }
 
 /** Why the supporter is tipping. A closed list: it is stored, filtered and shown to the recipient. */
@@ -272,6 +298,11 @@ export interface TipStatusView {
    */
   appFee?: { appName: string; feeMinor: string; paidMinor: string };
   /**
+   * A tip from abroad (ADR-0018): what the card was charged, in cents, and once refunded what went
+   * back (the tip less TipMe's fee; the card fee is kept). `amountMinor` and `refund` stay in naira.
+   */
+  charge?: DollarCharge & { refundedMinor?: string };
+  /**
    * Live updates (addendum §3.6): true when the receipt may follow this tip on
    * `GET /v1/tips/:tipId/events` with the same token; false (or absent, from older APIs) means poll
    * as before and make no stream request.
@@ -305,6 +336,11 @@ export interface TipPaymentView {
   currency: string;
   /** The tip. With any app fee added, `totalMinor` is what the supporter pays. */
   amountMinor: string;
+  /**
+   * A tip from abroad (ADR-0018): what the card is charged, in cents. Show this and not the naira
+   * amounts. Card only, never the partner's page, and `refundFeeMinor` is left out.
+   */
+  charge?: DollarCharge;
   appFee?: { appName: string; feeMinor: string };
   totalMinor: string;
   /**

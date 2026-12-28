@@ -357,6 +357,22 @@ on takes a second person; turning it off takes one.
   address of the sent email. Its log line `tip_invites.swept` holds counts only.
 - **"I don't know this person"** closes the invite and opens one `invite_reported` issue (issues-inbox.md).
 
+#### Tips from abroad, in dollars (28 Dec 2026)
+
+`dollar_tips` (money, off by default, no variable) lets a supporter with a card from another country tip in dollars, on
+`/pay/<tip>`, card only. The supporter pays the card cost on top. The person tipped is owed naira, fixed when the tip is
+quoted. Turning it on, and off, takes two people. Design: `docs/superpowers/specs/2026-12-28-tips-from-abroad-design.md`;
+decision: `docs/adr/ADR-0018-tips-from-abroad.md`. **It stays off in production** until that design's last section is done.
+
+- **It needs `own_checkout` on**, and `own_checkout` can't be turned off while this is on: turn this off first.
+- **It needs its settings** (Ops, `dollar_tips.change`, a second person): the card cost, the smallest tip and an optional
+  cushion. None are in the code. Without them it can't be turned on (`DOLLAR_TIPS_NOT_SET`).
+- **It can't be turned on where payments are real** (`DOLLAR_EXCHANGE_NOT_READY`): nothing exchanges the dollars yet.
+- **A page offers dollars** only with `public_redesign` on as well, and only when TipMe collects its tips.
+- **The rate** is read from our payment partner as a tip is quoted, never typed in. If it can't be read, or it is more than
+  10% away from the last good one of the past day, dollar tips answer "closed right now".
+- **Off:** no new dollar tip can be quoted. One already quoted or opened finishes.
+
 #### Withdrawal PIN (24 Dec 2026)
 
 `withdrawal_pin` (money, off by default, no variable) makes a person enter a 4-digit PIN on each withdrawal of

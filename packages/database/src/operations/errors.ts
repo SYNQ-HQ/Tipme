@@ -50,6 +50,10 @@ export type OperationErrorCode =
   | 'APP_FEE_SANDBOX_NOT_PASSED'
   // I-3 (owner, 21 Dec 2026, option 1): a fee saved on an app whose owner isn't on You collect.
   | 'APP_FEE_OWNER_NOT_COLLECT'
+  // Tips from abroad (ADR-0018): see the contracts' error list.
+  | 'DOLLAR_TIPS_CLOSED'
+  | 'DOLLAR_TIPS_NOT_SET'
+  | 'DOLLAR_EXCHANGE_NOT_READY'
   | 'FEE_WAIVER_CONFIRM_REQUIRED'
   | 'PRO_PRICE_NOT_SET'
   | 'PRO_PRICE_CHANGED'

@@ -36,6 +36,7 @@ export * from './business-pro.js';
 export * from './plan-fees.js';
 export * from './fee-waivers.js';
 export * from './card-costs.js';
+export * from './dollar-tips.js';
 export * from './collect.js';
 export * from './earnings.js';
 export * from './campaigns.js';

@@ -37,6 +37,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'developer_api',
     'developer_app_fees',
     'developer_test_mode',
+    'dollar_tips',
     'getting_started_emails',
     'giving',
     'giving_collect',
@@ -87,6 +88,8 @@ test('the registered switches, page_studio and refund_fee_return included for th
       key === 'delete_closed_notes' ||
       key === 'delete_expired_records' ||
       key === 'tip_invites' ||
+      // Tips from abroad (ADR-0018, 28 Dec 2026).
+      key === 'dollar_tips' ||
       key === 'withdrawal_pin' ||
       key === 'business_free_limits' ||
       key === 'developer_app_fees'
@@ -106,6 +109,8 @@ test('money switches are exactly the owner’s list (and team tips), and none de
     'business_shares',
     // Public API step 9: apps' own fee on tips.
     'developer_app_fees',
+    // Tips from abroad (ADR-0018).
+    'dollar_tips',
     'giving',
     'giving_collect',
     'live_payments',
@@ -771,4 +776,23 @@ test('the runbook covers every switch', () => {
     FEATURE_SWITCHES.filter((key) => !runbook.includes(`\`${key}\``)),
     [],
   );
+});
+
+// Tips from abroad, paid in dollars (ADR-0018; owner, 28 Dec 2026).
+test('dollar_tips is a money switch, off by default, and needs TipMe’s own payment page', async () => {
+  const {
+    featureSwitchNeeds,
+    featureSwitchNeededBy,
+    featureSwitchNeedsSecondPerson,
+  } = await import('../dist/index.js');
+  const entry = FEATURE_SWITCH_CATALOGUE.dollar_tips;
+  assert.equal(entry.money, true);
+  assert.equal(entry.default, false);
+  assert.equal(entry.seed, undefined);
+  assert.equal(entry.env, null);
+  assert.equal(entry.notBuilt, undefined);
+  assert.equal(featureSwitchNeeds('dollar_tips'), 'own_checkout');
+  assert.deepEqual(featureSwitchNeededBy('own_checkout'), ['dollar_tips']);
+  assert.equal(featureSwitchNeedsSecondPerson('dollar_tips', true), true);
+  assert.equal(featureSwitchNeedsSecondPerson('dollar_tips', false), true);
 });

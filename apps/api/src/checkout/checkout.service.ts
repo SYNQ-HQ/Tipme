@@ -204,6 +204,8 @@ export class CheckoutService {
       )
     )
       throw new CodedHttpException(409, 'TIPPING_NOT_OPEN');
+    if (request.chargeCurrency === 'USD')
+      throw new CodedHttpException(409, 'DOLLAR_TIPS_CLOSED');
     const sharesOn = request.businessMemberId ? await this.sharesOn() : false;
     // You collect (R7): read once per quote. On, an undecided recipient is decided against this
     // copy's partner accounts; off, the quote takes their mode as it stands.
