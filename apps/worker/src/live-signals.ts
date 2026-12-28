@@ -5,6 +5,8 @@ import {
   PAYOUT_START_EVENT,
   PLATFORM_REFUSAL_EVENT,
   REFERRAL_CHECK_EVENT,
+  TIP_INVITE_CHECK_EVENT,
+  TIP_INVITE_READY_EVENT,
   WITHDRAWAL_FREEZE_OPENED_EVENT,
   WITHDRAWALS_SWITCH_EVENT,
   approvalsChanged,
@@ -53,6 +55,17 @@ const toProfile =
     const profile = profileOf(payload);
     return profile ? [{ to: { profile }, type }] : [];
   };
+
+/** The person a payload names: their bell has something new. */
+const toUserBell: Mapping = (payload) => {
+  const id =
+    payload && typeof payload === 'object'
+      ? (payload as { userId?: unknown }).userId
+      : null;
+  return typeof id === 'string' && UUID.test(id)
+    ? [{ to: { user: id }, type: 'notifications.changed' }]
+    : [];
+};
 
 /** A tip that became final: its page's tips, and its own receipt streams. */
 const toProfileAndReceipt: Mapping = (payload) => {
@@ -117,6 +130,10 @@ const OUTBOX_SIGNALS: Readonly<Record<string, Mapping>> = {
   // Referrals (owner, 18 Dec 2026): nothing has moved yet when it is queued; the referrer's bell
   // and Referrals page read the move on their next refresh.
   [REFERRAL_CHECK_EVENT]: none,
+  // Invites to get a tip (28 Dec 2026): nothing has moved when a check is queued; `ready` is written
+  // with the supporter's notice, so their bell re-reads.
+  [TIP_INVITE_CHECK_EVENT]: none,
+  [TIP_INVITE_READY_EVENT]: toUserBell,
 };
 
 export const LIVE_SIGNAL_MAPPED_EVENTS: ReadonlySet<string> = new Set(

@@ -172,6 +172,7 @@ import {
   handleAnnouncements,
 } from './handlers/announcements.js';
 import { handleGettingStarted } from './handlers/getting-started.js';
+import { handleTipInvites } from './handlers/tip-invites.js';
 import {
   bothHalves,
   handleBusinessFreeLimits,
@@ -220,6 +221,8 @@ const GETTING_STARTED_JOB = 'getting_started.send';
 // Paid Pro (ADR-0015): months move on every minute; reminders every 15 minutes.
 const PRO_EXPIRE_JOB = 'pro.expire';
 const PRO_REMINDERS_JOB = 'pro.reminders';
+// Invites to get a tip (28 Dec 2026): emails that must go, and pages that opened.
+const TIP_INVITES_JOB = 'tip_invites.sweep';
 // Auto-renew (plan Task 10): a day before a month ends, every 15 minutes; it charges only while the
 // `pro_auto_renew` switch is on.
 const PRO_RENEW_JOB = 'pro.renew';
@@ -913,6 +916,13 @@ export async function startJobWorker(
     every: 15 * 60_000,
     logger,
   });
+  // Always scheduled: what it deletes goes while the switch is off too.
+  const tipInvitesSchedule = ensureSchedule({
+    queue,
+    id: TIP_INVITES_JOB,
+    every: 15 * 60_000,
+    logger,
+  });
   // Always scheduled: the switch can change while the worker runs, and the job checks it each time.
   const proRenewSchedule = ensureSchedule({
     queue,
@@ -1453,6 +1463,17 @@ export async function startJobWorker(
             processed.add(1, { outcome });
             return outcome;
           }
+          if (job.name === TIP_INVITES_JOB) {
+            const outcome = await handleTipInvites({
+              db: database.db,
+              sealing,
+              now: () => new Date(),
+              switchOn: (key) => featureOn(database.db, key),
+              log: (entry) => logger.info({ ...entry, ...fields }),
+            });
+            processed.add(1, { outcome });
+            return outcome;
+          }
           if (job.name === PRO_EXPIRE_JOB) {
             const shared = {
               db: database.db,
@@ -1919,6 +1940,7 @@ export async function startJobWorker(
               }),
               // Referrals' instant stages: read only when a tip or referral check needs it.
               referrals: { on: () => featureOn(database.db, 'referrals') },
+              tipInvites: { on: () => featureOn(database.db, 'tip_invites') },
             });
             // After the handler's own writes committed (notifications, moments). Not awaited
             // and never thrown: a lost signal is caught by the page's next refresh.
@@ -2147,6 +2169,7 @@ export async function startJobWorker(
       await gettingStartedSchedule.stop();
       await proExpireSchedule.stop();
       await proRemindersSchedule.stop();
+      await tipInvitesSchedule.stop();
       await proRenewSchedule.stop();
       stopSwitchErrors();
       await relay.stop();
