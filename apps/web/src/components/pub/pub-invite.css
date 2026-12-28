@@ -104,8 +104,8 @@
 }
 
 /* ---------- the message to send ---------- */
-.pub-inv-message {
-  margin-top: 16px !important;
+.pub .pub-inv-message {
+  margin-top: 16px;
   padding: 14px 16px;
   border-radius: 6px 20px 20px 20px;
   background: #e7dbff;
