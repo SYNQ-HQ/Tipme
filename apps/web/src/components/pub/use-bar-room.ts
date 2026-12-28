@@ -1,8 +1,9 @@
 import { useEffect, type RefObject } from 'react';
+import { keepClearOfBar } from '@/lib/clear-of-bar';
 
 /**
  * Tells the page how tall the bar at the foot of a phone's screen is (`--tip-bar`, pub-tip.css), so
- * its last lines still clear it. The tip form measures its own (use-appreciation-form.ts).
+ * its last lines still clear it, and keeps what has focus out from under it. The tip form measures its own (use-appreciation-form.ts).
  */
 export function useBarRoom(bar: RefObject<HTMLElement | null>) {
   useEffect(() => {
@@ -16,8 +17,10 @@ export function useBarRoom(bar: RefObject<HTMLElement | null>) {
       ),
     );
     observer.observe(shown);
+    const stopClearing = keepClearOfBar(shown);
     return () => {
       observer.disconnect();
+      stopClearing();
       root.style.removeProperty('--tip-bar');
     };
   }, [bar]);

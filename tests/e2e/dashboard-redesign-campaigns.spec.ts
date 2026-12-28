@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { signUpRecipient } from './helpers';
+import { allowClipboard, readClipboard, signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
 import { redesignOn } from './redesign-preview';
 
@@ -27,10 +27,9 @@ const place = (page: Page, name: string | RegExp) =>
 
 test('a new campaign: named, refused in words, made, listed and copied @mobile', async ({
   page,
-  context,
 }, testInfo) => {
   const { handle } = await person(page, testInfo);
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await allowClipboard(page);
   await page.goto('/dashboard/campaigns');
   await expect(page.locator('main.dr')).toBeVisible();
   await expect(page.getByText('0 of 1 place used')).toBeVisible();
@@ -64,9 +63,7 @@ test('a new campaign: named, refused in words, made, listed and copied @mobile',
   await expect(row).toContainText('/mirror');
   await row.getByRole('button', { name: 'Copy link for Salon mirror' }).click();
   await expect(page.getByText('Link copied')).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
-    new RegExp(`/@${handle}/mirror$`),
-  );
+  expect(await readClipboard(page)).toMatch(new RegExp(`/@${handle}/mirror$`));
 
   // Free holds one: the page says so, and so does the sheet.
   await expect(page.getByText('Free pages have 1 campaign')).toBeVisible();

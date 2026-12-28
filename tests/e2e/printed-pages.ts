@@ -1,11 +1,11 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * The printed pages' sizes in whole points ("WxH"), from Chromium's PDF of the page at the paper
  * its CSS asks for (@page size), as Chrome's "Save as PDF" prints it. A size Chromium can't read
  * falls back to Letter (612x792), so a wrong page size shows here as Letter pages.
  */
-export async function printedPages(page: Page): Promise<string[]> {
+async function printedPages(page: Page): Promise<string[]> {
   // A PDF follows emulated media, so paper is asked for by name, then the default comes back.
   await page.emulateMedia({ media: 'print' });
   const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
@@ -20,7 +20,16 @@ export async function printedPages(page: Page): Promise<string[]> {
   );
 }
 
-/** Paper sizes in points (1 mm = 72 / 25.4 pt), as printedPages() rounds them. */
+/**
+ * The page prints on exactly these sheets. Only Chromium can hand a test its PDF, so the WebKit run
+ * leaves this one question to the Chromium run and still checks the rest of the test.
+ */
+export async function expectPrinted(page: Page, sheets: string[], name = '') {
+  if (page.context().browser()?.browserType().name() !== 'chromium') return;
+  expect(await printedPages(page), name).toEqual(sheets);
+}
+
+/** Paper sizes in points (1 mm = 72 / 25.4 pt), as expectPrinted() rounds them. */
 export const PAPER = {
   /** 148 × 210 mm: a sign (globals.css @page business-sign). */
   A5: '420x595',

@@ -26,8 +26,10 @@ export async function hostPage(
   host = HOST,
 ) {
   // The browser asks before a public site reaches a local address. Here the stack is on
-  // 127.0.0.1; a real site loads usetipme.xyz, which is public, so nothing is asked there.
-  await context.grantPermissions(['local-network-access']);
+  // 127.0.0.1; a real site loads usetipme.xyz, which is public, so nothing is asked there. Only
+  // Chromium has this question: WebKit refuses the permission's name.
+  if (context.browser()?.browserType().name() === 'chromium')
+    await context.grantPermissions(['local-network-access']);
   await context.route(`${host}${path}`, (route) =>
     route.fulfill({
       status: 200,

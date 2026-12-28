@@ -19,6 +19,7 @@ import type { CheckCause } from '@/lib/sign-in-check/turnstile';
 import { getDeviceSignals, getReferralConfig } from '@/lib/referral-client';
 import { referralVerifyFields } from '@/lib/referral-flow';
 import { keepSignUpPlace, signUpPlace } from '@/lib/sign-up-place';
+import { useTypedEarly } from '@/lib/use-typed-early';
 
 /** a•••@example.com: enough to recognise the address, not to read it over a shoulder. */
 export const maskEmail = (email: string) => {
@@ -66,6 +67,7 @@ export function useEmailCode({
     referralField && typeof window !== 'undefined' ? signUpPlace() : null,
   );
   const [email, setEmail] = useState(kept?.email ?? '');
+  useTypedEarly(`${id}-email`, setEmail);
   // Where the code went: the next screen, a new code and the check all use it, whatever the field says.
   const [sentTo, setSentTo] = useState(kept?.codeSent ? kept.email : '');
   const [code, setCode] = useState('');

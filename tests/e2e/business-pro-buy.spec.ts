@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { BusinessDetail, BusinessPro } from '../../packages/contracts/src';
 import { accountOf, seedBusiness } from './business-fixtures';
 import {
+  gotoSettled,
   signOutOfDashboard,
   signUpRecipient,
   violationLines,
@@ -903,7 +904,7 @@ test('the address is the business chosen: the picker, a reload, Back, the menu, 
     await openMenu(page);
     await page.locator('a[href="/dashboard/business"]:visible').click();
   };
-  await page.goto('/dashboard/business');
+  await gotoSettled(page, '/dashboard/business');
   await page.getByRole('link', { name: 'See Business Pro' }).click();
   await expect(page.locator('.dpbz')).toHaveCount(1);
   await menu();

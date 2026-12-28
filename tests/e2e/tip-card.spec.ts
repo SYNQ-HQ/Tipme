@@ -12,6 +12,7 @@ import {
   errorColour,
   hasRedEdge,
   look,
+  tabKey,
   withAxe,
 } from './helpers';
 import { CONNECTION_COPY } from '../../apps/web/src/lib/connection-copy';
@@ -337,17 +338,17 @@ test('keyboard: Tab order and Enter on the disclosure, Space on the tick box; dr
   await at('live', '/@dr7', page);
   const checked = page.getByRole('radio', { name: '10,000 NGN' });
   await checked.focus();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(tabKey(page));
   await expect(page.getByLabel(OTHER)).toBeFocused();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(tabKey(page));
   const tick = page.getByRole('checkbox', { name: 'Add to the celebration' });
   await expect(tick).toBeFocused();
   await page.keyboard.press('Space');
   await expect(tick).toBeChecked();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(tabKey(page));
   await page.keyboard.press('Enter');
   await expect(page.locator('.composer-extras')).toHaveAttribute('open');
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(tabKey(page));
   await expect(
     page.getByLabel('What is this tip for? (optional)'),
   ).toBeFocused();
@@ -727,11 +728,14 @@ test('the Tip bar never covers a focused field or an error, on the new fields @m
     await expect(page.locator('.tm-field-error')).toBeInViewport();
     await expect.poll(() => clear('.tm-field-error')).toBe(true);
     await field.fill('');
-    await field.blur();
-    const tick = page.getByRole('checkbox', { name: 'Add to the celebration' });
-    await tick.focus();
+    // With the keyboard, as a person gets there: a tap never needs the page to move.
+    await page.keyboard.press(tabKey(page));
+    await expect(
+      page.getByRole('checkbox', { name: 'Add to the celebration' }),
+    ).toBeFocused();
     await expect.poll(() => clear('.tip-celebrate')).toBe(true);
-    await page.locator('.composer-extras summary').focus();
+    await page.keyboard.press(tabKey(page));
+    await expect(page.locator('.composer-extras summary')).toBeFocused();
     await expect.poll(() => clear('.composer-extras summary')).toBe(true);
     await page.keyboard.press('Enter');
     await page.getByLabel('Personal message (optional)').focus();

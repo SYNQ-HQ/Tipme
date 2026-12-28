@@ -18,7 +18,7 @@ import {
   type Api,
   type Info,
 } from './developer-stubs';
-import { expectAccessible, fitsViewport } from './helpers';
+import { allowClipboard, expectAccessible, fitsViewport } from './helpers';
 import { redesignOn } from './redesign-preview';
 
 // The redesigned Developers (batch 4, approved 24 Dec 2026). The developer routes are answered by
@@ -130,7 +130,7 @@ test('a test key is made, shown once, and held open until it is copied @mobile',
   await page.keyboard.press('Escape');
   await expect(once.getByRole('alert')).toContainText('Close without copying?');
   await once.getByRole('button', { name: 'Keep it open' }).click();
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await allowClipboard(page);
   await once.getByRole('button', { name: 'Copy key' }).click();
   await once.getByRole('button', { name: 'I’ve saved it' }).click();
   await expect(once).toBeHidden();
@@ -253,7 +253,7 @@ test('a webhook is added, and one that failed is sent again @mobile', async ({
   await sheet.getByLabel('Address').fill('https://shop.example.com/hooks/1');
   await sheet.getByRole('button', { name: 'Add it' }).click();
   const once = page.getByTestId('dr-once');
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await allowClipboard(page);
   await once.getByRole('button', { name: 'Copy secret' }).click();
   await once.getByRole('button', { name: 'I’ve saved it' }).click();
   await main(page)

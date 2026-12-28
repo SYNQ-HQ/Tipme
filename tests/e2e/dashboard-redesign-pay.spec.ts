@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { contrastRatio } from '../../apps/web/src/lib/qr-render';
-import { expectAccessible } from './helpers';
+import { allowClipboard, expectAccessible, readClipboard } from './helpers';
 import {
   account,
   at,
@@ -185,10 +185,9 @@ for (const [result, title, label] of [
 
 test('by bank transfer: the details, asking first, and the link to come back to @mobile', async ({
   page,
-  context,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  await allowClipboard(page);
+  const copied = () => readClipboard(page);
   await visit(page, {
     confirm: { result: 'transfer', instructions: account(29.6) },
     cancel: { cancelled: false },
