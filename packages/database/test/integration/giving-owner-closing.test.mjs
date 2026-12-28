@@ -4,7 +4,10 @@ import { test } from 'node:test';
 import {
   bookGiftPayment,
   deleteAccount,
+  givingReadinessFor,
   mailSealing,
+  publicGivingPage,
+  startGift,
 } from '../../dist/index.js';
 import {
   seedAdmin,
@@ -15,9 +18,15 @@ import {
 import { useDatabase } from './helpers.mjs';
 
 // The owner of a Giving organisation closing their account: it waits while the organisation has
-// money in it, or on its way to it or its bank (owner's decision, 28 Dec 2026).
+// money in it, or on its way to it or its bank (owner's decision, 28 Dec 2026). Once they have closed,
+// its page takes no more gifts: nobody else can become its owner, so nobody could look after them.
 
 const SEALING = mailSealing(Buffer.alloc(32, 7));
+const READY = {
+  wired: { direct: true, collect: true },
+  collectOn: true,
+  providers: { direct: 'mock', collect: 'mock' },
+};
 const HAS_MONEY = 'GIVING_ORG_HAS_MONEY';
 
 /** What closing `userId`'s account answers: null when it closed. */
@@ -135,4 +144,51 @@ test('someone else’s organisation doesn’t stop anybody closing', async (t) =
   const { database, org } = await setUp(t);
   await booked(database, org, 'direct');
   assert.equal(await closing(database, await seedUser(database.pool)), null);
+});
+
+test('once the owner has closed, the page takes no gifts, whoever else is an admin', async (t) => {
+  const { database, org } = await setUp(t);
+  const { db, pool } = database;
+  await seedAdmin(pool, org.organisationId, 'hq_admin');
+  const { rows } = await pool.query(
+    'SELECT slug FROM giving_organisations WHERE id = $1',
+    [org.organisationId],
+  );
+  const { slug } = rows[0];
+  const taking = async () =>
+    (await publicGivingPage(db, slug, [], READY)).organisation.takingGifts;
+  assert.equal(await taking(), true);
+
+  assert.equal(await closing(database, org.ownerId), null);
+  assert.equal(await taking(), false);
+  assert.deepEqual(
+    await givingReadinessFor(db, {
+      organisationId: org.organisationId,
+      verified: true,
+      route: 'direct',
+      readiness: READY,
+    }),
+    { takingGifts: false, reason: 'owner_closed' },
+  );
+
+  // A page opened before is refused too, and nothing is stored or asked of the partner.
+  const never = () => assert.fail('the partner must not be asked');
+  const collection = { name: 'mock', start: never, verify: never };
+  await assert.rejects(
+    startGift(db, { direct: collection, collect: collection }, SEALING, {
+      collectOn: true,
+      organisation: slug,
+      category: 'offering',
+      amountMinor: '500000',
+      totalMinor: '500000',
+      shareContact: false,
+      source: 'link',
+      idempotencyKey: randomUUID(),
+      urls: { webOrigin: 'http://localhost:3000' },
+      receiptTokenOf: (id) => `token-${id}`,
+    }),
+    { code: 'GIVING_NOT_TAKING_GIFTS' },
+  );
+  const gifts = await pool.query('SELECT count(*)::int AS n FROM giving_gifts');
+  assert.equal(gifts.rows[0].n, 0);
 });

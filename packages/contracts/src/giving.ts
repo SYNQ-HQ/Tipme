@@ -454,6 +454,7 @@ export interface OpsGivingOrganisationDetail {
     | 'not_verified'
     | 'collect_off'
     | 'route_unavailable'
+    | 'owner_closed'
     | 'account_not_ready'
     | null;
   id: string;

@@ -1,6 +1,7 @@
 # Current handoff: closing the account that owns a Giving organisation (28 December 2026)
 
 - `refuseWhileGivingHoldsMoney` (`giving-withdraw-limits.ts`) runs in `deleteAccount` beside the check on apps. It answers `GIVING_ORG_HAS_MONEY` (409); both Settings screens say what to do (`account-end-words.ts`). Only the owner is stopped: other admins can close.
+- Once the owner has closed, `givingReadinessFor` answers `owner_closed`: the page says it isn't taking gifts, a gift can't start, and Ops says why.
 - The phone app draft has to copy the new words.
 
 # Earlier handoff: money that is still moving (28 December 2026)
