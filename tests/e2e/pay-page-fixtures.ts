@@ -19,7 +19,7 @@ export const EMAIL = 'tobi@example.com';
 type Data = Record<string, unknown>;
 type Refusal = { status: number; code: string };
 type Answer = Data | Refusal | 'never' | 'offline';
-type Answers = Answer | ((call: number) => Answer);
+export type Answers = Answer | ((call: number) => Answer);
 
 const inMinutes = (minutes: number) =>
   new Date(Date.now() + minutes * 60_000).toISOString();
@@ -69,7 +69,8 @@ const cors = (route: Route) => ({
   'access-control-allow-headers': 'authorization, content-type',
   'access-control-allow-methods': 'GET, POST',
 });
-async function give(route: Route, answers: Answers, call: number) {
+/** Also for a gift's payment page (gift-own-page.spec.ts). */
+export async function give(route: Route, answers: Answers, call: number) {
   if (route.request().method() === 'OPTIONS')
     return route.fulfill({ status: 204, headers: cors(route) });
   const answer = typeof answers === 'function' ? answers(call) : answers;
