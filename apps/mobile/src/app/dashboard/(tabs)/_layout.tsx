@@ -1,6 +1,6 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 import { useShell } from '~/shell/session';
-import { useTheme } from '~/ui/theme';
+import { BRAND, useTheme } from '~/ui/theme';
 import { FONT } from '~/ui/type';
 
 /**
@@ -17,7 +17,7 @@ export default function Tabs() {
     selected: { fontFamily: FONT[700], fontSize: 11 },
   };
   const badge = (on: boolean) => (
-    <NativeTabs.Trigger.Badge hidden={!on}> </NativeTabs.Trigger.Badge>
+    <NativeTabs.Trigger.Badge hidden={!on}>!</NativeTabs.Trigger.Badge>
   );
   return (
     <NativeTabs
@@ -25,7 +25,8 @@ export default function Tabs() {
       tintColor={t.ink}
       iconColor={{ default: t.ink, selected: t.ink }}
       labelStyle={tab}
-      badgeBackgroundColor={t.ink}
+      // iOS writes a badge in white whatever it is told.
+      badgeBackgroundColor={BRAND.black}
       // Android's bar is a solid Material one; iOS draws its own glass over the page.
       backgroundColor={process.env.EXPO_OS === 'android' ? t.card : undefined}
       indicatorColor={process.env.EXPO_OS === 'android' ? '#7a32f9' : undefined}

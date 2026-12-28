@@ -35,6 +35,7 @@ function Screens() {
         headerTitle: '',
         headerBackButtonDisplayMode: 'minimal',
         contentStyle: { backgroundColor: t.ground },
+        statusBarStyle: t.dark ? 'light' : 'dark',
         ...(still ? { animation: 'fade' } : {}),
       }}
     >
