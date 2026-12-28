@@ -189,7 +189,7 @@ import {
 } from './revalidate.js';
 import { databaseFailureFields, jobFailure } from './job-retry.js';
 import { runUnlessRunning } from './run-lock.js';
-import { runSteps, type Step } from './run-steps.js';
+import { runSteps, stepsFailure, type Step } from './run-steps.js';
 import { shareTransferKinds } from './share-transfer-kinds.js';
 
 const RECONCILE_JOB = 'reconcile.payments';
@@ -1269,6 +1269,7 @@ export async function startJobWorker(
                 },
               },
             ];
+            const errors: unknown[] = [];
             const result = await runUnlessRunning(
               markers,
               {
@@ -1278,6 +1279,7 @@ export async function startJobWorker(
               },
               () =>
                 runSteps(steps, (step, error) => {
+                  errors.push(error);
                   logger.warn({
                     event: 'reconcile.step_failed',
                     step,
@@ -1303,7 +1305,7 @@ export async function startJobWorker(
             });
             // Said again as a failed run, so the counts and alerts on failed jobs still see it.
             if (result.value.failed.length > 0)
-              throw new Error('reconcile_steps_failed');
+              throw stepsFailure('reconcile_steps_failed', errors);
             processed.add(1, { outcome: 'reconciled' });
             return 'reconciled';
           }
