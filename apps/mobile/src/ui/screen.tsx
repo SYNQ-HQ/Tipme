@@ -14,7 +14,10 @@ import {
   type ScrollView,
 } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  useSafeAreaInsets,
+  type EdgeInsets,
+} from 'react-native-safe-area-context';
 import { useOnline } from '@/components/use-online';
 import { demoOn, setDemo, subscribeDemo } from '~/demo/mode';
 import { useRouter } from 'expo-router';
@@ -27,6 +30,12 @@ import { Txt } from './type';
 export type Reads = readonly (
   { reload: () => Promise<unknown> } | null | undefined
 )[];
+
+/** A foldable iPhone has its clock and bottom bar down one side when closed: the page keeps clear of them. */
+export const sides = ({ left, right }: EdgeInsets) => ({
+  paddingLeft: left,
+  paddingRight: right,
+});
 
 /**
  * One screen: the coloured ground, everything on it in one scroll, and what is true of the whole app said
@@ -72,7 +81,10 @@ export function Screen({
     );
   }, [reads]);
   return (
-    <View style={[styles.fill, { backgroundColor: t.ground }]}>
+    <View
+      testID="page"
+      style={[styles.fill, sides(insets), { backgroundColor: t.ground }]}
+    >
       <StatusBar style={t.dark ? 'light' : 'dark'} />
       <KeyboardAwareScrollView
         ref={scrollRef as never}
@@ -153,7 +165,7 @@ export function Screen({
 /**
  * The page's top and bottom. Words never run under the clock (on Android a page with a back bar starts below
  * it, so only the `clock` pages need covering); and under iOS's glass bar, on the bar's own screens, the page
- * fades into the ground, so the bar's names stay readable over a white card.
+ * fades into the ground, so the bar's names stay readable over a white card (not when the bar stands at the side).
  */
 export function Edges({ bar, clock }: { bar: boolean; clock: boolean }) {
   const t = useTheme();
@@ -169,7 +181,7 @@ export function Edges({ bar, clock }: { bar: boolean; clock: boolean }) {
           pointerEvents="none"
         />
       )}
-      {bar && Platform.OS === 'ios' && (
+      {bar && Platform.OS === 'ios' && !insets.left && !insets.right && (
         <View
           style={[
             styles.under,

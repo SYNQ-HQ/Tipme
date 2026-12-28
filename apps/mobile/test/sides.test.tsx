@@ -1,0 +1,21 @@
+import '~/native/boot';
+import { StyleSheet } from 'react-native';
+import { open } from './open';
+
+// The foldable iPhone's outer screen has its clock and the bottom bar down the right-hand side.
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual<object>('react-native-safe-area-context'),
+  useSafeAreaInsets: () => ({ top: 0, right: 84, bottom: 21, left: 0 }),
+}));
+
+test.each(['/dashboard/help', '/dashboard/tips'])(
+  '%s keeps clear of what stands at the side',
+  async (path) => {
+    const screen = await open(path);
+    const page = (await screen.findAllByTestId('page')).at(-1)!;
+    expect(StyleSheet.flatten(page.props.style)).toMatchObject({
+      paddingRight: 84,
+      paddingLeft: 0,
+    });
+  },
+);

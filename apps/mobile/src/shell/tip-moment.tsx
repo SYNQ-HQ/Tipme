@@ -255,6 +255,8 @@ export function TipMoment({
                 fontSize: sum,
                 lineHeight: sum * 1.12,
                 letterSpacing: -sum * 0.06,
+                // iOS cuts off as much of the last figure as the letters were drawn together.
+                paddingHorizontal: sum * 0.06,
                 ...(minor === null
                   ? null
                   : {
@@ -389,7 +391,14 @@ export function TipLine({
       exiting={OUT}
       testID="tip-line"
       accessibilityLiveRegion="polite"
-      style={[styles.line, { top: insets.top + 8 }]}
+      style={[
+        styles.line,
+        {
+          top: insets.top + 8,
+          left: insets.left + 12,
+          right: insets.right + 12,
+        },
+      ]}
     >
       <Image
         source={require('../../assets/heart/squeeze.webp')}
@@ -442,8 +451,6 @@ const styles = StyleSheet.create({
   act: { minWidth: 170, alignSelf: 'center' },
   line: {
     position: 'absolute',
-    left: 12,
-    right: 12,
     maxWidth: 460,
     alignSelf: 'center',
     flexDirection: 'row',

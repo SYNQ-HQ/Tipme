@@ -46,7 +46,14 @@ export function PinnedCode({
     <Animated.View
       entering={still ? undefined : FadeInUp.duration(180)}
       exiting={still ? undefined : FadeOutUp.duration(140)}
-      style={[styles.place, { top: insets.top + 8 }]}
+      style={[
+        styles.place,
+        {
+          top: insets.top + 8,
+          left: insets.left + 10,
+          right: insets.right + 10,
+        },
+      ]}
     >
       <Press
         give={0.99}
@@ -87,7 +94,7 @@ export function PinnedCode({
 }
 
 const styles = StyleSheet.create({
-  place: { position: 'absolute', left: 10, right: 10, alignItems: 'center' },
+  place: { position: 'absolute', alignItems: 'center' },
   pin: {
     flexDirection: 'row',
     alignItems: 'center',

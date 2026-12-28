@@ -68,7 +68,11 @@ function Line({ id }: { id: symbol | null }) {
   return (
     <Animated.View
       pointerEvents="none"
-      style={[styles.place, { bottom: from }, above]}
+      style={[
+        styles.place,
+        { bottom: from, left: insets.left + 16, right: insets.right + 16 },
+        above,
+      ]}
     >
       <Animated.View
         key={shown.key}
@@ -105,7 +109,7 @@ export function ToastInside() {
 }
 
 const styles = StyleSheet.create({
-  place: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
+  place: { position: 'absolute', alignItems: 'center' },
   toast: {
     maxWidth: 440,
     paddingVertical: 13,

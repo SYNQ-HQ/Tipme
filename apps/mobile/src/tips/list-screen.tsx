@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useOnline } from '@/components/use-online';
 import { demoOn, setDemo, subscribeDemo } from '~/demo/mode';
 import { Notice } from '~/ui/parts';
-import { Edges } from '~/ui/screen';
+import { Edges, sides } from '~/ui/screen';
 import { BRAND, GAP, useTheme } from '~/ui/theme';
 import { Toasts } from '~/ui/toast';
 
@@ -46,7 +46,10 @@ export function ListScreen<T>({
   const [pulling, setPulling] = useState(false);
   const android = Platform.OS === 'android';
   return (
-    <View style={[styles.fill, { backgroundColor: t.ground }]}>
+    <View
+      testID="page"
+      style={[styles.fill, sides(insets), { backgroundColor: t.ground }]}
+    >
       <StatusBar style={t.dark ? 'light' : 'dark'} />
       <FlatList
         testID={testID}
