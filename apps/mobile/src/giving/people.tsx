@@ -160,7 +160,9 @@ export function GivingPeople({
       {outside.length > 0 && (
         <>
           <ListPanel title="Can’t get in now">{outside.map(row)}</ListPanel>
-          <Caption>Giving Pro ended. They come back when you renew.</Caption>
+          <Caption>
+            Giving Pro ended, and Giving Free has no room for them.
+          </Caption>
         </>
       )}
       {list.open.length > 0 && (
@@ -322,9 +324,7 @@ function Person({
     <>
       <Soft>{whoLine({ role, mayWithdraw: false }, branch)}</Soft>
       <Soft>
-        {person.paused
-          ? 'They can’t get in until Giving Pro is renewed.'
-          : roleDoes(role)}
+        {person.paused ? 'They can’t get in on Giving Free.' : roleDoes(role)}
       </Soft>
       {role === 'hq_admin' &&
         !person.paused &&

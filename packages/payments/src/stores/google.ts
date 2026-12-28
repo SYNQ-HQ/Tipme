@@ -16,14 +16,22 @@ const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const time = z.iso
   .datetime({ offset: true })
   .transform((value) => new Date(value));
+const accountIds = z
+  .object({ obfuscatedExternalAccountId: z.string().optional() })
+  .optional();
 const subscriptionSchema = z.object({
   subscriptionState: z.string(),
   // Google leaves it out while a purchase waits to be paid.
   startTime: time.optional(),
   linkedPurchaseToken: z.string().optional(),
   testPurchase: z.object({}).optional(),
-  externalAccountIdentifiers: z
-    .object({ obfuscatedExternalAccountId: z.string().optional() })
+  externalAccountIdentifiers: accountIds,
+  // Signed up again from Google Play, not the app: whose it was before. Gone once it is confirmed.
+  outOfAppPurchaseContext: z
+    .object({
+      expiredExternalAccountIdentifiers: accountIds,
+      expiredPurchaseToken: z.string().optional(),
+    })
     .optional(),
   lineItems: z.array(
     z.object({
@@ -140,13 +148,17 @@ export function createGoogleStore(options: {
           : STATES[sub.subscriptionState as keyof typeof STATES];
       if (!state) throw new StoreUnavailableError('google', 'unknown state');
       const price = line.autoRenewingPlan?.recurringPrice;
+      const before = sub.outOfAppPurchaseContext;
       return {
         store: 'google',
         reference: purchase,
         productId,
         sandbox: sub.testPurchase !== undefined,
         account:
-          sub.externalAccountIdentifiers?.obfuscatedExternalAccountId ?? null,
+          sub.externalAccountIdentifiers?.obfuscatedExternalAccountId ??
+          before?.expiredExternalAccountIdentifiers
+            ?.obfuscatedExternalAccountId ??
+          null,
         state,
         startedAt: sub.startTime ?? now(),
         paidUntil,
@@ -162,7 +174,8 @@ export function createGoogleStore(options: {
               currency: price?.currencyCode ?? null,
             }
           : null,
-        replaces: sub.linkedPurchaseToken ?? null,
+        replaces:
+          sub.linkedPurchaseToken ?? before?.expiredPurchaseToken ?? null,
       };
     },
     async confirm(reference) {

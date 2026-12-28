@@ -153,7 +153,7 @@ export function BusinessPlaces({ business, page }: PartProps) {
                     <>
                       <Txt color={t.cardInk}>{placesCovered(free)}</Txt>
                       <Txt color={t.cardInk}>
-                        Its printed code works again when you renew.
+                        Its printed code doesn’t work while it’s paused.
                       </Txt>
                     </>
                   )}

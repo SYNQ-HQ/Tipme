@@ -158,7 +158,7 @@ function Used({
       </View>
       {used > limit && (
         <Txt kind="tiny" weight={600} color="#ffd48a" style={{ marginTop: 6 }}>
-          You can’t add more until you renew.
+          That’s more than your plan has room for, so you can’t add any.
         </Txt>
       )}
     </View>

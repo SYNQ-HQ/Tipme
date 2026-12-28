@@ -147,7 +147,7 @@ function Now({
         <Lapsed id={id} state={state} />
       ) : (
         <Txt kind="small" color={t.cardQuiet}>
-          {planLine(state, null)}
+          {planLine(state, null, undefined, false)}
         </Txt>
       )}
       <View style={styles.uses}>
@@ -190,7 +190,7 @@ function Lapsed({ id, state }: { id: string; state: GivingPro }) {
   const t = useTheme();
   return (
     <Txt kind="small" color={t.cardQuiet}>
-      {planLine(state, usePausedCount(id))}
+      {planLine(state, usePausedCount(id), undefined, false)}
     </Txt>
   );
 }
@@ -309,7 +309,7 @@ function Keep({
       <Soft>
         You go back to Giving Free. Branch admins, Finance and Viewers can’t get
         in, and purposes at one branch are put away. Your links and codes still
-        work, and past gifts are kept. Renew and everything comes back.
+        work, and past gifts are kept. Nothing is deleted.
       </Soft>
       {keep === undefined ? (
         <Bones heights={[48, 48]} label="Loading what stays" on="sheet" />
@@ -385,7 +385,7 @@ function Keep({
                 value={adminId ?? longest ?? ''}
                 onChange={chooser.setAdminId}
               />
-              <Soft>Any others can’t get in until you renew.</Soft>
+              <Soft>Any others can’t get in on Giving Free.</Soft>
             </View>
           )}
           <Problem>{line.tone === 'error' ? line.text : null}</Problem>

@@ -33,7 +33,7 @@ export function SettingsPlan({ plan }: { plan: Plan }) {
   const [open, setOpen] = useState<'stop' | 'free' | null>(null);
   const { pro, price, load } = plan;
   const selling = sells(plan) !== null;
-  const storePrice = useStorePrice(selling);
+  const { price: storePrice } = useStorePrice(selling);
   // Bought on another screen (pro/buying.ts says so).
   useEffect(() => {
     const back = () => void load();

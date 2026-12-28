@@ -201,6 +201,35 @@ test('Apple: a test purchase is looked for only when allowed, after the real sto
   assert.equal(allowed.asked.length, 2);
 });
 
+test('Apple: before the app’s first release the real store refuses the key, and the test store is still asked', async () => {
+  const answers = (sandbox) => (url) =>
+    url.startsWith('https://api.storekit-sandbox.apple.com/')
+      ? sandbox
+      : [401, {}];
+  const tested = apple(
+    answers([200, appleBody(1, {}, {}, { environment: 'Sandbox' })]),
+  );
+  const sub = await tested.store.read('1', { sandbox: true });
+  assert.equal(sub.sandbox, true);
+  // Without a yes from the test store, a refused key still says nothing about the purchase.
+  for (const answer of [
+    [401, {}],
+    [404, { errorCode: 4040010 }],
+  ])
+    await assert.rejects(
+      apple(answers(answer)).store.read('1', { sandbox: true }),
+      StoreUnavailableError,
+    );
+  const real = apple(
+    answers([200, appleBody(1, {}, {}, { environment: 'Sandbox' })]),
+  );
+  await assert.rejects(
+    real.store.read('1', { sandbox: false }),
+    StoreUnavailableError,
+  );
+  assert.equal(real.asked.length, 1);
+});
+
 test('Apple: a purchase id that is not one never leaves TipMe', async () => {
   const { store, asked } = apple(() => [200, appleBody(1)]);
   for (const bad of ['', '../x', '1/2', 'abc', '1'.repeat(65)])
@@ -369,6 +398,24 @@ test('Google: the subscription it replaced is named, and an unconfirmed one can 
     asked.at(-1).url,
     `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/xyz.usetipme.app/purchases/subscriptions/pro_month/tokens/${TOKEN}:acknowledge`,
   );
+});
+
+test('Google: signing up again from Google Play itself is still the same page’s', async () => {
+  const { store } = google(() => [
+    200,
+    googleBody({
+      externalAccountIdentifiers: undefined,
+      outOfAppPurchaseContext: {
+        expiredExternalAccountIdentifiers: {
+          obfuscatedExternalAccountId: PAGE,
+        },
+        expiredPurchaseToken: 'expired-token',
+      },
+    }),
+  ]);
+  const sub = await store.read(TOKEN, { sandbox: false });
+  assert.equal(sub.account, PAGE);
+  assert.equal(sub.replaces, 'expired-token');
 });
 
 test('Google: unknown and old tokens are not ours; trouble is “unavailable”', async () => {

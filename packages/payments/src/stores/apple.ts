@@ -172,9 +172,15 @@ export function createAppleStore(options: {
     async read(purchase, { sandbox }) {
       if (!/^\d{1,64}$/.test(purchase)) return null;
       // The real store first: an app reviewer's purchase in the released app is a test one.
+      let refused = false;
       for (const origin of sandbox ? [PRODUCTION, SANDBOX] : [PRODUCTION]) {
         const { status, body } = await ask(origin, purchase);
         if (status === 200) return subscriptionIn(body);
+        // Until the app's first release the real store refuses its key, while the test store takes it.
+        if (status === 401 && sandbox && origin === PRODUCTION) {
+          refused = true;
+          continue;
+        }
         const code = z.object({ errorCode: z.number() }).safeParse(body);
         if (
           status !== 404 ||
@@ -183,6 +189,7 @@ export function createAppleStore(options: {
         )
           throw new StoreUnavailableError('apple', `status ${status}`);
       }
+      if (refused) throw new StoreUnavailableError('apple', 'status 401');
       return null;
     },
     // The phone closes Apple's transaction itself, once TipMe has recorded it.

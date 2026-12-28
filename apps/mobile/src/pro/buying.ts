@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { MyPro, StorePurchaseResult } from '@tipme/contracts';
 import { STORE_CALLED } from '@/lib/pro-store';
 import { apiFetch } from '@/lib/session-client';
@@ -51,7 +51,11 @@ export const useBuying = (): Buying =>
     () => now,
   );
 
-type Outcome = 'done' | 'waiting' | 'ended' | 'elsewhere' | 'later';
+/** The store has a payment of theirs, or may: never a second one meanwhile. */
+export const isOwed = (said: Buying['said']) =>
+  said === 'checking' || said === 'waiting';
+
+type Outcome = 'done' | 'waiting' | 'ended' | 'elsewhere' | 'unknown' | 'later';
 const OUTCOMES: Record<string, Outcome> = {
   STORE_PURCHASE_PENDING: 'waiting',
   STORE_PURCHASE_ENDED: 'ended',
@@ -60,10 +64,17 @@ const OUTCOMES: Record<string, Outcome> = {
 const NOTHING = `We didn’t find a subscription to restore from ${STORE}.`;
 const ELSEWHERE = `${THE_STORE} says this subscription already pays for another TipMe page. Sign in to that page to use it, or cancel it in ${STORE} first.`;
 
+const UNKNOWN = `We couldn’t find this payment at ${STORE}. If you were charged, write to support@usetipme.xyz and we’ll look into it with you.`;
+
 /** One question to our server for each purchase, however often the store tells it. */
 const asking = new Map<string, Promise<Outcome>>();
-/** Another page's, so there is no use asking again by ourselves. */
-const elsewhere = new Set<string>();
+/** Another page's, or one the store doesn't know: there is no use asking again by ourselves. */
+const hopeless = new Set<string>();
+/** Our server has it already, so someone on Pro isn't asked about at every return to the app. */
+const recorded = new Set<string>();
+/** How often the store has said it doesn't know a purchase: a new one can take it a moment. */
+const unknown = new Map<string, number>();
+const UNKNOWN_TRIES = 5;
 function ask(what: Bought): Promise<Outcome> {
   if (what.waiting) return Promise.resolve('waiting');
   const already = asking.get(what.id);
@@ -77,8 +88,14 @@ async function askServer(what: Bought): Promise<Outcome> {
     '/v1/me/pro/store-purchases',
     { method: 'POST', body: { store: PHONE_STORE, purchase: what.id } },
   );
-  const outcome = result.ok ? 'done' : (OUTCOMES[result.code] ?? 'later');
-  if (outcome === 'elsewhere') elsewhere.add(what.id);
+  let outcome = result.ok ? 'done' : (OUTCOMES[result.code] ?? 'later');
+  if (!result.ok && result.code === 'STORE_PURCHASE_NOT_FOUND') {
+    const tries = (unknown.get(what.id) ?? 0) + 1;
+    unknown.set(what.id, tries);
+    if (tries >= UNKNOWN_TRIES) outcome = 'unknown';
+  }
+  if (outcome === 'elsewhere' || outcome === 'unknown') hopeless.add(what.id);
+  if (outcome === 'done') recorded.add(what.id);
   if (outcome === 'done' || outcome === 'ended')
     // Not told now, the store offers it again and our server gives the same answer.
     await shop()
@@ -93,23 +110,28 @@ const planChanged = () =>
     Object.assign(new Event('pageshow'), { persisted: true }),
   );
 
-/** `asked`: the person is waiting for it. By itself, only good news and what is still owed are said. */
-async function settle(found: readonly Bought[], asked: boolean) {
+/**
+ * `asked`: the person is waiting for it. By itself, only news and what is still owed are said. `news`:
+ * they weren't on Pro, or were waiting for this, so its being on is worth saying.
+ */
+async function settle(found: readonly Bought[], asked: boolean, news = true) {
   if (asked) set({ busy: 'checking' });
   const outcomes = await Promise.all(found.map(ask));
   const is = (one: Outcome) => outcomes.includes(one);
+  const waited = asked || isOwed(now.said);
   if (is('done')) {
-    set({ busy: null, said: 'done' });
+    if (news || waited) set({ busy: null, said: 'done' });
     planChanged();
-  } else if (is('later') && (asked || now.said === 'checking'))
-    set({ busy: null, said: 'checking' });
+  } else if (is('later') && waited) set({ busy: null, said: 'checking' });
   else if (is('waiting')) set({ busy: null, said: 'waiting' });
+  else if (is('unknown') && waited)
+    set({ busy: null, said: { problem: UNKNOWN } });
   else if (asked)
     set({
       busy: null,
       said: { problem: is('elsewhere') ? ELSEWHERE : NOTHING },
     });
-  else if (now.said === 'checking') set({ said: null });
+  else if (waited) set({ said: null });
 }
 
 function refused(code: string) {
@@ -153,15 +175,30 @@ export async function restore(already = false): Promise<void> {
   }
 }
 
-/** What the store holds and our server may not know of: a payment it couldn't answer, a new phone. */
+/**
+ * What the store holds and our server may not know of: a payment it couldn't answer, a new phone. On
+ * every return to the app, whatever the plan: a month bought while an older one runs out counts too.
+ */
 export async function sweep(free: boolean): Promise<void> {
-  if (now.busy || !(free || now.said === 'checking')) return;
+  if (now.busy) return;
+  // A store that couldn't answer has said nothing, so nothing changes.
   const found = await shop()
     .held(false)
-    .catch(() => []);
-  const fresh = found.filter((one) => !elsewhere.has(one.id));
-  if (fresh.length > 0) await settle(fresh, false);
+    .catch(() => null);
+  if (!found || now.busy) return;
+  const fresh = found.filter(
+    ({ id }) =>
+      !hopeless.has(id) && (free || isOwed(now.said) || !recorded.has(id)),
+  );
+  if (fresh.length > 0) return settle(fresh, false, free);
+  // It holds nothing for them. Apple keeps one that waits for approval to itself: only they can say.
+  if (now.said === 'checking' || (now.said === 'waiting' && holdsWaiting))
+    set({ said: null });
 }
+const holdsWaiting = PHONE_STORE === 'google';
+
+/** The purchase that was waiting was declined, or never paid. */
+export const startAgain = () => set(IDLE);
 
 /** Hears the store for as long as this person is signed in, and forgets what was said after. */
 export function listen(): () => void {
@@ -173,10 +210,22 @@ export function listen(): () => void {
   });
   return () => {
     stop();
-    elsewhere.clear();
+    hopeless.clear();
+    recorded.clear();
+    unknown.clear();
     set(IDLE);
   };
 }
+
+/** A card payment they started and can still finish: until it lapses, the store would be a second one. */
+export const startedByCard = ({ pro }: Plan): string | null => {
+  const open = pro?.openPurchase;
+  return open?.status === 'PENDING' &&
+    open.expiresAt !== null &&
+    Date.parse(open.expiresAt) > Date.now()
+    ? open.expiresAt
+    : null;
+};
 
 /** The page to buy Pro for, when this phone's store may sell it now; else null. */
 export function sells(plan: Plan): { account: string } | null {
@@ -190,31 +239,31 @@ export function sells(plan: Plan): { account: string } | null {
     plan.inStore !== null ||
     Boolean(plan.retrying) ||
     (plan.renewOn && !pro.autoRenew.refused) ||
+    startedByCard(plan) !== null ||
     (pro.openPurchase !== null && pro.openPurchase.status !== 'PENDING');
   return free && !taken ? { account: pro.storeSales.account } : null;
 }
 
-/** The store's price: undefined while it is read, null when it can't be had. */
-export function useStorePrice(on: boolean): StorePrice | null | undefined {
+/** The store's price: undefined while it is read, null when it can't be had. `read` asks again. */
+export function useStorePrice(on: boolean): {
+  price: StorePrice | null | undefined;
+  read: () => Promise<void>;
+} {
   const [price, setPrice] = useState<StorePrice | null>();
+  const read = useCallback(async () => {
+    const found = await shop()
+      .price()
+      .catch(() => null);
+    setPrice((last) => found ?? last ?? null);
+  }, []);
   useEffect(() => {
     if (!on) return;
-    let current = true;
-    const read = () =>
-      void shop()
-        .price()
-        .catch(() => null)
-        .then((found) => {
-          if (current) setPrice((last) => found ?? last ?? null);
-        });
-    read();
-    window.addEventListener('online', read);
-    return () => {
-      current = false;
-      window.removeEventListener('online', read);
-    };
-  }, [on]);
-  return on ? price : null;
+    const again = () => void read();
+    again();
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [on, read]);
+  return { price: on ? price : null, read };
 }
 
 /** A store that couldn't take a payment, in words for this phone. */

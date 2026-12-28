@@ -417,6 +417,44 @@ test('a website month ending while the store’s runs: no “your month has ende
   );
 });
 
+test('bought in the days after a website month ended: the plan is the store’s, not the month that ended', async (t) => {
+  const db = await setup(t);
+  const { rows } = await db.pool.query(
+    `INSERT INTO pro_purchases (id, profile_id, method, price_id, amount_minor, currency, status,
+                                idempotency_key, fingerprint)
+     VALUES (gen_random_uuid(), $1, 'card', (SELECT id FROM pro_prices WHERE plan = 'personal' LIMIT 1),
+             250000, 'NGN', 'PAID', $2, 'f') RETURNING id`,
+    [ADA, randomUUID()],
+  );
+  const web = await db.db.transaction((tx) =>
+    startPaidPeriod(tx, {
+      profileId: ADA,
+      purchaseId: rows[0].id,
+      paidBy: 'card',
+      amountMinor: 250000n,
+      currency: 'NGN',
+      now: NOW,
+    }),
+  );
+  const paidBy = async (now) =>
+    (await myProState(db.db, ADA, now)).current.paidBy;
+  const inGrace = new Date(web.endsAt.getTime() + DAY);
+  assert.equal(await paidBy(inGrace), 'card');
+  const reader = shop();
+  reader.sells.set(
+    '1001',
+    bought({
+      startedAt: inGrace,
+      paidUntil: day(90),
+      coveredUntil: day(90),
+    }),
+  );
+  await link(db, reader, { now: inGrace });
+  assert.equal(await paidBy(inGrace), 'app_store');
+  // A website month still running is the one they are on.
+  assert.equal(await paidBy(new Date(web.endsAt.getTime() - DAY)), 'card');
+});
+
 test('a store that is down is given up on after three tries a run, so the job never hangs on it', async (t) => {
   const db = await setup(t);
   const apple = shop();

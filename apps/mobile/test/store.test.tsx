@@ -53,6 +53,13 @@ const month = (paidBy: string) => ({
   graceEndsAt: '2099-01-28T09:00:00.000Z',
   paidBy,
 });
+const DAY = 86_400_000;
+/** A website month that ended yesterday, in its days of grace. */
+const ENDED = {
+  ...month('card'),
+  endsAt: new Date(Date.now() - DAY).toISOString(),
+  graceEndsAt: new Date(Date.now() + 2 * DAY).toISOString(),
+};
 const IN_STORE = {
   plan: 'pro',
   source: 'paid',
@@ -200,6 +207,43 @@ test('paid at the store but not answered here: it is kept, said, and sent again'
   );
 });
 
+test('nothing left at the store: it stops saying a payment is being confirmed', async () => {
+  await planIs({});
+  iap.requestPurchase.mockResolvedValue([SOLD] as never);
+  server.answers[TOLD] = () => refused('STORE_UNAVAILABLE', 503);
+  const screen = await open('/dashboard/pro');
+  await fireEvent.press(await screen.findByRole('button', getPro));
+  await screen.findByText('We’re confirming your payment');
+  // The store not answering says nothing about the payment.
+  iap.getAvailablePurchases.mockRejectedValueOnce({ code: 'network-error' });
+  await act(async () => void window.dispatchEvent(new Event('online')));
+  expect(screen.getByText('We’re confirming your payment')).toBeTruthy();
+  await act(async () => void window.dispatchEvent(new Event('online')));
+  await screen.findByRole('button', getPro);
+  expect(screen.queryByText('We’re confirming your payment')).toBeNull();
+});
+
+test('a payment the store never confirms ends in words, not in waiting for ever', async () => {
+  await planIs({});
+  iap.requestPurchase.mockResolvedValue([SOLD] as never);
+  iap.getAvailablePurchases.mockImplementation(async () =>
+    told().length > 0 ? ([SOLD] as never) : [],
+  );
+  server.answers[TOLD] = () => refused('STORE_PURCHASE_NOT_FOUND', 404);
+  const screen = await open('/dashboard/pro');
+  await fireEvent.press(await screen.findByRole('button', getPro));
+  await screen.findByText('We’re confirming your payment');
+  for (let times = 0; times < 4; times += 1)
+    await act(async () => void window.dispatchEvent(new Event('online')));
+  await says(screen, 'support@usetipme.xyz');
+  expect(screen.queryByText('We’re confirming your payment')).toBeNull();
+  const asked = told().length;
+  await act(async () => void window.dispatchEvent(new Event('online')));
+  expect(told()).toHaveLength(asked);
+  // Never told it was delivered, so the store goes on holding it.
+  expect(iap.finishTransaction).not.toHaveBeenCalled();
+});
+
 test('closing the store’s sheet says nothing; a real refusal is said', async () => {
   await planIs({});
   iap.requestPurchase.mockRejectedValue({ code: 'user-cancelled' });
@@ -222,6 +266,20 @@ test('a purchase waiting for someone’s approval isn’t Pro yet, and isn’t o
   await screen.findByText('Your purchase is waiting');
   expect(screen.queryByRole('button', getPro)).toBeNull();
   expect(told()).toEqual([]);
+  // Apple never tells an app it was declined, so the person can.
+  await fireEvent.press(screen.getByRole('button', { name: 'Start again' }));
+  await screen.findByRole('button', getPro);
+});
+
+test('approved, but our server can’t answer yet: it is confirming, not waiting', async () => {
+  await planIs({});
+  iap.requestPurchase.mockRejectedValue({ code: 'deferred-payment' });
+  const screen = await open('/dashboard/pro');
+  await fireEvent.press(await screen.findByRole('button', getPro));
+  await screen.findByText('Your purchase is waiting');
+  server.answers[TOLD] = () => refused('STORE_UNAVAILABLE', 503);
+  await act(async () => heard.bought!(SOLD));
+  await screen.findByText('We’re confirming your payment');
 });
 
 test('a subscription that belongs to another page is said, and left alone', async () => {
@@ -262,6 +320,70 @@ test('someone on Free whose store still holds their Pro gets it back without ask
   await open('/dashboard');
   await waitFor(() => expect(told()).toHaveLength(1));
   await waitFor(() => expect(iap.finishTransaction).toHaveBeenCalledTimes(1));
+});
+
+test('bought in a website month’s last days and the app closed: it is asked again on opening', async () => {
+  await planIs({ plan: 'pro', source: 'paid', current: ENDED as never });
+  iap.getAvailablePurchases.mockResolvedValue([SOLD] as never);
+  server.answers[TOLD] = () => json({ data: { plan: 'pro' } });
+  await open('/dashboard');
+  await waitFor(() => expect(told()).toHaveLength(1));
+  // Answered once, it isn't asked at every return.
+  await act(async () => void window.dispatchEvent(new Event('online')));
+  expect(told()).toHaveLength(1);
+});
+
+test('already on Pro, opening the app is no news', async () => {
+  await planIs(IN_STORE);
+  iap.getAvailablePurchases.mockResolvedValue([SOLD] as never);
+  server.answers[TOLD] = () => json({ data: { plan: 'pro' } });
+  const screen = await open('/dashboard/pro');
+  await waitFor(() => expect(told()).toHaveLength(1));
+  await screen.findByText('You’re on Pro');
+  expect(screen.getAllByText('You’re on Pro')).toHaveLength(1);
+});
+
+test('a card payment started and not finished isn’t paid twice: the store waits until it lapses', async () => {
+  const soon = new Date(Date.now() + 20 * 60_000).toISOString();
+  const becomes = await planIs({
+    openPurchase: {
+      purchaseId: 'p1',
+      status: 'PENDING',
+      amountMinor: '500000',
+      currency: 'NGN',
+      checkoutUrl: 'https://example.com/pay',
+      expiresAt: soon,
+      paidAt: null,
+    } as never,
+  });
+  const screen = await open('/dashboard/pro');
+  await says(screen, 'You started paying for Pro with a card');
+  expect(screen.queryByRole('button', getPro)).toBeNull();
+  expect(wordsOn(screen)).not.toContain('isn’t available');
+  becomes({
+    openPurchase: {
+      purchaseId: 'p1',
+      status: 'PENDING',
+      expiresAt: new Date(Date.now() - 1000).toISOString(),
+    } as never,
+  });
+  await act(
+    async () =>
+      void window.dispatchEvent(
+        Object.assign(new Event('pageshow'), { persisted: true }),
+      ),
+  );
+  await screen.findByRole('button', getPro);
+});
+
+test('a price that didn’t load is tried again from the screen', async () => {
+  await planIs({});
+  iap.fetchProducts.mockResolvedValueOnce([] as never);
+  const screen = await open('/dashboard/pro');
+  await says(screen, 'We couldn’t get the price from the App Store');
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  await says(screen, '₦5,900.00');
+  await screen.findByRole('button', getPro);
 });
 
 test('where it isn’t on sale, the plan is shown, and nothing sells it or sends anyone elsewhere', async () => {
@@ -324,16 +446,7 @@ test('a month paid on the web is only described here: nothing asks for a payment
 });
 
 test('when that month has ended, the store can carry Pro on', async () => {
-  const day = 86_400_000;
-  await planIs({
-    plan: 'pro',
-    source: 'paid',
-    current: {
-      ...month('card'),
-      endsAt: new Date(Date.now() - day).toISOString(),
-      graceEndsAt: new Date(Date.now() + 2 * day).toISOString(),
-    } as never,
-  });
+  await planIs({ plan: 'pro', source: 'paid', current: ENDED as never });
   const screen = await open('/dashboard/pro');
   await screen.findByText('Your Pro month has ended');
   await screen.findByRole('button', getPro);

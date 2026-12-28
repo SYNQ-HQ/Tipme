@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { STUDIO_FREE_STYLES, STUDIO_STYLE_IDS } from '@tipme/contracts';
 import { useProPlan } from '@/app/dashboard/settings/sections/plan';
@@ -36,8 +36,10 @@ import { BRAND, RADIUS, useBigWords, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
 import {
   getPro,
+  isOwed,
   restore,
   sells,
+  startedByCard,
   STORE,
   useBuying,
   useStorePrice,
@@ -60,7 +62,8 @@ export function Pro() {
   const { pro, onPro, load } = plan;
   const { said } = useBuying();
   const sale = sells(plan);
-  const price = useStorePrice(sale !== null);
+  const { price, read: readPrice } = useStorePrice(sale !== null);
+  const reads = [{ reload: load }, sale ? { reload: readPrice } : null];
   useLiveEvents(PRO_SIGNALS, load, { resync: false });
   // Bought, here or on another screen (buying.ts says so).
   useEffect(() => {
@@ -96,7 +99,7 @@ export function Pro() {
       ? paysForItselfMinor(price.nairaMinor, rates)
       : null;
   return (
-    <Screen title="TipMe Pro" reads={[{ reload: load }]}>
+    <Screen title="TipMe Pro" reads={reads}>
       <Stack>
         {joined && (
           <Joined
@@ -118,7 +121,12 @@ export function Pro() {
         <PlanNotices plan={plan} />
         <Columns>
           {offered ? (
-            <Offer plan={plan} account={sale?.account ?? null} price={price} />
+            <Offer
+              plan={plan}
+              account={sale?.account ?? null}
+              price={price}
+              onReadPrice={readPrice}
+            />
           ) : (
             <Mine plan={plan} />
           )}
@@ -187,12 +195,14 @@ function Offer({
   plan,
   account,
   price,
+  onReadPrice,
 }: {
   plan: Plan;
   /** The page it is bought for; null where it isn't on sale. */
   account: string | null;
   /** Undefined while the store is asked. */
   price: StorePrice | null | undefined;
+  onReadPrice: () => Promise<void>;
 }) {
   const t = useTheme();
   const online = useOnline();
@@ -201,8 +211,12 @@ function Offer({
   const { pro, planFeeRead } = plan;
   const rates = planFeeRead.state === 'read' ? planFeeRead.fees : null;
   const saved = pro?.savings?.amountMinor;
-  // The store has a payment of theirs already: never a second one.
-  const owed = said === 'checking' || said === 'waiting';
+  const [reading, setReading] = useState(false);
+  const readPrice = async () => {
+    setReading(true);
+    await onReadPrice();
+    setReading(false);
+  };
   return (
     <Panel title="Keep more of every tip">
       {account && price && (
@@ -236,10 +250,20 @@ function Offer({
           </Soft>
         </>
       )}
-      {account && !owed ? (
+      {account && !isOwed(said) ? (
         <View style={styles.acts}>
           {price === null ? (
-            <Soft>{`We couldn’t get the price from ${STORE}. Check your connection, then try again.`}</Soft>
+            <>
+              <Soft>{`We couldn’t get the price from ${STORE}. Check your connection, then try again.`}</Soft>
+              <Button
+                full
+                kind="quiet"
+                label="Try again"
+                busy={reading}
+                disabled={!online}
+                onPress={() => void readPrice()}
+              />
+            </>
           ) : (
             <Button
               full
@@ -280,7 +304,8 @@ function Offer({
         </View>
       ) : (
         !account &&
-        !plan.retrying && <Soft>Pro isn’t available in the app yet.</Soft>
+        !plan.retrying &&
+        !startedByCard(plan) && <Soft>Pro isn’t available in the app yet.</Soft>
       )}
     </Panel>
   );

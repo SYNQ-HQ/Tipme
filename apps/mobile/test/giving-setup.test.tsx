@@ -81,6 +81,36 @@ test('Giving Pro is only described here: nothing sells it, or says where it is s
   expect(wordsOn(screen)).not.toMatch(/₦25,000|website|card or bank/i);
   expect(screen.queryByRole('button', { name: /Get|Renew|Pay/ })).toBeNull();
 });
+test('a Giving Pro month that ends says what happens, and asks nobody to renew', async () => {
+  const day = 86_400_000;
+  const on = (days: number) => new Date(Date.now() + days * day).toISOString();
+  await churchAs({ plan: 'pro' });
+  for (const [change, says] of [
+    [
+      {
+        plan: 'pro',
+        period: { startsAt: on(-31), endsAt: on(-1), graceEndsAt: on(2) },
+      },
+      'Everything keeps working until',
+    ],
+    [
+      {
+        plan: 'pro',
+        period: { startsAt: on(-3), endsAt: on(27), graceEndsAt: on(30) },
+      },
+      'Paid until',
+    ],
+    [{ lapsedAt: on(-5) }, 'Giving Pro ended on'],
+  ] as const) {
+    answer('GET', `${MINE}/pro`, () => ({ data: { ...PRO, ...change } }));
+    const screen = await open(at('plan'));
+    await waitFor(() =>
+      expect(wordsOn(screen)).toEqual(expect.stringContaining(says)),
+    );
+    expect(wordsOn(screen)).not.toMatch(/renew/i);
+    await screen.unmount();
+  }
+});
 test('details aren’t sent to TipMe while something is missing: each says so', async () => {
   await churchAs({ status: 'pending', verification: 'draft' });
   answer('GET', `${MINE}/verification`, () => ({

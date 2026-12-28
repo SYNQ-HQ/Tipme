@@ -17,6 +17,7 @@ Decision and rules: ADR-0019. The switch is `pro_store_sales`, off everywhere. T
 | Free trial | none                                  | no offers: the app sells the first one it is given |
 | Sharing    | Family Sharing off                    |                                                    |
 | Grace      | Billing Grace Period on               | Grace period on                                    |
+| Pausing    |                                       | off: a paused month would read as a failed payment |
 
 - A product id can never be used again once deleted.
 - Set the price in both stores, and again whenever Ops changes it. The app shows the store's.
@@ -39,6 +40,7 @@ The first three go together: with one missing, the API and the worker refuse to 
 ## Trying it on staging
 
 1. Put the keys on staging and turn on `pro_store_sales` there. Every test purchase counts on staging.
+   - Until Apple has released the app once, its real store refuses our key. The server then asks Apple's test store, but only where test purchases count (staging, and `STORE_TEST_HANDLES` in production).
 2. Install a build whose server is staging: TestFlight, or Google's internal testing with the tester's address added under license testing.
 3. Check each on both phones, and write down what happened:
    - buy; Pro is on, and `store_payments` has one row
@@ -48,6 +50,7 @@ The first three go together: with one missing, the API and the worker refuse to 
    - refund it from the store's console; Pro ends within six hours
    - sign in to a second TipMe page on the same phone and restore; refused, in words
    - take the app off, put it back; Pro is found by itself
+   - Google only: let it end, tap "Resubscribe" in the Play Store itself, then open the app; Pro is on. Google gives the money back if the app isn't opened within three days
    - "Ask to Buy" (Apple) or a slow test card (Google); it waits, then turns on
 
 ## Turning it on in production
@@ -57,6 +60,7 @@ Needs the owner's yes and a second person. Do the staging list first, and read t
 ## When something is wrong
 
 - **Someone paid and isn't on Pro.** Have them open the app; it asks again by itself. If not, Pro page, "Restore a purchase". "Already pays for another TipMe page" means it was bought for a different username.
+- **"We couldn't find this payment."** The store told us five times it doesn't know the purchase. Check that the keys and the product ids are for the same app, and ask for the store's receipt.
 - **Someone wants to cancel, or their money back.** Only the store can. iPhone: Settings, their name, Subscriptions. Android: Play Store, Payments and subscriptions. TipMe can't refund a store's payment.
 - **`store.unavailable` in the logs.** The store didn't answer, or refused our key. Pro stays on for up to three days past the paid date while it lasts.
 - **Stop selling.** Turn off `pro_store_sales`. Everyone who bought keeps it, and it goes on renewing.

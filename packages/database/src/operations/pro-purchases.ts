@@ -1332,15 +1332,18 @@ export async function myProState(
   const { store, month } = storeProView(
     await storeSubscriptionOf(db, profileId, now),
   );
+  // A website month still running, then the store's, then a website month only in its grace: bought in
+  // those days, the store's is the one that is paid.
+  const onWeb = current && (now < current.endsAt || !month) ? current : null;
   return {
     plan: page.plan === 'pro' ? 'pro' : 'free',
     staffPro: page.staffPro,
-    current: current
+    current: onWeb
       ? {
-          startsAt: current.startsAt,
-          endsAt: current.endsAt,
-          graceEndsAt: current.graceEndsAt,
-          paidBy: current.paidBy,
+          startsAt: onWeb.startsAt,
+          endsAt: onWeb.endsAt,
+          graceEndsAt: onWeb.graceEndsAt,
+          paidBy: onWeb.paidBy,
         }
       : month,
     store,

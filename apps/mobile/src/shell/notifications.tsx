@@ -19,6 +19,10 @@ import { useTheme } from '~/ui/theme';
 import { useShell } from './session';
 import { useUnread } from './unread';
 
+/** The app sells no plan for a business (ADR-0019), so a notice about one says what happened and no more. */
+export const withoutSelling = (kind: string, body: string): string =>
+  kind.startsWith('business_pro_') ? body.replace(/ Renew [^.]*\./, '') : body;
+
 const LIVE = ['notifications.changed'] as const;
 
 /** Everything the bell has said, newest first. Seen here is read; a list that failed marks nothing. */
@@ -80,7 +84,7 @@ export function Notifications() {
                 before={<Face icon={noticeIcon(n.kind)} />}
                 title={n.title}
                 after={isNew && <Dot label="new" color={t.link} />}
-                small={`${n.body}\n${tipWhen(n.createdAt, now)}`}
+                small={`${withoutSelling(n.kind, n.body)}\n${tipWhen(n.createdAt, now)}`}
                 lines={6}
                 href={noticeHref(n) ?? undefined}
               />

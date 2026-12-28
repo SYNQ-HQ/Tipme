@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 import type { useProPlan } from '@/app/dashboard/settings/sections/plan';
-import { dateOf } from '@/lib/lagos-time';
+import { dateOf, dateTimeOf } from '@/lib/lagos-time';
 import {
   MANAGE,
   retryWords,
   shop,
+  startAgain,
+  startedByCard,
   sweep,
   THE_STORE,
   useBuying,
@@ -55,7 +57,15 @@ export function PlanNotices({ plan }: { plan: Plan }) {
     say(
       'waiting',
       'Your purchase is waiting',
-      `${THE_STORE} is waiting for it to be approved or paid for. Pro starts by itself after that.`,
+      `${THE_STORE} is waiting for it to be approved or paid for. Pro starts by itself after that. If it was declined, you can start again.`,
+      { label: 'Start again', onPress: startAgain },
+    );
+  const started = startedByCard(plan);
+  if (started && !plan.inStore)
+    say(
+      'started',
+      'You started paying for Pro with a card',
+      `It isn’t finished. If you leave it, you can get Pro here after ${dateTimeOf(started)}, so you never pay twice.`,
     );
   if (plan.retrying && pro?.store)
     say(

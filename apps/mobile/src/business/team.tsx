@@ -462,7 +462,7 @@ function PersonCode({
     return (
       <Quiet>
         Tips are paused here on the Free plan. Their badge works again when you
-        renew or choose them.
+        choose them.
       </Quiet>
     );
   if (business.status !== 'verified') return null;

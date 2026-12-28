@@ -22,10 +22,10 @@ Apple and Google ask that a digital subscription sold inside an app is paid thro
 1. **The store sells it.** One monthly subscription in each store: `xyz.usetipme.app.pro.month` and `pro_month`. The app shows the store's own price, in the person's own currency, and never one of ours.
 2. **The phone is never believed.** It sends only which purchase to ask about: Apple's transaction id or Google's purchase token. Our server asks the store, checks the product, the app and the page it was bought for, and only then turns Pro on.
 3. **A purchase belongs to one page.** The app gives the store the page's id with the purchase. A subscription bought for one page is refused for another.
-4. **The app keeps asking until it is settled.** It tells the store "delivered" only after our server accepts. If our server or the store can't answer, the app says so, offers nothing to buy, and asks again every half minute and each time it is opened.
+4. **The app keeps asking until it is settled.** It tells the store "delivered" only after our server accepts. If our server or the store can't answer, the app says so, offers nothing to buy, and asks again every half minute and each time it is opened. It stops when the store holds nothing for the person, or when the store has said five times that it doesn't know the purchase; then the app gives our support address.
 5. **We read; we aren't called.** The worker reads each subscription at its paid date and at least every six hours, so a cancelled, refunded or failed one is noticed. No address of ours is open to the stores.
 6. **If a store can't be read, Pro stays on for up to three days** past its paid date.
-7. **One plan at a time.** While a store pays for Pro, the website refuses a second payment. The app sells only to a page on Free, or in the days after a month from the website has ended.
+7. **One plan at a time.** While a store pays for Pro, the website refuses a second payment. The app sells only to a page on Free, or in the days after a month from the website has ended, and not while a card payment they started can still be finished.
 8. **The app sells only this.** Business Pro and Giving Pro are described in the app and not sold there, and nothing in the app says where else to buy. The website's payment page and paying from the balance do nothing in the app.
 9. **Where to recommend the website:** emails, social posts and the website itself. Never inside the app.
 
