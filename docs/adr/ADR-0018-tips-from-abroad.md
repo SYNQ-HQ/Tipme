@@ -13,7 +13,7 @@ TipMe's checkout takes Nigerian cards and naira transfers only. The partner char
 ## Decision
 
 1. The tip stays a naira tip. The dollar charge is one row beside its quote. No naira column, sum or limit ever holds cents.
-2. The rate and the card cost are settings staff store with a second person, for at most seven days. With none in force, dollar tips are closed.
+2. The app reads the rate from the payment partner as a tip is quoted (at most 5 minutes old) and keeps every reading. If it can't be read, or it jumped more than 10%, dollar tips are closed: it never guesses. The card cost, the smallest tip and an optional cushion are settings staff store with a second person.
 3. The naira value is fixed when quoted. TipMe carries the risk that the rate moves before the exchange.
 4. The books post each currency in its own transaction. The creator's share waits in `awaiting_exchange` and is released only when the dollars it came from have become naira, so nobody is paid with another person's money.
 5. The supporter pays the card cost, quoted at the highest rate because the card's country isn't known beforehand.
@@ -21,6 +21,8 @@ TipMe's checkout takes Nigerian cards and naira transfers only. The partner char
 
 ## Alternatives
 
+- **Staff typing in a rate.** First proposed; the owner refused it on 28 December 2026. It would always be out of date.
+- **A public exchange rate service.** Not the rate the partner exchanges at, so the gap would be TipMe's loss.
 - **A naira price for a card from abroad.** Not documented as working, and the sandbox can't show it.
 - **A dollar price with a fixed naira option.** It lands as naira only when the supporter chooses to pay in naira, which a person with a dollar card would not.
 - **`tips.currency = 'USD'`.** Balances, limits, earnings and referrals sum minor units without looking at the currency, so cents would be added to kobo.

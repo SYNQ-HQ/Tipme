@@ -33,11 +33,23 @@ A trigger refuses a row whose quote is not `collect`, not NGN, has an app fee, a
 
 **Card fee:** the smallest whole cent `f` for which `tip + f − cost(tip + f) ≥ tip`, where `cost(x) = ceil(x × rate_bps ÷ 10000) + fixed`. With 6.5% and $0.43 a $10 tip has a $1.16 fee. The card's country isn't known until it is typed, so everyone is quoted the higher cost.
 
+## The rate
+
+The app reads it by itself (owner, 28 December 2026: always the latest rate when someone tips; nobody types one in). It comes from the payment partner, because that is who will exchange the dollars: a rate from anywhere else is not one TipMe would get.
+
+- **Reading:** a new provider call, `readExchangeRate({ from: 'USD', to: 'NGN' })`, made from the partner's payout quote (`POST /v1/payouts/quotes` for $100.00, `exchange_rate`). It is never followed by a payout, so it moves no money. The answer is checked: the right pair, a positive decimal, not expired.
+- **When:** as a dollar tip is quoted. A reading younger than 5 minutes is used again, so many supporters at once don't each ask. The call is made outside any database transaction, with a 5 second limit.
+- **Kept:** `dollar_rate_readings`, append-only: provider, environment, `rate_minor` (kobo for one dollar), when it was read. The charge names the reading it used.
+- **No answer, no guess:** if it can't be read, that quote answers `DOLLAR_TIPS_CLOSED`. An older reading is never used instead.
+- **A wild answer:** a reading more than 10% away from the last good one of the past 24 hours is not used. Quotes answer `DOLLAR_TIPS_CLOSED` and one money issue, `dollar_rate_jump`, is raised. Readings from before the settings in force are not compared, so staff accept a real jump by storing the settings again.
+
 ## Settings
 
-`dollar_tip_settings`, append-only, no coded default and no seed, copied from the `app_fee_cap_settings` pattern: `rate_minor` (kobo per dollar), `card_rate_bps`, `card_fixed_minor`, `min_minor` (cents), `effective_from`, `expires_at`, `set_by`, `approved_by`, `reason`. A change is the serious action `dollar_tips.change` (`fees.manage`, second person). `expires_at` is at most 7 days after `effective_from`: a naira rate must not live on by accident. The suggested amounts are the minimum × 1, 2 and 5.
+`dollar_tip_settings`, append-only, no coded default and no seed, copied from the `app_fee_cap_settings` pattern: `card_rate_bps`, `card_fixed_minor` and `min_minor` (cents), `cushion_bps` (0 to 500), `effective_from`, `set_by`, `approved_by`, `reason`. A change is the serious action `dollar_tips.change` (`fees.manage`, second person). They change only when the partner's prices do, so they don't expire. The suggested amounts are the minimum × 1, 2 and 5.
 
-With no setting in force, dollar tips are closed, and `dollar_tips` cannot be turned on (`DOLLAR_TIPS_NOT_SET`). Reading a rate from the partner by itself is a later step: the sandbox check (`docs/runbooks/abroad-sandbox-check.md`, A7) has to show it works.
+`cushion_bps` is taken off the partner's rate before a tip is converted, for the days between the tip and the exchange: `floor(reading × (10000 − cushion) ÷ 10000)`. How big it is, or none, is the owner's to choose.
+
+With no settings in force, dollar tips are closed, and `dollar_tips` cannot be turned on (`DOLLAR_TIPS_NOT_SET`).
 
 ## When a page offers dollars
 
