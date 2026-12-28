@@ -111,6 +111,16 @@ export async function startStack({
   };
 }
 
+/**
+ * Rate limits count by the clock's minute: requests sent as one ends are split between two counts,
+ * and the one that should be refused passes. Waits for the next when this one is nearly over.
+ */
+export async function clearOfMinuteEnd() {
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < 10_000)
+    await new Promise((resolve) => setTimeout(resolve, left + 100));
+}
+
 export async function postProbe(api, body, headers = {}) {
   const response = await fetch(`${api}/v1/diagnostics/trace-probe`, {
     method: 'POST',

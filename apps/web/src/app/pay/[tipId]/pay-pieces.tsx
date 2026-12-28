@@ -440,32 +440,29 @@ export function AccountDetails({ details }: { details: TransferDetails }) {
   const [copied, copy] = useCopied();
   return (
     <dl className="pay-acc">
+      {/* Only names and values may sit in a list's row, so the button is in a value of its own. */}
       <div className="pay-acc__num">
-        <div>
-          <dt>Account number</dt>
-          <dd>{grouped(details.accountNumber)}</dd>
-        </div>
-        <button
-          type="button"
-          className={`pay-copy${copied ? ' pay-copy--ok' : ''}`}
-          onClick={() => copy(details.accountNumber)}
-        >
-          <Icon d={copied ? TICK : COPY} />
-          <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
-          <span className="tpr-sr"> account number</span>
-        </button>
+        <dt>Account number</dt>
+        <dd>{grouped(details.accountNumber)}</dd>
+        <dd className="pay-acc__copy">
+          <button
+            type="button"
+            className={`pay-copy${copied ? ' pay-copy--ok' : ''}`}
+            onClick={() => copy(details.accountNumber)}
+          >
+            <Icon d={copied ? TICK : COPY} />
+            <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
+            <span className="tpr-sr"> account number</span>
+          </button>
+        </dd>
       </div>
       <div>
-        <div>
-          <dt>Bank</dt>
-          <dd>{details.bank}</dd>
-        </div>
+        <dt>Bank</dt>
+        <dd>{details.bank}</dd>
       </div>
       <div>
-        <div>
-          <dt>Account name</dt>
-          <dd>{details.accountName}</dd>
-        </div>
+        <dt>Account name</dt>
+        <dd>{details.accountName}</dd>
       </div>
     </dl>
   );

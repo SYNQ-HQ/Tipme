@@ -6,8 +6,9 @@ import type {
   OpsFeatureSwitch,
   OpsFeatureSwitches,
 } from '@tipme/contracts';
-import { Badge, Lamp, Skeleton, Slip } from '@tipme/ui';
+import { Badge, Button, Lamp, Skeleton, Slip } from '@tipme/ui';
 import { ActionOutcome } from '@/components/ops/action-outcome';
+import { useOwnApprovals } from '@/components/ops/approval-actions';
 import { DashboardPreviewEmails } from '@/components/ops/dashboard-preview-emails';
 import { DashboardTrialPeople } from '@/components/ops/dashboard-trial-people';
 import { ReasonAction } from '@/components/ops/reason-action';
@@ -18,6 +19,7 @@ import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
 import {
   BotCheckState,
   DisplayCard,
+  OwnApproval,
   useSwitchChange,
   useSwitches,
   who,
@@ -29,6 +31,7 @@ function SwitchCard({
   previewEmails,
   trialPeople,
   check,
+  ownApprovals,
   onChanged,
 }: {
   item: OpsFeatureSwitch;
@@ -37,10 +40,15 @@ function SwitchCard({
   /** Only for dashboard_redesign: its side-by-side trial (25 Dec 2026). */
   trialPeople?: OpsDashboardTrialPerson[];
   check: OpsFeatureSwitches['signInCheck'];
+  /** Staging only: the waiting requests this reader may approve themselves. */
+  ownApprovals: ReadonlySet<string>;
   onChanged: () => Promise<void>;
 }) {
   const id = useId();
-  const { outcome, change } = useSwitchChange(item, onChanged);
+  const { outcome, change, approve, approving, refused } = useSwitchChange(
+    item,
+    onChanged,
+  );
   const to = !item.on;
   const words = to ? 'on' : 'off';
   const approval = switchApprovalWords(item, to);
@@ -90,6 +98,18 @@ function SwitchCard({
           <Slip dense tone="waiting" title="Waiting for a second person">
             A change is waiting in Approvals. {item.label} hasn’t changed yet.
           </Slip>
+        )}
+        {item.waitingRequestId && ownApprovals.has(item.waitingRequestId) && (
+          <OwnApproval item={item} refused={refused}>
+            <Button
+              variant="continue"
+              disabled={approving}
+              aria-busy={approving}
+              onClick={() => void approve()}
+            >
+              Approve it myself
+            </Button>
+          </OwnApproval>
         )}
         {/* Nothing behind it yet: no dead "Turn on" (the API refuses it too). Off always works. */}
         {item.notBuilt && to ? (
@@ -158,6 +178,9 @@ export default function SwitchesPage() {
 
 function TodaysSwitches() {
   const { state, failed, read } = useSwitches();
+  const ownApprovals = useOwnApprovals(
+    state?.switches.map((item) => item.waitingRequestId) ?? [],
+  );
 
   if (failed)
     return (
@@ -198,6 +221,7 @@ function TodaysSwitches() {
                 : undefined
             }
             check={state.signInCheck}
+            ownApprovals={ownApprovals}
             onChanged={read}
           />
         ))}

@@ -333,18 +333,12 @@
 
 /* ---------- a bank transfer ---------- */
 .tpr-pay dl.pay-acc > div {
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 2px 12px;
   min-height: 62px;
   padding: 10px 0;
-}
-
-.tpr-pay dl.pay-acc > div > div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
 }
 
 .tpr-pay .pay-acc dt {
@@ -358,9 +352,20 @@
   overflow-wrap: anywhere;
 }
 
-.tpr-pay .pay-acc .pay-acc__num dd {
+.tpr-pay .pay-acc .pay-acc__num dd:not(.pay-acc__copy) {
   font-size: 27px;
   letter-spacing: -0.02em;
+}
+
+/* Each name above its value. */
+.tpr-pay .pay-acc :is(dt, dd) {
+  grid-column: 1;
+}
+
+/* Copy, beside the number and its name. */
+.tpr-pay .pay-acc .pay-acc__copy {
+  grid-area: 1 / 2 / span 2;
+  align-self: center;
 }
 
 .pay-copy {

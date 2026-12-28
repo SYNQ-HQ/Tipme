@@ -1,3 +1,8 @@
+# Current task: four chance failures, the bank details list, and approving your own switch (28 December 2026)
+
+- Branch `fix/small-fixes`, on top of #663; one PR into `dev`, not merged. The owner asked for each. No migration, no new route, no permission change.
+- A plan only, nothing built: `docs/superpowers/specs/2026-12-28-abroad-invites-gift-page-plan.md`. It has four decisions for the owner.
+
 # Current task: docs that match the product (28 December 2026)
 
 - Branch `docs/refresh-28-dec` from `dev`; one draft PR into `dev`, not merged. The public guides, the runbooks, the architecture, security and decision pages, checked against the code. No product behaviour changes, except that a changelog note saying only "None." is now left out of What's new.
