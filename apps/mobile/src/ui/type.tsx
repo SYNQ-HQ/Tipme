@@ -7,6 +7,7 @@ import {
 } from 'react';
 import {
   AccessibilityInfo,
+  Platform,
   Text,
   type StyleProp,
   type TextProps,
@@ -62,6 +63,14 @@ export function typeStyle(kind: Kind, weight?: Weight): TextStyle {
     fontSize: size,
     lineHeight: Math.round(size * line),
     letterSpacing: size * spacing,
+    // Android cuts a letter's tail at the edge of its box when lines are this close: room for it, given
+    // back outside the box so nothing moves.
+    ...(Platform.OS === 'android' && line < 1.25
+      ? {
+          paddingBottom: Math.ceil(size * 0.15),
+          marginBottom: -Math.ceil(size * 0.15),
+        }
+      : null),
   };
 }
 

@@ -1,0 +1,322 @@
+import '~/native/boot';
+import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import { screen } from 'expo-router/testing-library';
+import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
+import { open, wordsOn } from './open';
+
+// The phone's web view (the robot check) has no native half here.
+
+const answerDemo = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = answerDemo;
+  writeAmountsHidden(false);
+});
+const reply = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+/** Everything asked for, with some answers changed: `METHOD /path` to what the server says instead. */
+function watch(says: Record<string, () => Response | Promise<Response>> = {}) {
+  const asked: string[] = [];
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    const to = `${init?.method ?? 'GET'} ${input.replace(/^https?:\/\/[^/]+/, '')}`;
+    asked.push(to);
+    return says[to]?.() ?? answerDemo(input, init);
+  }) as typeof fetch;
+  return asked;
+}
+const said = (words: string | RegExp) =>
+  waitFor(() =>
+    typeof words === 'string'
+      ? expect(wordsOn(screen)).toContain(words)
+      : expect(wordsOn(screen)).toMatch(words),
+  );
+const press = async (name: string | RegExp) =>
+  fireEvent.press(await screen.findByRole('button', { name }));
+const type = async (label: string, text: string) =>
+  fireEvent.changeText(await screen.findByLabelText(label), text);
+
+test('the list says what is set now, and opens each part', async () => {
+  await open('/dashboard/settings');
+  for (const words of [
+    'Adaeze Okon. Live',
+    'Not written yet',
+    'Pretend bank ••0000',
+    'emails on, sound on',
+    'Add a recovery email',
+    /Pro until \d+ \w+/,
+    'Purple dashboard',
+    'Download, or close your account',
+  ])
+    await said(words);
+  await fireEvent.press(screen.getByText('Bank account'));
+  await waitFor(() =>
+    expect(screen).toHavePathname('/dashboard/settings/paid'),
+  );
+  await said('Usable');
+});
+
+test.each([
+  ['page', 'People can open my page'],
+  ['yours', 'What supporters see'],
+  ['paid', 'Change bank account'],
+  ['notifications', 'Each tip'],
+  ['security', 'Chrome on Windows'],
+  ['plan', 'Side by side'],
+  ['device', 'Dashboard colour'],
+  ['data', 'Close your account'],
+  // Ids other screens and emails use: a part, and the sheet they meant.
+  ['links', 'Links'],
+  ['tip-amounts', 'Tip amounts'],
+  ['handle', 'Change your username'],
+  ['recovery', 'A second way in, if you lose the first.'],
+  ['get-paid', 'Change bank account'],
+])('/dashboard/settings/%s opens', async (part, words) => {
+  await open(`/dashboard/settings/${part}`);
+  await said(words);
+});
+
+test('what a part saves shows in the list on the way back', async () => {
+  await open('/dashboard/settings');
+  await said('Not written yet');
+  await fireEvent.press(screen.getByText('Your thank-you'));
+  await type('Message', 'You made my week.');
+  await press('Save thank-you');
+  await said('Thank-you saved');
+  await act(async () => router.back());
+  await waitFor(() => expect(screen).toHavePathname('/dashboard/settings'));
+  await said('You made my week.');
+});
+
+test('a page turned off says so only once the server has saved it', async () => {
+  await open('/dashboard/settings/page');
+  const live = await screen.findByRole('switch', {
+    name: /People can open my page/,
+  });
+  expect(live).toBeChecked();
+  watch({
+    'PUT /v1/me/page/state': () =>
+      reply(500, { error: { code: 'INTERNAL_ERROR', message: 'x' } }),
+  });
+  await fireEvent.press(live);
+  await said(/couldn’t|didn’t/i);
+  expect(
+    screen.getByRole('switch', { name: /People can open my page/ }),
+  ).toBeChecked();
+  globalThis.fetch = answerDemo;
+  await fireEvent.press(
+    screen.getByRole('switch', { name: /People can open my page/ }),
+  );
+  await said('It’s off. Nobody can see it or tip you.');
+});
+
+test('an email choice that isn’t saved goes back, with words', async () => {
+  await open('/dashboard/settings/notifications');
+  const tip = await screen.findByRole('switch', { name: 'Each tip' });
+  watch({
+    'PUT /v1/me/notification-preferences': () =>
+      reply(500, { error: { code: 'INTERNAL_ERROR', message: 'x' } }),
+  });
+  await fireEvent.press(tip);
+  await said('We couldn’t save that. Please try again.');
+  expect(screen.getByRole('switch', { name: 'Each tip' })).toBeChecked();
+});
+
+test('a new sign-in email needs its code, and a sheet that is busy stays open', async () => {
+  await open('/dashboard/settings/security');
+  await fireEvent.press(await screen.findByText('Email you sign in with'));
+  await type('New email', 'okon@example.com');
+  expect(wordsOn(screen)).toContain('For 72 hours after');
+  let answer: (response: Response) => void = () => undefined;
+  const asked = watch({
+    'POST /v1/me/email/confirm': () =>
+      new Promise<Response>((resolve) => (answer = resolve)),
+  });
+  await press('Send a code to it');
+  await type('6-digit code', '111111');
+  await press('Change email');
+  await press('Change email');
+  const confirms = () =>
+    asked.filter((one) => one === 'POST /v1/me/email/confirm').length;
+  await waitFor(() => expect(confirms()).toBe(1));
+  await press('Close');
+  expect(screen.getByLabelText('6-digit code')).toBeTruthy();
+  await act(async () =>
+    answer(reply(400, { error: { code: 'CODE_INVALID', message: 'x' } })),
+  );
+  // Refused: the old email stays, and the code can be typed again.
+  await waitFor(() => expect(wordsOn(screen)).toMatch(/code/i));
+  expect(wordsOn(screen)).toContain('adaeze@example.com');
+  expect(wordsOn(screen)).not.toContain('Your email was changed');
+});
+
+test('a recovery email is added with a code, then the list stops asking for one', async () => {
+  await open('/dashboard/settings/recovery');
+  await type('Recovery email', 'okon.home@example.com');
+  await press('Send a code to it');
+  await type('Code from your recovery email', '222222');
+  await press('Confirm recovery email');
+  await said('Your recovery email is confirmed');
+  await said('o••••@example.com');
+});
+
+test('a withdrawal PIN is set from here, with a code from the email', async () => {
+  await open('/dashboard/settings/security');
+  await fireEvent.press(await screen.findByText('Set a withdrawal PIN'));
+  await press('Email me a code');
+  await type('6-digit code', '123456');
+  await press('Continue');
+  await type('New PIN', '4829');
+  await press('Continue');
+  await type('Repeat your PIN', '4829');
+  await press('Save PIN');
+  await said('Change withdrawal PIN');
+  await waitFor(() =>
+    expect(screen.queryByLabelText('Repeat your PIN')).toBeNull(),
+  );
+});
+
+test('signing out everywhere else asks first, and leaves this phone', async () => {
+  await open('/dashboard/settings/security');
+  await press('Sign out everywhere else');
+  await said('This one stays signed in.');
+  await press('Sign out the others');
+  await waitFor(() =>
+    expect(wordsOn(screen)).not.toContain('Chrome on Windows'),
+  );
+  expect(wordsOn(screen)).toContain('This device');
+});
+
+test('an app is disconnected only after its question', async () => {
+  await open('/dashboard/settings/connected-apps');
+  const asked = watch();
+  await press('Disconnect Stream Alerts');
+  const sheet = await screen.findByTestId('app-sheet');
+  await said('Tips it already sent you stay yours.');
+  const revokes = () => asked.filter((one) => one.endsWith('/revoke')).length;
+  expect(revokes()).toBe(0);
+  await fireEvent.press(
+    within(sheet).getByRole('button', { name: 'Disconnect' }),
+  );
+  await said('Stream Alerts can’t reach your account any more');
+  expect(revokes()).toBe(1);
+});
+
+test('the account can’t be closed with money in it, and the hidden amount stays hidden', async () => {
+  writeAmountsHidden(true);
+  await open('/dashboard/settings/data');
+  await press('Close my account');
+  await said('You can’t close an account with money in it.');
+  expect(screen.queryByLabelText('Type CLOSE to confirm')).toBeNull();
+  expect(wordsOn(screen)).not.toMatch(/₦\d/);
+});
+
+const EMPTY = () =>
+  reply(200, {
+    data: {
+      availableMinor: '0',
+      confirmingMinor: '0',
+      keptMinor: '0',
+      onItsWayMinor: '0',
+      refundHeldMinor: '0',
+    },
+  });
+test('closing the account needs the word, sends once, and says why it was refused', async () => {
+  const asked = watch({
+    'GET /v1/me/dashboard': EMPTY,
+    'DELETE /v1/me/account': () =>
+      reply(409, { error: { code: 'BUSINESS_LAST_OWNER', message: 'x' } }),
+  });
+  await open('/dashboard/settings/data');
+  await press('Close my account');
+  const sheet = await screen.findByTestId('close-sheet');
+  await type('Type CLOSE to confirm', 'close it');
+  const go = () =>
+    fireEvent.press(
+      within(sheet).getByRole('button', { name: 'Close my account' }),
+    );
+  await go();
+  await said('Type CLOSE to confirm.');
+  const deletes = () =>
+    asked.filter((one) => one === 'DELETE /v1/me/account').length;
+  expect(deletes()).toBe(0);
+  await type('Type CLOSE to confirm', 'CLOSE');
+  await go();
+  await said('You’re the only owner of a business on TipMe.');
+  expect(deletes()).toBe(1);
+  expect(screen).toHavePathname('/dashboard/settings/data');
+});
+test('with the balance unknown there is no way to close the account', async () => {
+  watch({
+    'GET /v1/me/dashboard': () =>
+      reply(500, { error: { code: 'INTERNAL_ERROR', message: 'x' } }),
+  });
+  await open('/dashboard/settings/data');
+  await press('Close my account');
+  await said('We couldn’t check your balance. Please try again.');
+  expect(screen.queryByLabelText('Type CLOSE to confirm')).toBeNull();
+});
+
+test('prices stay in sight while the person’s own money is hidden', async () => {
+  writeAmountsHidden(true);
+  await open('/dashboard/settings/plan');
+  await said('₦5,000');
+  await said('Go back to Free');
+});
+
+test('a month of Pro is started once, and is only paid when the server says so', async () => {
+  await open('/dashboard/settings/plan');
+  const asked = watch();
+  await press('Pay for next month');
+  await said('Nothing is taken until you pay on the next page.');
+  await press('Continue to payment');
+  await said('Payment confirmed');
+  const POST = 'POST /v1/me/pro/purchases';
+  expect(asked.filter((one) => one === POST)).toHaveLength(1);
+});
+
+test('the bank’s form opens from the saved bank, and can be left', async () => {
+  await open('/dashboard/settings/paid');
+  await press('Change bank account');
+  await screen.findByLabelText('Account number');
+  await press('Keep my current account');
+  await said('Usable');
+});
+
+describe('a page whose tips go to its own payment account', () => {
+  const account = (status: string | null, requirementsDue: string[] = []) =>
+    reply(200, {
+      data: {
+        enabled: true,
+        environment: 'live',
+        status,
+        chargesEnabled: false,
+        payoutsEnabled: false,
+        feeCollector: null,
+        requirementsDue,
+        lastSyncedAt: null,
+        collecting: false,
+        paused: false,
+        bank: null,
+        tipsStartSoon: false,
+      },
+    });
+  test('sees the three steps, and a refusal in words', async () => {
+    watch({
+      'GET /v1/me/payment-account': () => account(null),
+      'POST /v1/me/payment-account/onboarding': () =>
+        reply(409, {
+          error: { code: 'PROVIDER_OUTCOME_UNKNOWN', message: 'x' },
+        }),
+    });
+    await open('/dashboard/settings/payments');
+    await screen.findByLabelText(/Step 1: Set up your payment account\. To do/);
+    expect(
+      screen.getByLabelText(/Step 3: Confirm who you are\. After step 1/),
+    ).toBeTruthy();
+    await press('Set up payments');
+    await said('TipMe support will check it. Please don’t try again.');
+  });
+});

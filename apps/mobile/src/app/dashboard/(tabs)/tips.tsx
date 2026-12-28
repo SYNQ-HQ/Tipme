@@ -1,4 +1,1 @@
-import { Screen } from '~/ui/screen';
-export default function Soon() {
-  return <Screen root title="tips" />;
-}
+export { Tips as default } from '~/tips/tips';

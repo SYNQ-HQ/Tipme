@@ -11,6 +11,8 @@ const moduleNameMapper = Object.fromEntries(
 module.exports = {
   ...preset,
   moduleNameMapper,
+  // The first test of a file compiles every screen when nothing is kept from an earlier run.
+  testTimeout: 30_000,
   roots: ['<rootDir>/test'],
   testMatch: ['**/*.test.ts', '**/*.test.tsx'],
   resolver: '<rootDir>/test/resolver.js',

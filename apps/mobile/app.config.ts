@@ -25,6 +25,9 @@ const config: ExpoConfig = {
       // Without it iOS holds the app's own motion at 60 frames a second on 120 Hz screens.
       CADisableMinimumFrameDurationOnPhone: true,
       UISupportedInterfaceOrientations: ['UIInterfaceOrientationPortrait'],
+      // "Save Image" in the share sheet: a QR, a thank-you picture.
+      NSPhotoLibraryAddUsageDescription:
+        'TipMe saves the picture you choose to your photos.',
       ITSAppUsesNonExemptEncryption: false,
       // Simulator and local servers only; every other address must be https.
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true },

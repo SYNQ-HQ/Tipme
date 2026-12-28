@@ -1,5 +1,6 @@
 import '~/native/boot';
-import { fireEvent } from '@testing-library/react-native';
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { open, wordsOn } from './open';
 
 test('Home says what is ready to withdraw, who tipped, and that this is a demo', async () => {
@@ -17,4 +18,16 @@ test('hiding amounts hides every one of them', async () => {
   expect(wordsOn(screen)).not.toMatch(/₦\s?\d/);
   await fireEvent.press(screen.getByRole('button', { name: 'Hide amounts' }));
   expect(wordsOn(screen)).toContain('₦72,400');
+});
+test('coming back to Home reads the balance again', async () => {
+  const screen = await open('/dashboard');
+  await screen.findAllByText(/Femi/);
+  const asked = jest.spyOn(globalThis, 'fetch');
+  const balances = () =>
+    asked.mock.calls.filter(([to]) => String(to).endsWith('/v1/me/dashboard'))
+      .length;
+  await act(async () => router.push('/dashboard/earnings'));
+  const before = balances();
+  await act(async () => router.back());
+  await waitFor(() => expect(balances()).toBeGreaterThan(before));
 });

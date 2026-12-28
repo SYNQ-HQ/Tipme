@@ -1,4 +1,7 @@
-import { Screen } from '~/ui/screen';
-export default function Soon() {
-  return <Screen root title="qr" />;
+import { useLocalSearchParams } from 'expo-router';
+import { MyQr } from '~/qr/my-qr';
+
+export default function QrTab() {
+  const { c = '' } = useLocalSearchParams<{ c?: string }>();
+  return <MyQr start={c} />;
 }

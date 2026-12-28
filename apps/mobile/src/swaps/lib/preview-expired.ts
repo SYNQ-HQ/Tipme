@@ -1,7 +1,7 @@
 import type { ApiErrorCode } from '@tipme/contracts';
 
-// Staging asks for its own password first (PR-010). In a browser that is a page; in the app the shell
-// shows the same page in a sheet when it hears this (session/preview.tsx).
+// Staging asks for its own password first (PR-010). In a browser that is a page; the app
+// shows a sheet when it hears this (account/preview-password.tsx).
 export const PREVIEW_REQUIRED = 'PREVIEW_REQUIRED' satisfies ApiErrorCode;
 export const PREVIEW_ASKED = 'tipme:preview-required';
 

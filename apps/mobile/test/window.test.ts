@@ -21,7 +21,7 @@ test('what is kept for a visit is cleared with it', () => {
 });
 test('an invitation in the address is there until it is used', () => {
   const target = {} as Window;
-  installAddress(target as never, 'https://web.test');
+  installAddress(target as never, 'https://web.test', () => {});
   target.location.hash = '#join=ABCDEFGHIJKLMNOP';
   expect(target.location.hash).toBe('#join=ABCDEFGHIJKLMNOP');
   target.history.replaceState(null, '', '/');

@@ -1,5 +1,6 @@
-import * as ImagePickerModule from 'expo-image-picker';
+import { File as FileOnPhone } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as ImagePickerModule from 'expo-image-picker';
 import {
   useEffect,
   useImperativeHandle,
@@ -38,6 +39,7 @@ import {
   pickerFailure,
   type PickerOutcome,
 } from '@web/lib/photo-errors';
+import { COVER_FRAMED_MAX, fitWithin } from '@web/lib/shrink-photo';
 
 // The website's one picture picker (components/image-picker), as a phone does it: the phone's own photo
 // chooser, then the same position step (the rules are lib/image-crop.ts) moved with a finger and two.
@@ -85,33 +87,58 @@ const OUTPUT_MAX: Record<PickerKind, number> = {
 };
 const ZOOM_STEP = 0.25;
 
-type Chosen = { uri: string; size: Size; type: string };
-const blobAt = async (uri: string): Promise<Blob> => (await fetch(uri)).blob();
+type Chosen = { uri: string; size: Size; alpha: boolean };
+/** A picture on the phone as something to send, with its own type and size. */
+const blobAt = (uri: string): Blob => new FileOnPhone(uri);
+const saveAs = (alpha: boolean) =>
+  alpha
+    ? { format: SaveFormat.PNG }
+    : { format: SaveFormat.JPEG, compress: 0.9 };
+
+/**
+ * The chosen picture as the rest needs it: a JPEG (or PNG) the server takes, whatever the phone keeps,
+ * the right way up, with its true size, and small enough to send.
+ */
+async function prepare(uri: string, alpha: boolean): Promise<Chosen> {
+  const whole = await ImageManipulator.manipulate(uri).renderAsync();
+  const size = fitWithin(whole.width, whole.height, COVER_FRAMED_MAX);
+  const small = await ImageManipulator.manipulate(whole)
+    .resize(size)
+    .renderAsync();
+  const saved = await small.saveAsync(saveAs(alpha));
+  return {
+    uri: saved.uri,
+    size: { width: saved.width, height: saved.height },
+    alpha,
+  };
+}
+/** In whole pixels, and never past the picture's edge: the phone refuses a cut that is. */
+function wholePixels(rect: ReturnType<typeof cropRect>, size: Size) {
+  const originX = Math.max(0, Math.round(rect.x));
+  const originY = Math.max(0, Math.round(rect.y));
+  return {
+    originX,
+    originY,
+    width: Math.max(1, Math.min(Math.round(rect.width), size.width - originX)),
+    height: Math.max(
+      1,
+      Math.min(Math.round(rect.height), size.height - originY),
+    ),
+  };
+}
 
 /** The chosen part of the picture at the size sent. */
 async function renderCrop(
   chosen: Chosen,
   kind: PickerKind,
   view: CropView,
-  alpha: boolean,
 ): Promise<Blob> {
   const rect = cropRect(chosen.size, ASPECT[kind], view);
-  const out = outputSize(rect, OUTPUT_MAX[kind]);
   const made = await ImageManipulator.manipulate(chosen.uri)
-    .crop({
-      originX: rect.x,
-      originY: rect.y,
-      width: rect.width,
-      height: rect.height,
-    })
-    .resize(out)
+    .crop(wholePixels(rect, chosen.size))
+    .resize(outputSize(rect, OUTPUT_MAX[kind]))
     .renderAsync();
-  const saved = await made.saveAsync(
-    alpha
-      ? { format: SaveFormat.PNG }
-      : { format: SaveFormat.JPEG, compress: 0.92 },
-  );
-  return blobAt(saved.uri);
+  return blobAt((await made.saveAsync(saveAs(chosen.alpha))).uri);
 }
 
 export function PickerInitials({ name }: { name: string }) {
@@ -206,21 +233,15 @@ export function ImagePicker({
     try {
       const picked = await ImagePickerModule.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        // JPEG whatever the phone keeps (HEIC), and upright.
-        quality: 0.95,
         exif: false,
-        preferredAssetRepresentationMode:
-          ImagePickerModule.UIImagePickerPreferredAssetRepresentationMode
-            .Compatible,
       });
       const asset = picked.canceled ? null : picked.assets[0];
       if (!asset) return;
-      const next = {
-        uri: asset.uri,
-        size: { width: asset.width, height: asset.height },
-        type: asset.mimeType ?? 'image/jpeg',
-      };
-      if (!framed) return void send(await blobAt(asset.uri));
+      const next = await prepare(
+        asset.uri,
+        keepAlpha && asset.mimeType === 'image/png',
+      );
+      if (!framed) return void send(blobAt(next.uri));
       setWide(initialView());
       setPhone(null);
       setShape(twoFrames ? start : 'wide');
@@ -241,15 +262,10 @@ export function ImagePicker({
     setOpen(false);
     setSaving(true);
     try {
-      const blob = await renderCrop(
-        chosen,
-        kind,
-        wide,
-        keepAlpha && chosen.type === 'image/png',
-      );
+      const blob = await renderCrop(chosen, kind, wide);
       const framing = twoFrames
         ? {
-            original: await blobAt(chosen.uri),
+            original: blobAt(chosen.uri),
             frames: {
               wide: frameRect(chosen.size, ASPECT.cover, wide),
               tall: frameRect(
@@ -270,7 +286,11 @@ export function ImagePicker({
   const onPhone = twoFrames && shape === 'phone';
   const view =
     chosen && onPhone ? (phone ?? followView(wide, chosen.size)) : wide;
-  const setView = onPhone ? setPhone : setWide;
+  const setView = (next: (now: CropView) => CropView) => {
+    if (chosen && onPhone)
+      setPhone((now) => next(now ?? followView(wide, chosen.size)));
+    else setWide(next);
+  };
   const shownError = error || outsideError;
   return (
     <View style={styles.picker}>
@@ -366,12 +386,12 @@ export function ImagePicker({
                   way < 0 ? view.zoom <= MIN_ZOOM : view.zoom >= MAX_ZOOM
                 }
                 onPress={() =>
-                  setView(
+                  setView((now) =>
                     zoomTo(
                       chosen.size,
                       onPhone ? PHONE_ASPECT : ASPECT[kind],
-                      view,
-                      view.zoom + way * ZOOM_STEP,
+                      now,
+                      now.zoom + way * ZOOM_STEP,
                     ),
                   )
                 }
@@ -396,17 +416,20 @@ function Framed({
   aspect: number;
   round: boolean;
   view: CropView;
-  onView: (view: CropView) => void;
+  onView: (next: (now: CropView) => CropView) => void;
 }) {
   const [box, setBox] = useState({ width: 1, height: 1 });
-  const at = useSharedValue({ x: 0, y: 0 });
   const zoomFrom = useSharedValue(1);
+  // Several moves can come between two draws: each starts from the last, not from what is drawn.
   const move = (dx: number, dy: number) =>
-    onView(panBy(chosen.size, aspect, view, dx / box.width, dy / box.height));
+    onView((now) =>
+      panBy(chosen.size, aspect, now, dx / box.width, dy / box.height),
+    );
   const zoom = (next: number) =>
-    onView(zoomTo(chosen.size, aspect, view, next));
+    onView((now) => zoomTo(chosen.size, aspect, now, next));
+  // Sooner than the sheet's own scrolling takes the finger.
   const pan = Gesture.Pan()
-    .onStart(() => at.set({ x: 0, y: 0 }))
+    .minDistance(2)
     .onChange((e) => {
       scheduleOnRN(move, e.changeX, e.changeY);
     });
@@ -415,7 +438,7 @@ function Framed({
     .onUpdate((e) => {
       scheduleOnRN(zoom, zoomFrom.get() * e.scale);
     });
-  const put = imagePlacement(chosen.size, aspect, view);
+  const at = imagePlacement(chosen.size, aspect, view);
   return (
     <GestureDetector gesture={Gesture.Simultaneous(pan, pinch)}>
       <View
@@ -433,10 +456,10 @@ function Framed({
           source={{ uri: chosen.uri }}
           style={{
             position: 'absolute',
-            left: `${put.left}%`,
-            top: `${put.top}%`,
-            width: `${put.width}%`,
-            height: `${put.height}%`,
+            left: `${at.left}%`,
+            top: `${at.top}%`,
+            width: `${at.width}%`,
+            height: `${at.height}%`,
           }}
         />
       </View>

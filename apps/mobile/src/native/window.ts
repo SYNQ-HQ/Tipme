@@ -57,9 +57,13 @@ export function installWindow(target: Target): void {
 
 /**
  * The address a shared file might read: the website's own, with whatever part a link that opened the app
- * carried (an invitation's `#join=`), until it is used.
+ * carried (an invitation's `#join=`), until it is used. `leave` is where `location.assign` goes.
  */
-export function installAddress(target: Target, webOrigin: string): void {
+export function installAddress(
+  target: Target,
+  webOrigin: string,
+  leave: (url: string) => void,
+): void {
   const location = {
     origin: webOrigin,
     href: `${webOrigin}/`,
@@ -67,6 +71,7 @@ export function installAddress(target: Target, webOrigin: string): void {
     pathname: '/',
     search: '',
     hash: '',
+    assign: (url: string | URL) => leave(String(url)),
   };
   const put = (name: string, value: unknown) =>
     Object.defineProperty(target, name, {

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import {
-  useGlobalSearchParams,
+  useLocalSearchParams,
   usePathname as useExpoPathname,
   useRouter as useExpoRouter,
 } from 'expo-router';
@@ -21,11 +21,12 @@ export function useRouter() {
     [router],
   );
 }
+// Each screen reads its own address: one that is covered by another must not take on that one's.
 export const usePathname = () => useExpoPathname();
 export const useParams = <T extends Record<string, string>>() =>
-  useGlobalSearchParams() as unknown as T;
+  useLocalSearchParams() as unknown as T;
 export const useSearchParams = () => {
-  const all = useGlobalSearchParams();
+  const all = useLocalSearchParams();
   return useMemo(
     () =>
       new URLSearchParams(Object.entries(all).map(([k, v]) => [k, String(v)])),

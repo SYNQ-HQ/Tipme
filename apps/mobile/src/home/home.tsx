@@ -44,6 +44,7 @@ import { Screen } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
+import { useReturn } from '~/withdraw/parts';
 import { WithdrawSheet } from '~/withdraw/withdraw';
 import {
   AccountCard,
@@ -120,6 +121,13 @@ export function Home() {
   );
   useReadyByExpiry(balance.data?.arrivingReadyAt);
 
+  const reads = useMemo(
+    () => [balance, recent, quote, tips, noted],
+    [balance, recent, quote, tips, noted],
+  );
+  // Money can move on another tab while Home stays where it is.
+  useReturn(() => reads.forEach((read) => void read.reload()));
+
   const openMoney = (follow: string | null) => setMoney({ follow });
   const closeMoney = () => {
     // Money may have gone out: Home doesn't wait for the live signal to say so.
@@ -133,10 +141,6 @@ export function Home() {
     addBank: () => setMoney({ follow: null }),
     landed: (minor) => setRose((was) => ({ minor, key: (was?.key ?? 0) + 1 })),
   });
-  const reads = useMemo(
-    () => [balance, recent, quote, tips, noted],
-    [balance, recent, quote, tips, noted],
-  );
 
   const top = <TopRow />;
   const hello = (

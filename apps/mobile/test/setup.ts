@@ -18,3 +18,5 @@ jest.mock('expo-sqlite/localStorage/install', () => {
 jest.mock('react-native-keyboard-controller', () =>
   require('react-native-keyboard-controller/jest'),
 );
+
+jest.mock('react-native-webview', () => ({ WebView: () => null }));
