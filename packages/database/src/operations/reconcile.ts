@@ -62,6 +62,8 @@ export interface TransactionVerifier {
     feeMinor: bigint;
     /** Pending, but the provider has already taken the money: never expire it. */
     collected?: true;
+    /** Failed because the checkout ended (expired or cancelled) with nothing paid. */
+    ended?: true;
     /** The provider settled the money in another currency than it was paid in. */
     settlementCurrency?: string;
     /** TipMe's own account: the partner's charge, which a collect tip's refund or dispute names. */
@@ -95,6 +97,7 @@ export async function findAttemptsToReconcile(
 ): Promise<
   {
     attemptId: string;
+    status: string;
     provider: string;
     providerReference: string;
     createdAt: Date;
@@ -105,6 +108,7 @@ export async function findAttemptsToReconcile(
   const rows = await db
     .select({
       attemptId: paymentAttempts.id,
+      status: paymentAttempts.status,
       provider: paymentAttempts.provider,
       providerReference: paymentAttempts.providerReference,
       createdAt: paymentAttempts.createdAt,
@@ -195,6 +199,8 @@ export async function reconcileAttempts(input: {
         attempt.providerReference,
         attempt.expectation,
       );
+      // A page nobody paid on before it ended: not a failed payment. The expiry job cancels the tip.
+      if (answer.ended && attempt.status === 'INITIATED') continue;
       if (answer.status === 'succeeded' || answer.status === 'failed') {
         const result = await recordProviderEvent(input.db, {
           provider: attempt.provider,

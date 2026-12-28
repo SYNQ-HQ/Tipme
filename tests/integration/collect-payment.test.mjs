@@ -726,7 +726,7 @@ test('a collect tip found paid when its quote expires is booked as held money, w
   const tip = await collectTip();
   // The supporter paid, but no webhook came and the quote ran out while the attempt was INITIATED.
   await q(
-    `UPDATE tip_quotes SET expires_at = now() - interval '1 hour'
+    `UPDATE tip_quotes SET expires_at = now() - interval '2 hours'
       WHERE id = (SELECT i.quote_id FROM payment_intents i JOIN tips t ON t.intent_id = i.id
                    WHERE t.id = $1)`,
     [tip.tipId],

@@ -435,7 +435,7 @@ test('fix: an expired tip can no longer be paid on the pretend checkout', async 
     await import('../../packages/database/dist/index.js');
   const tip = await tipFor(stack.api);
   await database.pool.query(
-    `UPDATE tip_quotes SET expires_at = now() - interval '1 hour'
+    `UPDATE tip_quotes SET expires_at = now() - interval '2 hours'
        WHERE id = (SELECT i.quote_id FROM payment_intents i JOIN tips t ON t.intent_id = i.id WHERE t.id = $1)`,
     [tip.tipId],
   );
@@ -479,7 +479,7 @@ test('minor: replaying a tip that expired before reaching the provider is refuse
     idempotencyKey: key,
   });
   await database.pool.query(
-    `UPDATE tip_quotes SET expires_at = now() - interval '1 hour' WHERE id = $1`,
+    `UPDATE tip_quotes SET expires_at = now() - interval '2 hours' WHERE id = $1`,
     [quoted.quoteId],
   );
   const never = async () => {
