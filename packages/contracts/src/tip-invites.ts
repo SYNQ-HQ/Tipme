@@ -100,7 +100,7 @@ export type OpenedTipInvite =
       pageLive: boolean;
     }
   | { state: 'self'; invite: MyTipInvite | null }
-  | { state: 'ended'; supporterName: string }
+  | { state: 'ended'; supporterName: string; days: number }
   | { state: 'told'; supporterName: string }
   | { state: 'used' | 'off' | 'lost' | 'paused' };
 

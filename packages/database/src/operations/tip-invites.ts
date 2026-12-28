@@ -355,7 +355,7 @@ export function openTipInvite(
       return joinedByThem
         ? { state: 'told', supporterName }
         : { state: 'used' };
-    if (ended) return { state: 'ended', supporterName };
+    if (ended) return { state: 'ended', supporterName, days: TIP_INVITE_DAYS };
     if (row.joinedUserId && !joinedByThem) return { state: 'used' };
     const page = await pageOf(db, caller.userId);
     if (page?.status === 'suspended') return { state: 'paused' };
