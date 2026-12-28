@@ -1,4 +1,13 @@
-# Current handoff: a daily withdrawal limit for businesses (28 December 2026)
+# Current handoff: what a day of testing found (28 December 2026)
+
+- **Sign-up** keeps where someone is in this tab (`lib/sign-up-place.ts`): the choice, the email and that a code was sent, never the code. A reload goes on from the same step; Back returns to the choice.
+- **An account being moved** is said above every dashboard page and in the bell (`components/account/account-move.tsx`), in all three looks, with the way to stop it.
+- **Reads give up after 15 seconds** (`session-client.ts`), so a silent server ends in "Try again". Writes never give up on their own: a payment or a withdrawal may still have gone through.
+- **With no connection** a tapped link keeps the page and says why (`components/dashboard/offline-links.tsx`).
+- A control's accessible name holds the words written on it (Tips cards, Earnings bars, Copy link in Campaigns), so voice control can press it.
+- The phone app draft still needs two of these: Home's Business Pro price line, and links into one part of Settings.
+
+# Earlier handoff: a daily withdrawal limit for businesses (28 December 2026)
 
 - `business-daily-limit.ts` holds the rule. The quote is already within it; the request checks it again under the business row's lock and answers `BUSINESS_DAILY_LIMIT` (409).
 - `businesses.daily_withdrawal_limit_minor` is null for everyone's limit, or one business's higher one, set only by the serious action `business.daily_limit`.

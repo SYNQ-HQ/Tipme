@@ -1,3 +1,7 @@
+# Current task: what a day of testing found (28 December 2026)
+
+- Branch `fix/testing-findings` from `dev`; one PR into `dev`. The owner asked for the fixes, and decided against a largest tip. Web only: no migration, no switch, no money rule.
+
 # Current task: a daily withdrawal limit for businesses (28 December 2026)
 
 - Branch `feat/business-daily-limit`, on top of `fix/giving-owner-closing`; not merged. The owner decided it: ₦2,000,000 a Lagos day, and staff can raise it for one business in Ops. Migration 0190; no switch.
