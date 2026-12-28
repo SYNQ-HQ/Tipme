@@ -54,7 +54,7 @@ export function EmailCodeForm({
         value={email}
         onChange={(event) => setEmail(event.target.value)}
         error={error || undefined}
-        hint="We’ll email you a 6-digit code. Signing in with a phone number is coming soon."
+        hint="We’ll email you a 6-digit code."
       />
       {referralField && (
         <ReferralField

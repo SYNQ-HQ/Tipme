@@ -433,9 +433,7 @@ test.describe('with the switch on', () => {
       card(page).getByRole('link', { name: 'Can’t get into your email?' }),
     ).toHaveAttribute('href', '/recover');
     await expect(
-      card(page).getByText(
-        'We’ll email you a 6-digit code. Signing in with a phone number is coming soon.',
-      ),
+      card(page).getByText('We’ll email you a 6-digit code.'),
     ).toBeVisible();
     await atBothWidths(page, 'a1-empty');
     await expectAccessible(page);

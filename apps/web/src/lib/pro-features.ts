@@ -21,8 +21,8 @@ export type ProFeatureGroup = {
   items: ProFeature[];
 };
 
-// "Coming" comes off an item only when it ships to everyone on Pro: earnings, the recap, Campaigns
-// and priority support shipped with #188.
+// Only what is built is listed. An item still being built may be listed with `coming`, and loses it
+// when it ships to everyone on Pro.
 /** /pro's groups; `minTip` is the caller's read of the minimum tip (CURRENT_FEE_POLICY). */
 export function proFeatureGroups(minTip: string): ProFeatureGroup[] {
   return [
@@ -83,8 +83,8 @@ export function proFeatureGroups(minTip: string): ProFeatureGroup[] {
         },
         {
           name: 'Repeat supporters',
-          detail: 'See who comes back, only if they chose to be recognised.',
-          coming: true,
+          detail:
+            'How many people tipped you more than once. Only those who chose to be recognised, never who they are.',
         },
       ],
     },
@@ -106,17 +106,11 @@ export function proFeatureGroups(minTip: string): ProFeatureGroup[] {
     },
     {
       title: 'Support',
-      line: 'Help first, and new things first.',
+      line: 'Help first.',
       items: [
         {
           name: 'Priority support',
           detail: 'Your requests are answered first.',
-        },
-        {
-          name: 'Early access',
-          detail:
-            'Try new features before everyone else. Switch it off any time.',
-          coming: true,
         },
       ],
     },
