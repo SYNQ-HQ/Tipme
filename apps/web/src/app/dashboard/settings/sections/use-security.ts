@@ -3,7 +3,6 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type {
   MyProfile,
-  PendingEmailRecovery,
   RecoveryEmailStatus,
   SessionView,
 } from '@tipme/contracts';
@@ -50,34 +49,6 @@ export function useNumberMove() {
     setRound((n) => n + 1);
   };
   return { pending, cancel };
-}
-
-/** A recovery of this account is waiting out its 24 hours: the owner can stop it. */
-export function useEmailMove() {
-  const [pending, setPending] = useState<PendingEmailRecovery[]>([]);
-  const [failed, setFailed] = useState(false);
-  const [round, setRound] = useState(0);
-  // Changed on another tab or device (live updates): read again. Not on a resync: settings.
-  useLiveEvents(ACCOUNT_CHANGED, async () => setRound((n) => n + 1), {
-    resync: false,
-  });
-  useEffect(() => {
-    void apiFetch<PendingEmailRecovery[]>('/v1/me/email-recoveries').then(
-      (result) => {
-        if (result.ok) setPending(result.data);
-      },
-    );
-  }, [round]);
-  const first = pending[0];
-  const cancel = async () => {
-    const result = await apiFetch('/v1/me/recovery/cancel', {
-      method: 'POST',
-      body: {},
-    });
-    if (result.ok) setRound((n) => n + 1);
-    else setFailed(true);
-  };
-  return { first, failed, cancel };
 }
 
 /** Taking the way back in away needs the sign-in email too, not just a session. */

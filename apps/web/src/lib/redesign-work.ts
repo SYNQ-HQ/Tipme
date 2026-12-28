@@ -90,3 +90,16 @@ export function shareLines(
         : `You keep ${view.youKeepPercent}% of what you receive here`,
   );
 }
+
+/** How customers see someone at a place: "with your photo" only when there is one (28 Dec 2026). */
+export function shownLine(
+  { shownName, showPhoto }: Pick<MyMembership, 'shownName' | 'showPhoto'>,
+  hasPhoto: boolean,
+): string {
+  const photo = !showPhoto
+    ? 'without your photo'
+    : hasPhoto
+      ? 'with your photo'
+      : 'no photo yet';
+  return `${shownName}, ${photo}`;
+}

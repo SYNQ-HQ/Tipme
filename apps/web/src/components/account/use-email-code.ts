@@ -18,6 +18,7 @@ import { signInCodeWords, signInVerifyWords } from '@/lib/email-code-words';
 import type { CheckCause } from '@/lib/sign-in-check/turnstile';
 import { getDeviceSignals, getReferralConfig } from '@/lib/referral-client';
 import { referralVerifyFields } from '@/lib/referral-flow';
+import { keepSignUpPlace, signUpPlace } from '@/lib/sign-up-place';
 import { useTypedEarly } from '@/lib/use-typed-early';
 
 /** a•••@example.com: enough to recognise the address, not to read it over a shoulder. */
@@ -61,19 +62,29 @@ export function useEmailCode({
 }: EmailCodeOptions) {
   const id = useId();
   const hydrated = useHydrated();
-  const [email, setEmail] = useState('');
+  // Sign-up only: what this tab kept, so a reload doesn't start it again.
+  const [kept] = useState(() =>
+    referralField && typeof window !== 'undefined' ? signUpPlace() : null,
+  );
+  const [email, setEmail] = useState(kept?.email ?? '');
   useTypedEarly(`${id}-email`, setEmail);
   // Where the code went: the next screen, a new code and the check all use it, whatever the field says.
-  const [sentTo, setSentTo] = useState('');
+  const [sentTo, setSentTo] = useState(kept?.codeSent ? kept.email : '');
   const [code, setCode] = useState('');
-  const [step, setStepState] = useState<'email' | 'code'>('email');
+  const [step, setStepState] = useState<'email' | 'code'>(
+    kept?.codeSent ? 'code' : 'email',
+  );
   const setStep = (next: 'email' | 'code') => {
     setStepState(next);
     onStepChange?.(next);
   };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [referral, setReferral] = useState(NO_REFERRAL_FIELD);
+  const [referral, setReferral] = useState(
+    kept?.referral
+      ? { code: kept.referral, locked: false, loaded: true }
+      : NO_REFERRAL_FIELD,
+  );
   const codeField = useRef<HTMLInputElement>(null);
   const codeForm = useRef<HTMLFormElement>(null);
   // The bot check on sign-in codes; null while it is off, and sending is as it always was.
@@ -155,6 +166,12 @@ export function useEmailCode({
       return;
     }
     setSentTo(address);
+    if (referralField)
+      keepSignUpPlace({
+        email: address,
+        sentAt: Date.now(),
+        referral: referral.locked ? '' : referral.code,
+      });
     setStep('code');
     // "Send a new code": the field is already there. The first time, the effect above does it.
     requestAnimationFrame(() => codeField.current?.focus());
@@ -199,6 +216,8 @@ export function useEmailCode({
     if (result.ok) await keepOwnDashboardTickets();
     setBusy(false);
     if (result.ok) {
+      if (referralField)
+        keepSignUpPlace({ email: '', sentAt: null, referral: '' });
       onSignedIn(result.data);
       return;
     }
@@ -227,6 +246,7 @@ export function useEmailCode({
     checking.current = false;
     check?.cancel();
     setBusy(false);
+    if (referralField) keepSignUpPlace({ sentAt: null });
     setStep('email');
     setCode('');
     setError('');

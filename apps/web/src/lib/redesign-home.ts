@@ -12,11 +12,31 @@ import type { MoneyBreakdown } from './money-words.ts';
 import { isPaymentAttention, type AttentionItem } from './owner-attention.ts';
 import { BACK } from './redesign-withdraw.ts';
 import { resetSetupSteps } from './reset-setup.ts';
+import type { WithdrawState } from './withdraw-state.ts';
 
 /** The bank tips are paid to: none yet, being checked, or saved. */
 export type BankState = 'missing' | 'checking' | 'ready';
 
 export type HomeAction = 'withdraw' | 'share' | 'bank' | 'qr' | 'page' | 'live';
+
+/**
+ * A direct page's bank, from what Withdraw answered. Null when the answer is about something else (a
+ * pause, a setup still to finish, a balance we couldn't check): then nothing is said about the bank,
+ * where Home used to tick "Add your bank" (28 Dec 2026).
+ */
+export function directBank(kind: WithdrawState['kind']): BankState | null {
+  switch (kind) {
+    case 'no_destination':
+      return 'missing';
+    case 'destination_pending':
+      return 'checking';
+    case 'ready':
+    case 'needs_check':
+      return 'ready';
+    default:
+      return null;
+  }
+}
 
 /** You collect, with no bank to send to (or one that has to be added again). */
 export const bankMissing = (collect: {

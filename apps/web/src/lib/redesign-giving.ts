@@ -164,7 +164,8 @@ export function givingHubLines({
     codes: 'See and print them',
     people:
       people === null ? '' : people === 1 ? 'Only you' : `${people} people`,
-    reports: 'Any dates, to print or save',
+    reports:
+      plan === 'free' ? 'Part of Giving Pro' : 'Any dates, to print or save',
     log: 'Who did what',
     plan: plan === 'pro' ? 'Giving Pro' : 'Giving Free',
     details: 'Logo, name, look, contact',

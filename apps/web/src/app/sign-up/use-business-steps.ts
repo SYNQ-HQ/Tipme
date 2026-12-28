@@ -15,6 +15,7 @@ import {
 import { PHOTO_LIMIT_BYTES } from '@/lib/photo-errors';
 import { apiFetch } from '@/lib/session-client';
 import { shrinkPhoto } from '@/lib/shrink-photo';
+import { forgetSignUpPlace } from '@/lib/sign-up-place';
 
 const BUSINESS_FIELDS: SetupField[] = ['name', 'slug'];
 
@@ -139,6 +140,7 @@ export function useBusinessSteps({
       if (file && file.size <= PHOTO_LIMIT_BYTES)
         await uploadBusinessLogo(result.data.id, file);
     }
+    forgetSignUpPlace();
     router.replace(`/dashboard/business?business=${result.data.id}`);
   };
 

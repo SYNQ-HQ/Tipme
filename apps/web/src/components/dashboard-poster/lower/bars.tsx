@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { formatNaira } from '@/lib/demo-amount';
-import type { DayBar } from '@/lib/poster-home-lower';
+import { barName, type DayBar } from '@/lib/poster-home-lower';
 import { AmountText, maskAmounts, useAmountsHidden } from '../hidden-amount';
 
 const withSub = (bar: DayBar) =>
@@ -77,7 +77,7 @@ export function Bars({
           type="button"
           key={`${bar.label}-${index}`}
           className={`dp-col${bar.best ? ' dp-hi' : ''}${on?.index === index ? ' dp-on' : ''}`}
-          aria-label={say(`${bar.name ?? bar.label}: ${withSub(bar)}`)}
+          aria-label={say(`${barName(bar)}: ${withSub(bar)}`)}
           onMouseEnter={(event) => show(index, event.currentTarget)}
           onFocus={(event) => show(index, event.currentTarget)}
           onClick={(event) => show(index, event.currentTarget)}

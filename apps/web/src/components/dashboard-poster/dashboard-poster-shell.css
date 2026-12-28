@@ -26,7 +26,7 @@
   --pd: #5a22cc;
   --pl: #efe6ff;
   --hl: #7a32f9;
-  --ok: #1f9d55;
+  --ok: #187a42;
   --okbg: #e3f5ea;
   --warn: #b45309;
   --warnbg: #fdf0dc;
@@ -160,7 +160,7 @@
   --hl: #7a32f9;
   --pl: #efe6ff;
   --bar: #d6c2ff;
-  --ok: #1f9d55;
+  --ok: #187a42;
   --okbg: #e3f5ea;
   --warn: #b45309;
   --warnbg: #fdf0dc;
@@ -298,6 +298,13 @@ html:has(
   padding: 4px;
   border-radius: 999px;
   background: var(--chip);
+}
+/* White words need 4.5:1 on the menu too: the usual chip on purple leaves them 3.5 (28 Dec 2026). */
+.dps[data-scene='purple'] .dps-tabs {
+  background: rgba(255, 255, 255, 0.1);
+}
+.dps[data-scene='purple'] .dps-tabs a {
+  color: var(--fg);
 }
 
 .dps .dps-tabs a {

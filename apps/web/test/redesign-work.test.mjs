@@ -6,6 +6,7 @@ import {
   noCodeWords,
   shareLines,
   shiftWords,
+  shownLine,
   takesTips,
 } from '../src/lib/redesign-work.ts';
 
@@ -92,4 +93,11 @@ test('the share says what is kept now, and what starts later', () => {
     shareLines([{ state: 'in_force', youKeepPercent: 100 }], day),
     ['You keep all your tips here'],
   );
+});
+
+test('how customers see someone: a photo is only named when there is one', () => {
+  const at = (showPhoto) => ({ shownName: 'Bola', showPhoto });
+  assert.equal(shownLine(at(true), true), 'Bola, with your photo');
+  assert.equal(shownLine(at(true), false), 'Bola, no photo yet');
+  assert.equal(shownLine(at(false), true), 'Bola, without your photo');
 });

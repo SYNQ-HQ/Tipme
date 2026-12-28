@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { PilotNotice } from '@/components/pilot-notice';
 import { PosterWithdraw } from '@/components/dashboard-poster/withdraw/poster-withdraw';
 import { RedesignWithdraw } from '@/components/dashboard-redesign/withdraw';
@@ -5,6 +6,8 @@ import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 import { drawnPage } from '@/lib/drawn-page';
 import WithdrawPage from './withdraw-view';
+
+export const metadata: Metadata = { title: 'Withdraw' };
 
 // The dashboard renders only after the signed-in profile loads in the browser (dashboard-shell),
 // so this segment has nothing to prerender for instant navigation.

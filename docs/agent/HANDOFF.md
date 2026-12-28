@@ -1,4 +1,13 @@
-# Current handoff: My QR holds still while its designs arrive (28 December 2026)
+# Current handoff: what a day of testing found (28 December 2026)
+
+- **Sign-up** keeps where someone is in this tab (`lib/sign-up-place.ts`): the choice, the email and that a code was sent, never the code. A reload goes on from the same step; Back returns to the choice.
+- **An account being moved** is said above every dashboard page and in the bell (`components/account/account-move.tsx`), in all three looks, with the way to stop it.
+- **Reads give up after 15 seconds** (`session-client.ts`), so a silent server ends in "Try again". Writes never give up on their own: a payment or a withdrawal may still have gone through.
+- **With no connection** a tapped link keeps the page and says why (`components/dashboard/offline-links.tsx`).
+- A control's accessible name holds the words written on it (Tips cards, Earnings bars, Copy link in Campaigns), so voice control can press it.
+- The phone app draft still needs two of these: Home's Business Pro price line, and links into one part of Settings.
+
+# Earlier handoff: My QR holds still while its designs arrive (28 December 2026)
 
 - The names and groups of the QR designs now live in `packages/contracts/src/qr.ts`, so the page can draw every place before the list answers; the API's catalogue reads the same names. A design can be picked only once the list has arrived.
 - If the list can't be loaded, the empty places go and the page says so.
