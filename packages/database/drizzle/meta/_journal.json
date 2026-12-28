@@ -1338,6 +1338,13 @@
       "when": 1798460884794,
       "tag": "0190_business_daily_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 191,
+      "version": "7",
+      "when": 1798473683842,
+      "tag": "0191_tip_invites",
+      "breakpoints": true
     }
   ]
 }

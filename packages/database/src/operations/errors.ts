@@ -181,6 +181,14 @@ export type OperationErrorCode =
   | 'LOCATION_SLUG_TAKEN'
   | 'SLUG_LOCKED'
   | 'BUSINESS_NAME_LOCKED'
+  // Invites to get a tip (28 Dec 2026): not theirs or unknown; already used, over or cancelled; their
+  // own; ten waiting; no name to put on it; a paused or closed account.
+  | 'TIP_INVITE_NOT_FOUND'
+  | 'TIP_INVITE_CLOSED'
+  | 'TIP_INVITE_OWN'
+  | 'TIP_INVITES_FULL'
+  | 'TIP_INVITE_NAME_NEEDED'
+  | 'TIP_INVITES_NOT_ALLOWED'
   // TipMe Giving (Task 3). NOT_A_GIVING_ADMIN answers as GIVING_ORGANISATION_NOT_FOUND (404).
   | 'NOT_A_GIVING_ADMIN'
   | 'GIVING_ORGANISATION_NOT_FOUND'

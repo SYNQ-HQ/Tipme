@@ -16,6 +16,7 @@ import {
   OPS_PERMISSIONS,
   REFERRAL_BASES,
   REFERRAL_NOTIFICATION_KINDS,
+  TIP_INVITE_NOTIFICATION_KINDS,
   REFERRAL_FLAG_KINDS,
   type OpsPermission,
   type OpsIssueKind as IssueKind,
@@ -1291,7 +1292,7 @@ export const notifications = pgTable(
       // Referral notices (spec 2026-12-10): a BRM made or ended, a sign-up, a page live, a first tip
       // (owner, 18 Dec 2026), a qualified referral.
       // Partner event gaps (spec 2026-12-11): the partner rejected the person's payout bank.
-      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_page_paused', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(GIVING_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, 'payout_bank_rejected', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(REFERRAL_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
+      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_page_paused', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(GIVING_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, 'payout_bank_rejected', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(REFERRAL_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(TIP_INVITE_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
     ),
     // One notification per invitation, however often B3's write is retried.
     uniqueIndex('notifications_invitation_once')
@@ -3176,6 +3177,75 @@ export const profileReports = pgTable(
       sql`reason IN ('impersonation', 'scam', 'abusive', 'other')`,
     ),
     index('profile_reports_profile').on(table.profileId, table.atMinute),
+  ],
+);
+
+/**
+ * An invite to get a tip (owner, 28 Dec 2026): someone who isn't on TipMe is asked to make a page. No
+ * money is taken or held here, and no ledger or tip row names one. `code` is the link's own random part,
+ * kept as it is because its supporter may send it again. Exactly one owner: an account, or a browser by
+ * the hash of a secret only it holds. An invite past `ends_at` has ended whatever its status says.
+ */
+export const tipInvites = pgTable(
+  'tip_invites',
+  {
+    id: uuid('id').primaryKey(),
+    code: text('code').notNull().unique(),
+    supporterUserId: uuid('supporter_user_id').references(() => users.id),
+    browserHash: text('browser_hash'),
+    supporterName: text('supporter_name').notNull(),
+    recipientName: text('recipient_name').notNull(),
+    amountMinor: minor('amount_minor').notNull(),
+    currency: text('currency').notNull().default('NGN'),
+    status: text('status').notNull().default('waiting'),
+    // For one email when the page is ready; sealed, and gone once used or once the invite is over.
+    emailSealed: text('email_sealed'),
+    // Whoever used the link. Waiting with one: their page isn't open yet.
+    joinedUserId: uuid('joined_user_id').references(() => users.id),
+    joinedAt: timestamp('joined_at', { withTimezone: true }),
+    readyAt: timestamp('ready_at', { withTimezone: true }),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'tip_invites_status',
+      sql`status IN ('waiting', 'ready', 'cancelled', 'reported')`,
+    ),
+    check(
+      'tip_invites_owner',
+      sql`(supporter_user_id IS NULL) <> (browser_hash IS NULL)`,
+    ),
+    check('tip_invites_amount', sql`amount_minor > 0 AND currency = 'NGN'`),
+    check(
+      'tip_invites_names',
+      sql`char_length(supporter_name) BETWEEN 1 AND 60 AND char_length(recipient_name) BETWEEN 1 AND 60`,
+    ),
+    check(
+      'tip_invites_joined',
+      sql`(joined_user_id IS NULL) = (joined_at IS NULL)`,
+    ),
+    check(
+      'tip_invites_ready',
+      sql`(status = 'ready') = (ready_at IS NOT NULL) AND (status <> 'ready' OR joined_at IS NOT NULL)`,
+    ),
+    check(
+      'tip_invites_closed',
+      sql`(status IN ('cancelled', 'reported')) = (closed_at IS NOT NULL)`,
+    ),
+    // The address outlives nothing: only a waiting invite may hold one.
+    check('tip_invites_email', sql`email_sealed IS NULL OR status = 'waiting'`),
+    index('tip_invites_supporter')
+      .on(table.supporterUserId, table.createdAt)
+      .where(sql`supporter_user_id IS NOT NULL`),
+    index('tip_invites_browser')
+      .on(table.browserHash, table.createdAt)
+      .where(sql`browser_hash IS NOT NULL`),
+    index('tip_invites_joined_user')
+      .on(table.joinedUserId)
+      .where(sql`joined_user_id IS NOT NULL`),
+    index('tip_invites_ends').on(table.endsAt),
   ],
 );
 
