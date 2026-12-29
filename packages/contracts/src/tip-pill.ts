@@ -33,7 +33,10 @@ export const AMOUNT_GLYPH = { naira: 12.78, digit: 10.83, mark: 4.4 } as const;
  */
 export const PILL_TEXT_MAX = 192;
 
-/** The width of a formatted amount ("₦2,000"): the figures are tabular, so only the characters count. */
+/**
+ * The width of a formatted amount ("₦2,000"): the figures are tabular, so only the characters count.
+ * A dollar sign is as wide as a figure.
+ */
 export function amountWidth(formatted: string): number {
   let width = 0;
   for (const ch of formatted)

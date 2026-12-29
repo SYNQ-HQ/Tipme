@@ -6,7 +6,7 @@ import { API_ORIGIN, WEB_ORIGIN } from './stack';
 
 // A tip from abroad, end to end on the pretend partner (ADR-0018): the real tip page, quote, payment
 // page, webhook, books, receipt, the creator's Tips and the staff refund panel. What each state looks
-// like is in the other abroad-*.spec.ts. The switches are for everyone, so these run alone.
+// like is in the other abroad-*.spec.ts. The switches are for everyone, so nothing may run beside these: @alone.
 test.describe.configure({ mode: 'serial', timeout: 180_000 });
 
 const setSwitches = (on: boolean) =>
@@ -73,7 +73,7 @@ test.afterAll(async () => {
   await staff?.context().close();
 });
 
-test('a supporter pays $10 by card, and the receipt says what the card paid', async ({
+test('a supporter pays $10 by card, and the receipt says what the card paid @alone', async ({
   page,
 }) => {
   page.on('pageerror', (error) => errors.push(error.message));
@@ -135,7 +135,7 @@ test('a supporter pays $10 by card, and the receipt says what the card paid', as
   ).toHaveLength(0);
 });
 
-test('the creator sees naira, and that it came from abroad', async () => {
+test('the creator sees naira, and that it came from abroad @alone', async () => {
   await redesignOn(creator);
   await creator.goto(`${WEB_ORIGIN}/dashboard/tips`);
   await creator.getByRole('button', { name: /^From abroad 1/ }).click();
@@ -147,7 +147,7 @@ test('the creator sees naira, and that it came from abroad', async () => {
   await expect(creator.locator('body')).not.toContainText('$');
 });
 
-test('staff see the dollars a refund gives back', async () => {
+test('staff see the dollars a refund gives back @alone', async () => {
   const page = staff;
   await page.goto(`${WEB_ORIGIN}/ops/search`);
   await page.getByLabel('Search').fill(tipId);
@@ -163,7 +163,7 @@ test('staff see the dollars a refund gives back', async () => {
   );
 });
 
-test('staff read the settings in force, and the rate read for the tip', async () => {
+test('staff read the settings in force, and the rate read for the tip @alone', async () => {
   const page = staff;
   await page.goto(`${WEB_ORIGIN}/ops/plan-fees/dollar-tips`);
   await expect(

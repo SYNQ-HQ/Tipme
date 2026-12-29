@@ -10,7 +10,7 @@
 - A supporter is charged in dollars; a creator sees naira only, and that the tip came from abroad. No screen shows a rate, except Dollar tips in Ops.
 - Dollar cards use one box for the number, date and code. The pretend partner's box is `apps/api/src/checkout/mock-payment-script.ts`; compare it with the real one on staging.
 - Ops has its own page, `/ops/plan-fees/dollar-tips` (`fees.manage`): card cost, smallest tip and what comes off the rate; two people for each change.
-- Page Studio tip pages don't offer dollars yet.
+- Page Studio tip pages offer dollars in all 11 styles (`appreciation-form.tsx`, `abroad-studio.spec.ts`).
 
 # Earlier handoff: gifts on our own payment page, invites, and fewer words (28 December 2026)
 

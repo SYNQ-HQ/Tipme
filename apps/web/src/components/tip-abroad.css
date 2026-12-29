@@ -1,0 +1,24 @@
+/* Tips from abroad (ADR-0018): the one quiet link under the amounts, in the page style's own font
+   and second colour. */
+.tip-abroad {
+  margin: 0;
+  text-align: center;
+}
+
+.tip-abroad button {
+  min-height: 2.75rem;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--studio-fg2, var(--text-secondary));
+  font: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.tip-abroad button:disabled {
+  cursor: default;
+}

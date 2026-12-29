@@ -282,10 +282,14 @@ export function useAppreciationForm({
   // A skin's fixed Tip words (Creator's two lines, Professional's "Send a … tip"), with the amount
   // in its name (§6.5), or a template's wording. Recomputed from the amount as it changes: pure
   // arithmetic, no layout read (templates spec §8.1).
-  const skinLabel = skin ? skinTipLabel(skin, amount, tipWords) : null;
+  const skinLabel = skin
+    ? skinTipLabel(skin, amount, tipWords, currency)
+    : null;
   // A template's pill: its words either side of the amount, or (null) the label alone.
   const pillAround =
-    skinLabel?.text === undefined ? null : aroundAmount(skinLabel.text, amount);
+    skinLabel?.text === undefined
+      ? null
+      : aroundAmount(skinLabel.text, amount, currency);
 
   const fetchQuote = async (minor: number) => {
     const request = ++latestQuote.current;

@@ -240,6 +240,8 @@ test('a jump of more than 10% closes dollar tips and raises one issue, until sta
   assert.match(issue.summary, /₦1,633\.50.*₦1,796\.86/);
   assert.equal(await count('tip_quotes'), 2);
   // Staff store the settings again: the rate now is compared with nothing from before.
+  // A second later, so a database clock slightly behind this machine's doesn't put it before.
+  await agedReadings('1 second');
   await storeSettings(database);
   assert.equal(await codeOf(() => checkout.quote(DOLLARS())), 'none');
   assert.equal((await open()).length, 0);
