@@ -2,13 +2,12 @@ import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import type { DashboardSummary } from '@tipme/contracts';
 import { useCloseAccount } from '@/app/dashboard/settings/sections/data';
-import { loadBusinessRoles } from '@/lib/business/roles-api';
 import {
   CLOSE_ACCOUNT_WORDS,
   closeAccountStage,
   type CloseAccountMoney,
 } from '@/lib/poster-settings';
-import { apiDownload, apiFetch } from '@/lib/session-client';
+import { apiFetch } from '@/lib/session-client';
 import { useStoreCharging } from '@/lib/use-store-charging';
 import { PRESSED } from '~/account/form';
 import { PHONE_STORE } from '~/pro/shop';
@@ -21,23 +20,14 @@ import { RADIUS, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
 import { DigitsField } from '~/withdraw/digits-field';
 import type { Job } from './about-sheet';
+import { useDownload, usePlacesOn } from './downloads';
 import { Acts, Fresh, Lead, Soft } from './parts';
 
 /** Your own copy of what TipMe has, and closing the account. */
 export function SettingsData() {
   const t = useTheme();
   const [closing, setClosing] = useState(false);
-  const [works, setWorks] = useState(false);
-  useEffect(() => {
-    let current = true;
-    // Only while businesses are on (the read answers null when they are off).
-    void loadBusinessRoles().then((roles) => {
-      if (current) setWorks(roles !== null);
-    });
-    return () => {
-      current = false;
-    };
-  }, []);
+  const works = usePlacesOn();
   return (
     <>
       <Columns>
@@ -90,7 +80,6 @@ export function SettingsData() {
   );
 }
 
-/** The file goes to the phone's share sheet, to keep or send: nothing here says where it went. */
 function Download({
   title,
   words,
@@ -102,18 +91,7 @@ function Download({
   path: string;
   file: string;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
-  const get = async () => {
-    if (busy) return;
-    setBusy(true);
-    setProblem('');
-    const day = new Date().toISOString().slice(0, 10);
-    const result = await apiDownload(path, `${file}-${day}.csv`);
-    setBusy(false);
-    if (!result.ok)
-      setProblem('We couldn’t prepare the file. Please try again.');
-  };
+  const { busy, problem, get } = useDownload(path, file);
   return (
     <Panel title={title}>
       <Soft>{words}</Soft>

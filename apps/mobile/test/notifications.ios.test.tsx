@@ -1,91 +1,99 @@
 import '~/native/boot';
-import { fireEvent, waitFor } from '@testing-library/react-native';
+import { waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
-import type { NotificationView } from '@tipme/contracts';
-import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
+import { momentsOnNow } from '@/components/dashboard-poster/device-prefs';
+import { say } from '~/ui/toast';
 import { json, refused, stubServer } from './growing-server';
-import { open, wordsOn } from './open';
+import { flip, open, wordsOn } from './open';
 
-/** Notifications on the iPhone (the board, batch 24). */
-const LIST = '/dashboard/notifications';
+// Notifications on an iPhone (the board, batch 22): one page of switches, each saved as it is moved.
 const server = stubServer();
-afterEach(() => writeAmountsHidden(false));
-const words = () => wordsOn(screen).replace(/ +/g, ' ');
-const said = (what: string) =>
-  waitFor(() => expect(words()).toContain(what), { timeout: 3000 });
-const one = (over: Partial<NotificationView>): NotificationView => ({
-  id: crypto.randomUUID(),
-  kind: 'tip',
-  tipId: null,
-  momentId: null,
-  reportId: null,
-  invitationId: null,
-  givingOrganisationId: null,
-  businessId: null,
-  title: 'You got a tip',
-  body: '₦4,850 from Femi',
-  read: true,
-  createdAt: new Date().toISOString(),
-  ...over,
-});
+beforeEach(() => localStorage.clear());
+afterEach(() => say(''));
 
-test('today first, then what came earlier; a tip says who and how much', async () => {
-  server.answers['GET /v1/me/notifications'] = () =>
+const PREFS = '/v1/me/notification-preferences';
+const page = async (part = 'notifications') => {
+  await open(`/dashboard/settings/${part}`);
+  await screen.findByTestId('notifications');
+};
+const a = (name: string) => screen.findByRole('switch', { name });
+
+test('the emails, by what they are, and what is always sent', async () => {
+  await page();
+  for (const name of [
+    'Each tip',
+    'Weekly report',
+    'Milestones and rewards',
+    'Referrals, once a day',
+    'Getting started',
+    'Greetings and updates',
+    'News from TipMe',
+  ])
+    await a(name);
+  expect(wordsOn(screen)).toContain(
+    'Codes, security, bank changes and withdrawals are always sent.',
+  );
+});
+test('one moved is saved with the rest as they were', async () => {
+  await page();
+  const tip = await a('Each tip');
+  const was = Boolean(tip.props.accessibilityState?.checked ?? tip.props.value);
+  await flip(tip);
+  await waitFor(() =>
+    expect(server.sent.filter((one) => one.url === PREFS)).toHaveLength(1),
+  );
+  expect(server.sent.at(-1)!.body).toMatchObject({ tipEmails: !was });
+  expect(Object.keys(server.sent.at(-1)!.body as object).length).toBeGreaterThan(5);
+});
+test('one that wasn’t saved goes back, with words', async () => {
+  server.answers[`PUT ${PREFS}`] = () => refused('INTERNAL_ERROR');
+  await page();
+  await flip(await a('Each tip'));
+  await screen.findByText('We couldn’t save that. Please try again.');
+  expect(await a('Each tip')).toBeChecked();
+});
+test('unread, it says so and tries again', async () => {
+  server.answers[`GET ${PREFS}`] = () => refused('INTERNAL_ERROR');
+  await page();
+  await screen.findByRole('button', { name: 'Try again' });
+});
+test('what this phone does when a tip arrives is kept on this phone', async () => {
+  await page();
+  await flip(await a('Show it on Home and vibrate'));
+  expect(momentsOnNow()).toBe(false);
+  expect(server.sent).toEqual([]);
+});
+test('the website’s own two are named as the website’s', async () => {
+  await page();
+  await flip(await a('Hide the name, note and amount'));
+  await waitFor(() =>
+    expect(server.sent.at(-1)?.body).toMatchObject({
+      hideTipDetailsInPopups: true,
+    }),
+  );
+  await a('Play a sound');
+  expect(wordsOn(screen)).toContain('On the website');
+});
+test('the website’s other names for it lead here', async () => {
+  await page('emails');
+  expect(screen).toHavePathname('/dashboard/settings/notifications');
+});
+test('a login with no page has its own few, and nothing about tips', async () => {
+  server.answers['GET /v1/me/profile'] = () =>
+    refused('PROFILE_NOT_FOUND', 404);
+  server.answers['GET /v1/me/account'] = () =>
     json({
-      data: [
-        one({}),
-        one({
-          body: '₦1,900 from Anonymous',
-          createdAt: '2026-11-05T13:05:00Z',
-        }),
-      ],
+      data: {
+        userId: '01a2afd1-0000-7000-8000-000000000002',
+        email: 'chika@example.com',
+        emailVerified: true,
+        hasProfile: false,
+        handle: null,
+      },
     });
-  await open(LIST);
-  await said('Today F Femi tipped you Just now ₦4,850');
-  expect(words()).toContain('Earlier Anonymous tipped you 5 Nov, 14:05 ₦1,900');
-});
-
-test('opened, they count as read, and the new ones stay marked while it is open', async () => {
-  await open(LIST);
-  await said('Femi tipped you');
-  expect(
-    screen.getByRole('link', { name: /^New Femi tipped you/ }),
-  ).toBeTruthy();
-  await waitFor(() =>
-    expect(server.sent.map(({ url }) => url)).toContain(
-      '/v1/me/notifications/read',
-    ),
-  );
-  await fireEvent.press(
-    screen.getByRole('link', { name: /^New Femi tipped you/ }),
-  );
-  await waitFor(() =>
-    expect(screen).toHavePathname(
-      '/dashboard/tips/01a2afd1-d1de-768a-87ff-19a4aa5b3123',
-    ),
-  );
-});
-
-test('hidden amounts stay hidden here too', async () => {
-  writeAmountsHidden(true);
-  await open(LIST);
-  await said('Femi tipped you');
-  expect(words()).not.toMatch(/₦\s?\d/);
-});
-
-test('nothing yet says what will be', async () => {
-  server.answers['GET /v1/me/notifications'] = () => json({ data: [] });
-  server.answers['GET /v1/me/notifications?unreadOnly=1'] = () =>
-    json({ data: [] });
-  await open(LIST);
-  await said('Nothing yet Tips, withdrawals and milestones show here.');
-});
-
-test('a list that didn’t load offers another try', async () => {
-  server.answers['GET /v1/me/notifications'] = () => refused('INTERNAL_ERROR');
-  await open(LIST);
-  await said('That didn’t load');
-  delete server.answers['GET /v1/me/notifications'];
-  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
-  await said('Femi tipped you');
+  await page();
+  await a('Greetings and updates');
+  await a('Referrals, once a day');
+  expect(screen.queryByRole('switch', { name: 'Each tip' })).toBeNull();
+  expect(wordsOn(screen)).not.toContain('When a tip arrives');
 });

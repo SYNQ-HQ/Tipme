@@ -6,7 +6,7 @@ import { SettingsPart } from '~/settings/settings';
 
 const SETTINGS = '/dashboard/settings';
 /** The parts with an address of their own here; the website's other names for them lead there. */
-const PARTS = ['paid', 'security'];
+const PARTS = ['data', 'notifications', 'paid', 'security'];
 
 /** An address in Settings that other pages and emails use: where that is on an iPhone. */
 export default function SettingsPartScreen() {
