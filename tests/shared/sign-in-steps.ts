@@ -18,7 +18,10 @@ export async function askForCode(page: Page, email: string) {
     await fork.getByRole('radio', { name: /^Get tipped/ }).check();
     await page.getByRole('button', { name: 'Continue' }).click();
   }
+  // The button can't be pressed until the page runs, and an email typed before that is lost.
+  const send = page.getByRole('button', { name: /^Send (my )?code$/ });
+  await expect(send).toBeEnabled({ timeout: 15_000 });
   await emailField.fill(email);
-  await page.getByRole('button', { name: /^Send (my )?code$/ }).click();
+  await send.click();
   await expect(page.getByLabel('6-digit code')).toBeVisible();
 }
