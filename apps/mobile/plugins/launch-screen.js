@@ -1,4 +1,4 @@
-const { withFinalizedMod } = require('expo/config-plugins');
+const { withAppDelegate, withFinalizedMod } = require('expo/config-plugins');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const path = require('node:path');
 const { deflateSync, crc32 } = require('node:zlib');
@@ -38,6 +38,8 @@ function gradient() {
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', head),
+    // Its colours are the screen's own, or an iPhone shows them stronger than the app does.
+    chunk('sRGB', Buffer.from([0])),
     chunk('IDAT', deflateSync(rows)),
     chunk('IEND', Buffer.alloc(0)),
   ]);
@@ -108,8 +110,35 @@ function writeLaunchScreen(app) {
   writeFileSync(path.join(app, 'SplashScreen.storyboard'), STORY);
 }
 
+/** The page under everything, before the first of the app's own is there: the clock on the purple is white. */
+const CLASS = 'class ReactNativeDelegate: ExpoReactNativeFactoryDelegate {\n';
+const CLOCK = `final class LaunchController: UIViewController {
+  override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+}
+
+`;
+const ROOT = `  override func createRootViewController() -> UIViewController { LaunchController() }
+
+`;
+function startWithWhiteClock(swift) {
+  if (swift.includes('LaunchController')) return swift;
+  if (!swift.includes(CLASS))
+    throw new Error(
+      'plugins/launch-screen.js: AppDelegate.swift has changed; find a new place for it.',
+    );
+  return swift.replace(CLASS, CLOCK + CLASS + ROOT);
+}
+
+const withWhiteClock = (config) =>
+  withAppDelegate(config, (delegate) => {
+    delegate.modResults.contents = startWithWhiteClock(
+      delegate.modResults.contents,
+    );
+    return delegate;
+  });
+
 module.exports = (config) =>
-  withFinalizedMod(config, [
+  withFinalizedMod(withWhiteClock(config), [
     'ios',
     (made) => {
       const { platformProjectRoot, projectName } = made.modRequest;
@@ -118,3 +147,4 @@ module.exports = (config) =>
     },
   ]);
 module.exports.writeLaunchScreen = writeLaunchScreen;
+module.exports.startWithWhiteClock = startWithWhiteClock;

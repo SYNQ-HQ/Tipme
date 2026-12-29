@@ -29,7 +29,15 @@ const SQUEEZED = 650;
  * The heart on Start: its eyes go where the phone leans, and it squeezes under a finger. Decoration, so a
  * screen reader never lands on it; with less motion asked for, it keeps still.
  */
-export function LiveHeart({ size, testID }: { size: number; testID?: string }) {
+export function LiveHeart({
+  size,
+  testID,
+  onShown,
+}: {
+  size: number;
+  testID?: string;
+  onShown?: () => void;
+}) {
   const still = useReducedMotion();
   // The page stays under those that follow it: no sensor runs for a heart nobody sees.
   const seen = useIsFocused();
@@ -90,7 +98,7 @@ export function LiveHeart({ size, testID }: { size: number; testID?: string }) {
       <Pressable accessible={false} testID={testID} onPress={squeeze}>
         <Animated.View style={[styles.body, body]}>
           <View style={squeezed ? styles.gone : null}>
-            <Heart mood="glad" size={size} look={eyes} />
+            <Heart mood="glad" size={size} look={eyes} onShown={onShown} />
           </View>
           {squeezed && (
             <Image

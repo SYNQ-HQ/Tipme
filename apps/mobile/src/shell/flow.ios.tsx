@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
   ScreenStack,
@@ -12,7 +12,7 @@ import { GLASS } from './bars';
 
 export interface FlowPage {
   key: string;
-  /** Large until the page scrolls. */
+  /** Large on the page, and small in the bar once it has scrolled away. */
   title?: string;
   /** In the middle of the bar: how far along they are. */
   middle?: ReactNode;
@@ -44,79 +44,97 @@ export function Flow({
 }) {
   const t = useTheme();
   const still = useReducedMotion();
+  // Whether the open step's name has scrolled away.
+  const [gone, away] = useState(false);
+  const open = pages.at(-1)?.key;
+  const [was, setWas] = useState(open);
+  if (was !== open) {
+    setWas(open);
+    away(false);
+  }
   const now = useRef(pages);
   useEffect(() => {
     now.current = pages;
   });
   return (
-    <InFlow value>
-      <ScreenStack
-        style={styles.fill}
-        nativeContainerStyle={{ backgroundColor: t.ground }}
-      >
-        {pages.map((page, i) => {
-          const last = i === pages.length - 1;
-          return (
-            <ScreenStackItem
-              key={page.key}
-              screenId={page.key}
-              testID={page.own ? undefined : `page:${page.key}`}
-              style={StyleSheet.absoluteFill}
-              aria-hidden={!last}
-              activityState={2}
-              stackPresentation="push"
-              stackAnimation={still ? 'fade' : 'default'}
-              gestureEnabled={i > 0 && !page.held}
-              // The button is answered here, a finger from the edge by the phone, which then says so.
-              nativeBackButtonDismissalEnabled={false}
-              onHeaderBackButtonClicked={onBack}
-              // One taken off the list goes too, and nobody went back from that.
-              onDismissed={() => {
-                if (now.current.at(-1)?.key === page.key) onBack();
-              }}
-              freezeOnBlur={false}
-              contentStyle={{ backgroundColor: t.ground }}
-              headerConfig={{
-                hidden: page.own ?? false,
-                title: page.title,
-                largeTitle: Boolean(page.title),
-                translucent: true,
-                backgroundColor: 'transparent',
-                largeTitleBackgroundColor: 'transparent',
-                blurEffect: GLASS ? undefined : 'systemChromeMaterial',
-                hideShadow: true,
-                largeTitleHideShadow: true,
-                color: t.ink,
-                titleColor: t.ink,
-                largeTitleColor: t.ink,
-                backButtonDisplayMode: 'minimal',
-                hideBackButton: i === 0 || page.held,
-                headerLeftBarButtonItems:
-                  i === 0 && leave && !page.held
-                    ? [
-                        {
-                          type: 'button',
-                          title: '',
-                          accessibilityLabel: leave.label,
-                          icon: { type: 'sfSymbol', name: leave.icon },
-                          onPress: leave.onPress,
-                        },
-                      ]
-                    : undefined,
-                children: page.middle ? (
-                  <ScreenStackHeaderCenterView>
-                    {page.middle}
-                  </ScreenStackHeaderCenterView>
-                ) : undefined,
-              }}
-            >
+    <ScreenStack
+      style={styles.fill}
+      nativeContainerStyle={{ backgroundColor: t.ground }}
+    >
+      {pages.map((page, i) => {
+        const last = i === pages.length - 1;
+        return (
+          <ScreenStackItem
+            key={page.key}
+            screenId={page.key}
+            testID={page.own ? undefined : `page:${page.key}`}
+            style={StyleSheet.absoluteFill}
+            aria-hidden={!last}
+            activityState={2}
+            stackPresentation="push"
+            stackAnimation={still ? 'fade' : 'default'}
+            gestureEnabled={i > 0 && !page.held}
+            // The button is answered here, a finger from the edge by the phone, which then says so.
+            nativeBackButtonDismissalEnabled={false}
+            onHeaderBackButtonClicked={onBack}
+            // One taken off the list goes too, and nobody went back from that.
+            onDismissed={() => {
+              if (now.current.at(-1)?.key === page.key) onBack();
+            }}
+            freezeOnBlur={false}
+            contentStyle={{ backgroundColor: t.ground }}
+            headerConfig={{
+              hidden: page.own ?? false,
+              title: last && gone ? page.title : '',
+              translucent: true,
+              backgroundColor: 'transparent',
+              blurEffect: GLASS ? undefined : 'systemChromeMaterial',
+              hideShadow: true,
+              color: t.ink,
+              titleColor: t.ink,
+              backButtonDisplayMode: 'minimal',
+              hideBackButton: i === 0 || page.held,
+              headerLeftBarButtonItems:
+                i === 0 && leave && !page.held
+                  ? [
+                      {
+                        type: 'button',
+                        title: '',
+                        accessibilityLabel: leave.label,
+                        icon: { type: 'sfSymbol', name: leave.icon },
+                        onPress: leave.onPress,
+                      },
+                    ]
+                  : undefined,
+              children: page.middle ? (
+                <ScreenStackHeaderCenterView>
+                  {page.middle}
+                </ScreenStackHeaderCenterView>
+              ) : undefined,
+            }}
+          >
+            <Step title={page.title} away={away}>
               <View style={styles.fill}>{page.body}</View>
-            </ScreenStackItem>
-          );
-        })}
-      </ScreenStack>
-    </InFlow>
+            </Step>
+          </ScreenStackItem>
+        );
+      })}
+    </ScreenStack>
   );
+}
+
+/** What a step's page (ui/screen.ios.tsx) is told; a flow inside this one is told by its own steps. */
+function Step({
+  title,
+  away,
+  children,
+}: {
+  title?: string;
+  away: (gone: boolean) => void;
+  children: ReactNode;
+}) {
+  const said = useMemo(() => ({ title, away }), [title, away]);
+  return <InFlow value={said}>{children}</InFlow>;
 }
 
 const styles = StyleSheet.create({ fill: { flex: 1 } });

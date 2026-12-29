@@ -50,6 +50,20 @@ The website's redesigned dashboard, drawn by the phone. The board: `.claude/skil
 - Long lists are `FlatList`s. Nothing sets state on every frame.
 - Motion: only what `~/ui` does, unless the board has more. Always less with reduced motion.
 
+## The iPhone's own look
+
+- The iPhone has its own drawings (the review board, batches 20 to 26); Android keeps the shared look. An
+  iPhone file stands beside the shared one and is found first: `x.ios.tsx` beside `x.tsx`, for screens and for
+  `~/ui`. Both offer the same names. What is worked out, asked or sent is never in it: that stays shared.
+- Its pages are listed in `src/app-ios` (tabs, sheets and what covers them), the shared ones in `src/app`. A new
+  page goes in both.
+- Steps with no address each (signing up, getting back in) are a `Flow` (`~/shell/flow`): a list of pages the
+  phone opens and closes itself.
+- Colours, letters and corners come from `theme.ios.ts` and `type.ios.tsx`; light or dark is the phone's.
+- The launch screen is written by `plugins/launch-screen.js` and kept up by `Waiting`: change both together.
+- `npm run typecheck` reads the app twice, once as each phone (`tsconfig.ios.json`). Tests run as both; one for
+  a single phone is `x.ios.test.tsx` or `x.android.test.tsx`.
+
 ## Made-up people
 
 For the tests only (`test/made-up`); a test fails if any reach the app. They answer as TipMe's server would, under

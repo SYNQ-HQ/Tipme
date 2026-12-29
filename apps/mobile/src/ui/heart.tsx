@@ -36,11 +36,14 @@ export function Heart({
   mood,
   size = 120,
   look,
+  onShown,
 }: {
   mood: HeartMood;
   size?: number;
   /** Moves the eyes (ui/live-heart.ios.tsx). */
   look?: ComponentProps<typeof Animated.View>['style'];
+  /** Its picture is on the screen. */
+  onShown?: () => void;
 }) {
   const face = MOODS[mood];
   const u = size / 640;
@@ -52,6 +55,7 @@ export function Heart({
     >
       <Image
         source={require('../../assets/heart/blank.webp')}
+        onDisplay={onShown}
         style={StyleSheet.absoluteFill}
       />
       <Animated.View style={[StyleSheet.absoluteFill, look]}>

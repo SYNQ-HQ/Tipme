@@ -5,7 +5,7 @@
 
 # Current handoff: the phone app without its demo (29 December 2026)
 
-- Branch `feat/app-links`. `src/demo` is now `test/made-up`: the server, live stream, store and phone the tests use, put in place by `test/setup.ts`. A test that wants the real store or phone asks for it (`store.test.tsx`, `phone-alerts.test.tsx`).
+- Branch `feat/app-links`. `src/demo` is now `test/made-up`: the server, live stream, store and phone the tests use, put in place by `test/setup.ts`. A test that wants the real store or phone asks for it (`store.ios.test.tsx`, `store.android.test.ts`, `phone-alerts.test.tsx`).
 - The app needs `TIPME_API` when it is built; `app.config.ts` stops without it.
 - App checks: types and lint clean, 320 tests and 29 file checks pass. Not run: the website's and server's suites, which nothing here touches.
 

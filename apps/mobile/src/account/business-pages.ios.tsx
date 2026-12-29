@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { useBusinessSteps } from '@/app/sign-up/use-business-steps';
 import { ImagePicker } from '@/components/image-picker/image-picker';
 import type { SetupField } from '@/lib/business/setup-form';
@@ -17,14 +17,25 @@ const ADDRESS = {
   autoComplete: 'off',
 } as const;
 
-/** Business sign up's two pages: the business, then its first place (the website's useBusinessSteps). */
-export function BusinessPages({
-  onStepChange,
-  leave,
-}: {
+type Given = {
   onStepChange: (step: 'business' | 'location') => void;
   leave: NonNullable<ComponentProps<typeof Flow>['leave']>;
-}) {
+};
+
+/** Business sign up's two pages: the business, then its first place (the website's useBusinessSteps). */
+export function BusinessPages(given: Given) {
+  // The shared hook asks for the account once, as it starts: another try is a new start.
+  const [tries, setTries] = useState(0);
+  return (
+    <Pages key={tries} {...given} onAgain={() => setTries((n) => n + 1)} />
+  );
+}
+
+function Pages({
+  onStepChange,
+  leave,
+  onAgain,
+}: Given & { onAgain: () => void }) {
   const steps = useBusinessSteps({ onStepChange });
   const { account, step, setStep, form, set, setSlugTyped, errors, busy } =
     steps;
@@ -35,7 +46,10 @@ export function BusinessPages({
         leave={leave}
         onBack={leave.onPress}
         pages={[
-          { key: 'loading', body: <Wait label="Loading your account" /> },
+          {
+            key: 'loading',
+            body: <Wait label="Loading your account" onAgain={onAgain} />,
+          },
         ]}
       />
     );

@@ -1,8 +1,14 @@
 import '~/native/boot';
 import * as Haptics from 'expo-haptics';
-import { act, renderRouter, screen } from 'expo-router/testing-library';
+import {
+  act,
+  renderRouter,
+  screen,
+  waitFor,
+} from 'expo-router/testing-library';
 import { ROUTES } from './open';
 import { press, refuses, server, SIGNED_OUT } from './signed-out';
+import { opening } from '~/account/opening';
 import { gaze, leanOf } from '~/ui/gaze';
 
 const madeUp = globalThis.fetch;
@@ -71,6 +77,28 @@ describe('before it is known who is signed in', () => {
     expect(
       screen.getByRole('button', { name: /try again/i }),
     ).toBeOnTheScreen();
+  });
+});
+
+describe('opening the app', () => {
+  test('the purple waits for the heart to be on the screen before it grows, and never for ever', async () => {
+    opening.first = true;
+    server({ [PROFILE]: SIGNED_OUT });
+    await renderRouter(ROUTES, { initialUrl: '/start' });
+    expect(screen.getByTestId('opening-waits', hidden)).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(screen.queryByTestId('opening-waits', hidden)).toBeNull(),
+    );
+  });
+  test('someone signed in goes straight to Home, and signing out later does not play it again', async () => {
+    opening.first = true;
+    await renderRouter(ROUTES, { initialUrl: '/' });
+    await waitFor(() => expect(opening.first).toBe(false));
+  });
+  test('the launch picture is there before anything has been asked', async () => {
+    server({ [PROFILE]: () => new Promise(() => {}) });
+    await renderRouter(ROUTES, { initialUrl: '/' });
+    expect(screen.getAllByTestId('launch-top', hidden)[0]).toBeOnTheScreen();
   });
 });
 

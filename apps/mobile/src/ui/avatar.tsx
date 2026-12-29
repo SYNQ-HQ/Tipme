@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { API_ORIGIN, avatarSource } from '@/lib/avatar-source';
 import { BRAND, useTheme } from './theme';
@@ -15,11 +15,14 @@ export function Avatar({
   who,
   size,
   onGround = false,
+  letter,
 }: {
   who: { name: string; avatarPath: string | null };
   size: number;
   /** On the purple ground a purple circle would vanish: white there. */
   onGround?: boolean;
+  /** Drawn in place of the purple letter when there is no photo. */
+  letter?: ReactNode;
 }) {
   const t = useTheme();
   const [failed, setFailed] = useState<string | null>(null);
@@ -35,7 +38,7 @@ export function Avatar({
       style={[
         styles.mid,
         shape,
-        { backgroundColor: white ? BRAND.white : BRAND.purple },
+        letter ? null : { backgroundColor: white ? BRAND.white : BRAND.purple },
       ]}
     >
       {picture?.src.startsWith('http') && failed !== who.avatarPath ? (
@@ -46,17 +49,19 @@ export function Avatar({
           onError={() => setFailed(who.avatarPath)}
         />
       ) : (
-        <Txt
-          weight={800}
-          color={white ? BRAND.purple : BRAND.white}
-          maxFontSizeMultiplier={1}
-          style={{
-            fontSize: Math.round(size * 0.42),
-            lineHeight: Math.round(size * 0.58),
-          }}
-        >
-          {(Array.from(who.name.trim())[0] ?? '').toUpperCase()}
-        </Txt>
+        (letter ?? (
+          <Txt
+            weight={800}
+            color={white ? BRAND.purple : BRAND.white}
+            maxFontSizeMultiplier={1}
+            style={{
+              fontSize: Math.round(size * 0.42),
+              lineHeight: Math.round(size * 0.58),
+            }}
+          >
+            {(Array.from(who.name.trim())[0] ?? '').toUpperCase()}
+          </Txt>
+        ))
       )}
     </View>
   );

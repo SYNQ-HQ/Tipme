@@ -90,14 +90,15 @@ export function Screen({
   }, [reads]);
   const alone = root === 'alone';
   // A step of a flow has its bar from the flow (shell/flow.ios.tsx).
-  const inFlow = useContext(InFlow);
+  const step = useContext(InFlow);
+  const heading = step ? step.title : alone ? title : undefined;
   return (
     <View
       testID="page"
       style={[styles.fill, sides(insets), { backgroundColor: t.ground }]}
     >
       <StatusBar style="auto" />
-      {!alone && !inFlow && (
+      {!alone && !step && (
         <Bar title={title} end={end} small={small} held={held} />
       )}
       <KeyboardAwareScrollView
@@ -107,8 +108,17 @@ export function Screen({
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
+        onScroll={
+          step?.title
+            ? ({ nativeEvent }) =>
+                // From under the bar, which is 44 below the clock.
+                step.away(nativeEvent.contentOffset.y + insets.top + 44 > 40)
+            : undefined
+        }
+        scrollEventThrottle={32}
         // Room for the button that follows what is being typed.
-        bottomOffset={100}
+        // The button above the keys, and two lines of what is wrong under the field.
+        bottomOffset={foot ? 128 : 60}
         refreshControl={
           reads ? (
             <RefreshControl refreshing={pulling} onRefresh={pull} />
@@ -117,9 +127,9 @@ export function Screen({
         contentContainerStyle={[styles.page, middle ? styles.middle : null]}
       >
         {top}
-        {alone && title && (
+        {heading && (
           <Txt kind="title" color={t.ink} accessibilityRole="header">
-            {title}
+            {heading}
           </Txt>
         )}
         {lead ? (

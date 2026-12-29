@@ -30,14 +30,20 @@ export function CodeBoxes({
   const field = useRef<InputHandle>(null);
   useImperativeHandle(ref, () => field.current as InputHandle);
   const [focused, setFocused] = useState(false);
+  const old = useRef('');
   const typed = (text: string) => {
+    // Never switched off instead: that closes the number pad.
+    if (busy) return;
     let digits = text.replace(/\D/g, '');
-    if (refused && digits !== value)
-      digits = digits.startsWith(value)
-        ? digits.slice(value.length)
-        : value.startsWith(digits)
-          ? ''
-          : digits;
+    // The phone's field keeps the refused six until this page has answered, so quick typing brings them more than once.
+    if (refused) old.current = value;
+    const before = old.current;
+    if (before && digits.length > before.length && digits.startsWith(before))
+      digits = digits.slice(before.length);
+    else {
+      old.current = '';
+      if (refused && digits !== value && value.startsWith(digits)) digits = '';
+    }
     onChange(digits.slice(0, 6));
   };
   return (
@@ -81,7 +87,6 @@ export function CodeBoxes({
         textContentType="oneTimeCode"
         autoComplete="one-time-code"
         keyboardAppearance={t.dark ? 'dark' : 'light'}
-        editable={!busy}
         caretHidden
         selectionColor="transparent"
         value={value}

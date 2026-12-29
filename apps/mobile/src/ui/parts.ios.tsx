@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import type { TagTone } from '@/lib/redesign-tips';
+import { Avatar } from './avatar';
 import { Icon, type IconName } from './icon';
 import { ListRow, ListSwitch } from './list';
 import { Sentence, useSpoken } from './money';
@@ -162,6 +163,17 @@ export function Face({
     </View>
   );
 }
+
+/** Someone's own photo, or their letter in grey until they add one. */
+export const Photo = ({
+  who,
+  size,
+}: {
+  who: { name: string; avatarPath: string | null };
+  size: number;
+}) => (
+  <Avatar who={who} size={size} letter={<Face name={who.name} size={size} />} />
+);
 
 /** One line inside a `Card`. A list of its own is a `Section` of `ListRow`s. */
 export function Row({

@@ -1,6 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -33,20 +32,23 @@ export default function Start() {
   const { width, height } = useWindowDimensions();
   const still = useReducedMotion();
   const { next } = useLocalSearchParams<{ next?: string }>();
-  const grows = opening.first && !still;
+  const [grows] = useState(() => opening.first && !still);
+  // A phone still busy making the page would show the end of the motion and nothing before it.
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    // Kept until it has played: a second drawing in the middle of it must not cut it short.
-    const played = setTimeout(() => (opening.first = false), 800);
-    return () => clearTimeout(played);
+    opening.first = false;
+    // Without its picture the page opens all the same.
+    const anyway = setTimeout(() => setReady(true), 500);
+    return () => clearTimeout(anyway);
   }, []);
   const to = (path: string) =>
     router.push(
       (next ? `${path}?next=${encodeURIComponent(next)}` : path) as never,
     );
-  const comes = (delay: number) => (grows ? rise(delay) : null);
+  const moves = <Motion extends object>(motion: Motion) =>
+    !grows ? null : ready ? motion : styles.unseen;
   return (
     <View style={styles.page} testID="start">
-      <StatusBar style="light" />
       <ScrollView
         alwaysBounceVertical={false}
         contentContainerStyle={[
@@ -54,17 +56,18 @@ export default function Start() {
           { paddingTop: insets.top + 7, paddingBottom: insets.bottom + 6 },
         ]}
       >
-        <Animated.View style={grows ? MOVES.logo : null}>
+        <Animated.View style={moves(MOVES.logo)}>
           <Wordmark ink={BRAND.white} accent={BRAND.white} height={30} />
         </Animated.View>
         <View style={styles.middle}>
-          <Animated.View style={grows ? MOVES.heart : null}>
+          <Animated.View style={moves(MOVES.heart)}>
             <LiveHeart
               testID="start-heart"
+              onShown={() => setReady(true)}
               size={Math.min(288, width * 0.7, height * 0.38)}
             />
           </Animated.View>
-          <Animated.View style={comes(160)}>
+          <Animated.View style={moves(rise(160))}>
             {/* Broken here so neither line is one lone word, from 320 to 430 wide. */}
             <Txt
               color={BRAND.white}
@@ -77,13 +80,13 @@ export default function Start() {
               {'A little tip goes\na long\u00a0way'}
             </Txt>
           </Animated.View>
-          <Animated.View style={comes(200)}>
+          <Animated.View style={moves(rise(200))}>
             <Txt color={BRAND.white} center style={styles.words}>
               Get tipped from your own page. Withdraw to your bank.
             </Txt>
           </Animated.View>
         </View>
-        <Animated.View style={[styles.acts, comes(240)]}>
+        <Animated.View style={[styles.acts, moves(rise(240))]}>
           <Button
             label="Create your page"
             kind="onPurple"
@@ -100,16 +103,20 @@ export default function Start() {
       </ScrollView>
       {grows && (
         <>
-          <Animated.View style={[styles.top, MOVES.top]} pointerEvents="none">
+          <Animated.View
+            testID={ready ? undefined : 'opening-waits'}
+            style={[styles.top, ready && MOVES.top]}
+            pointerEvents="none"
+          >
             <Purple />
           </Animated.View>
           <Animated.View
             pointerEvents="none"
             style={[
               styles.under,
-              MOVES.under,
-              {
-                backgroundColor: t.ground,
+              { backgroundColor: t.ground },
+              ready && {
+                ...MOVES.under,
                 animationName: {
                   from: { transform: [{ translateY: 0 }] },
                   to: { transform: [{ translateY: height - TOP }] },
@@ -153,6 +160,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   words: { maxWidth: 260 },
+  unseen: { opacity: 0 },
   acts: { alignSelf: 'stretch', gap: 10 },
   /** The launch screen's own purple, which turns into the page's. */
   top: { position: 'absolute', top: 0, left: 0, right: 0, height: TOP },

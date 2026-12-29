@@ -1,7 +1,7 @@
-import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { useWhiteClock } from '~/ui/clock';
 import { Purple, TOP } from '~/ui/purple';
 import { useTheme } from '~/ui/theme';
 
@@ -13,10 +13,21 @@ export function Waiting({
   label?: string;
   children?: ReactNode;
 }) {
+  useWhiteClock();
+  return <Launch label={label}>{children}</Launch>;
+}
+
+/** The picture itself, for a page whose clock is white anyway. */
+export function Launch({
+  label,
+  children,
+}: {
+  label: string;
+  children?: ReactNode;
+}) {
   const t = useTheme();
   return (
     <View style={[styles.page, { backgroundColor: t.ground }]}>
-      <StatusBar style="light" />
       <View testID="launch-top" style={styles.top} aria-hidden>
         <Purple />
       </View>

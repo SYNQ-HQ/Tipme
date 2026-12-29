@@ -57,6 +57,13 @@ const digits = (text: string) => type('6-digit code', text);
 
 /** From opening the app to a page of your own (the board, "From opening the app to the first Home"). */
 describe('creating a page', () => {
+  test('a step’s name is on the page itself, whole, so a long one takes two lines', async () => {
+    server(OUT);
+    await renderRouter(ROUTES, { initialUrl: '/recover' });
+    // The phone's own large name is one line, and cut short.
+    await screen.findByRole('header', { name: 'Get back in' });
+  });
+
   test('one press says what it is for, and going back asks again', async () => {
     server({ ...OUT, ...BUSINESS_TOO });
     await renderRouter(ROUTES, { initialUrl: '/sign-up' });
@@ -172,9 +179,57 @@ describe('creating a page', () => {
       false,
     );
   });
+
+  test('a business whose account doesn’t load is offered another try, not left waiting', async () => {
+    let up = false;
+    server({
+      ...OUT,
+      ...BUSINESS_TOO,
+      [VERIFY]: says(NEW_HERE),
+      'GET /v1/me/account': () =>
+        up
+          ? says({ email: 'adaeze@example.com', emailVerified: true })
+          : refuses(500, 'INTERNAL_ERROR'),
+    });
+    await renderRouter(ROUTES, { initialUrl: '/sign-up?for=business' });
+    await type('Email', 'adaeze@example.com');
+    await press('Email me a code');
+    jest.useFakeTimers();
+    try {
+      await digits('482913');
+      await screen.findByLabelText('Loading your account');
+      await act(async () => jest.advanceTimersByTime(9000));
+      up = true;
+      await press('Try again');
+      await screen.findByLabelText('Step 3 of 4');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
 
 describe('the code', () => {
+  test('is sent once; the number pad stays up while it is checked, and what is typed meanwhile is dropped', async () => {
+    let answer = (_: ReturnType<typeof refuses>) => {};
+    const asked = server({
+      ...OUT,
+      [VERIFY]: () => new Promise((resolve) => (answer = resolve)),
+    });
+    await renderRouter(ROUTES, { initialUrl: '/sign-in' });
+    await type('Email', 'adaeze@example.com');
+    await press('Email me a code');
+    await digits('111111');
+    await waitFor(() => expect(bodies(asked, VERIFY)).toHaveLength(1));
+    // A field that is switched off closes the pad, and there is nothing to press to open it again.
+    const field = screen.getByLabelText('6-digit code');
+    expect(field.props.editable).not.toBe(false);
+    await digits('');
+    await digits('111111');
+    await act(async () => answer(refuses(400, 'CODE_INVALID')));
+    await screen.findByText(/^That code isn’t right/);
+    expect(bodies(asked, VERIFY)).toHaveLength(1);
+  });
+
   test('is checked as soon as it is all there; a wrong one is said, and typing starts over', async () => {
     let right = false;
     const asked = server({
@@ -206,6 +261,10 @@ describe('the code', () => {
     await digits('1234566');
     expect(screen.getByLabelText('6-digit code')).toHaveProp('value', '6');
     expect(screen.queryByText(/^That code isn’t right/)).toBeNull();
+    // Typed quickly, the phone's own field still has the old six in front when the next ones arrive.
+    await digits('12345665');
+    expect(screen.getByLabelText('6-digit code')).toHaveProp('value', '65');
+    expect(bodies(asked, VERIFY)).toHaveLength(1);
     right = true;
     await digits('654321');
     await waitFor(() => expect(screen).not.toHavePathname('/sign-in'));

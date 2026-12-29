@@ -1,4 +1,10 @@
-import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import type { HeartMood } from '@/components/dashboard-redesign/heart';
 import { Heart } from '~/ui/heart';
@@ -31,9 +37,34 @@ export function StepBars({ at, of }: { at: number; of: number }) {
   );
 }
 
+/** Longer than this, and there has to be something to press. */
+const LONG_MS = 8000;
+
 /** Before it is known which step comes first. */
-export function Wait({ label }: { label: string }) {
+export function Wait({
+  label,
+  onAgain,
+}: {
+  label: string;
+  /** For what is only asked once: offered when no answer has come. */
+  onAgain?: () => void;
+}) {
   const t = useTheme();
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const later = setTimeout(() => setLong(true), LONG_MS);
+    return () => clearTimeout(later);
+  }, []);
+  if (long && onAgain)
+    return (
+      <Said
+        icon="warn"
+        title="That didn’t load"
+        foot={<Button label="Try again" kind="purple" full onPress={onAgain} />}
+      >
+        Check your connection and try again.
+      </Said>
+    );
   return (
     <View
       accessible

@@ -49,17 +49,23 @@ export default function Root() {
                 contentStyle: { backgroundColor: t.ground },
               }}
             >
+              <Stack.Screen name="index" options={WHITE_CLOCK} />
               {/* The launch screen turns into it; after that it comes as any page out here does. */}
               <Stack.Screen
                 name="start"
                 options={() => ({
                   animation: opening.first ? 'none' : 'fade',
+                  statusBarStyle: 'light',
                 })}
               />
               {/* Signed in, there is no way back to signing in but signing out. */}
               <Stack.Screen
                 name="dashboard"
-                options={{ gestureEnabled: false, animation: 'fade' }}
+                options={() => ({
+                  gestureEnabled: false,
+                  animation: opening.first ? 'none' : 'fade',
+                  ...(opening.first ? WHITE_CLOCK : {}),
+                })}
               />
             </Stack>
           </Release>
@@ -69,3 +75,5 @@ export default function Root() {
     </GestureHandlerRootView>
   );
 }
+/** From the launch screen's first moment: `Waiting` (shell/waiting.ios.tsx) gives it back. */
+const WHITE_CLOCK = { statusBarStyle: 'light' } as const;

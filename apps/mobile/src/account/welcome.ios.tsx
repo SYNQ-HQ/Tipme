@@ -14,9 +14,8 @@ import { useShareLink } from '@/components/dashboard-poster/use-share-link';
 import { ImagePicker } from '@/components/image-picker/image-picker';
 import { followHref } from '~/native/links';
 import { Flow, type FlowPage } from '~/shell/flow';
-import { Avatar } from '~/ui/avatar';
 import { ListField, ListRow, Section } from '~/ui/list';
-import { Slip, Tag } from '~/ui/parts';
+import { Photo, Slip, Tag } from '~/ui/parts';
 import { Button, buzz } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
@@ -120,7 +119,7 @@ function Who({ welcome }: { welcome: WelcomeState }) {
         badge
         hasImage={Boolean(profile.avatarPath)}
         tile={
-          <Avatar
+          <Photo
             who={{
               name: name.trim() || profile.handle,
               avatarPath: profile.avatarPath ?? null,

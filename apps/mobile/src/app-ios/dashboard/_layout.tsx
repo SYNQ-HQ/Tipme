@@ -1,6 +1,7 @@
 import { Stack, useSegments } from 'expo-router';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
+import { opening } from '~/account/opening';
 import { standAt } from '~/native/go';
 import { Arrivals } from '~/shell/arrivals';
 import { useBar } from '~/shell/bars';
@@ -26,6 +27,10 @@ function Screens() {
   const segments = useSegments() as string[];
   const tabs = segments.includes('(tabs)');
   useEffect(() => standAt(tabs), [tabs]);
+  // Straight to Home: the first screen, after signing out, has nothing left to open out of.
+  useEffect(() => {
+    opening.first = false;
+  }, []);
   const stack = (
     <>
       <StatusBar style="auto" />

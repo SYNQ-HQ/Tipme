@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-const { writeLaunchScreen } = createRequire(import.meta.url)(
-  '../plugins/launch-screen.js',
-);
+const { writeLaunchScreen, startWithWhiteClock } = createRequire(
+  import.meta.url,
+)('../plugins/launch-screen.js');
 const read = (file) =>
   readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 
@@ -25,6 +25,19 @@ test('the launch screen is the top of Home: purple above, the phone’s own grou
   assert.doesNotMatch(story, /<label|SplashScreenLogo/);
   const set = path.join(app, 'Images.xcassets', 'LaunchTop.imageset');
   assert.deepEqual(readdirSync(set).sort(), ['Contents.json', 'top.png']);
+});
+
+test('the clock is white on it until a page says otherwise', () => {
+  const swift =
+    'class ReactNativeDelegate: ExpoReactNativeFactoryDelegate {\n}\n';
+  const made = startWithWhiteClock(swift);
+  assert.match(made, /override func createRootViewController/);
+  assert.match(
+    made,
+    /preferredStatusBarStyle: UIStatusBarStyle \{ \.lightContent \}/,
+  );
+  assert.equal(startWithWhiteClock(made), made);
+  assert.throws(() => startWithWhiteClock('struct App {}'), /AppDelegate/);
 });
 
 test('the app is built with it, and Waiting is as tall as it', () => {
