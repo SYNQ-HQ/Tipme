@@ -378,7 +378,6 @@ export function PosterApps() {
                   setProblem('');
                   setOpened(row.clientId);
                 },
-                openLabel: `${row.name}. Open`,
               }))}
             />
           )}

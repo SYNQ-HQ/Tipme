@@ -54,12 +54,15 @@ export type AxeViolation = Awaited<
   ReturnType<AxeBuilder['analyze']>
 >['violations'][number];
 
+// The footer's giant sliding wordmark: a logo, for show only and hidden from screen readers.
+const WORDMARK = '.mega';
+
 /** axe's WCAG 2.x A/AA violations on the page as it is now (shared with the release check). */
 export async function axeViolations(
   page: Page,
   exclude?: string,
 ): Promise<AxeViolation[]> {
-  const axe = new AxeBuilder({ page }).withTags(wcag);
+  const axe = new AxeBuilder({ page }).withTags(wcag).exclude(WORDMARK);
   const { violations } = await (exclude ? axe.exclude(exclude) : axe).analyze();
   return violations;
 }

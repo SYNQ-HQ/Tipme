@@ -135,7 +135,7 @@ test.describe('with the switch on', () => {
     await expect(row).toContainText('Live');
     await expectAccessible(page);
     expect(await fitsViewport(page)).toBe(true);
-    await row.getByRole('button', { name: /Open$/ }).click();
+    await row.getByRole('button').click();
     const sheet = page.getByTestId('person-sheet');
     await expect(sheet).toBeVisible();
     await expect(sheet).toContainText(`@${token}0`);
@@ -202,7 +202,7 @@ test.describe('with the switch on', () => {
     await expect(row).toContainText(`/b/${slug}`);
     await expect(row).toContainText('Waiting');
     await expectAccessible(page);
-    await row.getByRole('button', { name: `${name}. Open` }).click();
+    await row.getByRole('button', { name }).click();
     const sheet = page.getByTestId('business-sheet');
     await expect(sheet.getByText('Address on TipMe')).toBeVisible();
     await expect(sheet).toContainText('•••@example.com');
@@ -245,7 +245,7 @@ test.describe('with the switch on', () => {
       .getByRole('row')
       .filter({ hasText: `@${handle}` });
     await expect(row).toContainText('Free');
-    await row.getByRole('button', { name: `@${handle}. Open` }).click();
+    await row.getByRole('button', { name: `@${handle}` }).click();
     await expect(sheet).toBeVisible();
     await expectAccessible(page);
   });
@@ -287,7 +287,7 @@ test.describe('with the switch on', () => {
       .getByRole('row')
       .filter({ hasText: `@${name}` });
     await expect(row).toContainText(REASON);
-    await row.getByRole('button', { name: `@${name}. Open` }).click();
+    await row.getByRole('button', { name: `@${name}` }).click();
     const reserved = page.getByTestId('reserved-sheet');
     await reserved.getByRole('button', { name: `Release @${name}…` }).click();
     await reserved.getByLabel(`Why release @${name}?`).fill(REASON);
@@ -364,7 +364,7 @@ test.describe('with the switch on', () => {
       .getByTestId('ops-people')
       .getByRole('row')
       .filter({ hasText: `@${token}0` });
-    await row.getByRole('button', { name: /Open$/ }).click();
+    await row.getByRole('button').click();
     const sheet = page.getByTestId('person-sheet');
     await expect(sheet).toContainText('•••@example.com');
     await expect(sheet.getByRole('button', { name: 'Reveal…' })).toHaveCount(0);
@@ -375,7 +375,7 @@ test.describe('with the switch on', () => {
     await poster(page)
       .getByRole('row')
       .filter({ hasText: name })
-      .getByRole('button', { name: `${name}. Open` })
+      .getByRole('button', { name })
       .click();
     const business = page.getByTestId('business-sheet');
     await expect(business.getByText('Address on TipMe')).toBeVisible();

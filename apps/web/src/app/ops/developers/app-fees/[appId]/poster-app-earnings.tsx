@@ -141,7 +141,12 @@ export function PosterAppEarnings({ appId }: { appId: string }) {
               ) : lines.length === 0 ? (
                 <p className="ops-mute">No lines yet.</p>
               ) : (
-                <div className="ops-ot">
+                <div
+                  className="ops-ot"
+                  tabIndex={0}
+                  role="group"
+                  aria-label="Lines for this app"
+                >
                   <table aria-label="app_payable for this app, newest first">
                     <thead>
                       <tr>

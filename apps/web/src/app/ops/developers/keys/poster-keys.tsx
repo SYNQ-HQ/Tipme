@@ -464,7 +464,6 @@ export function PosterKeys() {
                 <StateTag key="s" row={row} />,
               ],
               onOpen: () => setPicked(row.keyId),
-              openLabel: `${row.name}. Open`,
             }))}
           />
         </OpsCard>

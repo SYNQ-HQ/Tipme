@@ -112,7 +112,6 @@ export function PosterGifts() {
                   when(gift.createdAt),
                 ],
                 onOpen: () => setOpen(true),
-                openLabel: `${gift.reference}. Open`,
               },
             ]}
           />

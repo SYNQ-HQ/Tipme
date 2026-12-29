@@ -367,7 +367,7 @@ function DefaultRoute({ onSlam }: { onSlam: (text: string) => void }) {
         )}
         <HoldPill
           label="Hold to save default route"
-          name="Hold to save the default route for new organisations"
+          name="Hold to save default route for new organisations"
           onDone={() => {
             const checked = defaultRouteCheck(selected, state.route, reason);
             route.setError('error' in checked ? checked.error : '');
