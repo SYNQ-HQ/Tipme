@@ -63,6 +63,7 @@ The website's redesigned dashboard, drawn by the phone. The board: `.claude/skil
 - The launch screen is written by `plugins/launch-screen.js` and kept up by `Waiting`: change both together.
 - `npm run typecheck` reads the app twice, once as each phone (`tsconfig.ios.json`). Tests run as both; one for
   a single phone is `x.ios.test.tsx` or `x.android.test.tsx`.
+- A `View` around a field whose style comes and goes (`busy ? styles.dim : null`) needs `collapsable={false}`: without it the phone takes the field out and puts it back, and the keyboard closes.
 
 ## Made-up people
 

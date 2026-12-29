@@ -223,6 +223,8 @@ describe('the code', () => {
     // A field that is switched off closes the pad, and there is nothing to press to open it again.
     const field = screen.getByLabelText('6-digit code');
     expect(field.props.editable).not.toBe(false);
+    // Nor may the dimmed box around it come and go: the phone then takes the field out and puts it back.
+    expect(field.parent).toHaveProp('collapsable', false);
     await digits('');
     await digits('111111');
     await act(async () => answer(refuses(400, 'CODE_INVALID')));

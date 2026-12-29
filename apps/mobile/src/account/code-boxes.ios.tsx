@@ -47,7 +47,7 @@ export function CodeBoxes({
     onChange(digits.slice(0, 6));
   };
   return (
-    <View style={busy ? styles.busy : null}>
+    <View collapsable={false} style={busy ? styles.busy : null}>
       <View
         style={styles.boxes}
         accessibilityElementsHidden
