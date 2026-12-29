@@ -502,7 +502,9 @@ test.describe('ops → developers', () => {
     await page.goto('/ops/developers/alerts');
     await expect(page.getByText('Not handled yet:').first()).toBeVisible();
     await page
-      .getByRole('button', { name: /Example shop server, .*\. Open/ })
+      .getByRole('row')
+      .filter({ hasText: 'Example shop server' })
+      .getByRole('button')
       .click();
     const sheet = page.getByTestId('ops-key-alert');
     await expect(sheet.getByText('true_positive')).toBeVisible();

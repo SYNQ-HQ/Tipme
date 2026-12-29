@@ -132,7 +132,6 @@ export function PosterPages() {
                       </span>,
                     ],
                     onOpen: () => setOpen(true),
-                    openLabel: `@${page.handle}. Open`,
                   },
                 ]}
               />

@@ -1,4 +1,11 @@
-# Current handoff: gifts on our own payment page, invites, and fewer words (28 December 2026)
+# Current handoff: faint words made readable (29 December 2026)
+
+- `--chip` on purple is 0.1 white, not 0.18: white 14px words on it now keep 4.5:1. `--warn` in light is `#a84c08`. Unit tests in `dashboard-poster-shell-css.test.mjs` and `ops-redesign.test.mjs` measure both.
+- Ops tables: a table whose rows don't open can be scrolled with the keyboard, and a row that opens is named by the words it shows. "Hold to…" buttons are named by their visible words, so voice control can press them.
+- On a phone a long state in an Ops table takes a second line instead of running off the edge.
+- The contrast check skips the footer's sliding wordmark (`.mega`): it is a logo, hidden from screen readers.
+
+# Earlier handoff: gifts on our own payment page, invites, and fewer words (28 December 2026)
 
 - **Before `own_checkout_gifts` goes on:** a real gift on staging; in production only once `own_checkout` is on and settled.
 - **Before `tip_invites` goes on:** the Privacy page has to cover invites (the names kept, the one-use email, two cookies). It also needs `public_redesign`.

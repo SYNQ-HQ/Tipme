@@ -154,7 +154,6 @@ export function PosterGiving() {
                     cells.since,
                   ],
                   onOpen: () => setOpened(row),
-                  openLabel: `${row.name}. Open`,
                 };
               })}
             />

@@ -365,7 +365,6 @@ export function PosterPeople() {
                         joinedWords(person.joinedAt),
                       ],
                       onOpen: () => setOpened(person),
-                      openLabel: `${nameOf(person)}. Open`,
                     }))}
                   />
                 </OpsCard>

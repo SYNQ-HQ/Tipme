@@ -204,7 +204,6 @@ export function PosterVerifications() {
                     setStaleNote(null);
                     setOpenedId(row.verificationId);
                   },
-                  openLabel: `${row.name}. Open`,
                 };
               })}
             />

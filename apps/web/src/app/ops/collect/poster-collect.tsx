@@ -172,7 +172,6 @@ export function PosterCollect() {
                     <HeldStates key="s" states={cells.states} />,
                   ],
                   onOpen: () => setOpened(row),
-                  openLabel: `${cells.recipient}. Open`,
                 };
               })}
             />

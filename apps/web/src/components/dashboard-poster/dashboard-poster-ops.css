@@ -213,6 +213,10 @@
 .dps[data-scene='ink'] .dp-stamp:not(:nth-child(even)) {
   background: #7a32f9;
 }
+/* Small words there at full strength: at the shared .8 they are 4.2:1 on #7a32f9, at 1 5.7:1. */
+.dps[data-scene='ink'] .dp-stamp:not(:nth-child(even)) :is(span, small) {
+  opacity: 1;
+}
 .dps[data-scene='ink'] .dp-tape {
   background: #7a32f9;
 }

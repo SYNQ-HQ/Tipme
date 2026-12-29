@@ -226,7 +226,7 @@ test.describe('with the switch on', () => {
     await expect(row).toContainText('Verified');
     await expectAccessible(page);
     expect(await fitsViewport(page)).toBe(true);
-    await row.getByRole('button', { name: `${name}. Open` }).click();
+    await row.getByRole('button', { name }).click();
     const sheet = page.getByTestId('giving-organisation-sheet');
     await expect(sheet).toBeVisible();
     await expect(sheet).toContainText('Address on TipMe');
@@ -307,7 +307,7 @@ test.describe('with the switch on', () => {
       await expect(row).toContainText('Sent, waiting for staff');
       await expectAccessible(page);
       expect(await fitsViewport(page)).toBe(true);
-      await row.getByRole('button', { name: `${org.name}. Open` }).click();
+      await row.getByRole('button', { name: org.name }).click();
       const sheet = page.getByTestId('giving-verification-sheet');
       await expect(sheet).toBeVisible();
       const pill = sheet.getByRole('button', {
@@ -363,7 +363,7 @@ test.describe('with the switch on', () => {
       await table
         .locator('tbody tr')
         .filter({ hasText: org.name })
-        .getByRole('button', { name: `${org.name}. Open` })
+        .getByRole('button', { name: org.name })
         .click();
       const sheet = page.getByTestId('giving-verification-sheet');
       // Enter opens today's Why at once.
@@ -519,7 +519,7 @@ test.describe('with the switch on', () => {
     await expect(table).toContainText(reference);
     await expectAccessible(page);
     expect(await fitsViewport(page)).toBe(true);
-    await table.getByRole('button', { name: `${reference}. Open` }).click();
+    await table.getByRole('button', { name: reference }).click();
     const sheet = page.getByTestId('ops-gift');
     await expect(sheet).toContainText('Offering');
     await expect(sheet).toContainText('e***@example.com');
@@ -647,7 +647,7 @@ test.describe('with the switch on', () => {
         .getByRole('table', { name: 'Verifications' })
         .locator('tbody tr')
         .filter({ hasText: org.name })
-        .getByRole('button', { name: `${org.name}. Open` })
+        .getByRole('button', { name: org.name })
         .click();
       const sheet = page.getByTestId('giving-verification-sheet');
       await sheet
@@ -721,7 +721,7 @@ test.describe('with the switch on', () => {
       await table
         .locator('tbody tr')
         .filter({ hasText: org.name })
-        .getByRole('button', { name: `${org.name}. Open` })
+        .getByRole('button', { name: org.name })
         .click();
       const sheet = page.getByTestId('giving-verification-sheet');
       await expect(sheet).toContainText('Sent, waiting for staff');

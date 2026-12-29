@@ -272,7 +272,6 @@ export function PosterStaff() {
                   cells.since,
                 ],
                 onOpen: () => setOpenedId(person.userId),
-                openLabel: `Open ${cells.name}`,
               };
             })}
           />
@@ -334,7 +333,7 @@ export function PosterStaff() {
                 <HoldPill
                   tone="bad"
                   label="Hold to reset authenticator"
-                  name={`Hold to reset the authenticator of ${staffRow(opened).name}`}
+                  name={`Hold to reset authenticator of ${staffRow(opened).name}`}
                   onDone={() => ask({ action: 'reset', held: opened, send })}
                 />
               )}
@@ -342,7 +341,7 @@ export function PosterStaff() {
                 <HoldPill
                   tone="bad"
                   label="Hold to remove from staff"
-                  name={`Hold to remove ${staffRow(opened).name} from staff`}
+                  name={`Hold to remove from staff: ${staffRow(opened).name}`}
                   onDone={() => ask({ action: 'remove', held: opened, send })}
                 />
               )}

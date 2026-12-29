@@ -164,7 +164,6 @@ export function PosterReferrals() {
                     cells.qualified,
                   ],
                   onOpen: () => setOpened(row),
-                  openLabel: `${cells.name}. Open`,
                 };
               })}
             />

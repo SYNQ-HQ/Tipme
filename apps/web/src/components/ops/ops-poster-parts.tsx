@@ -159,15 +159,14 @@ export type OpsTableRow = {
   cells: ReactNode[];
   /** The row opens its sheet: the whole row is a target, its first cell the button. */
   onOpen?: () => void;
-  /** The button's name when the first cell's text doesn't say enough. */
-  openLabel?: string;
   /** Needs a look (reference tr.hot): a paused key, a failing endpoint, an open alert. */
   hot?: boolean;
 };
 
 /**
  * Dense data (reference .ot): 14px, the only calm part of the page. A row that opens a sheet is
- * clicked anywhere; for the keyboard and screen readers its first cell is a button.
+ * clicked anywhere; for the keyboard and screen readers its first cell is a button, named by its own
+ * words: what is read out is what is seen.
  */
 export function OpsTable({
   label,
@@ -182,8 +181,12 @@ export function OpsTable({
   columns?: (string | undefined)[];
 }) {
   const calm = useOpsCalm();
+  // A wide table scrolls sideways. With no row to open, the keyboard needs the box itself to scroll it.
+  const scrolls = rows.some((row) => row.onOpen)
+    ? {}
+    : { tabIndex: 0, role: 'group', 'aria-label': label };
   return (
-    <div className="ops-ot">
+    <div className="ops-ot" {...scrolls}>
       <table aria-label={label}>
         <thead>
           <tr>
@@ -216,8 +219,6 @@ export function OpsTable({
                     <button
                       type="button"
                       className="ops-rowbtn"
-                      // Calm, the row's own words name it.
-                      aria-label={calm ? undefined : row.openLabel}
                       aria-haspopup="dialog"
                     >
                       {cell}

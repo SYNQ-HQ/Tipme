@@ -141,7 +141,6 @@ export function PosterBusinesses() {
                     cells.applied,
                   ],
                   onOpen: () => setOpened(row),
-                  openLabel: `${row.name}. Open`,
                 };
               })}
             />
