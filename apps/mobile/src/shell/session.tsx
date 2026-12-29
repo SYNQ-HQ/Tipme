@@ -67,6 +67,7 @@ import { PhoneAlerts } from '~/alerts/phone-alerts';
 import { forgetVisit } from '~/native/window';
 import { Purchases } from '~/pro/purchases';
 import { LoadFailed } from '~/ui/parts';
+import { useRelease } from './release';
 import { Waiting } from './waiting';
 
 /** What the menu, the header and the notices need. What a page needs is in the shared contexts. */
@@ -105,6 +106,7 @@ export function Session({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const copy = paymentModeCopy(usePaymentMode());
   const flags = useReleaseFlags();
+  const known = useRelease() !== null;
   const [profile, setProfile] = useState<MyProfile | null>(null);
   // From the first profile read only: later writes return a profile without it.
   const [liveUpdates, setLiveUpdates] = useState(false);
@@ -143,6 +145,8 @@ export function Session({ children }: { children: ReactNode }) {
         router.replace(`/start?next=${encodeURIComponent(pathname)}` as never);
         return;
       }
+      // Whether a login can be without a page isn't known until what is switched on is: this runs again then.
+      if (!known) return;
       const found = await loadAccountOnly(flags);
       if (!live) return;
       if (!found) {
@@ -158,7 +162,7 @@ export function Session({ children }: { children: ReactNode }) {
     return () => {
       live = false;
     };
-  }, [router, pathname, accountRead, flags]);
+  }, [router, pathname, accountRead, flags, known]);
 
   const [business, setBusiness] = useState({ business: false, work: false });
   const [roles, setRoles] = useState<MyBusinessRoles | null>(null);

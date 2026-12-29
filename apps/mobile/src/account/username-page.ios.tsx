@@ -6,10 +6,15 @@ import { PRESSED } from './form';
 
 /** Choosing a username, looked up as it is typed (the website's useHandleClaim). */
 export function UsernamePage({
-  initial,
+  initial = '',
+  title,
+  lead = 'This is the link you’ll share, so pick one you’ll keep.',
   onClaimed,
 }: {
-  initial: string;
+  initial?: string;
+  /** For a page of the dashboard, whose name isn’t given by a flow. */
+  title?: string;
+  lead?: string;
   onClaimed: () => void;
 }) {
   const { host, raw, type, available, message, error, unchecked, busy, claim } =
@@ -25,7 +30,9 @@ export function UsernamePage({
   };
   return (
     <Screen
-      lead="This is the link you’ll share, so pick one you’ll keep."
+      title={title}
+      small
+      lead={lead}
       testID="username"
       foot={
         <Button

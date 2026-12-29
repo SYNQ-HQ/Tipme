@@ -73,14 +73,18 @@ export function Logo({
   src,
   size = 44,
   onGround = false,
+  letter,
 }: {
   name: string;
   src: string | null;
   size?: number;
   /** Straight on the coloured ground, where a purple tile can't be seen. */
   onGround?: boolean;
+  /** Drawn in place of the purple letter when there is no picture. */
+  letter?: ReactNode;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
+  if (letter && (!src || failed === src)) return letter;
   const shape = {
     width: size,
     height: size,

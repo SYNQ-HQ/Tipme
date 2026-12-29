@@ -1,1 +1,1 @@
-export { default } from '../../../../app/dashboard/settings/index';
+export { More as default } from '~/shell/more';

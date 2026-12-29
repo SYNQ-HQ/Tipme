@@ -2,8 +2,6 @@ import { usePathname } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { GIVING_COPY } from '@tipme/contracts/copy';
-import { API_ORIGIN, businessLogoSource } from '@/lib/avatar-source';
-import { givingImageSource } from '@/lib/giving/image-source';
 import { WHATS_NEW } from '@/lib/dashboard-nav';
 import { currentHat, hatHref, type Hat } from '@/lib/hats';
 import { hatWords, menuLinks } from '@/lib/redesign-menu';
@@ -15,17 +13,9 @@ import { Screen } from '~/ui/screen';
 import { Sheet } from '~/ui/sheet';
 import { useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
+import { keyOf, logoOf } from './places';
 import { useShell, type Shell } from './session';
 import { TopRow } from './top';
-
-const keyOf = (hat: Hat) =>
-  hat.kind === 'page'
-    ? 'page'
-    : hat.kind === 'work'
-      ? `work-${hat.memberId}`
-      : hat.kind === 'giving'
-        ? `giving-${hat.organisationId}`
-        : `business-${hat.businessId}`;
 
 /**
  * The account menu as the bar's last page: the person's page, businesses, organisations and workplaces
@@ -187,14 +177,7 @@ function Place({
             size={44}
           />
         ) : (
-          <Logo
-            name={name}
-            src={
-              hat.kind === 'giving'
-                ? givingImageSource(hat.logoPath, API_ORIGIN)
-                : businessLogoSource(hat.logoPath, API_ORIGIN)
-            }
-          />
+          <Logo name={name} src={logoOf(hat)} />
         )
       }
       title={name}

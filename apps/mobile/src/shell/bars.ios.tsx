@@ -1,5 +1,5 @@
 import { Stack } from 'expo-router';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { Rises } from '~/ui/bar';
@@ -40,7 +40,7 @@ export function Pages() {
 }
 
 /** The pages of a sheet that covers the screen: the first is closed by its cross (ui/bar.ios.tsx). */
-export function SheetPages() {
+export function SheetPages({ children }: { children?: ReactNode }) {
   const t = useTheme();
   const bar = useBar();
   return (
@@ -48,7 +48,9 @@ export function SheetPages() {
       <OnSheet value>
         <Stack
           screenOptions={{ ...bar, contentStyle: { backgroundColor: t.sheet } }}
-        />
+        >
+          {children}
+        </Stack>
       </OnSheet>
     </Rises>
   );

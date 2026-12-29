@@ -1,25 +1,17 @@
 import { Redirect, useFocusEffect } from 'expo-router';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
-import type {
-  MyProfile,
-  OwnPayoutDestinationState,
-  RecoveryEmailStatus,
-} from '@tipme/contracts';
-import { useProPlan } from '@/app/dashboard/settings/sections/plan';
+import type { MyProfile, RecoveryEmailStatus } from '@tipme/contracts';
 import { useRecoveryEmail } from '@/app/dashboard/settings/sections/use-security';
 import { useThanks } from '@/app/dashboard/settings/sections/use-thanks';
 import {
   RecipientContext,
   useRecipient,
 } from '@/components/account/recipient-context';
-import { useCollectStatus } from '@/components/dashboard/collect-status';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { useAlerts } from '@/components/dashboard-redesign/settings-alerts';
 import { useLook } from '@/components/dashboard-redesign/use-look';
-import { useLiveEvents } from '@/components/live/live-provider';
 import { LOOK_LABEL } from '@/lib/dashboard-redesign';
-import { dateOf } from '@/lib/lagos-time';
 import { accountOnlyEmailPrefKeys } from '@/lib/notification-prefs';
 import {
   placeOf,
@@ -38,6 +30,7 @@ import { EmailsPanel, SettingsAlerts } from './alerts';
 import { SettingsBank } from './bank';
 import { SettingsData } from './data';
 import { SettingsDevice } from './device';
+import { planLine, planNeeds, useBankLine, usePlanLive } from './lines';
 import { Moves } from './moves';
 import { NeedDot } from './need-dot';
 import { OwnPageSheet } from './own-page-sheet';
@@ -48,7 +41,6 @@ import { SettingsSecurity } from './security';
 import { SettingsThanks } from './thanks';
 
 const PATH = '/dashboard/settings';
-const PLAN_SIGNALS = ['pro.changed', 'profile.changed'] as const;
 
 /**
  * Settings: a list that says what is set now, and a screen for each part, each setting in one place.
@@ -74,11 +66,6 @@ function useProfileRead() {
     const fresh = await apiFetch<MyProfile>('/v1/me/profile');
     if (fresh.ok) setProfile(fresh.data);
   }, [setProfile]);
-}
-function usePlanLive() {
-  const plan = useProPlan();
-  useLiveEvents(PLAN_SIGNALS, plan.load, { resync: false });
-  return plan;
 }
 
 function List() {
@@ -115,7 +102,6 @@ function List() {
     }, []),
   );
 
-  const { pro } = plan;
   const noWayBack = recovery.data?.confirmed === false;
   const now: Record<SettingsId, string> = {
     page: `${profile.displayName}. ${profile.pageState === 'live' ? 'Live' : 'Not live'}`,
@@ -123,30 +109,13 @@ function List() {
     paid: bank.line,
     notifications: alerts.line,
     security: noWayBack ? 'Add a recovery email' : (profile.email ?? ''),
-    plan: !pro
-      ? ''
-      : !plan.onPro
-        ? 'Free'
-        : pro.next
-          ? `Pro until ${dateOf(pro.next.endsAt)}`
-          : plan.grace && pro.current
-            ? `Pro ended. Free after ${dateOf(pro.current.graceEndsAt)}`
-            : pro.source === 'staff' || !pro.current
-              ? 'Pro, from the TipMe team'
-              : plan.inStore?.paymentFailed
-                ? 'Pro. Your last payment failed'
-                : plan.inStore?.renews
-                  ? `Pro. Renews on ${dateOf(plan.inStore.paidUntil)}`
-                  : `Pro until ${dateOf(pro.current.endsAt)}`,
+    plan: planLine(plan),
     device: `${LOOK_LABEL[look]} dashboard`,
     data: 'Download, or close your account',
   };
   const needs = (id: SettingsId) =>
     (id === 'security' && noWayBack) ||
-    (id === 'plan' &&
-      (plan.grace ||
-        Boolean(plan.retrying) ||
-        plan.inStore?.paymentFailed === true));
+    (id === 'plan' && planNeeds(plan));
 
   return (
     <Screen title="Settings" testID="settings" reads={[{ reload: readAll }]}>
@@ -263,28 +232,6 @@ function Pageless({
       <OwnPageSheet open={starting} onClose={() => setStarting(false)} />
     </Screen>
   );
-}
-
-/** The bank in one line; empty until it is known, so nothing wrong is said for a moment. */
-function useBankLine() {
-  const status = useCollectStatus();
-  const own = usePanel<OwnPayoutDestinationState>('/v1/me/payout-destination', {
-    resync: false,
-  });
-  const { collect, known, failed } = status;
-  const reload = async () => {
-    await Promise.all([status.reload(), own.reload()]);
-  };
-  if (failed || !known || (!collect && !own.data)) return { line: '', reload };
-  const bank = collect
-    ? collect.readdBank
-      ? null
-      : collect.bank
-    : own.data?.destination;
-  return {
-    line: bank ? `${bank.bankName} ••${bank.last4}` : 'Not added yet',
-    reload,
-  };
 }
 
 const styles = StyleSheet.create({ list: { paddingVertical: 8 } });
