@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert } from 'react-native';
 import type { DashboardSummary } from '@tipme/contracts';
@@ -64,9 +63,7 @@ export function DataPage() {
       </Screen>
     ),
   };
-  return (
-    <SheetFlow pages={[main, ...closing.pages]} onBack={closing.back} />
-  );
+  return <SheetFlow pages={[main, ...closing.pages]} onBack={closing.back} />;
 }
 
 function Copy({
@@ -101,7 +98,6 @@ function Copy({
  * account with no email to send a code to has no second step, so its word is typed here too.
  */
 function useClosing() {
-  const router = useRouter();
   const { emailVerified } = useRecipient().profile;
   const [reading, setReading] = useState(false);
   const [stage, setStage] = useState<CloseAccountStage | null>(null);
@@ -173,8 +169,7 @@ function useClosing() {
                 label="Withdraw"
                 kind="purple"
                 full
-                // In this sheet's place: one never stands on another.
-                onPress={() => router.replace('/dashboard/withdraw')}
+                href="/dashboard/withdraw"
               />
               <Button
                 label="Pause my page instead"

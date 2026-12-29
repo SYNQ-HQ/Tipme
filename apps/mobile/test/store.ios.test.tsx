@@ -1,7 +1,7 @@
 import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import * as Iap from 'expo-iap';
-import { Linking } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import type { MyPro } from '@tipme/contracts';
 import { startPurchase, payFromBalance } from '@/lib/pro-buy';
 import { apiFetch } from '@/lib/session-client';
@@ -143,7 +143,7 @@ test('Pro is sold at the store’s own price, and is on only once our server has
   const screen = await open('/dashboard/pro');
   await says(screen, PRICE);
   expect(wordsOn(screen).match(PRICE)).toHaveLength(1);
-  await says(screen, 'It renews each month until you cancel it');
+  await says(screen, 'Renews monthly. Cancel in the App Store.');
   expect(screen.getByRole('link', { name: 'Terms' })).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Privacy' })).toBeTruthy();
   await fireEvent.press(await screen.findByRole('button', getPro));
@@ -162,8 +162,7 @@ test('Pro is sold at the store’s own price, and is on only once our server has
   expect(wordsOn(screen)).not.toContain('You’re on Pro');
   becomes(IN_STORE);
   await act(async () => answer(json({ data: { plan: 'pro' } })));
-  // Said once, where it is good news; the plan below it is only named.
-  await screen.findByText('Your plan');
+  await screen.findByText('You’re on Pro');
   expect(screen.getAllByText('You’re on Pro')).toHaveLength(1);
   expect(iap.finishTransaction).toHaveBeenCalledTimes(1);
   expect(paid()).toEqual([]);
@@ -303,7 +302,7 @@ test('restoring says when there is nothing, and finds what there is', async () =
   const screen = await open('/dashboard/pro');
   const restore = async () =>
     fireEvent.press(
-      await screen.findByRole('button', { name: 'Restore a purchase' }),
+      await screen.findByRole('button', { name: 'Restore purchase' }),
     );
   await restore();
   await says(screen, 'We didn’t find a subscription to restore');
@@ -395,7 +394,7 @@ test('where it isn’t on sale, the plan is shown, and nothing sells it or sends
   await planIs({ storeSales: null });
   const screen = await open('/dashboard/pro');
   await screen.findByText('Pro isn’t available in the app yet.');
-  expect(screen.getByText('What’s in Pro')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Everything in Pro' })).toBeTruthy();
   expect(screen.queryByRole('button', getPro)).toBeNull();
   expect(wordsOn(screen)).not.toMatch(
     /on (the|our) website|card or bank|pay for/i,
@@ -480,8 +479,13 @@ test('closing the account says the store goes on charging', async () => {
       },
     });
   const screen = await open('/dashboard/settings/data');
+  const asked = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   await fireEvent.press(
-    await screen.findByRole('button', { name: 'Close my account' }),
+    await screen.findByRole('button', { name: 'Close account' }),
   );
-  await says(screen, 'Your Pro is paid through the App Store');
+  await waitFor(() =>
+    expect(asked.mock.calls[0]?.[1]).toContain(
+      'Your Pro is paid through the App Store',
+    ),
+  );
 });

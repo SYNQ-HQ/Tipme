@@ -26,7 +26,8 @@ function Screens() {
   const { profile } = useShell();
   const segments = useSegments() as string[];
   const tabs = segments.includes('(tabs)');
-  useEffect(() => standAt(tabs), [tabs]);
+  const account = segments.includes('(account)');
+  useEffect(() => standAt(tabs, account), [tabs, account]);
   // Straight to Home: the first screen, after signing out, has nothing left to open out of.
   useEffect(() => {
     opening.first = false;

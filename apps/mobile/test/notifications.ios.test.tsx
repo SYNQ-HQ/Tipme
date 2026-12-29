@@ -3,7 +3,8 @@ import { waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
 import { momentsOnNow } from '@/components/dashboard-poster/device-prefs';
 import { say } from '~/ui/toast';
-import { json, refused, stubServer } from './growing-server';
+import { refused, stubServer } from './growing-server';
+import { noPage } from './no-page';
 import { flip, open, wordsOn } from './open';
 
 // Notifications on an iPhone (the board, batch 22): one page of switches, each saved as it is moved.
@@ -43,7 +44,9 @@ test('one moved is saved with the rest as they were', async () => {
     expect(server.sent.filter((one) => one.url === PREFS)).toHaveLength(1),
   );
   expect(server.sent.at(-1)!.body).toMatchObject({ tipEmails: !was });
-  expect(Object.keys(server.sent.at(-1)!.body as object).length).toBeGreaterThan(5);
+  expect(
+    Object.keys(server.sent.at(-1)!.body as object).length,
+  ).toBeGreaterThan(5);
 });
 test('one that wasn’t saved goes back, with words', async () => {
   server.answers[`PUT ${PREFS}`] = () => refused('INTERNAL_ERROR');
@@ -79,18 +82,7 @@ test('the website’s other names for it lead here', async () => {
   expect(screen).toHavePathname('/dashboard/settings/notifications');
 });
 test('a login with no page has its own few, and nothing about tips', async () => {
-  server.answers['GET /v1/me/profile'] = () =>
-    refused('PROFILE_NOT_FOUND', 404);
-  server.answers['GET /v1/me/account'] = () =>
-    json({
-      data: {
-        userId: '01a2afd1-0000-7000-8000-000000000002',
-        email: 'chika@example.com',
-        emailVerified: true,
-        hasProfile: false,
-        handle: null,
-      },
-    });
+  noPage(server);
   await page();
   await a('Greetings and updates');
   await a('Referrals, once a day');

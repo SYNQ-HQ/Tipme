@@ -66,9 +66,7 @@ test('each copy goes to the phone’s own sharing', async () => {
     expect(names()).toEqual([expect.stringMatching(/^tipme-work-.*csv$/)]),
   );
   await press('Download tips');
-  await waitFor(() =>
-    expect(names().at(-1)).toMatch(/^tipme-tips-.*csv$/),
-  );
+  await waitFor(() => expect(names().at(-1)).toMatch(/^tipme-tips-.*csv$/));
 });
 test('a copy that couldn’t be made says so', async () => {
   server.answers['GET /v1/me/exports/tips.csv'] = () =>
@@ -95,7 +93,9 @@ describe('closing the account', () => {
     expect(pages()).toEqual(['data', 'close']);
     expect(wordsOn(screen)).toContain('₦16,425');
     expect(asked).not.toHaveBeenCalled();
-    await press('Withdraw');
+    await fireEvent.press(
+      await screen.findByRole('link', { name: 'Withdraw' }),
+    );
     await waitFor(() => expect(screen).toHavePathname('/dashboard/withdraw'));
   });
   test('the hidden amount stays hidden', async () => {
@@ -121,7 +121,7 @@ describe('closing the account', () => {
     await press('Close account');
     await screen.findByText(/while money is still confirming/);
     expect(asked).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Withdraw' })).toBeNull();
   });
   test('with the balance unknown there is no way to close it', async () => {
     server.answers['GET /v1/me/dashboard'] = () => refused('INTERNAL_ERROR');
@@ -159,8 +159,7 @@ describe('closing the account', () => {
     expect(sent(CODE)).toEqual([]);
   });
   test('then the code from the email, and why it was refused', async () => {
-    server.answers[`DELETE ${END}`] = () =>
-      refused('BUSINESS_LAST_OWNER', 409);
+    server.answers[`DELETE ${END}`] = () => refused('BUSINESS_LAST_OWNER', 409);
     await upToCode();
     expect(pages()).toEqual(['data', 'close-code']);
     expect(sent(END)).toEqual([]);

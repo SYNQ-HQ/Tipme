@@ -1,19 +1,16 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { CURRENT_FEE_POLICY } from '@tipme/domain';
 import {
   SUPPORT_BODY_LIMIT,
   SUPPORT_TOPIC_WORDS,
   SUPPORT_TOPICS,
 } from '@tipme/contracts';
 import { useHelp } from '@/app/dashboard/help/use-help';
-import { useRecipient } from '@/components/account/recipient-context';
 import { useOnline } from '@/components/use-online';
 import { PILOT_NOTICE_SUPPORT_EMAIL } from '@/lib/pilot';
 import { madeOn } from '@/lib/poster-campaigns';
-import { quickAnswers, requestTag, smallestTipMinor } from '@/lib/poster-help';
+import { requestTag } from '@/lib/poster-help';
 import { lengthWords } from '@/lib/redesign-extras';
-import { usePlanFees } from '@/lib/use-plan-fees';
 import { Field, type InputHandle } from '~/ui/field';
 import { Icon } from '~/ui/icon';
 import { Sentence } from '~/ui/money';
@@ -31,6 +28,7 @@ import { Button, Press, TextButton } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { BRAND, RADIUS, TAP, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
+import { useQuickAnswers } from './answers';
 import { PlainTag } from './plain-tag';
 
 /** Get help: ask TipMe, what was asked before, and quick answers. */
@@ -200,17 +198,7 @@ function Requests({ mine }: { mine: ReturnType<typeof useHelp>['mine'] }) {
 
 /** Only what live data backs (poster-help.ts); nothing is drawn while neither answer is known. */
 function QuickAnswers() {
-  const { profile } = useRecipient();
-  const fees = usePlanFees();
-  const read = fees.state === 'read' ? fees.fees : null;
-  const answers = quickAnswers({
-    keepFree: read && 100 - read.freePercent,
-    keepPro: read && 100 - read.proPercent,
-    minTipMinor: smallestTipMinor(
-      profile.tipAmounts,
-      CURRENT_FEE_POLICY.minTipMinor,
-    ),
-  });
+  const answers = useQuickAnswers();
   if (answers.length === 0) return null;
   return (
     <Card title="Quick answers">

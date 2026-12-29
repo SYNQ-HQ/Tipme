@@ -1,4 +1,5 @@
 import { NativeTabs } from 'expo-router/native-tabs';
+import { More } from '~/shell/more';
 import { useShell } from '~/shell/session';
 import { BRAND, useTheme } from '~/ui/theme';
 import { FONT } from '~/ui/type';
@@ -12,8 +13,6 @@ const ANDROID = process.env.EXPO_OS === 'android';
 export default function Tabs() {
   const t = useTheme();
   const { profile, needsFix, unreadMore } = useBar();
-  // A login with only a business has no Home, Tips, QR or Withdraw: its menu is its first page.
-  const none = !profile;
   // Android's bar is dark in every look, so what is on it is always white. iOS's glass takes the page's ink.
   const on = ANDROID ? BRAND.white : t.ink;
   const word = {
@@ -21,6 +20,8 @@ export default function Tabs() {
     fontSize: 11,
     ...(ANDROID ? { color: on } : {}),
   };
+  // A login with only a business has no Home, Tips, QR or Withdraw: its menu is its first page.
+  if (!profile) return <More />;
   const tab = { default: word, selected: word };
   // Left out, not `hidden`: a hidden badge with words in it still shows.
   const badge = (marked: boolean) =>
@@ -38,7 +39,6 @@ export default function Tabs() {
       backgroundColor={ANDROID ? t.card : undefined}
       indicatorColor={ANDROID ? '#7a32f9' : undefined}
       labelVisibilityMode="labeled"
-      hidden={none}
     >
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Icon

@@ -1,12 +1,16 @@
 import '~/native/boot';
 import { act, fireEvent } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import { json, refused, stubServer } from './growing-server';
+import { noPage } from './no-page';
 import { open, wordsOn } from './open';
 
 const server = stubServer();
+// The iPhone's own pages: help.ios.test.tsx.
+const onAndroid = Platform.OS === 'ios' ? test.skip : test;
 const SEND = 'POST /v1/me/support';
 
-test('a request is sent once, then said to be sent', async () => {
+onAndroid('a request is sent once, then said to be sent', async () => {
   const screen = await open('/dashboard/help');
   await screen.findByText('Your requests');
   await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
@@ -32,7 +36,7 @@ test('a request is sent once, then said to be sent', async () => {
   expect(wordsOn(screen)).toContain('Waiting');
 });
 
-test('a refusal keeps what was typed and never says Sent', async () => {
+onAndroid('a refusal keeps what was typed and never says Sent', async () => {
   server.answers = { [SEND]: () => refused('SUPPORT_TOO_MANY_OPEN', 409) };
   const screen = await open('/dashboard/help');
   await fireEvent.changeText(
@@ -49,13 +53,22 @@ test('a refusal keeps what was typed and never says Sent', async () => {
   expect(wordsOn(screen)).not.toContain('We’ll reply by email.');
 });
 
-test('What’s new lists the updates by day, or says there are none', async () => {
-  const screen = await open('/dashboard/whats-new');
-  await screen.findByText('Print your code as a table tent or a sticker.');
-  expect(wordsOn(screen)).toContain('22 December');
-  server.answers = {
-    'GET /v1/me/whats-new': () => json({ data: { entries: [], unseen: 0 } }),
-  };
-  const none = await open('/dashboard/whats-new');
-  await none.findByText('Nothing new yet');
+onAndroid('a login with no page can ask too', async () => {
+  noPage(server);
+  const screen = await open('/dashboard/help');
+  await screen.findByLabelText('Tell us what happened');
 });
+
+onAndroid(
+  'What’s new lists the updates by day, or says there are none',
+  async () => {
+    const screen = await open('/dashboard/whats-new');
+    await screen.findByText('Print your code as a table tent or a sticker.');
+    expect(wordsOn(screen)).toContain('22 December');
+    server.answers = {
+      'GET /v1/me/whats-new': () => json({ data: { entries: [], unseen: 0 } }),
+    };
+    const none = await open('/dashboard/whats-new');
+    await none.findByText('Nothing new yet');
+  },
+);

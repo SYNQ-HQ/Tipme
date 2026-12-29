@@ -8,6 +8,7 @@ import { LoadFailed, Notice, RowBones } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
+import { WhyHeldWords } from './why-held';
 import { Txt } from '~/ui/type';
 
 /** Every withdrawal, newest first; each opens over this list. */
@@ -81,17 +82,9 @@ function OutRow({ row }: { row: WithdrawalRow }) {
 
 /** Why a tip or a withdrawal can wait. */
 export function WhyHeld() {
-  const t = useTheme();
   return (
     <Screen title="Why money is held" small testID="why-held">
-      <Txt color={t.ink}>
-        A new tip can wait a short while before you withdraw it, in case the
-        person who paid says it wasn’t them.
-      </Txt>
-      <Txt color={t.ink}>
-        If something needs a second look, or we need to confirm who you are, a
-        withdrawal can wait too. Your money stays safe in your balance.
-      </Txt>
+      <WhyHeldWords />
       <Section>
         <ListRow title="Ask us about it" href="/dashboard/help" />
       </Section>
