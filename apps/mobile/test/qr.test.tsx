@@ -188,3 +188,64 @@ test('a Pro design on a Free page is a preview: never saved, shared or printed',
     expect(screen.getByRole('button', { name: 'Share' })).toBeTruthy(),
   );
 });
+
+test('a design is shown and saved as its own picture shows it, whatever colour was chosen before', async () => {
+  const drawn: string[] = [];
+  answers = {
+    '/v1/me/qr-art/jewel.png': () => new Response('png'),
+    '/v1/me/qr-art': () =>
+      json({
+        data: {
+          items: [
+            {
+              id: 'jewel',
+              name: 'Jewel',
+              kind: 'style',
+              locked: false,
+              thumb: '/v1/me/qr-art/thumbs/jewel.png',
+              note: null,
+            },
+          ],
+        },
+      }),
+  };
+  const asked = globalThis.fetch;
+  globalThis.fetch = ((url: string, init?: RequestInit) => {
+    if (/\/qr-art\/\w+\.png/.test(String(url))) drawn.push(String(url));
+    return asked(url, init);
+  }) as typeof fetch;
+  const screen = await open('/dashboard/qr');
+  await screen.findByText('www.usetipme.xyz/@adaeze');
+  await fireEvent.press(screen.getByRole('radio', { name: 'All black' }));
+  await screen.findAllByText('Colour saved');
+  await fireEvent.press(await screen.findByRole('radio', { name: 'Jewel' }));
+  await screen.findAllByText('Style saved');
+  expect(drawn.filter((url) => url.includes('jewel.png'))).not.toHaveLength(0);
+  expect(drawn.filter((url) => url.includes('colour='))).toEqual([]);
+  expect(sent.at(-1)).toEqual({
+    url: '/v1/me/profile',
+    body: { qrStyle: 'jewel', qrCodeColour: null },
+  });
+  // A colour can still be put on the design afterwards.
+  await fireEvent.press(
+    screen.getByRole('radio', { name: 'Black with purple corners' }),
+  );
+  await waitFor(() =>
+    expect(drawn.at(-1)).toMatch(/jewel\.png.*colour=classic/),
+  );
+});
+
+test('a design that couldn’t be saved leaves the style and the colour as they were', async () => {
+  const screen = await open('/dashboard/qr');
+  await screen.findByText('www.usetipme.xyz/@adaeze');
+  await fireEvent.press(screen.getByRole('radio', { name: 'All black' }));
+  await screen.findAllByText('Colour saved');
+  answers = {
+    '/v1/me/profile': () => json({ error: { code: 'INTERNAL_ERROR' } }, 500),
+  };
+  await fireEvent.press(screen.getByRole('radio', { name: 'Night' }));
+  await screen.findAllByText('We couldn’t save the style. Please try again.');
+  expect(
+    screen.getByRole('radio', { name: 'All black' }).props.accessibilityState,
+  ).toMatchObject({ checked: true });
+});

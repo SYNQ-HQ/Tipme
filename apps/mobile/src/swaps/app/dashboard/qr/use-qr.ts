@@ -132,20 +132,47 @@ export function useQr({
     artSize,
     `${profile.plan}${artTries || ''}`,
     target === PAGE_LINK ? undefined : target,
-    design && design.kind !== 'photo' ? (codeColour ?? undefined) : undefined,
+    // Nor into a design that is only being looked at.
+    design && design.kind !== 'photo' && !looking
+      ? (codeColour ?? undefined)
+      : undefined,
   );
   // What the API actually drew wins over what this page last believed about its plan.
   const previewing =
     design !== null && (art.ready ? art.preview : design.locked);
 
+  // Each save clears only what it set, and a reply older than the latest save is ignored, so two quick
+  // taps never undo each other.
+  const saves = useRef(0);
+  const picks = useRef(0);
+  const colours = useRef(0);
+  const forget = (next: Look) =>
+    setDraft((now) => {
+      const left = { ...now };
+      for (const key of Object.keys(next) as (keyof Look)[]) delete left[key];
+      return left;
+    });
+
+  // A design is shown as its own small picture shows it. A colour chosen for the one before would be drawn
+  // over every design tapped after it, and they would all look alike (owner, 29 Dec 2026).
   const choose = async (styleId: string) => {
+    const mine = ++saves.current;
+    const picked = ++picks.current;
+    const coloured = ++colours.current;
+    const own: Look = { codeColour: null };
     setChosen(styleId);
+    setDraft((now) => ({ ...now, ...own }));
     const result = await apiFetch<MyProfile>('/v1/me/profile', {
       method: 'PATCH',
-      body: { qrStyle: styleId },
+      body: { qrStyle: styleId, qrCodeColour: null },
     });
+    const latest = mine === saves.current;
+    if (result.ok && latest) setProfile(result.data);
+    // A colour tapped since then stays; so does this one until a reply that knows it is taken.
+    if (coloured === colours.current && (latest || !result.ok)) forget(own);
+    // Another design was tapped since then: its own answer speaks.
+    if (picked !== picks.current) return;
     if (result.ok) {
-      setProfile(result.data);
       say('Style saved');
       return;
     }
@@ -170,15 +197,13 @@ export function useQr({
     setLooking(styleId);
   };
 
-  // Each save clears only what it set, and a reply older than the latest save is ignored, so two quick
-  // taps never undo each other.
-  const saves = useRef(0);
   const saveLook = async (
     next: Look,
     body: Pick<MyProfile, 'qrCodeColour' | 'qrCardColour' | 'qrShowHandle'>,
     said: string,
   ) => {
     const mine = ++saves.current;
+    if (next.codeColour !== undefined) colours.current += 1;
     setDraft((now) => ({ ...now, ...next }));
     const result = await apiFetch<MyProfile>('/v1/me/profile', {
       method: 'PATCH',
@@ -186,11 +211,7 @@ export function useQr({
     });
     const latest = mine === saves.current;
     if (result.ok && latest) setProfile(result.data);
-    setDraft((now) => {
-      const left = { ...now };
-      for (const key of Object.keys(next) as (keyof Look)[]) delete left[key];
-      return left;
-    });
+    forget(next);
     if (latest)
       say(
         result.ok

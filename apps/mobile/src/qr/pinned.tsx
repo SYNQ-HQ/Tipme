@@ -55,52 +55,54 @@ export function PinnedCode({
         },
       ]}
     >
-      <Press
-        give={0.99}
-        accessibilityLabel={`${name}. ${words}`}
-        onPress={onPress}
-        style={[
-          styles.pin,
-          { backgroundColor: t.sheet, borderColor: t.sheetLine },
-        ]}
-      >
-        <View
-          style={styles.code}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
+      <View style={styles.room}>
+        <Press
+          give={0.99}
+          accessibilityLabel={`${name}. ${words}`}
+          onPress={onPress}
+          style={[
+            styles.pin,
+            { backgroundColor: t.sheet, borderColor: t.sheetLine },
+          ]}
         >
-          {!waiting && (
-            <SquareCard
-              side={SIDE}
-              card={card}
-              handle={model.profile.handle}
-              lettered={false}
-            >
-              {(side) => <CodePicture model={model} side={side} />}
-            </SquareCard>
-          )}
-        </View>
-        <View style={styles.words}>
-          <Txt kind="strong" color={t.sheetInk}>
-            {name}
-          </Txt>
-          <Txt kind="tiny" color={t.sheetQuiet}>
-            {words}
-          </Txt>
-        </View>
-      </Press>
+          <View
+            style={styles.code}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            {!waiting && (
+              <SquareCard
+                side={SIDE}
+                card={card}
+                handle={model.profile.handle}
+                lettered={false}
+              >
+                {(side) => <CodePicture model={model} side={side} />}
+              </SquareCard>
+            )}
+          </View>
+          <View style={styles.words}>
+            <Txt kind="strong" color={t.sheetInk}>
+              {name}
+            </Txt>
+            <Txt kind="tiny" color={t.sheetQuiet}>
+              {words}
+            </Txt>
+          </View>
+        </Press>
+      </View>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  place: { position: 'absolute', alignItems: 'center' },
+  place: { position: 'absolute' },
+  // As wide as the phone allows: a button takes no width of its own, so its parent gives it one.
+  room: { width: '100%', maxWidth: 460, alignSelf: 'center' },
   pin: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    width: '100%',
-    maxWidth: 460,
     padding: 8,
     borderRadius: 24,
     borderWidth: 1,
