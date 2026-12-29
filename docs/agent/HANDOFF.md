@@ -1,4 +1,10 @@
-# Current handoff: emailed codes, staff and business permissions (28 December 2026)
+# Current handoff: the release of 29 December 2026
+
+- `release/2026-12-29` holds `dev` up to #686, the account changes below, and the three items here. After it is merged, merge `main` back into `dev`.
+- **Refunds and disputes say their currency.** A refund event keeps the currency it names (`provider.ts`), and tips, collect tips and Pro book it only when it is the payment's own. Otherwise an issue opens (`tip_refund_currency.<id>`, or the refund's own `payment_reversed`), what is held stays held, and the tip can't be refunded again while it is open. A dispute in another currency holds the whole share (migration 0194 lets the database keep that; `feat/tips-from-abroad` carries the same change in its own 0192, to drop when it renumbers).
+- **The staging release check** pressed "Make my page live" or the switch, and stopped when Settings showed both. `tests/shared/make-live.ts` now takes the first; `release-steps.spec.ts` tries it with both on screen.
+
+# Earlier handoff: emailed codes, staff and business permissions (28 December 2026)
 
 - An emailed code approves one thing (`approves` in `email-sign-in.ts`): one bank, one withdrawal, one closing. The calls that send those codes now take the details in their body.
 - `refuseOwnRecord` (`own-record.ts`) and `interested` (`serious-actions.ts`) say which staff may decide; both let someone act when nobody else can.

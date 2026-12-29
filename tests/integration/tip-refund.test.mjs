@@ -185,6 +185,54 @@ test('an approval after the tip_refunds switch went off records no refund', asyn
   }
 });
 
+test('a refund.paid in another currency than the tip is not booked: staff are told, and naira still books it', async () => {
+  const requester = await person();
+  const approver = await person();
+  const tipId = await paidTip();
+  const outcome = await ask(requester, tipId);
+  await approve(outcome.requestId, approver);
+  const [{ id }] = await q(`SELECT id FROM tip_refunds`);
+  const service = new WebhookService({ db: database.db }, sealing, {
+    warn() {},
+  });
+  const paid = (currency) =>
+    service.applyBachs(
+      {
+        kind: 'reversal',
+        eventId: `evt_${randomUUID()}`,
+        eventType: 'refund.paid',
+        accountReference: 'acct_tobi',
+        providerReference: null,
+        operationReference: `tipme-tip-refund-${id}`,
+        partnerReversalId: 'refund.rfnd_currency',
+        disputeWon: false,
+        refundState: 'paid',
+        currency,
+        refundedMinor: NET,
+        refundFeeMinor: 0n,
+      },
+      { environment: 'sandbox' },
+    );
+  const booked = async () =>
+    (
+      await q(
+        `SELECT 1 FROM ledger_transactions WHERE tip_id = $1 AND operation_type = 'reversal'`,
+        [tipId],
+      )
+    ).length;
+  // The right number, in the wrong currency.
+  assert.equal(await paid('USD'), 'tip_refund_noted');
+  assert.equal(await booked(), 0);
+  const [issue] = await q(
+    `SELECT severity, summary FROM issues WHERE dedupe_key = $1`,
+    [`tip_refund_currency.${id}`],
+  );
+  assert.equal(issue.severity, 'money');
+  assert.match(issue.summary, /USD/);
+  assert.equal(await paid('NGN'), 'tip_refund_refunded');
+  assert.equal(await booked(), 1);
+});
+
 test('the partner’s refund.paid repeating TipMe’s reference books the refund once; TipMe keeps its fee', async () => {
   const requester = await person();
   const approver = await person();

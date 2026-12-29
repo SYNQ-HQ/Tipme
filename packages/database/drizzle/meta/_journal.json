@@ -1359,6 +1359,13 @@
       "when": 1798526322915,
       "tag": "0193_recovered_developer_access",
       "breakpoints": true
+    },
+    {
+      "idx": 194,
+      "version": "7",
+      "when": 1798541195778,
+      "tag": "0194_dispute_hold_currency",
+      "breakpoints": true
     }
   ]
 }

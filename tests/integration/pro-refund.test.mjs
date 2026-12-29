@@ -273,6 +273,36 @@ test('refund.paid books the reversal once, ends that month at once and the page 
   assert.equal(period.status, 'ENDED');
 });
 
+test('refund.paid in another currency is never booked: staff are told, and Pro stays', async () => {
+  const requester = await person();
+  const approver = await person();
+  const purchaseId = await paidMonth();
+  const outcome = await ask(requester, purchaseId);
+  await approve(outcome.requestId, approver);
+  await send(partner());
+  // The right number, in the wrong currency.
+  const told = await event(purchaseId, 'paid', { currency: 'USD' });
+  assert.equal(told.outcome, 'noted');
+  assert.equal((await refundLedger(purchaseId)).length, 0);
+  assert.equal(
+    (await q(`SELECT status FROM pro_refunds`))[0].status,
+    'PROCESSING',
+  );
+  assert.equal(await planOf(), 'pro');
+  assert.equal(
+    (
+      await q(
+        `SELECT 1 FROM outbox_events WHERE event_type = 'pro.reversed' AND aggregate_id = $1`,
+        [purchaseId],
+      )
+    ).length,
+    1,
+  );
+  await event(purchaseId, 'paid', { currency: 'NGN' });
+  assert.equal((await refundLedger(purchaseId)).length, 2);
+  assert.equal(await planOf(), 'free');
+});
+
 test('a staff grant keeps Pro on after the refund ends the paid month', async () => {
   const requester = await person();
   const approver = await person();

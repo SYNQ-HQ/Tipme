@@ -572,6 +572,11 @@ export function flagPaymentReversal(
     refundedMinor?: bigint | null;
     refundFeeMinor?: bigint | null;
     /**
+     * The currency a paid refund's event names; null when it names none: naira. These tips are all in
+     * naira, so an amount in any other is alerted and held, and never kept as one to reverse.
+     */
+    currency: string | null;
+    /**
      * The `refund_fee_return` switch (owner, 12 Nov 2026): a final refund is recorded in the ledger at once,
      * without two staff. That is all it gates (an open question for the owner). Since 14 Nov 2026 a
      * refund returns nothing of TipMe's fee, and a chargeback always returns it, with no switch.
@@ -596,6 +601,8 @@ export function flagPaymentReversal(
     ? (input.refundState ?? null)
     : null;
   const now = input.now ?? new Date();
+  const inNaira = !input.currency || input.currency === 'NGN';
+  const refundedMinor = inNaira ? (input.refundedMinor ?? null) : null;
   return guarded(() =>
     db.transaction(async (tx) => {
       await enqueueOutbox(tx, {
@@ -615,10 +622,10 @@ export function flagPaymentReversal(
         .leftJoin(tipBusinessShares, eq(tipBusinessShares.tipId, tips.id))
         .where(eq(paymentAttempts.id, input.attemptId));
       const stateFields = (): Partial<IssueSubject> =>
-        state === 'paid' && input.refundedMinor
+        state === 'paid' && refundedMinor
           ? {
               refundState: 'paid',
-              refundedMinor: input.refundedMinor.toString(),
+              refundedMinor: refundedMinor.toString(),
               refundFeeMinor: (input.refundFeeMinor ?? 0n).toString(),
             }
           : state === 'paid'
@@ -669,6 +676,11 @@ export function flagPaymentReversal(
           },
           now,
           ...(state === 'failed' ? { note: FAILED_NOTE } : {}),
+          ...(inNaira
+            ? {}
+            : {
+                note: `The partner reports it paid in ${input.currency}, not naira. Check it there: it can't be reversed from here.`,
+              }),
         });
         issueId = issue.id;
       }
@@ -681,7 +693,7 @@ export function flagPaymentReversal(
       if (
         input.feeReturnOn &&
         state === 'paid' &&
-        input.refundedMinor &&
+        refundedMinor &&
         partnerReversalId &&
         tip &&
         known?.subject.refundState !== 'failed'
@@ -691,7 +703,7 @@ export function flagPaymentReversal(
             reverseTip(savepoint, {
               tipId: tip.id,
               partnerReversalId,
-              refundedMinor: input.refundedMinor!,
+              refundedMinor,
               refundFeeMinor: input.refundFeeMinor ?? 0n,
               now,
             }),

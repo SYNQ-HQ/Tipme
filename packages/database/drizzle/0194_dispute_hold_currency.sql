@@ -1,0 +1,2 @@
+ALTER TABLE "disputes" DROP CONSTRAINT "disputes_held";--> statement-breakpoint
+ALTER TABLE "disputes" ADD CONSTRAINT "disputes_held" CHECK (held_minor >= 0 AND (currency <> 'NGN' OR held_minor <= amount_minor));

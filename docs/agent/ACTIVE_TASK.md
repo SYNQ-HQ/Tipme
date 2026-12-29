@@ -1,4 +1,8 @@
-# Current task: gifts on our own payment page, invites, and fewer words (28 December 2026)
+# Current task: the release of 29 December 2026
+
+- Branch `release/2026-12-29`; one PR into `main`. The owner asked for it and merges it. No switch is turned on. Migrations 0189 to 0194.
+
+# Earlier task: gifts on our own payment page, invites, and fewer words (28 December 2026)
 
 - Three PRs into `dev`, in this order; the owner approved merging each once its checks pass.
 - `feat/gift-own-page`: a gift is paid on our own page. Switch `own_checkout_gifts`, off. No migration.

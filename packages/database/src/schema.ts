@@ -5484,7 +5484,11 @@ export const disputes = pgTable(
       'disputes_set_aside',
       sql`set_aside_minor IS NULL OR set_aside_minor >= 0`,
     ),
-    check('disputes_held', sql`held_minor >= 0 AND held_minor <= amount_minor`),
+    // Never more than is disputed; in another currency that number says nothing about naira held.
+    check(
+      'disputes_held',
+      sql`held_minor >= 0 AND (currency <> 'NGN' OR held_minor <= amount_minor)`,
+    ),
     check(
       'disputes_share_step',
       sql`share_step IS NULL OR share_step IN ('held', 'balance', 'none')`,
