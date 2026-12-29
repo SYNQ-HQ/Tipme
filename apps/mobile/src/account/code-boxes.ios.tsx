@@ -1,5 +1,6 @@
 import { useRef, useState, type Ref, useImperativeHandle } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
+import { useComeBack } from '~/ui/bar';
 import type { InputHandle } from '~/ui/field';
 import { useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
@@ -29,6 +30,7 @@ export function CodeBoxes({
   const t = useTheme();
   const field = useRef<InputHandle>(null);
   useImperativeHandle(ref, () => field.current as InputHandle);
+  useComeBack(() => field.current?.focus());
   const [focused, setFocused] = useState(false);
   const old = useRef('');
   const typed = (text: string) => {

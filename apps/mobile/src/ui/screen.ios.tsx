@@ -22,6 +22,7 @@ import {
 } from 'react-native-safe-area-context';
 import { useOnline } from '@/components/use-online';
 import { Bar, InFlow, type SearchField } from './bar';
+import { useWhiteClock } from './clock';
 import { Icon } from './icon';
 import type { BarMenu } from './menu';
 import { useTheme } from './theme';
@@ -59,6 +60,7 @@ export function Screen({
   small = false,
   held = false,
   middle = false,
+  offline,
 }: {
   title?: string;
   /** A line under the name. */
@@ -84,7 +86,10 @@ export function Screen({
   held?: boolean;
   /** What is on it stands in the middle: one picture and what it says. */
   middle?: boolean;
+  /** What not being online means here, when it is more than old news. */
+  offline?: string;
 }) {
+  useWhiteClock(false);
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [pulling, setPulling] = useState(false);
@@ -150,7 +155,7 @@ export function Screen({
             {lead}
           </Txt>
         ) : null}
-        <Offline />
+        <Offline words={offline} />
         {children}
       </KeyboardAwareScrollView>
       {foot && (
@@ -174,7 +179,11 @@ export function Screen({
 }
 
 /** Said once, at the top of whatever was read before the connection went. */
-export function Offline() {
+export function Offline({
+  words = 'Offline. This is what we last had.',
+}: {
+  words?: string;
+}) {
   const t = useTheme();
   const online = useOnline();
   if (online) return null;
@@ -182,7 +191,7 @@ export function Offline() {
     <View style={styles.offline} accessible accessibilityLiveRegion="polite">
       <Icon name="offline" color={t.cardQuiet} size={17} />
       <Txt kind="small" color={t.cardQuiet} style={styles.shrink}>
-        Offline. This is what we last had.
+        {words}
       </Txt>
     </View>
   );

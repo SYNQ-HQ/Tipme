@@ -362,3 +362,32 @@ test('scrolled down, no purple is left behind the bar', async () => {
   await scrolled(screen, 600);
   expect(backdrop(screen)).not.toContain('#823cfb');
 });
+
+test('and it stays white while a sheet stands over Home', async () => {
+  const screen = await open('/dashboard');
+  await screen.findAllByText(/Femi/);
+  await fireEvent.press(screen.getByRole('button', { name: 'Withdraw' }));
+  await waitFor(() => expect(screen).toHavePathname('/dashboard/withdraw'));
+  // Over a sheet the phone asks neither the sheet nor the tabs, but the screen that holds them both.
+  const outer = () =>
+    all(screen.toJSON()).filter((one) => one.type === 'RNSScreen')[0]?.props;
+  await waitFor(() => expect(outer()?.statusBarStyle).toBe('light'));
+  expect(clock(screen)).toBe('light');
+  // And it is the page's own again once the sheet has gone and the purple is out of sight.
+  await act(async () => router.back());
+  await waitFor(() => expect(screen).toHavePathname('/dashboard'));
+  await scrolled(screen, 600);
+  expect(clock(screen)).toBeUndefined();
+  expect(outer()?.statusBarStyle).toBeUndefined();
+});
+
+test('with no bank yet, Add bank opens the sheet that asks where the money should go', async () => {
+  server.answers['GET /v1/me/withdrawal-quote'] = () =>
+    json({ data: { state: 'no_destination', inReview: false } });
+  server.answers['GET /v1/me/payout-destination'] = () =>
+    json({ data: { destination: null, bankChangesFrom: null } });
+  const screen = await open('/dashboard');
+  await fireEvent.press(await screen.findByText('Add bank'));
+  await waitFor(() => expect(screen).toHavePathname('/dashboard/withdraw'));
+  await screen.findByText('Where should your money go?');
+});

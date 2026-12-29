@@ -8,6 +8,7 @@ import {
   type ListRenderItem,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useWhiteClock } from '~/ui/clock';
 import { Bar, type SearchField } from '~/ui/bar';
 import type { BarMenu } from '~/ui/menu';
 import { Offline, sides } from '~/ui/screen';
@@ -50,6 +51,7 @@ export function ListScreen<T>({
   /** The end of what is loaded is near. */
   onEnd?: () => void;
 }) {
+  useWhiteClock(false);
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [pulling, setPulling] = useState(false);

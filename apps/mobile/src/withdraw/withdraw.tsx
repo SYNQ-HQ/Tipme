@@ -1,20 +1,13 @@
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
-import type { OwnPayoutDestinationState } from '@tipme/contracts';
 import {
   COLLECT_COPY,
   COLLECT_NAME_RECHECK_NOTICE,
 } from '@tipme/contracts/copy';
-import {
-  useWithdraw,
-  type WithdrawModel,
-} from '@/app/dashboard/withdraw/use-withdraw';
-import { useWithdrawalPin } from '@/components/dashboard-redesign/use-withdrawal-pin';
+import type { WithdrawModel } from '@/app/dashboard/withdraw/use-withdraw';
+import type { WithdrawalPin } from '@/components/dashboard-redesign/use-withdrawal-pin';
 import { useShareLink } from '@/components/dashboard-poster/use-share-link';
-import { usePanel } from '@/components/dashboard/use-panel';
 import { usePaymentMode } from '@/components/payment-mode-context';
-import { useOnline } from '@/components/use-online';
-import { holderName } from '@/lib/bank-holder-name';
 import { displaySettingsOf } from '@/lib/display-settings';
 import type { MoneyBreakdown } from '@/lib/money-words';
 import {
@@ -22,7 +15,7 @@ import {
   PILOT_NOTICE_TEXT,
   pilotNoticeShown,
 } from '@/lib/pilot';
-import { posterWithdrawPhase } from '@/lib/poster-withdraw';
+import type { PosterWithdrawPhase } from '@/lib/poster-withdraw';
 import { BACK, outKind, whenAt } from '@/lib/redesign-withdraw';
 import { newAccountsBox, type NewAccountsBox } from '@/lib/withdraw-state';
 import { useRelease } from '~/shell/release';
@@ -68,6 +61,7 @@ import {
   WhenSeen,
 } from './parts';
 import { PinPanel } from './pin-panel';
+import { useWithdrawal } from './use-withdrawal';
 
 const GET_PAID = '/dashboard/settings#get-paid';
 const LOADING = 'Loading what you can withdraw';
@@ -82,18 +76,12 @@ type Step = { n: number } & (
 );
 
 /**
- * Withdraw, for its own screen and for the sheet over Home: every read, rule and request is
- * useWithdraw()'s, the hook the website's Withdraw calls too, and the PIN's rules are the server's.
- * `done`: the sheet about a withdrawal was closed.
+ * Withdraw, for its own screen and for the sheet over Home. `done`: the sheet about a withdrawal was closed.
  */
 function useSteps(done: () => void) {
-  const model = useWithdraw();
-  const pin = useWithdrawalPin();
-  const online = useOnline();
+  const all = useWithdrawal();
+  const { model, pin, online, phase, needsPin, questioned, holder } = all;
   const naira = useNairaWords();
-  const own = usePanel<OwnPayoutDestinationState>('/v1/me/payout-destination', {
-    resync: false,
-  });
   const input = useRef<InputHandle>(null);
   const focusAmount = () =>
     void setTimeout(() => input.current?.focus(), SHEET_GONE_MS);
@@ -102,17 +90,6 @@ function useSteps(done: () => void) {
   const [shown, setShown] = useState<Step | null>(null);
   if (step && step !== shown) setShown(step);
   const [sent, setSent] = useState<JustSent | null>(null);
-  const { balance, collect, collecting, onItsWay, latest, derived } = model;
-  const phase = posterWithdrawPhase({
-    balanceFailed: balance.error === 'load',
-    collectFailed: model.collectFailed,
-    summaryRead: balance.data !== null,
-    collectKnown: model.collectKnown,
-    collecting: collect !== null && collecting,
-    collectComing: collect !== null && onItsWay !== null,
-    quoteSettled: Boolean(latest.data || latest.error || latest.needsCheck),
-    readyWithMoney: derived?.readyWithMoney ?? false,
-  });
   const settingPin = pin.gate !== 'open' || pin.step !== null;
   // A live re-read that leaves the amount closes the last step, so it never comes back unasked.
   if (step?.kind === 'confirm' && (phase !== 'amount' || settingPin))
@@ -123,26 +100,16 @@ function useSteps(done: () => void) {
   ) => setStep((was) => ({ ...next, n: ((was ?? shown)?.n ?? 0) + 1 }));
   const openOne = (payoutId: string) => open({ kind: 'out', payoutId });
   const onSent = (result: Sent) => {
-    const row: JustSent['row'] = {
-      payoutId: result.payoutId,
-      requestedAt: new Date().toISOString(),
-      paidAt: null,
-      currency: 'NGN',
-      amountMinor: result.receiveMinor.toString(),
-      state: 'requested',
-      bank: derived?.ready?.destination ?? null,
-      parts: null,
-    };
-    setSent({ takenMinor: result.amountMinor, row });
+    const just = all.rowFor(result);
+    setSent(just);
     openOne(result.payoutId);
     // The same sheet now says something else: it is read out as a new one would be.
     AccessibilityInfo.announceForAccessibility(
-      withdrawalTitle(row, naira(row.amountMinor)),
+      withdrawalTitle(just.row, naira(just.row.amountMinor)),
     );
   };
 
   const row = shown?.kind === 'out' ? rowOf(model, shown.payoutId, sent) : null;
-  const needsPin = pin.state?.required ?? false;
   const close = () => {
     setStep(null);
     if (step?.kind === 'out') done();
@@ -196,12 +163,6 @@ function useSteps(done: () => void) {
       )}
     </Sheet>
   );
-  const questioned = BigInt(
-    collect?.disputeHeldMinor ?? balance.data?.disputeHeldMinor ?? '0',
-  );
-  const holder = holderName(
-    collect ? collect.bank?.accountName : own.data?.destination?.accountName,
-  );
   const panel = (hideTitle: boolean): ReactNode => (
     <WithdrawPanel
       {...{ model, pin, phase, settingPin, online, questioned, holder }}
@@ -219,21 +180,10 @@ function useSteps(done: () => void) {
     openOne,
     focusAmount,
     questioned,
-    /** Null once a bank can be changed again. */
-    heldUntil: own.data?.bankChangesFrom ?? null,
-    waiting: phase === 'loading' || (phase === 'amount' && !pin.known),
-    reload: async () => {
-      await (balance.error === 'load'
-        ? balance.reload()
-        : model.reloadCollect());
-    },
-    readAgain: () =>
-      Promise.all([
-        model.reloadAll(),
-        model.reloadCollect(),
-        own.reload(),
-        pin.reload(),
-      ]),
+    heldUntil: all.heldUntil,
+    waiting: all.waiting,
+    reload: all.reload,
+    readAgain: all.readAgain,
   };
 }
 
@@ -425,8 +375,8 @@ function WithdrawPanel({
   onContinue,
 }: {
   model: WithdrawModel;
-  pin: ReturnType<typeof useWithdrawalPin>;
-  phase: ReturnType<typeof posterWithdrawPhase>;
+  pin: WithdrawalPin;
+  phase: PosterWithdrawPhase;
   settingPin: boolean;
   online: boolean;
   questioned: bigint;

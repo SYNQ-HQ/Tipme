@@ -3,17 +3,25 @@ import { StyleSheet, View } from 'react-native';
 import {
   ScreenStack,
   ScreenStackHeaderCenterView,
+  ScreenStackHeaderSearchBarView,
   ScreenStackItem,
+  SearchBar,
 } from 'react-native-screens';
 import { useReducedMotion } from 'react-native-reanimated';
-import { InFlow } from '~/ui/bar';
-import { useTheme } from '~/ui/theme';
+import { InFlow, type SearchField } from '~/ui/bar';
+import { BRAND, useTheme } from '~/ui/theme';
 import { GLASS } from './bars';
 
 export interface FlowPage {
   key: string;
   /** Large on the page, and small in the bar once it has scrolled away. */
   title?: string;
+  /** Its name is only ever small, in the middle of the bar: there is one thing on the page. */
+  small?: boolean;
+  /** Nothing more to do here: a tick at the right that says so. */
+  done?: () => void;
+  /** A field to search with, where this phone keeps it. */
+  search?: SearchField;
   /** In the middle of the bar: how far along they are. */
   middle?: ReactNode;
   /** Something is on its way that this page must stay for: no way back. */
@@ -63,6 +71,7 @@ export function Flow({
     >
       {pages.map((page, i) => {
         const last = i === pages.length - 1;
+        const { done, search } = page;
         return (
           <ScreenStackItem
             key={page.key}
@@ -73,6 +82,8 @@ export function Flow({
             activityState={2}
             stackPresentation="push"
             stackAnimation={still ? 'fade' : 'default'}
+            // One that takes the place of the last comes in as any next step does.
+            replaceAnimation="push"
             gestureEnabled={i > 0 && !page.held}
             // The button is answered here, a finger from the edge by the phone, which then says so.
             nativeBackButtonDismissalEnabled={false}
@@ -85,7 +96,7 @@ export function Flow({
             contentStyle={{ backgroundColor: t.ground }}
             headerConfig={{
               hidden: page.own ?? false,
-              title: last && gone ? page.title : '',
+              title: page.small || (last && gone) ? page.title : '',
               translucent: true,
               backgroundColor: 'transparent',
               blurEffect: GLASS ? undefined : 'systemChromeMaterial',
@@ -95,7 +106,7 @@ export function Flow({
               backButtonDisplayMode: 'minimal',
               hideBackButton: i === 0 || page.held,
               headerLeftBarButtonItems:
-                i === 0 && leave && !page.held
+                i === 0 && leave && !page.held && !done
                   ? [
                       {
                         type: 'button',
@@ -106,14 +117,43 @@ export function Flow({
                       },
                     ]
                   : undefined,
+              headerRightBarButtonItems: done
+                ? [
+                    {
+                      type: 'button',
+                      title: '',
+                      accessibilityLabel: 'Done',
+                      icon: { type: 'sfSymbol', name: 'checkmark' },
+                      variant: GLASS ? 'prominent' : 'done',
+                      tintColor: GLASS ? BRAND.purple : t.link,
+                      onPress: done,
+                    },
+                  ]
+                : undefined,
               children: page.middle ? (
                 <ScreenStackHeaderCenterView>
                   {page.middle}
                 </ScreenStackHeaderCenterView>
+              ) : search ? (
+                <ScreenStackHeaderSearchBarView>
+                  <SearchBar
+                    placeholder={search.placeholder}
+                    autoCapitalize="none"
+                    hideWhenScrolling={false}
+                    onChangeText={({ nativeEvent }) =>
+                      search.onChange(nativeEvent.text)
+                    }
+                    onCancelButtonPress={() => search.onChange('')}
+                  />
+                </ScreenStackHeaderSearchBarView>
               ) : undefined,
             }}
           >
-            <Step title={page.title} away={away}>
+            <Step
+              title={page.small ? undefined : page.title}
+              away={away}
+              open={last}
+            >
               <View style={styles.fill}>{page.body}</View>
             </Step>
           </ScreenStackItem>
@@ -127,13 +167,15 @@ export function Flow({
 function Step({
   title,
   away,
+  open,
   children,
 }: {
   title?: string;
   away: (gone: boolean) => void;
+  open: boolean;
   children: ReactNode;
 }) {
-  const said = useMemo(() => ({ title, away }), [title, away]);
+  const said = useMemo(() => ({ title, away, open }), [title, away, open]);
   return <InFlow value={said}>{children}</InFlow>;
 }
 

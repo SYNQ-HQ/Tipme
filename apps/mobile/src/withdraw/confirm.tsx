@@ -1,19 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
 import type {
   SendResult,
   WithdrawModel,
 } from '@/app/dashboard/withdraw/use-withdraw';
-import { arrivesLine, wrongPinWords } from '@/lib/redesign-withdraw';
+import { arrivesLine } from '@/lib/redesign-withdraw';
 import { FEE_DIFFERENCE_NOTE } from '@/lib/withdraw-state';
 import { bankLabel } from '@/lib/withdrawal-bank';
 import type { InputHandle } from '~/ui/field';
 import { Money } from '~/ui/money';
 import { Problem } from '~/ui/parts';
-import { Button, buzz } from '~/ui/press';
+import { Button } from '~/ui/press';
 import { DigitsField } from './digits-field';
 import { Acts, Pairs, Quiet, useNairaWords } from './parts';
+import { useConfirm } from './use-confirm';
 
 /** The keyboard waits for the sheet to arrive. */
 const SHEET_IN_MS = 350;
@@ -44,10 +45,16 @@ export function Confirm({
   onForgot: () => void;
 }) {
   const naira = useNairaWords();
-  const [pin, setPin] = useState('');
-  const [problem, setProblem] = useState('');
   const input = useRef<InputHandle>(null);
-  const sending = useRef(false);
+  const { pin, problem, setPin, submit } = useConfirm({
+    model,
+    needsPin,
+    online,
+    onClose,
+    onSent,
+    onPinRefused,
+    onRefused: () => input.current?.focus(),
+  });
   useEffect(() => {
     const timer = setTimeout(() => input.current?.focus(), SHEET_IN_MS);
     return () => clearTimeout(timer);
@@ -57,35 +64,6 @@ export function Confirm({
   const { figures, ready, chosen, firstNote, state } = derived;
   const parts = state.partsFor(chosen);
   const amount = naira(chosen);
-
-  const submit = async () => {
-    if (sending.current || !online) return;
-    if (needsPin && pin.length !== 4) {
-      setProblem('Enter all 4 digits.');
-      input.current?.focus();
-      return;
-    }
-    sending.current = true;
-    setProblem('');
-    const result = await model.send(needsPin ? pin : undefined);
-    sending.current = false;
-    switch (result.kind) {
-      case 'sent':
-        buzz.done();
-        return onSent(result);
-      case 'pin':
-        setPin('');
-        if (result.code !== 'WITHDRAWAL_PIN_WRONG') return onPinRefused();
-        setProblem(wrongPinWords(result.triesLeft));
-        return input.current?.focus();
-      case 'refused':
-        // With words, they show here (model.error); without, the page below says why.
-        if (result.message) return;
-        return onClose();
-      default:
-        return onClose();
-    }
-  };
 
   return (
     <View testID="withdraw-confirm">
@@ -103,10 +81,7 @@ export function Confirm({
           length={4}
           secret
           value={pin}
-          onChange={(digits) => {
-            setPin(digits);
-            setProblem('');
-          }}
+          onChange={setPin}
           onSubmit={() => void submit()}
           problem={problem}
         />

@@ -13,7 +13,7 @@ export function Waiting({
   label?: string;
   children?: ReactNode;
 }) {
-  useWhiteClock();
+  useWhiteClock(true, true);
   return <Launch label={label}>{children}</Launch>;
 }
 

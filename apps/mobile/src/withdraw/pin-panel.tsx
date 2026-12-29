@@ -1,11 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import {
-  isEasyWithdrawalPin,
-  WITHDRAWAL_PIN_RESET_WAIT_MS,
-  WITHDRAWAL_PIN_TRIES,
-} from '@tipme/contracts';
+import { useEffect, useRef } from 'react';
+import { WITHDRAWAL_PIN_TRIES } from '@tipme/contracts';
 import type { WithdrawalPin } from '@/components/dashboard-redesign/use-withdrawal-pin';
-import { pinSetWords, whenAt } from '@/lib/redesign-withdraw';
+import { whenAt } from '@/lib/redesign-withdraw';
 import type { InputHandle } from '~/ui/field';
 import { Problem, Slip } from '~/ui/parts';
 import { Button } from '~/ui/press';
@@ -13,11 +9,9 @@ import { say } from '~/ui/toast';
 import { readFrom, type TextHandle } from '~/ui/type';
 import { DigitsField } from './digits-field';
 import { Acts, GoButton, Heading, Quiet } from './parts';
+import { usePinSteps, WAIT_HOURS } from './use-pin-steps';
 
 const HELP = '/dashboard/help';
-const WAIT_HOURS = WITHDRAWAL_PIN_RESET_WAIT_MS / 3_600_000;
-/** The code itself was refused: the PIN they chose is kept, and the right code saves it. */
-const CODE_REFUSED = ['CODE_INVALID', 'CODE_EXPIRED', 'SIGN_IN_LOCKED'];
 
 /**
  * Setting the withdrawal PIN, where the amount would be: why, the emailed code, the PIN, the PIN again.
@@ -31,13 +25,15 @@ export function PinPanel({
   /** Saved; `true` when withdrawals are open now. */
   onSaved: (open: boolean) => void;
 }) {
-  const { step, setStep, gate, state } = pin;
-  const [code, setCode] = useState('');
-  const [chosen, setChosen] = useState('');
-  const [again, setAgain] = useState('');
-  const [problem, setProblem] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { step, gate, state } = pin;
   const input = useRef<InputHandle>(null);
+  const given = usePinSteps({
+    pin,
+    onSaved,
+    onNewCode: () => say('We’ve sent a new code.'),
+    onRefused: () => input.current?.focus(),
+  });
+  const { problem, busy, go, sendCode } = given;
   const heading = useRef<TextHandle>(null);
   const view = step ?? gate;
   // Each step's own field takes the keyboard as it appears; a step without one is read from its heading.
@@ -51,69 +47,6 @@ export function PinPanel({
     seen.current = view;
   }, [view]);
 
-  const refuse = (words: string) => {
-    setProblem(words);
-    input.current?.focus();
-  };
-  const go = (next: typeof step) => {
-    setProblem('');
-    setStep(next);
-  };
-  const sendCode = async () => {
-    if (busy) return;
-    setBusy(true);
-    setProblem('');
-    const result = await pin.requestCode();
-    setBusy(false);
-    if (!result.ok) return setProblem(pinSetWords(result));
-    setCode('');
-    if (step === 'code') say('We’ve sent a new code.');
-    else setStep('code');
-  };
-  const save = async (value: string) => {
-    if (busy) return;
-    setBusy(true);
-    setProblem('');
-    const result = await pin.save(code, value);
-    setBusy(false);
-    if (result.ok) return onSaved(result.data.withdrawalsFrom === null);
-    if (result.code === 'WITHDRAWAL_PIN_TOO_EASY') {
-      setChosen('');
-      setAgain('');
-      setStep('choose');
-    } else if (CODE_REFUSED.includes(result.code)) {
-      setCode('');
-      setStep('code');
-    }
-    setProblem(pinSetWords(result));
-  };
-  const submit = () => {
-    if (busy) return;
-    if (step === 'code') {
-      if (code.length !== 6)
-        return refuse('Enter the 6-digit code from your email.');
-      if (chosen && again === chosen) return void save(chosen);
-      return go('choose');
-    }
-    if (step === 'choose') {
-      if (chosen.length !== 4) return refuse('Enter all 4 digits.');
-      if (isEasyWithdrawalPin(chosen))
-        return refuse('That PIN is too easy to guess. Try another.');
-      setAgain('');
-      return go('again');
-    }
-    if (again.length !== 4) return refuse('Enter all 4 digits.');
-    if (again !== chosen) {
-      setAgain('');
-      return refuse('The two PINs don’t match. Try again.');
-    }
-    void save(again);
-  };
-
-  const typed = (set: (digits: string) => void) => (digits: string) => {
-    set(digits);
-    setProblem('');
-  };
   const email = pin.held ? (
     <Slip>{pin.held}</Slip>
   ) : (
@@ -195,13 +128,18 @@ export function PinPanel({
           ref={input}
           label="6-digit code"
           length={6}
-          value={code}
-          onChange={typed(setCode)}
-          onSubmit={submit}
+          value={given.code}
+          onChange={given.setCode}
+          onSubmit={() => given.codeGiven()}
           problem={problem}
         />
         <Acts>
-          <Button full label="Continue" busy={busy} onPress={submit} />
+          <Button
+            full
+            label="Continue"
+            busy={busy}
+            onPress={() => given.codeGiven()}
+          />
           <Button
             full
             kind="quiet"
@@ -225,13 +163,13 @@ export function PinPanel({
           label="New PIN"
           length={4}
           secret
-          value={chosen}
-          onChange={typed(setChosen)}
-          onSubmit={submit}
+          value={given.chosen}
+          onChange={given.setChosen}
+          onSubmit={() => given.pinChosen()}
           problem={problem}
         />
         <Acts>
-          <Button full label="Continue" onPress={submit} />
+          <Button full label="Continue" onPress={() => given.pinChosen()} />
         </Acts>
       </>
     );
@@ -245,22 +183,24 @@ export function PinPanel({
         label="Repeat your PIN"
         length={4}
         secret
-        value={again}
-        onChange={typed(setAgain)}
-        onSubmit={submit}
+        value={given.again}
+        onChange={given.setAgain}
+        onSubmit={() => given.pinRepeated()}
         problem={problem}
       />
       <Acts>
-        <Button full label="Save PIN" busy={busy} onPress={submit} />
+        <Button
+          full
+          label="Save PIN"
+          busy={busy}
+          onPress={() => given.pinRepeated()}
+        />
         <Button
           full
           kind="quiet"
           label="Choose a different PIN"
           disabled={busy}
-          onPress={() => {
-            setChosen('');
-            go('choose');
-          }}
+          onPress={given.chooseAgain}
         />
       </Acts>
     </>

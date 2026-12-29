@@ -48,3 +48,34 @@ export function barMenu(name: string | RegExp) {
   }
   return null;
 }
+
+type Button = { accessibilityLabel?: string; buttonId?: string };
+/** The bar of a page that another is over. */
+function covered(one: ReturnType<typeof screen.container.queryAll>[number]) {
+  for (let up = one.parent; up; up = up.parent)
+    if (up.props['aria-hidden']) return true;
+  return false;
+}
+/** A button of the bar that isn't a menu: the cross or the tick of a sheet. Null when there is none. */
+export function barButton(name: string) {
+  // The one on top is the last.
+  for (const bar of screen.container
+    .queryAll((one) => (one as Bar).type === 'RNSScreenStackHeaderConfig')
+    .filter((one) => !covered(one))
+    .reverse()) {
+    const { headerLeftBarButtonItems = [], headerRightBarButtonItems = [] } =
+      bar.props as Record<string, Button[] | undefined>;
+    const button = [
+      ...headerLeftBarButtonItems,
+      ...headerRightBarButtonItems,
+    ].find((one) => one.accessibilityLabel === name);
+    if (button)
+      return {
+        press: () =>
+          fireEvent(bar, 'pressHeaderBarButtonItem', {
+            nativeEvent: { buttonId: button.buttonId },
+          }),
+      };
+  }
+  return null;
+}

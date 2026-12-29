@@ -251,9 +251,8 @@ export function Home() {
     bank,
     failedShown: false,
   });
-  const bankHref = collect
-    ? WITHDRAW
-    : (withdraw.notice.href ?? '/dashboard/settings#get-paid');
+  // The sheet asks for a first bank itself.
+  const bankHref = WITHDRAW;
   const LABEL: Record<HomeAction, string> = {
     withdraw: 'Withdraw',
     share: 'Share link',

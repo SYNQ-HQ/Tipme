@@ -473,17 +473,23 @@ export function Alone({
   art,
   title,
   body,
+  top = false,
   children,
 }: {
   icon?: IconName;
   art?: ReactNode;
   title: string;
   body?: ReactNode;
+  /** At the top of a page with more under it, not in the middle of an empty one. */
+  top?: boolean;
   children?: ReactNode;
 }) {
   const t = useTheme();
   return (
-    <View style={styles.alone} accessibilityLiveRegion="polite">
+    <View
+      style={[styles.alone, top && styles.aloneTop]}
+      accessibilityLiveRegion="polite"
+    >
       {art ?? (icon && <Icon name={icon} color={t.cardQuiet} size={48} />)}
       <Txt
         kind="lead"
@@ -694,6 +700,7 @@ export function Chips<T extends string>({
   label,
   fill = false,
   bleed = 16,
+  loose = false,
 }: {
   options: readonly { id: T; label: string; disabled?: boolean }[];
   value: T | null;
@@ -704,6 +711,8 @@ export function Chips<T extends string>({
   fill?: boolean;
   /** How far the row runs under its card's own padding while it slides. */
   bleed?: number;
+  /** Shortcuts, of which usually none is on: never the phone's own control. */
+  loose?: boolean;
 }) {
   const t = useTheme();
   const big = useBigWords();
@@ -711,6 +720,7 @@ export function Chips<T extends string>({
   const at = options.findIndex((option) => option.id === value);
   if (
     fill &&
+    !loose &&
     !big &&
     at >= 0 &&
     options.length <= 4 &&
@@ -937,6 +947,7 @@ const styles = StyleSheet.create({
     paddingVertical: 20,
     paddingHorizontal: 24,
   },
+  aloneTop: { minHeight: 0, flexGrow: 0, paddingTop: 48 },
   aloneTitle: { marginTop: 6 },
   aloneBody: { maxWidth: 320, marginBottom: 10 },
   aloneButton: { alignSelf: 'center' },

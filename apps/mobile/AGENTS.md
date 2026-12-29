@@ -58,11 +58,12 @@ The website's redesigned dashboard, drawn by the phone. The board: `.claude/skil
 - Its pages are listed in `src/app-ios` (tabs, sheets and what covers them), the shared ones in `src/app`. A new
   page goes in both.
 - Steps with no address each (signing up, getting back in) are a `Flow` (`~/shell/flow`): a list of pages the
-  phone opens and closes itself.
+  phone opens and closes itself. Withdraw is one too, in a sheet: `held` while money moves, `done` for a step
+  with nothing behind it. A field is given the keyboard again when its step is come back to (`useComeBack`).
 - Colours, letters and corners come from `theme.ios.ts` and `type.ios.tsx`; light or dark is the phone's.
 - The launch screen is written by `plugins/launch-screen.js` and kept up by `Waiting`: change both together.
 - The clock's colour, for a page inside the tabs, is an option of the screen that holds the tabs: the phone looks
-  no deeper (`useWhiteClock`). What stands behind a page shows through its bar's glass, so a coloured backdrop
+  no deeper (`useWhiteClock`). While a sheet is open it looks only at the screen above that, so both say it. What stands behind a page shows through its bar's glass, so a coloured backdrop
   goes once the page has scrolled over it (`HeroScreen`).
 - `style` on a `Button` styles the button, not the room it stands in: two of one width are a `Pair`.
 - A page's name is given from its first draw (`<Bar title>` outside `WhenSeen`): given late, the phone never draws

@@ -1,6 +1,13 @@
 import { Stack, useNavigation } from 'expo-router';
 import { useNavigationState } from 'expo-router/react-navigation';
-import { createContext, useContext, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  type ReactNode,
+} from 'react';
 import { barMenuItem, type BarMenu } from './menu';
 import { useTheme } from './theme';
 
@@ -18,7 +25,20 @@ export const Rises = createContext(false);
 export const InFlow = createContext<{
   title?: string;
   away: (gone: boolean) => void;
+  /** This step is the one in sight. */
+  open: boolean;
 } | null>(null);
+
+/** Runs when a step is come back to: the phone doesn't give its field the keyboard again by itself. */
+export function useComeBack(then: () => void): void {
+  const open = useContext(InFlow)?.open ?? true;
+  const was = useRef(open);
+  const back = useEffectEvent(then);
+  useEffect(() => {
+    if (open && !was.current) back();
+    was.current = open;
+  }, [open]);
+}
 
 /**
  * What the phone's own bar says on this page: its name, large until the page scrolls unless `small`, and one
