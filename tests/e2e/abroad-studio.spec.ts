@@ -42,6 +42,8 @@ const picture = async (page: Page, name: string) => {
       behavior: 'instant',
     }),
   );
+  // Without the keyboard's ring: most people tap.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${dir}/${name}.png` });
 };
