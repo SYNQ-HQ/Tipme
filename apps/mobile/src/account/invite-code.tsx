@@ -1,60 +1,25 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
-import type {
-  ReferralField,
-  ReferralFieldState,
-} from '@/components/account/referral-field';
-import {
-  getDeviceSignals,
-  referralApi,
-  useReferralConfigState,
-} from '@/lib/referral-client';
-import {
-  checkReferralCode,
-  loadPendingCode,
-  settleCheck,
-  settlePending,
-} from '@/lib/referral-flow';
 import { Field, type InputHandle } from '~/ui/field';
 import { TextButton } from '~/ui/press';
 import { useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
+import { useInvite, type InviteState } from './invite';
 
 /**
  * The invite code on sign up: one line that opens the field, or the code itself when it came with a
  * link. Its rules are the website's (referral-field.tsx); while invite codes are off there is nothing.
  */
-export function InviteCode({
-  state,
-  onState,
-}: {
-  state: ReferralFieldState;
-  onState: ComponentProps<typeof ReferralField>['onState'];
-}) {
+export function InviteCode(given: InviteState) {
   const t = useTheme();
-  const { config, ready } = useReferralConfigState();
-  const [open, setOpen] = useState(false);
+  const { state } = given;
+  const { asks, open, setOpen, change, leave } = useInvite(given);
   const field = useRef<InputHandle>(null);
-  const asked = state.loaded;
-  useEffect(() => {
-    if (!config || asked) return;
-    let live = true;
-    void loadPendingCode({
-      api: referralApi,
-      config,
-      collect: getDeviceSignals,
-    }).then((code) => {
-      if (live) onState((now) => settlePending(now, code));
-    });
-    return () => {
-      live = false;
-    };
-  }, [config, asked, onState]);
   useEffect(() => {
     if (open) field.current?.focus();
   }, [open]);
 
-  if (!ready || !config) return null;
+  if (!asks) return null;
   if (state.locked && state.code !== '')
     return (
       <Txt color={t.sheetInk} style={{ marginTop: 14 }}>
@@ -86,15 +51,8 @@ export function InviteCode({
       editable={state.loaded}
       value={state.code}
       problem={state.error ?? null}
-      onChangeText={(code) =>
-        onState((now) => ({ ...now, code, error: undefined }))
-      }
-      onBlur={() => {
-        const typed = state.code;
-        void checkReferralCode(referralApi, typed).then((result) =>
-          onState((now) => settleCheck(now, typed, result)),
-        );
-      }}
+      onChangeText={change}
+      onBlur={leave}
     />
   );
 }

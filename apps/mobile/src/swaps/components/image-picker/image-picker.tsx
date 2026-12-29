@@ -9,12 +9,13 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import type { CoverFrames } from '@tipme/contracts';
-import { Button } from '~/ui/press';
+import { Icon } from '~/ui/icon';
+import { Button, Press } from '~/ui/press';
 import { Problem, Chips } from '~/ui/parts';
 import { Sheet } from '~/ui/sheet';
 import { BRAND, useTheme } from '~/ui/theme';
@@ -174,6 +175,7 @@ export function ImagePicker({
   keepAlpha = false,
   frame: framed = true,
   phoneFrame = false,
+  badge = false,
   handleRef,
   onActiveChange,
 }: {
@@ -189,6 +191,8 @@ export function ImagePicker({
   keepAlpha?: boolean;
   frame?: boolean;
   phoneFrame?: boolean;
+  /** The app's own: the picture in the middle is the button, with a pen on its edge. */
+  badge?: boolean;
   buttonRef?: RefObject<unknown>;
   handleRef?: RefObject<ImagePickerHandle | null>;
   onActiveChange?(active: boolean): void;
@@ -294,31 +298,55 @@ export function ImagePicker({
   const shownError = error || outsideError;
   return (
     <View style={styles.picker}>
-      <View style={styles.now}>
-        {tile}
-        <View style={styles.acts}>
-          <Button
-            label={saving ? says.saving : hasImage ? says.change : says.choose}
-            kind="quiet"
-            small
-            busy={saving}
-            disabled={disabled}
-            onPress={() => void choose()}
-          />
-          {remove && hasImage && !saving && (
-            <Button
-              label={remove.label}
-              kind="quiet"
-              small
-              disabled={disabled}
-              onPress={remove.onRemove}
-            />
-          )}
-        </View>
-      </View>
-      <Txt kind="tiny" color={t.sheetQuiet}>
-        {limits}
-      </Txt>
+      {badge ? (
+        <Press
+          accessibilityLabel={hasImage ? says.change : says.choose}
+          accessibilityHint={limits}
+          accessibilityState={{ busy: saving, disabled }}
+          disabled={disabled || saving}
+          onPress={() => void choose()}
+          style={styles.badged}
+        >
+          <View style={saving ? styles.sending : null}>{tile}</View>
+          <View style={[styles.pen, { backgroundColor: t.card }]}>
+            {saving ? (
+              <ActivityIndicator size="small" color={t.link} />
+            ) : (
+              <Icon name="pen" size={18} color={t.link} />
+            )}
+          </View>
+        </Press>
+      ) : (
+        <>
+          <View style={styles.now}>
+            {tile}
+            <View style={styles.acts}>
+              <Button
+                label={
+                  saving ? says.saving : hasImage ? says.change : says.choose
+                }
+                kind="quiet"
+                small
+                busy={saving}
+                disabled={disabled}
+                onPress={() => void choose()}
+              />
+              {remove && hasImage && !saving && (
+                <Button
+                  label={remove.label}
+                  kind="quiet"
+                  small
+                  disabled={disabled}
+                  onPress={remove.onRemove}
+                />
+              )}
+            </View>
+          </View>
+          <Txt kind="tiny" color={t.sheetQuiet}>
+            {limits}
+          </Txt>
+        </>
+      )}
       <Problem>{shownError}</Problem>
       {again && (
         <Button
@@ -469,6 +497,19 @@ function Framed({
 
 const styles = StyleSheet.create({
   picker: { gap: 8, marginTop: 12 },
+  badged: { alignSelf: 'center', marginBottom: 12 },
+  sending: { opacity: 0.5 },
+  pen: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 0 0 0.5px #0000001f, 0 2px 8px #00000022',
+  },
   now: {
     flexDirection: 'row',
     flexWrap: 'wrap',

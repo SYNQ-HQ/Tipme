@@ -130,6 +130,8 @@ const config: ExpoConfig = {
         backgroundColor: '#7a32f9',
       },
     ],
+    // The iPhone's own, in place of the one above.
+    './plugins/launch-screen.js',
     [
       'expo-image-picker',
       {

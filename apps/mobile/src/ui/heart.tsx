@@ -1,5 +1,7 @@
 import { Image } from 'expo-image';
+import type { ComponentProps } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import type { HeartMood } from '@/components/dashboard-redesign/heart';
 
@@ -33,9 +35,12 @@ const EYES = [249, 389] as const;
 export function Heart({
   mood,
   size = 120,
+  look,
 }: {
   mood: HeartMood;
   size?: number;
+  /** Moves the eyes (ui/live-heart.ios.tsx). */
+  look?: ComponentProps<typeof Animated.View>['style'];
 }) {
   const face = MOODS[mood];
   const u = size / 640;
@@ -49,20 +54,22 @@ export function Heart({
         source={require('../../assets/heart/blank.webp')}
         style={StyleSheet.absoluteFill}
       />
-      {EYES.map((x) => (
-        <Image
-          key={x}
-          source={require('../../assets/heart/eye.webp')}
-          contentFit="contain"
-          style={{
-            position: 'absolute',
-            left: (x - 29.5 + face.eyes[0]) * u,
-            top: (237 + face.eyes[1]) * u,
-            width: 59 * u,
-            height: 70 * u,
-          }}
-        />
-      ))}
+      <Animated.View style={[StyleSheet.absoluteFill, look]}>
+        {EYES.map((x) => (
+          <Image
+            key={x}
+            source={require('../../assets/heart/eye.webp')}
+            contentFit="contain"
+            style={{
+              position: 'absolute',
+              left: (x - 29.5 + face.eyes[0]) * u,
+              top: (237 + face.eyes[1]) * u,
+              width: 59 * u,
+              height: 70 * u,
+            }}
+          />
+        ))}
+      </Animated.View>
       <Svg viewBox="0 0 640 640" style={StyleSheet.absoluteFill}>
         <Path
           d={face.mouth}

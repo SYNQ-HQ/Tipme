@@ -1,1 +1,1 @@
-export { default } from '../app/recover';
+export { Recover as default } from '~/account/recover';

@@ -12,7 +12,7 @@ type Options = Exclude<
 >;
 
 /** iOS 26 and later draws its bars in glass itself. */
-const GLASS = Number.parseInt(String(Platform.Version), 10) >= 26;
+export const GLASS = Number.parseInt(String(Platform.Version), 10) >= 26;
 
 /**
  * The phone's own bar, with its back gesture: a large name that shrinks as the page scrolls, and glass

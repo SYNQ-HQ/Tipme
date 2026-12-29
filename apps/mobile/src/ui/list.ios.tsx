@@ -81,6 +81,7 @@ export function Section({
   onHeading,
   foot,
   bad = false,
+  good = false,
   children,
   inset,
   bare = false,
@@ -94,6 +95,8 @@ export function Section({
   foot?: ReactNode;
   /** The sentence says what went wrong. */
   bad?: boolean;
+  /** The sentence says something is right. */
+  good?: boolean;
   children?: ReactNode;
   inset?: Inset;
   /** No ground of its own: a chart, a card. */
@@ -151,8 +154,10 @@ export function Section({
       {foot ? (
         <Txt
           kind="tiny"
-          color={bad ? t.bad : t.cardQuiet}
-          accessibilityLiveRegion={bad ? 'assertive' : undefined}
+          color={bad ? t.bad : good ? t.good : t.cardQuiet}
+          accessibilityLiveRegion={
+            bad ? 'assertive' : good ? 'polite' : undefined
+          }
           style={styles.foot}
         >
           {words(foot)}
@@ -177,6 +182,7 @@ export function ListRow({
   chev,
   ink,
   center = false,
+  roomy = false,
   label,
   selected,
   role,
@@ -204,6 +210,8 @@ export function ListRow({
   /** The words in another colour: something to do (`link`), or something that can't be undone (`bad`). */
   ink?: 'link' | 'bad' | 'quiet';
   center?: boolean;
+  /** One of two ways on: taller, its words heavier. */
+  roomy?: boolean;
   /** The whole row in words, for a screen reader. */
   label?: string;
   selected?: boolean;
@@ -233,7 +241,7 @@ export function ListRow({
       </Txt>
     );
   const inside = (
-    <View style={styles.row}>
+    <View style={[styles.row, roomy ? styles.roomy : null]}>
       {icon && (
         <View style={styles.icon}>
           <Icon name={icon} color={t.link} size={22} />
@@ -241,7 +249,7 @@ export function ListRow({
       )}
       {before}
       <View style={styles.words}>
-        <Txt color={color} center={center}>
+        <Txt color={color} center={center} weight={roomy ? 600 : undefined}>
           {words(title)}
         </Txt>
         {small ? (
@@ -527,6 +535,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
   },
+  roomy: { minHeight: 84 },
   icon: { width: 32, alignItems: 'center' },
   words: { flex: 1, minWidth: 0, gap: 1 },
   value: { flexShrink: 1, maxWidth: '60%', textAlign: 'right' },

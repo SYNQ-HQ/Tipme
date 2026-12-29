@@ -27,3 +27,9 @@ test('an invitation in the address is there until it is used', () => {
   target.history.replaceState(null, '', '/');
   expect(target.location.hash).toBe('');
 });
+test('a page that notes a step in the browser’s history can', () => {
+  const target = {} as Window;
+  installAddress(target as never, 'https://web.test', () => {});
+  target.history.pushState({ ...target.history.state, chosen: true }, '');
+  expect(target.history.state).toBeNull();
+});

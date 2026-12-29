@@ -4,6 +4,7 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect, useMemo, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { opening } from '~/account/opening';
 import { PreviewPassword } from '~/account/preview-password';
 import { Release } from '~/shell/release';
 import { useLetters } from '~/ui/fonts';
@@ -48,6 +49,13 @@ export default function Root() {
                 contentStyle: { backgroundColor: t.ground },
               }}
             >
+              {/* The launch screen turns into it; after that it comes as any page out here does. */}
+              <Stack.Screen
+                name="start"
+                options={() => ({
+                  animation: opening.first ? 'none' : 'fade',
+                })}
+              />
               {/* Signed in, there is no way back to signing in but signing out. */}
               <Stack.Screen
                 name="dashboard"

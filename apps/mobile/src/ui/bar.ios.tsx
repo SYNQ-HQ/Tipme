@@ -4,6 +4,8 @@ import { createContext, useContext, type ReactNode } from 'react';
 
 /** Inside a sheet made of pages (shell/bars.ios.tsx): how its first page is closed. */
 export const Rises = createContext(false);
+/** Inside a flow (shell/flow.ios.tsx): its steps have their bars from it. */
+export const InFlow = createContext(false);
 
 /**
  * What the phone's own bar says on this page: its name, large until the page scrolls unless `small`, and one

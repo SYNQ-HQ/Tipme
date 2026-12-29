@@ -1,18 +1,27 @@
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useState, type ReactNode, type Ref } from 'react';
+import {
+  useCallback,
+  useContext,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import {
   RefreshControl,
   StyleSheet,
   View,
   type ScrollView,
 } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import {
+  KeyboardAwareScrollView,
+  KeyboardStickyView,
+} from 'react-native-keyboard-controller';
 import {
   useSafeAreaInsets,
   type EdgeInsets,
 } from 'react-native-safe-area-context';
 import { useOnline } from '@/components/use-online';
-import { Bar } from './bar';
+import { Bar, InFlow } from './bar';
 import { Icon } from './icon';
 import { useTheme } from './theme';
 import { Toasts } from './toast';
@@ -46,6 +55,7 @@ export function Screen({
   root = false,
   small = false,
   held = false,
+  middle = false,
 }: {
   title?: string;
   /** A line under the name. */
@@ -66,6 +76,8 @@ export function Screen({
   small?: boolean;
   /** Something is on its way that this page must stay for. */
   held?: boolean;
+  /** What is on it stands in the middle: one picture and what it says. */
+  middle?: boolean;
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -77,13 +89,17 @@ export function Screen({
     );
   }, [reads]);
   const alone = root === 'alone';
+  // A step of a flow has its bar from the flow (shell/flow.ios.tsx).
+  const inFlow = useContext(InFlow);
   return (
     <View
       testID="page"
       style={[styles.fill, sides(insets), { backgroundColor: t.ground }]}
     >
       <StatusBar style="auto" />
-      {!alone && <Bar title={title} end={end} small={small} held={held} />}
+      {!alone && !inFlow && (
+        <Bar title={title} end={end} small={small} held={held} />
+      )}
       <KeyboardAwareScrollView
         ref={scrollRef as never}
         testID={testID}
@@ -98,7 +114,7 @@ export function Screen({
             <RefreshControl refreshing={pulling} onRefresh={pull} />
           ) : undefined
         }
-        contentContainerStyle={styles.page}
+        contentContainerStyle={[styles.page, middle ? styles.middle : null]}
       >
         {top}
         {alone && title && (
@@ -115,7 +131,9 @@ export function Screen({
         {children}
       </KeyboardAwareScrollView>
       {foot && (
-        <View
+        // It rides up with the keyboard, and stands 10 above either.
+        <KeyboardStickyView
+          offset={{ opened: insets.bottom }}
           style={[
             styles.foot,
             {
@@ -125,7 +143,7 @@ export function Screen({
           ]}
         >
           {foot}
-        </View>
+        </KeyboardStickyView>
       )}
       <Toasts />
     </View>
@@ -159,6 +177,7 @@ const styles = StyleSheet.create({
     gap: 10,
     flexGrow: 1,
   },
+  middle: { justifyContent: 'center', paddingBottom: 60 },
   lead: { marginHorizontal: 4, marginBottom: 6 },
   offline: {
     flexDirection: 'row',

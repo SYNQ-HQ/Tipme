@@ -8,7 +8,8 @@ import {
   PreviewPassword,
   tryPreviewPassword,
 } from '~/account/preview-password';
-import { open, wordsOn, ROUTES } from './open';
+import { ROUTES } from './open';
+import { press, server, SIGNED_OUT } from './signed-out';
 
 // The phone's web view (the robot check) has no native half here.
 
@@ -29,38 +30,6 @@ const plain = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = plain;
 });
-type Said = { status?: number; body?: unknown };
-/** TipMe's server, as far as a test needs it: the last matching end of an address answers. */
-function server(says: Record<string, Said | (() => Said)>) {
-  const asked: { to: string; init: RequestInit | undefined }[] = [];
-  globalThis.fetch = (async (input: string, init?: RequestInit) => {
-    const to = `${init?.method ?? 'GET'} ${input.replace(/^https:\/\/\w+\.test/, '')}`;
-    asked.push({ to, init });
-    const found = says[to];
-    const {
-      status = 404,
-      body = { error: { code: 'NOT_FOUND', message: 'x' } },
-    } = typeof found === 'function' ? found() : (found ?? {});
-    return new Response(JSON.stringify(body), {
-      status,
-      headers: { 'content-type': 'application/json' },
-    });
-  }) as typeof fetch;
-  return asked;
-}
-const SIGNED_OUT = {
-  status: 401,
-  body: { error: { code: 'UNAUTHENTICATED', message: 'x' } },
-};
-const press = async (name: string | RegExp) =>
-  fireEvent.press(await screen.findByRole('button', { name }));
-const type = async (label: string, text: string) =>
-  fireEvent.changeText(await screen.findByLabelText(label), text);
-const bodies = (asked: ReturnType<typeof server>, to: string) =>
-  asked
-    .filter((one) => one.to === to)
-    .map((one) => JSON.parse(one.init?.body as string) as unknown);
-
 test('the first screen offers a page and signing in, and keeps where someone was going', async () => {
   server({ 'GET /v1/me/profile': SIGNED_OUT });
   await renderRouter(ROUTES, { initialUrl: '/start?next=/dashboard/qr' });
@@ -69,68 +38,6 @@ test('the first screen offers a page and signing in, and keeps where someone was
   await press('Sign in');
   await waitFor(() => expect(screen).toHavePathname('/sign-in'));
   expect(screen).toHaveSearchParams({ next: '/dashboard/qr' });
-});
-
-test('a code is asked for once, a wrong one is said and can be typed again, and only the server signs in', async () => {
-  let right = false;
-  const verify = 'POST /v1/auth/verify';
-  const asked = server({
-    'GET /v1/me/profile': SIGNED_OUT,
-    'POST /v1/auth/code': { status: 200, body: { data: { sent: true } } },
-    [verify]: () =>
-      right
-        ? {
-            status: 200,
-            body: {
-              data: {
-                userId: 'u',
-                isNew: false,
-                hasProfile: true,
-                managesBusiness: false,
-              },
-            },
-          }
-        : {
-            status: 400,
-            body: { error: { code: 'CODE_INVALID', message: 'x' } },
-          },
-  });
-  await renderRouter(ROUTES, { initialUrl: '/sign-in' });
-  await type('Email', 'adaeze@example.com');
-  await press('Send my code');
-  await type('6-digit code', '123 456');
-  expect(wordsOn(screen)).toContain('Check your email');
-  // The whole address is not on the screen: someone may be looking.
-  expect(wordsOn(screen)).not.toContain('adaeze@example.com');
-  await press('Continue');
-  await waitFor(() => expect(bodies(asked, verify)).toHaveLength(1));
-  expect(bodies(asked, verify)[0]).toMatchObject({
-    email: 'adaeze@example.com',
-    code: '123456',
-  });
-  await waitFor(() =>
-    expect(wordsOn(screen)).toMatch(/isn’t right|not right|didn’t work/),
-  );
-  expect(wordsOn(screen)).not.toContain('Welcome back');
-  right = true;
-  await type('6-digit code', '654321');
-  await press('Continue');
-  await waitFor(() => expect(screen).not.toHavePathname('/sign-in'));
-  expect(bodies(asked, verify)).toHaveLength(2);
-});
-
-test('someone who can’t get into their email can ask for a code at their recovery email', async () => {
-  server({ 'GET /v1/me/profile': SIGNED_OUT });
-  await renderRouter(ROUTES, { initialUrl: '/recover' });
-  await screen.findByLabelText('Your sign-in email');
-  expect(wordsOn(screen)).toContain('Can’t get into your email?');
-  expect(wordsOn(screen)).toContain('I have a code from support');
-});
-
-test('the welcome opens with the name already there', async () => {
-  await open('/dashboard/welcome');
-  await screen.findByText('Who are people tipping?');
-  expect(screen.getByLabelText('Name')).toHaveProp('value', 'Adaeze Okon');
 });
 
 describe('a test copy’s password', () => {

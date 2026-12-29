@@ -80,7 +80,12 @@ export function installAddress(
       writable: true,
     });
   put('location', location);
-  put('history', { replaceState: () => void (location.hash = '') });
+  // Sign up remembers its choice here for a browser's own Back. The phone has its own way back.
+  put('history', {
+    state: null,
+    pushState: () => undefined,
+    replaceState: () => void (location.hash = ''),
+  });
 }
 
 /** The phone's clipboard under the name the shared logic uses for a browser's. */

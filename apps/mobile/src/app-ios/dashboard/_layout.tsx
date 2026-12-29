@@ -33,6 +33,7 @@ function Screens() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="(account)" options={RISES} />
         <Stack.Screen name="withdraw" options={RISES} />
+        <Stack.Screen name="welcome" options={ALONE} />
       </Stack>
     </>
   );
@@ -40,3 +41,5 @@ function Screens() {
   return profile ? <Arrivals>{stack}</Arrivals> : stack;
 }
 const RISES = { presentation: 'modal', headerShown: false } as const;
+/** Its pages have their own bars, and it is left by its own buttons. */
+const ALONE = { headerShown: false, gestureEnabled: false } as const;
