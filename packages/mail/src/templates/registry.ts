@@ -5,11 +5,14 @@ import {
   newSignInNotice,
   recoveryCancelledNotice,
   recoveryCompletedNotice,
+  recoveryEmailSetNotice,
   recoveryStartedNotice,
   welcome,
 } from './types/account-notices.js';
 import {
+  accountCloseCode,
   businessOwnerInviteCode,
+  emailChangeApprovalCode,
   emailChangeCode,
   payoutDestinationCode,
   recoveryChangeCode,
@@ -96,6 +99,7 @@ import {
   businessTipsPausing,
   businessTipsResumed,
 } from './types/business-pro-notices.js';
+import { tipInviteReady } from './types/tip-invite.js';
 import { tipReceived } from './types/tip-received.js';
 import { collectReminder } from './types/collect-reminder.js';
 import { collectPagePaused } from './types/collect-page-paused.js';
@@ -182,7 +186,9 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     providerTest,
     signInCode,
     emailChangeCode,
+    emailChangeApprovalCode,
     payoutDestinationCode,
+    accountCloseCode,
     businessOwnerInviteCode,
     payoutDestinationChanged,
     welcome,
@@ -192,6 +198,7 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     recoveryChangeCode,
     recoveryCode,
     recoveryNewEmailCode,
+    recoveryEmailSetNotice,
     recoveryStartedNotice,
     recoveryCancelledNotice,
     recoveryCompletedNotice,
@@ -231,6 +238,7 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     announcement,
     serviceNotice,
     memberUpdate,
+    tipInviteReady,
     startFinishPage,
     startGoOnline,
     startSharePage,

@@ -118,6 +118,27 @@ test('each place shows its code, and a new place joins the list', async () => {
   await screen.findByLabelText('QR code for Ikeja');
 });
 
+test('a business TipMe paused says why, and that its money waits', async () => {
+  await seenAs((detail) => ({
+    ...detail,
+    status: 'suspended',
+    suspendedReason: 'We’re checking its papers.',
+  }));
+  await open(AT);
+  await waitFor(() =>
+    expect(wordsOn(screen)).toContain(
+      'We’re checking its papers. Your pages don’t take tips, and withdrawals and bank changes wait for now.',
+    ),
+  );
+});
+
+test('the week’s naira says when it was last added up', async () => {
+  await open(`${AT}&part=week`);
+  await waitFor(() =>
+    expect(wordsOn(screen)).toMatch(/Amounts last updated .*once a day\./),
+  );
+});
+
 test('a manager gets no owner’s button, and never the money', async () => {
   await seenAs(manager);
   await open(`${AT}&part=places`);

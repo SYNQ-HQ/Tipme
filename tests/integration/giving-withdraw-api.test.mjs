@@ -127,7 +127,7 @@ async function organisation() {
 }
 
 /** Asks for a withdrawal code and reads it from the pretend inbox. */
-async function emailCode(org, session = ada) {
+async function emailCode(org, amountMinor, session = ada) {
   await q('DELETE FROM email_codes');
   const inbox = async () =>
     (await (await fetch(`${stack.api}/v1/dev/inbox`)).json()).data.filter(
@@ -136,6 +136,7 @@ async function emailCode(org, session = ada) {
   const seen = new Set((await inbox()).map((mail) => mail.body));
   const sent = await call('POST', `${base(org)}/withdrawals/code`, {
     cookie: session.cookie,
+    body: { amountMinor },
   });
   assert.equal(sent.status, 202, JSON.stringify(sent.body));
   for (let i = 0; i < 100; i++) {
@@ -198,7 +199,7 @@ test('a withdrawal needs a fresh code; a replay with the same key returns the sa
     (await withdraw(org, ada, { amountMinor: amount }, key)).status,
     400,
   );
-  const code = await emailCode(org);
+  const code = await emailCode(org, amount);
   const made = await withdraw(
     org,
     ada,
@@ -254,10 +255,35 @@ test('a withdrawal needs a fresh code; a replay with the same key returns the sa
   assert.doesNotMatch(JSON.stringify(list.body), /bachs/i);
 });
 
+test('a code withdraws only the amount its email names', async () => {
+  const org = await organisation();
+  const code = await emailCode(org, String(10_000n * NAIRA));
+  const mail = (
+    await (await fetch(`${stack.api}/v1/dev/inbox`)).json()
+  ).data.find((m) => m.body.includes(code));
+  assert.match(mail.body, /₦10,000/);
+  const more = await withdraw(org, ada, {
+    amountMinor: String(100_000n * NAIRA),
+    emailCode: code,
+  });
+  assert.equal(more.status, 400, JSON.stringify(more.body));
+  assert.equal(more.body.error.code, 'CODE_INVALID');
+  const without = await call('POST', `${base(org)}/withdrawals/code`, {
+    cookie: ada.cookie,
+    body: {},
+  });
+  assert.equal(without.status, 400);
+  const asked = await withdraw(org, ada, {
+    amountMinor: String(10_000n * NAIRA),
+    emailCode: code,
+  });
+  assert.ok(asked.status < 300, JSON.stringify(asked.body));
+});
+
 test('a code is spent once', async () => {
   const org = await organisation();
-  const code = await emailCode(org);
   const amount = String(10_000n * NAIRA);
+  const code = await emailCode(org, amount);
   assert.equal(
     (await withdraw(org, ada, { amountMinor: amount, emailCode: code })).status,
     201,
@@ -281,7 +307,7 @@ test('a code is spent once', async () => {
 
 test('it needs an Idempotency-Key', async () => {
   const org = await organisation();
-  const code = await emailCode(org);
+  const code = await emailCode(org, String(10_000n * NAIRA));
   const response = await call('POST', `${base(org)}/withdrawals`, {
     cookie: ada.cookie,
     body: { amountMinor: String(10_000n * NAIRA), emailCode: code },
@@ -300,7 +326,7 @@ test('the quote is the owner’s, and Finance sees the list but can’t withdraw
     for (const method of path === '/quote' ? ['GET'] : ['POST']) {
       const refused = await call(method, `${base(org)}${path}`, {
         cookie: finance.cookie,
-        ...(method === 'POST' ? { body: {} } : {}),
+        ...(method === 'POST' ? { body: { amountMinor: '100000' } } : {}),
       });
       assert.equal(refused.status, 403, path);
       assert.equal(refused.body.error.code, 'GIVING_WITHDRAW_NOT_ALLOWED');
@@ -346,7 +372,7 @@ test('a branch admin sees no organisation money, and a stranger reads an unknown
     (
       await call('POST', `${base(org)}/withdrawals/code`, {
         cookie: stranger.cookie,
-        body: {},
+        body: { amountMinor: '100000' },
       })
     ).status,
     404,
@@ -382,7 +408,7 @@ test('the owner allows an HQ admin, who then sees the quote and asks for a code'
   // Their code goes to their own address: none proven yet.
   const noEmail = await call('POST', `${base(org)}/withdrawals/code`, {
     cookie: hq.cookie,
-    body: {},
+    body: { amountMinor: '100000' },
   });
   assert.equal(noEmail.status, 409);
   assert.equal(noEmail.body.error.code, 'EMAIL_VERIFICATION_REQUIRED');
@@ -407,7 +433,7 @@ test('the owner allows an HQ admin, who then sees the quote and asks for a code'
 
 test('with the withdrawals switch off, 409 WITHDRAWALS_SWITCHED_OFF and the code is kept', async () => {
   const org = await organisation();
-  const code = await emailCode(org);
+  const code = await emailCode(org, String(10_000n * NAIRA));
   await q(`UPDATE withdrawals_switch SET paused = true`);
   try {
     const refused = await withdraw(org, ada, {

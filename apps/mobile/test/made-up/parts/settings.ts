@@ -220,7 +220,11 @@ export const settings: MadeUpPart = {
       'POST',
       /^\/v1\/me\/recovery-email$/,
       ({ body }) => {
-        now.recovery = { confirmed: true, hint: masked(String(body.email)) };
+        now.recovery = {
+          confirmed: true,
+          hint: masked(String(body.email)),
+          changesFrom: null,
+        };
         return { data: now.recovery };
       },
     ],
@@ -229,11 +233,16 @@ export const settings: MadeUpPart = {
       'POST',
       /^\/v1\/me\/recovery-email\/remove$/,
       () => {
-        now.recovery = { confirmed: false, hint: null };
+        now.recovery = { confirmed: false, hint: null, changesFrom: null };
         return DONE;
       },
     ],
-    ['POST', /^\/v1\/me\/email\/code$/, () => DONE],
+    [
+      'POST',
+      /^\/v1\/me\/email\/code$/,
+      () => ({ data: { sent: true, signInCode: true } }),
+    ],
+    ['POST', /^\/v1\/me\/account\/close-code$/, () => DONE],
     [
       'POST',
       /^\/v1\/me\/email\/confirm$/,

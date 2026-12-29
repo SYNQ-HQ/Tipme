@@ -9,6 +9,7 @@ import {
   REDIS_URL,
   WEB,
   browserHeaders,
+  closeAccount,
   openEventStream,
   opsSignIn,
   signIn,
@@ -581,14 +582,7 @@ test('an old handle of a suspended or deleted reset page, and an unknown one, ar
     suspended.profileId,
   ]);
   const deleted = await resetAndRenamed('api_reset_gone', 'api_reset_gone2');
-  assert.equal(
-    (
-      await call('DELETE', '/v1/me/account', deleted.cookie, {
-        confirm: 'DELETE',
-      })
-    ).status,
-    204,
-  );
+  assert.equal((await closeAccount(stack.api, deleted.cookie)).status, 204);
   for (const [old, current] of [
     ['api_reset_susp', 'api_reset_susp2'],
     ['api_reset_gone', 'api_reset_gone2'],

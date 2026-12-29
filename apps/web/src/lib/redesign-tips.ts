@@ -98,13 +98,16 @@ export interface TipStep {
   state: 'done' | 'next' | 'bad';
 }
 
-/** How far the money got. `reversed`: refunded through an app, or taken back by a bank. */
+/**
+ * How far the money got. `reversed`: refunded through an app, or taken back by a bank. None once it
+ * arrived: the sheet already says Paid and what was kept (owner, 28 Dec 2026).
+ */
 export function tipSteps(state: TipState, reversed: boolean): TipStep[] {
   const sent: TipStep = { label: 'Tip sent', small: '', state: 'done' };
-  const balance = (small: string, done = false): TipStep => ({
+  const balance = (small: string): TipStep => ({
     label: 'In your balance',
     small,
-    state: done ? 'done' : 'next',
+    state: 'next',
   });
   if (state === 'confirming')
     return [
@@ -113,11 +116,13 @@ export function tipSteps(state: TipState, reversed: boolean): TipStep[] {
       balance('Once it clears'),
     ];
   if (state === 'paid')
-    return [
-      sent,
-      { label: 'Checked', small: 'Payment confirmed', state: 'done' },
-      reversed ? balance('Taken back out') : balance('Ready to withdraw', true),
-    ];
+    return reversed
+      ? [
+          sent,
+          { label: 'Checked', small: 'Payment confirmed', state: 'done' },
+          balance('Taken back out'),
+        ]
+      : [];
   return [
     sent,
     state === 'failed'

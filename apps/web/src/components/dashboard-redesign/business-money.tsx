@@ -2,7 +2,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import type { BusinessDetail } from '@tipme/contracts';
 import { WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
-import { withdrawalMinimumMinor } from '@tipme/domain';
 import {
   useBusinessMoney,
   type BusinessMoneyModel,
@@ -11,6 +10,7 @@ import { GetPaidCard } from '@/components/account/get-paid-card';
 import { useAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { useOnline } from '@/components/use-online';
 
+import { businessAmountProblem } from '@/lib/business/money-state';
 import { formatNaira } from '@/lib/demo-amount';
 import { groupDigits, wrongPinWords } from '@/lib/redesign-withdraw';
 import { bankLabel } from '@/lib/withdrawal-bank';
@@ -25,7 +25,7 @@ import { DigitsField, PinPanel } from './withdraw-pin';
  * request is useBusinessMoney()'s, which today's Business calls too.
  */
 export function BusinessMoney({ business }: { business: BusinessDetail }) {
-  const money = useBusinessMoney(business.id);
+  const money = useBusinessMoney(business.id, business.suspendedReason);
   const online = useOnline();
   const [withdrawing, setWithdrawing] = useState(false);
   const { loaded, state, load, payoutSteps } = money;
@@ -268,11 +268,7 @@ function WithdrawSheet({
 
   const problem =
     error ||
-    (chosen === null || summary
-      ? ''
-      : chosen > state.withdrawableMinor
-        ? 'That’s more than you have ready.'
-        : `The smallest withdrawal is ${formatNaira(withdrawalMinimumMinor())}, or everything you have.`);
+    (chosen === null || summary ? '' : businessAmountProblem(quote, chosen));
   const needsPin = pin.state?.required ?? false;
   const submit = async (event: FormEvent) => {
     event.preventDefault();

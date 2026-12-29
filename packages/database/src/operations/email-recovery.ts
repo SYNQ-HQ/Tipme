@@ -29,6 +29,11 @@ import { RECOVERY_HOLD_MS } from './email.js';
 import { guarded } from './errors.js';
 import { newId } from './ids.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
+import { emailChangeHeldUntil } from './payout-destinations.js';
+import {
+  lockDeveloperAccess,
+  switchOffLiveDeveloperAccess,
+} from './recovery-developer.js';
 import {
   dropOpsAccess,
   isActiveStaff,
@@ -38,6 +43,19 @@ import {
 
 /** How long after the old account is identified the new address may still be proven. */
 const PROPOSAL_VALID_MS = 30 * 60_000;
+
+/**
+ * For 72 hours after the sign-in email changes, the recovery email stays as it was (the hold bank
+ * changes have, for the same reason): someone who has just lost the account keeps their way back.
+ */
+export type RecoveryEmailHeld = { status: 'held'; until: Date };
+const heldNow = (
+  me: { changedAt: Date | null },
+  now: Date,
+): RecoveryEmailHeld | null => {
+  const until = emailChangeHeldUntil(me.changedAt, now);
+  return until ? { status: 'held', until } : null;
+};
 
 /** Someone else signs in with this address, or already recovers with it. */
 async function addressInUse(tx: Tx, email: string, userId: string) {
@@ -68,16 +86,22 @@ export function requestRecoveryEmailCode(
   db: Database,
   sealing: MailSealing,
   input: { userId: string; recoveryEmail: string; secret: string; now?: Date },
-): Promise<IssuedEmailCode | { status: 'same_as_sign_in' | 'bad_address' }> {
+): Promise<
+  | IssuedEmailCode
+  | RecoveryEmailHeld
+  | { status: 'same_as_sign_in' | 'bad_address' }
+> {
   const email = normaliseEmail(input.recoveryEmail);
   if (!email) return Promise.resolve({ status: 'bad_address' });
   const now = input.now ?? new Date();
   return guarded(() =>
     db.transaction(async (tx) => {
       const [me] = await tx
-        .select({ email: users.email })
+        .select({ email: users.email, changedAt: users.emailChangedAt })
         .from(users)
         .where(eq(users.id, input.userId));
+      const held = me && heldNow(me, now);
+      if (held) return held;
       if (me?.email?.toLowerCase() === email)
         return { status: 'same_as_sign_in' as const };
       return issueEmailCode(tx, sealing, {
@@ -92,20 +116,26 @@ export function requestRecoveryEmailCode(
   );
 }
 
-/** A code to the sign-in email, needed to change or remove a confirmed recovery email. */
+/** A code to the sign-in email, needed to add, change or remove a recovery email. */
 export function requestRecoveryChangeCode(
   db: Database,
   sealing: MailSealing,
   input: { userId: string; secret: string; now?: Date },
-): Promise<IssuedEmailCode | { status: 'no_email' }> {
+): Promise<IssuedEmailCode | RecoveryEmailHeld | { status: 'no_email' }> {
   const now = input.now ?? new Date();
   return guarded(() =>
     db.transaction(async (tx) => {
       const [me] = await tx
-        .select({ email: users.email })
+        .select({
+          email: users.email,
+          changedAt: users.emailChangedAt,
+          confirmed: users.recoveryEmailVerifiedAt,
+        })
         .from(users)
         .where(eq(users.id, input.userId));
       if (!me?.email) return { status: 'no_email' as const };
+      const held = heldNow(me, now);
+      if (held) return held;
       return issueEmailCode(tx, sealing, {
         email: me.email.toLowerCase(),
         purpose: 'recovery_email',
@@ -113,17 +143,19 @@ export function requestRecoveryChangeCode(
         secret: input.secret,
         userId: input.userId,
         now,
+        ...(me.confirmed ? {} : { mailData: { adding: true } }),
       });
     }),
   );
 }
 
 /**
- * Confirms a recovery email by the code sent to it. Replacing a confirmed one also needs a code
- * to the sign-in email, so a stolen session can't quietly take over the way back in.
+ * Confirms a recovery email, the first or a new one, by the code sent to it and one sent to the
+ * sign-in email, which is then told.
  */
 export function confirmRecoveryEmail(
   db: Database,
+  sealing: MailSealing,
   input: {
     userId: string;
     recoveryEmail: string;
@@ -137,6 +169,7 @@ export function confirmRecoveryEmail(
   | 'invalid'
   | 'expired'
   | EmailCodeLocked
+  | RecoveryEmailHeld
   | 'needs_sign_in_code'
   | 'taken'
   | 'same_as_sign_in'
@@ -150,18 +183,21 @@ export function confirmRecoveryEmail(
         .select({
           email: users.email,
           confirmed: users.recoveryEmailVerifiedAt,
+          changedAt: users.emailChangedAt,
         })
         .from(users)
         .where(eq(users.id, input.userId))
         .for('update');
       if (!me) return 'invalid';
+      const held = heldNow(me, now);
+      if (held) return held;
       if (me.email?.toLowerCase() === email) return 'same_as_sign_in';
+      if (!input.signInCode || !me.email) return 'needs_sign_in_code';
       // Neither code is spent until both are right, so a typo in one doesn't kill the other.
-      const checks = [{ email, code: input.code }];
-      if (me.confirmed) {
-        if (!input.signInCode || !me.email) return 'needs_sign_in_code';
-        checks.push({ email: me.email.toLowerCase(), code: input.signInCode });
-      }
+      const checks = [
+        { email, code: input.code },
+        { email: me.email.toLowerCase(), code: input.signInCode },
+      ];
       for (const check of checks) {
         const result = await checkEmailCode(tx, {
           ...check,
@@ -185,6 +221,17 @@ export function confirmRecoveryEmail(
         .update(users)
         .set({ recoveryEmail: email, recoveryEmailVerifiedAt: now })
         .where(eq(users.id, input.userId));
+      await enqueueMail(tx, sealing, {
+        type: 'recovery_email_set_notice',
+        to: me.email,
+        userId: input.userId,
+        data: {
+          how: me.confirmed ? 'changed' : 'added',
+          recoveryEmailHint: maskEmail(email),
+        },
+        dedupeKey: `recovery_email_set_notice.${input.userId}.${newId()}`,
+        now,
+      });
       return 'confirmed';
     }),
   );
@@ -193,16 +240,20 @@ export function confirmRecoveryEmail(
 export function removeRecoveryEmail(
   db: Database,
   input: { userId: string; signInCode: string; secret: string; now?: Date },
-): Promise<'removed' | 'invalid' | 'expired' | EmailCodeLocked> {
+): Promise<
+  'removed' | 'invalid' | 'expired' | EmailCodeLocked | RecoveryEmailHeld
+> {
   const now = input.now ?? new Date();
   return guarded(() =>
     db.transaction(async (tx) => {
       const [me] = await tx
-        .select({ email: users.email })
+        .select({ email: users.email, changedAt: users.emailChangedAt })
         .from(users)
         .where(eq(users.id, input.userId))
         .for('update');
       if (!me?.email) return 'invalid';
+      const held = heldNow(me, now);
+      if (held) return held;
       const owner = await checkEmailCode(tx, {
         email: me.email.toLowerCase(),
         purpose: 'recovery_email',
@@ -267,7 +318,7 @@ async function openProposal(
     now: Date;
   },
 ) {
-  // Only the latest proposal for an account stands.
+  // Only the latest proposal for an account stands. One that staff started is only theirs to replace.
   await tx
     .update(emailRecoveries)
     .set({ cancelledAt: input.now })
@@ -276,6 +327,9 @@ async function openProposal(
         eq(emailRecoveries.userId, input.userId),
         isNull(emailRecoveries.confirmedAt),
         isNull(emailRecoveries.cancelledAt),
+        ...(input.startedBy === 'self'
+          ? [eq(emailRecoveries.startedBy, 'self')]
+          : []),
       ),
     );
   await tx.insert(emailRecoveries).values({
@@ -391,7 +445,10 @@ export function confirmRecoveredEmail(
       // Invited after the code went out: same answer as start gives staff.
       if (await isActiveStaff(tx, owner.id)) return invalid;
       const [proposal] = await tx
-        .select({ id: emailRecoveries.id })
+        .select({
+          id: emailRecoveries.id,
+          startedBy: emailRecoveries.startedBy,
+        })
         .from(emailRecoveries)
         .where(
           and(
@@ -431,7 +488,11 @@ export function confirmRecoveredEmail(
         type: 'recovery_started_notice',
         to: email,
         userId: owner.id,
-        data: { newEmailHint: maskEmail(newEmail) },
+        data: {
+          newEmailHint: maskEmail(newEmail),
+          // Not theirs to cancel in Settings: the email says who to write to.
+          ...(proposal.startedBy === 'staff' ? { byStaff: true } : {}),
+        },
         dedupeKey: `recovery_started_notice.${proposal.id}`,
         now,
       });
@@ -554,6 +615,7 @@ export function completeDueRecoveries(
           )
           .for('update');
         if (!row) return null;
+        await lockDeveloperAccess(tx, row.userId);
         if (await addressInUse(tx, row.newEmail, row.userId)) {
           await tx
             .update(emailRecoveries)
@@ -601,7 +663,9 @@ export function completeDueRecoveries(
             email: row.newEmail,
             emailVerifiedAt: now,
             emailChangedAt: emailChangedAtFor(row.newEmail, now),
-            ...(me?.recovery?.toLowerCase() === row.newEmail
+            // After staff checked who they are, nothing set before that is a way back in.
+            ...(row.startedBy === 'staff' ||
+            me?.recovery?.toLowerCase() === row.newEmail
               ? { recoveryEmail: null, recoveryEmailVerifiedAt: null }
               : {}),
           })
@@ -617,6 +681,17 @@ export function completeDueRecoveries(
           .update(emailRecoveries)
           .set({ completedAt: now })
           .where(eq(emailRecoveries.id, id));
+        if (row.startedBy === 'staff')
+          await tx
+            .update(emailRecoveries)
+            .set({ cancelledAt: now })
+            .where(
+              and(
+                eq(emailRecoveries.userId, row.userId),
+                isNull(emailRecoveries.completedAt),
+                isNull(emailRecoveries.cancelledAt),
+              ),
+            );
         await tx
           .update(sessions)
           .set({ revokedAt: now })
@@ -625,12 +700,19 @@ export function completeDueRecoveries(
           );
         // Not staff (checked above), but a removed person's leftovers must not survive the move.
         await dropOpsAccess(tx, row.userId, now);
+        const off = await switchOffLiveDeveloperAccess(
+          tx,
+          sealing,
+          row.userId,
+          now,
+        );
         const data = { newEmailHint: maskEmail(row.newEmail) };
         await enqueueMail(tx, sealing, {
           type: 'recovery_completed_notice',
           to: row.newEmail,
           userId: row.userId,
-          data,
+          // The old address may be in someone else's hands: only the new one hears about these.
+          data: off ? { ...data, switchedOff: off } : data,
           dedupeKey: `recovery_completed_notice.new.${id}`,
           now,
         });
@@ -654,7 +736,10 @@ export function completeDueRecoveries(
   });
 }
 
-/** The owner stops every recovery of their account, from any signed-in session. */
+/**
+ * The owner stops the recoveries they could have started, from any signed-in session. One that staff
+ * started, after checking who the person is, is staff's to stop.
+ */
 export function cancelEmailRecoveries(
   db: Database,
   userId: string,
@@ -666,6 +751,7 @@ export function cancelEmailRecoveries(
       .where(
         and(
           eq(emailRecoveries.userId, userId),
+          eq(emailRecoveries.startedBy, 'self'),
           isNull(emailRecoveries.cancelledAt),
           isNull(emailRecoveries.completedAt),
         ),
@@ -675,11 +761,18 @@ export function cancelEmailRecoveries(
   });
 }
 
-/** Proven recoveries waiting out their hold, for the "cancel" banner. */
+/** Proven recoveries waiting out their hold, for the banner: `self` ones can be cancelled there. */
 export function pendingEmailRecoveries(
   db: Database,
   userId: string,
-): Promise<{ id: string; newEmailHint: string; effectiveAt: string }[]> {
+): Promise<
+  {
+    id: string;
+    newEmailHint: string;
+    effectiveAt: string;
+    startedBy: 'self' | 'staff';
+  }[]
+> {
   return guarded(async () =>
     (
       await db
@@ -697,6 +790,7 @@ export function pendingEmailRecoveries(
       id: row.id,
       newEmailHint: maskEmail(row.newEmail),
       effectiveAt: row.effectiveAt!.toISOString(),
+      startedBy: row.startedBy === 'staff' ? 'staff' : 'self',
     })),
   );
 }
@@ -712,17 +806,22 @@ export async function needsRecoveryEmail(
   return !me?.confirmed;
 }
 
-/** The confirmed recovery email, or null. */
-export async function recoveryEmailOf(
+/** The confirmed recovery email, or null, and until when it can't be added, changed or removed. */
+export async function recoveryEmailState(
   db: Database,
   userId: string,
-): Promise<string | null> {
+  now = new Date(),
+): Promise<{ email: string | null; heldUntil: Date | null }> {
   const [me] = await db
     .select({
       email: users.recoveryEmail,
       confirmed: users.recoveryEmailVerifiedAt,
+      changedAt: users.emailChangedAt,
     })
     .from(users)
     .where(eq(users.id, userId));
-  return me?.confirmed ? me.email : null;
+  return {
+    email: me?.confirmed ? me.email : null,
+    heldUntil: emailChangeHeldUntil(me?.changedAt ?? null, now),
+  };
 }

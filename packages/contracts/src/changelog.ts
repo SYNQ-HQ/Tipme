@@ -41,6 +41,9 @@ const HEADING = /^#{1,6}(\s|$)/;
 const FOR_USERS_HEADING = /^#{1,6}\s*for users\s*$/i;
 const FOR_DEVELOPERS_HEADING = /^#{1,6}\s*for developers\s*$/i;
 
+/** A section that only says there is nothing to say counts as empty. */
+const NOTHING = /^[_*]*(none|nothing|n\/a)[_*.]*$/i;
+
 const codePoints = (text: string) => Array.from(text).length;
 
 function withoutComments(body: string): string {
@@ -101,7 +104,8 @@ function section(body: string | null | undefined, heading: RegExp): string {
     if (HEADING.test(line.trim())) break;
     found.push(line);
   }
-  return collapse(found.join(' '));
+  const text = collapse(found.join(' '));
+  return NOTHING.test(text) ? '' : text;
 }
 
 /**

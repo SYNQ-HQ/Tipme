@@ -5,6 +5,12 @@ import {
   type StudioAccentId,
   type StudioStyleId,
 } from './studio-styles.js';
+import {
+  tipPaymentRequestSchema,
+  type TipPaymentOpened,
+  type TipPaymentRequest,
+  type TipPaymentView,
+} from './checkout.js';
 import type { ProPurchase } from './pro.js';
 import { GIVING_SETTLEMENT_REPORT_KINDS } from './giving-settlement-copy.js';
 import { cleanThanksLine } from './thanks.js';
@@ -454,6 +460,7 @@ export interface OpsGivingOrganisationDetail {
     | 'not_verified'
     | 'collect_off'
     | 'route_unavailable'
+    | 'owner_closed'
     | 'account_not_ready'
     | null;
   id: string;
@@ -651,6 +658,8 @@ export interface PublicGivingPage {
      * gifts. An older API never sends it.
      */
     paymentsHeld?: true;
+    /** Its gifts are paid on TipMe's own page (`own_checkout_gifts`), so the form says so. */
+    ownPage?: true;
     look: { style: StudioStyleId; accent: StudioAccentId | null };
   };
   branch: { slug: string; name: string; city: string } | null;
@@ -1107,4 +1116,34 @@ export interface GiftStarted {
   giftId: string;
   receiptToken: string;
   checkoutUrl: string;
+}
+
+// ---- Paying a gift on TipMe's own page (owner, 28 Dec 2026), /give/pay/<gift> ----
+
+/** `POST /v1/gifts/:giftId/payment`: what is asked and answered is as for a tip's payment. */
+export const giftPaymentRequestSchema = tipPaymentRequestSchema;
+export type GiftPaymentRequest = TipPaymentRequest;
+export type GiftPaymentOpened = TipPaymentOpened;
+
+/**
+ * `GET /v1/gifts/:giftId/payment`: what the page shows before it opens anything, read with the gift's
+ * receipt token. No secret, and nothing about the giver, their email included.
+ */
+export interface GiftPaymentView {
+  status: GiftReceiptStatus;
+  organisation: GiftReceipt['organisation'];
+  /** The branch's name, when the gift was made at one. */
+  branch: string | null;
+  /** The category's name, as it is now. */
+  category: string;
+  currency: string;
+  /** The gift, which is all the giver pays. */
+  amountMinor: string;
+  /** The ways to pay this amount, in order. */
+  methods: TipPaymentView['methods'];
+  /** The API's clock, so the page's time left is right on a phone whose clock is not. */
+  now: string;
+  payment: TipPaymentView['payment'];
+  /** As a tip's: the partner's browser script, or null for the partner's own page. */
+  scriptUrl: string | null;
 }

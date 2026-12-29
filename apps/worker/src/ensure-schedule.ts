@@ -22,13 +22,12 @@ interface Scheduler {
  *
  * No `count` on purpose: BullMQ applies a count to the queue's WHOLE completed or failed set, and
  * the outbox relay's jobs share this queue and must stay 7 days (their job ID is the dedupe key).
- * `true` removes only the run that finished. A failed run is kept 7 days, the relay's own age, so
- * trimming by age never removes a relay job sooner than it would go anyway. The cost: no cap on
- * failed runs, so a week of every schedule failing could keep about 100k (watch tipme.jobs.failed).
+ * `true` removes only the run that finished, failed ones too: a week of every schedule failing would
+ * otherwise keep about 100k. The log keeps what they said (`job.failed`), and so does error tracking.
  */
 export const SCHEDULED_RUN_RETENTION = {
   removeOnComplete: true,
-  removeOnFail: { age: 7 * 24 * 3600 },
+  removeOnFail: true,
 } satisfies JobSchedulerTemplateOptions;
 
 /**

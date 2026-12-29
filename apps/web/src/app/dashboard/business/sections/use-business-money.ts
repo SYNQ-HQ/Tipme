@@ -52,7 +52,11 @@ export type BusinessSendResult =
  * (the API answers 404 to anyone else). The quote asks our payment partner for a balance, so it is
  * read once per visit and again only after this owner's own request: no poll, no live resync.
  */
-export function useBusinessMoney(businessId: string) {
+export function useBusinessMoney(
+  businessId: string,
+  /** Staff's reason while TipMe has suspended the business. */
+  suspendedReason?: string,
+) {
   const base = `/v1/me/businesses/${businessId}`;
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [raw, setRawState] = useState('');
@@ -94,7 +98,7 @@ export function useBusinessMoney(businessId: string) {
   };
 
   const quote = loaded.kind === 'ready' ? loaded.quote : null;
-  const state = businessMoneyState(quote);
+  const state = businessMoneyState(quote, suspendedReason);
   const amount = parseNaira(raw.replace(/^₦\s*/, '').trim());
   const chosen = amount === null ? null : BigInt(amount);
   // The business pays the transfer fee from the amount, like a person (owner, 12 Nov 2026).

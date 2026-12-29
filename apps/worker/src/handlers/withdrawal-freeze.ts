@@ -19,7 +19,7 @@ export async function handleWithdrawalFreezeOpened(
     typeof issueId === 'string' && UUID.test(issueId)
       ? `issue ${issueId}`
       : 'a new issue';
-  const text = `An account takeover was reported, and that page's withdrawals are frozen until staff close ${issue} as secured. Work it in the issues inbox. The reason is in the audit log.`;
+  const text = `An account takeover was reported, and that account's withdrawals are frozen until staff close ${issue} as secured. Work it in the issues inbox. The reason is in the audit log.`;
   if (!deps.url) {
     deps.log?.({ event: 'withdrawals.freeze_alert_unrouted', text });
     return 'unrouted';

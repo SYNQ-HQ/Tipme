@@ -113,6 +113,12 @@
   color: var(--pub-quiet);
   font-size: 14px;
 }
+.pub-else {
+  margin-top: 16px;
+}
+.pub-else > .pub-lede {
+  margin-top: 0;
+}
 .pub-choices {
   margin-top: 16px !important;
   color: var(--pub-quiet);

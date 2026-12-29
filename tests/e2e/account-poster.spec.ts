@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   codeEmails,
   expectAccessible,
+  gotoSettled,
   identity,
   passClaimMoment,
   signInWithEmail,
@@ -433,9 +434,7 @@ test.describe('with the switch on', () => {
       card(page).getByRole('link', { name: 'Can’t get into your email?' }),
     ).toHaveAttribute('href', '/recover');
     await expect(
-      card(page).getByText(
-        'We’ll email you a 6-digit code. Signing in with a phone number is coming soon.',
-      ),
+      card(page).getByText('We’ll email you a 6-digit code.'),
     ).toBeVisible();
     await atBothWidths(page, 'a1-empty');
     await expectAccessible(page);
@@ -499,7 +498,7 @@ test.describe('with the switch on', () => {
       '//evil.example/x',
       '/\\evil.example',
     ]) {
-      await page.goto(`/sign-in?next=${encodeURIComponent(next)}`);
+      await gotoSettled(page, `/sign-in?next=${encodeURIComponent(next)}`);
       await page.waitForURL(/\/dashboard$/);
       expect(new URL(page.url()).origin).toBe(WEB_ORIGIN);
     }

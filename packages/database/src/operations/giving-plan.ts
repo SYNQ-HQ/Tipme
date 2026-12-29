@@ -142,6 +142,7 @@ export async function buyGivingPro(
     idempotencyKey: input.idempotencyKey,
     now,
     ...(held ? { held: true } : {}),
+    extra: { provider: checkout.name },
     guard: async (tx) => {
       await givingAdminOf(tx, userId, organisationId, NEED);
     },

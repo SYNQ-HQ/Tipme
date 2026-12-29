@@ -229,12 +229,16 @@ test('a control’s spoken name holds the words on it', () => {
         key: 'a',
         cells: ['Ada Business'],
         onOpen() {},
-        openLabel: 'Ada. Open',
       },
     ],
   });
-  assert.match(draw(table, false), /aria-label="Ada\. Open"/);
-  assert.doesNotMatch(draw(table, true), /Ada\. Open/);
+  // A row's button is named by the words on it, in both designs.
+  for (const calm of [false, true])
+    assert.match(
+      draw(table, calm),
+      /<button[^>]*aria-haspopup="dialog"[^>]*>Ada Business<\/button>/,
+    );
+  assert.doesNotMatch(draw(table, false), /<button[^>]*aria-label/);
 });
 
 // Holding was the only guard on a pill that acts at once: pressed, each must ask first or be in a

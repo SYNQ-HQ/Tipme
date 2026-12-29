@@ -22,9 +22,13 @@ export async function handOverEmail(
   tipId: string,
   own: Promise<string | null>,
 ): Promise<void> {
-  const email = await own;
+  leaveEmail(tipId, await own);
+}
+
+/** The same with an email already known: the one a giver typed for their receipt. */
+export function leaveEmail(id: string, email: string | null): void {
   try {
-    if (email) sessionStorage.setItem(key(tipId), email);
+    if (email) sessionStorage.setItem(key(id), email);
   } catch {
     // Without session storage they type it, as anyone does.
   }

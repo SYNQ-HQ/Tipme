@@ -74,6 +74,9 @@ test('someone says why, chooses their own amount and goes to pay exactly that @m
       .locator('.pub-bar')
       .getByText('If it’s refunded, TipMe keeps its 5% fee.'),
   ).toBeVisible();
+  await expect(guest.locator('.pub-bar')).not.toContainText(
+    'No account needed',
+  );
   await expectAccessible(guest);
 
   // The message comes before the amounts; asking to show it appears only with one.

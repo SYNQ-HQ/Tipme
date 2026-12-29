@@ -330,8 +330,8 @@ export function refusal(
         : 'A roll is already running for this key type.';
     case 'LIVE_KEY_HELD':
       return r.availableFrom
-        ? `Live keys can be made from ${dateTimeOf(r.availableFrom)}, 72 hours after your email changed.`
-        : 'Live keys can be made 72 hours after your email changed.';
+        ? `Live keys and webhooks can be set up from ${dateTimeOf(r.availableFrom)}, 72 hours after your email changed.`
+        : 'Live keys and webhooks can be set up 72 hours after your email changed.';
     case 'CODE_INVALID':
       return 'That code isn’t right. Check it, or send a new code.';
     case 'CODE_EXPIRED':

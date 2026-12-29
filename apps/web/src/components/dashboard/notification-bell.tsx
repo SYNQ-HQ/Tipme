@@ -12,7 +12,14 @@ import {
   useLiveEvents,
   useLiveStatus,
 } from '@/components/live/live-provider';
-import { RECOVERY_EMAIL_CHANGED } from '@/lib/owner-attention';
+import {
+  AccountMoveNotice,
+  useAccountMove,
+} from '@/components/account/account-move';
+import {
+  RECOVERY_EMAIL_CHANGED,
+  recoveryEmailWanted,
+} from '@/lib/owner-attention';
 import { ownTimerRuns } from '@/lib/own-timer';
 import { escapeFor } from '@/lib/escape-for';
 import { apiFetch } from '@/lib/session-client';
@@ -164,7 +171,8 @@ export function NotificationBell({
   useEffect(() => {
     const refresh = () =>
       void apiFetch<RecoveryEmailStatus>('/v1/me/recovery-email').then(
-        (result) => setNeedsRecoveryEmail(result.ok && !result.data.confirmed),
+        (result) =>
+          setNeedsRecoveryEmail(result.ok && recoveryEmailWanted(result.data)),
       );
     refresh();
     window.addEventListener(RECOVERY_EMAIL_CHANGED, refresh);
@@ -310,7 +318,8 @@ export function NotificationBell({
     if (unread.length > 0) await markRead(unread);
   };
 
-  const label = `Notifications, ${unread.length === 0 ? 'none' : unread.length} unread`;
+  const moving = Boolean(useAccountMove().first);
+  const label = `Notifications, ${unread.length === 0 ? 'none' : unread.length} unread${moving ? ', your account is being moved' : ''}`;
   if (variant) {
     // A followed link closes the sheet at once (it is modal, and the page it leads to is behind
     // it); focus stays with the page that opens, not the bell.
@@ -336,7 +345,9 @@ export function NotificationBell({
           onClick={() => void toggle()}
         >
           <NavIcon name="bell" />
-          {unread.length > 0 && <i className="dpnt-dot" aria-hidden="true" />}
+          {(unread.length > 0 || moving) && (
+            <i className="dpnt-dot" aria-hidden="true" />
+          )}
         </button>
         {open && (
           <PosterSheet
@@ -348,6 +359,10 @@ export function NotificationBell({
               setOpen(false);
             }}
           >
+            <AccountMoveNotice
+              redesign={variant === 'redesign'}
+              alert={false}
+            />
             {variant === 'redesign' ? (
               <Notices
                 all={all}
@@ -414,6 +429,7 @@ export function NotificationBell({
         // Focusable because a long list scrolls inside it, and keyboards must be able to scroll.
         <div id="notification-list" className="bell__panel" tabIndex={0}>
           <h2>Notifications</h2>
+          <AccountMoveNotice alert={false} />
           {needsRecoveryEmail && (
             <p className="tm-hint">
               <Link href="/dashboard/settings#recovery">

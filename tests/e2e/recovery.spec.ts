@@ -21,15 +21,30 @@ async function mailCode(page: Page, hint: string, subject: string) {
 // Letters around the digits: the code is the only 6-digit word in the inbox line.
 const suffix = () => `x${Date.now() % 100000000}x`;
 
-async function addRecovery(page: Page, address: string, hint: string) {
+async function addRecovery(
+  page: Page,
+  signInEmail: string,
+  address: string,
+  hint: string,
+) {
   await page.goto('/dashboard/settings');
   await page.getByLabel('Recovery email address').fill(address);
   await page
-    .getByRole('button', { name: 'Send code to recovery email' })
+    .getByRole('button', { name: 'Send a code to each address' })
     .click();
   await page
     .getByLabel('Code sent to your recovery email')
     .fill(await mailCode(page, hint, 'Confirm your TipMe recovery email'));
+  const [local, domain] = signInEmail.split('@');
+  await page
+    .getByLabel('Code sent to your sign-in email')
+    .fill(
+      await mailCode(
+        page,
+        `${local![0]}•••@${domain}`,
+        'Confirm a change to your TipMe recovery email',
+      ),
+    );
   await page.getByRole('button', { name: 'Confirm recovery email' }).click();
   await expect(page.getByText(/Recovery email: r•••@/)).toBeVisible();
 }
@@ -37,7 +52,7 @@ async function addRecovery(page: Page, address: string, hint: string) {
 test('a recipient is reminded, adds a recovery email and the reminder disappears', async ({
   page,
 }, testInfo) => {
-  await signUpRecipient(page, testInfo, { live: false });
+  const who = await signUpRecipient(page, testInfo, { live: false });
   await page.goto('/dashboard');
   const reminder = page
     .getByText('Add a recovery email', { exact: false })
@@ -49,7 +64,7 @@ test('a recipient is reminded, adds a recovery email and the reminder disappears
   ).toBeVisible();
   await page.keyboard.press('Escape');
   const domain = `rec-${suffix()}.example`;
-  await addRecovery(page, `r@${domain}`, `r•••@${domain}`);
+  await addRecovery(page, who.email, `r@${domain}`, `r•••@${domain}`);
   await expectAccessible(page);
   await page.goto('/dashboard');
   await expect(
@@ -70,7 +85,7 @@ test('someone without their email recovers, waits 24 hours, and can cancel from 
   const who = await signUpRecipient(page, testInfo, { live: false });
   const id = suffix();
   const recovery = `rec-${id}.example`;
-  await addRecovery(page, `r@${recovery}`, `r•••@${recovery}`);
+  await addRecovery(page, who.email, `r@${recovery}`, `r•••@${recovery}`);
 
   const stranger = await (await browser.newContext()).newPage();
   await stranger.goto('/sign-in');
@@ -147,4 +162,10 @@ test('@alone staff move a sign-in email with the checks recorded, and the person
     );
   await person.getByRole('button', { name: 'Move my account' }).click();
   await expect(person.getByText(/in 24 hours/)).toBeVisible();
+  // Settings says our team started it, with no button to cancel it.
+  await person.goto('/dashboard/settings');
+  await expect(person.getByText(/Our team started this/)).toBeVisible();
+  await expect(
+    person.getByRole('button', { name: 'Cancel the move' }),
+  ).toHaveCount(0);
 });

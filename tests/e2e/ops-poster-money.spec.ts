@@ -572,9 +572,7 @@ test.describe('with the switch on', () => {
       table.getByRole('row').filter({ hasText: 'All Giving accounts' }),
     ).toContainText('All Giving accounts (not live)');
     await expectAccessible(page);
-    await row
-      .getByRole('button', { name: new RegExp(`^@${handle}, `) })
-      .click();
+    await row.getByRole('button', { name: `@${handle}` }).click();
     const sheet = page.getByTestId('fee-waiver-sheet');
     await expect(sheet.getByText('Who pays')).toBeVisible();
     await expect(sheet.getByText('Cost so far')).toBeVisible();
@@ -621,7 +619,7 @@ test.describe('with the switch on', () => {
       .filter({ hasText: `@${handle}` });
     await expect(row).toContainText('₦19,000');
     await expect(row).toContainText('Not verified');
-    await row.getByRole('button', { name: `@${handle}. Open` }).click();
+    await row.getByRole('button', { name: `@${handle}` }).click();
     const sheet = page.getByTestId('held-sheet');
     await expect(sheet).toContainText('23 days');
     await expect(sheet).toContainText('Taking tips');
@@ -668,7 +666,7 @@ test.describe('with the switch on', () => {
     // The sheet's own link: Next keeps the list mounted, hidden, so the sheet must close with it,
     // or its modal leaves the next page taking no clicks.
     await page.goto('/ops/collect');
-    await row.getByRole('button', { name: `@${handle}. Open` }).click();
+    await row.getByRole('button', { name: `@${handle}` }).click();
     await sheet.getByRole('link', { name: 'See all held money' }).click();
     await expect(page).toHaveURL(/\/ops\/collect\/held$/);
     await expect(page.locator('dialog[open]')).toHaveCount(0);
@@ -746,7 +744,7 @@ test.describe('with the switch on', () => {
     await expect(row).toContainText('₦16,500₦12,000₦4,500Matches');
     await expect(poster(page)).not.toContainText('mock');
     await expectAccessible(page);
-    await row.getByRole('button', { name: `@${handle}. Open` }).click();
+    await row.getByRole('button', { name: `@${handle}` }).click();
     const sheet = page.getByTestId('split-sheet');
     await expect(sheet).toContainText('Partner A · Active');
     await expect(sheet).toContainText('Partner B · Withdraw-only');

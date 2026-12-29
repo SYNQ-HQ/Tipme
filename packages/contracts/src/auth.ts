@@ -40,8 +40,22 @@ export const emailChangeCodeSchema = z
 export type EmailChangeCodeRequest = z.infer<typeof emailChangeCodeSchema>;
 
 export const emailChangeConfirmSchema = z
-  .object({ email: z.email().max(254), code: z.string().regex(/^\d{6}$/) })
+  .object({
+    email: z.email().max(254),
+    /** From the new address. */
+    code: z.string().regex(/^\d{6}$/),
+    /** From the current address, when `signInCode` of the request's answer was true. */
+    signInCode: z
+      .string()
+      .regex(/^\d{6}$/)
+      .optional(),
+  })
   .strict();
+export interface EmailChangeCodesSent {
+  sent: true;
+  /** A code went to the current address too: both are needed. */
+  signInCode: boolean;
+}
 export type EmailChangeConfirmRequest = z.infer<
   typeof emailChangeConfirmSchema
 >;
@@ -56,6 +70,12 @@ export interface SignInVerified {
    * unless the business_signup switch is on: a login with no page then lands on its business, not /sign-up.
    */
   managesBusiness: boolean;
+  /**
+   * An invite to get a tip this browser came to sign in with. `joined`: it is now this account's.
+   * Otherwise the account has a page already, and is asked on the invite itself. Absent when there was
+   * none, or it can't be used any more.
+   */
+  tipInvite?: { code: string; joined: boolean };
 }
 
 export interface SessionView {
@@ -98,10 +118,14 @@ export interface RecoveryEmailStatus {
   confirmed: boolean;
   /** Masked, once one is confirmed. */
   hint: string | null;
+  /** Until when it can't be added, changed or removed (72 hours after the sign-in email changed). */
+  changesFrom: string | null;
 }
 
 export interface PendingEmailRecovery {
   id: string;
   newEmailHint: string;
   effectiveAt: string;
+  /** `self` can be cancelled by the person; `staff` only by TipMe. */
+  startedBy: 'self' | 'staff';
 }

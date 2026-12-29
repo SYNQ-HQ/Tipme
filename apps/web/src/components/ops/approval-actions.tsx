@@ -92,6 +92,35 @@ export async function approveOwn(id: string): Promise<Said> {
   };
 }
 
+/**
+ * Which of these waiting requests the reader may approve themselves: on staging, the ones they made.
+ * Anywhere else the API never offers it, so this stays empty. Asked only while something waits.
+ */
+export function useOwnApprovals(
+  waiting: readonly (string | null)[],
+): ReadonlySet<string> {
+  const [offered, setOffered] = useState<ReadonlySet<string>>(new Set());
+  const asked = waiting.filter((id) => id !== null).join();
+  useEffect(() => {
+    if (!asked) return;
+    let gone = false;
+    void opsFetch<OpsApproval[]>('/v1/ops/approvals?status=pending').then(
+      (result) => {
+        if (gone || !result.ok) return;
+        setOffered(
+          new Set(
+            result.data.filter((row) => row.canApproveOwn).map((row) => row.id),
+          ),
+        );
+      },
+    );
+    return () => {
+      gone = true;
+    };
+  }, [asked]);
+  return offered;
+}
+
 /** Beside that button, so nobody expects it on the live site. */
 export const OWN_APPROVAL_NOTE =
   'This is staging, so you can approve it yourself. The live site won’t let you.';

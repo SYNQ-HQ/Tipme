@@ -8,12 +8,12 @@ import {
   assertLocalDatabaseUrl,
   createDatabase,
   createPaymentIntent,
-  createPayout,
   createQuote,
   markAttemptInitiated,
   markPayoutInitiated,
   tipProof,
 } from '../packages/database/dist/index.js';
+import { createPayout } from '../packages/database/dist/test-support.js';
 import {
   SCENARIOS,
   createMockProvider,

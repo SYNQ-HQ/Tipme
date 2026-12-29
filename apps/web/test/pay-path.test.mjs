@@ -68,11 +68,19 @@ test('nothing in the web app opens a checkout another way', () => {
   }
 });
 
-test('a gift has one way to pay, shared by both giving forms: location.assign(result.data.checkoutUrl) once the start is ok', () => {
+test('a gift has one way to pay, shared by both giving forms: the address our API answered, once the start is ok', () => {
   assert.equal((giveStart.match(/location\.assign\(/g) ?? []).length, 1);
   const refused = giveStart.indexOf('if (!result.ok) return result.code;');
-  const pay = giveStart.indexOf('location.assign(result.data.checkoutUrl)');
-  assert.ok(refused > 0 && pay > refused, 'the redirect follows the refusal');
+  // That address, with the gift's receipt token only where withGiftToken allows it (gift-pay.test.mjs).
+  const next = giveStart.search(
+    /const next = withGiftToken\(\s*result\.data\.checkoutUrl,\s*result\.data\.giftId,\s*result\.data\.receiptToken,?\s*\);/,
+  );
+  const pay = giveStart.indexOf('location.assign(next)');
+  assert.ok(
+    refused > 0 && next > refused && pay > next,
+    'the redirect follows the refusal',
+  );
+  assert.equal((giveStart.match(/\bnext\b *=/g) ?? []).length, 1);
   assert.equal((giveStart.match(/checkoutUrl/g) ?? []).length, 1);
   // Neither form opens anything itself.
   for (const path of [

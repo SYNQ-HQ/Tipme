@@ -19,6 +19,7 @@ import { Button, Press, TextButton } from '~/ui/press';
 import { Sheet } from '~/ui/sheet';
 import { RADIUS, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
+import { DigitsField } from '~/withdraw/digits-field';
 import type { Job } from './about-sheet';
 import { Acts, Fresh, Lead, Soft } from './parts';
 
@@ -141,8 +142,19 @@ function Close({ open, onClose }: Job) {
     'reading',
   );
   const [round, setRound] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const { confirm, setConfirm, error, remove } = useCloseAccount(words);
+  const {
+    confirm,
+    setConfirm,
+    step,
+    code,
+    setCode,
+    codeInput,
+    error,
+    note,
+    busy,
+    remove,
+    sendCode,
+  } = useCloseAccount(words);
   const charging = useStoreCharging(PHONE_STORE);
   useEffect(() => {
     let current = true;
@@ -154,12 +166,7 @@ function Close({ open, onClose }: Job) {
     };
   }, [round]);
   const stage = closeAccountStage(read);
-  const submit = async () => {
-    if (busy) return;
-    setBusy(true);
-    await remove(PRESSED);
-    setBusy(false);
-  };
+  const submit = () => void remove(PRESSED);
   return (
     <Sheet
       open={open}
@@ -217,24 +224,42 @@ function Close({ open, onClose }: Job) {
         </>
       ) : (
         <>
-          <Soft>{words.body}</Soft>
-          {charging && <Slip>{charging}</Slip>}
-          <Field
-            label={words.label}
-            autoComplete="off"
-            autoCorrect={false}
-            autoCapitalize="characters"
-            value={confirm}
-            onChangeText={setConfirm}
-            problem={error}
-          />
-          <Acts>
-            <Button
-              label={words.submit}
-              full
-              busy={busy}
-              onPress={() => void submit()}
+          <Soft>{step === 'word' ? words.body : words.codeNote}</Soft>
+          {step === 'word' ? (
+            <>
+              {charging && <Slip>{charging}</Slip>}
+              <Field
+                label={words.label}
+                autoComplete="off"
+                autoCorrect={false}
+                autoCapitalize="characters"
+                value={confirm}
+                onChangeText={setConfirm}
+                problem={error}
+              />
+            </>
+          ) : (
+            <DigitsField
+              ref={codeInput}
+              label="6-digit code"
+              length={6}
+              value={code}
+              onChange={setCode}
+              onSubmit={submit}
+              problem={error}
             />
+          )}
+          <Acts>
+            <Button label={words.submit} full busy={busy} onPress={submit} />
+            {step === 'code' && (
+              <Button
+                label="Send a new code"
+                kind="quiet"
+                full
+                disabled={busy}
+                onPress={() => void sendCode()}
+              />
+            )}
             <Button
               label="Keep my account"
               kind="quiet"
@@ -243,6 +268,7 @@ function Close({ open, onClose }: Job) {
               onPress={onClose}
             />
           </Acts>
+          {note !== '' && <Soft>{note}</Soft>}
         </>
       )}
     </Sheet>

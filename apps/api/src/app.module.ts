@@ -38,6 +38,7 @@ import { DeveloperWebhooksModule } from './developer-webhooks/developer-webhooks
 import { DeveloperAppsModule } from './developer-apps/developer-apps.module.js';
 import { DeveloperDashboardModule } from './developer-dashboard/developer-dashboard.module.js';
 
+import { TipInvitesModule } from './tip-invites/tip-invites.module.js';
 import { LOGGER } from './tokens.js';
 
 export { LOGGER };
@@ -59,6 +60,7 @@ export class AppModule {
         ProModule,
         DashboardModule,
         NotificationsModule,
+        TipInvitesModule,
         MomentsModule,
         OpsModule,
         AnalyticsModule,

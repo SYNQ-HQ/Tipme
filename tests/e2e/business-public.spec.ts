@@ -128,7 +128,7 @@ test('the header with the verified line is visible at 360px before any person @m
   await expect(verified).toBeInViewport();
   await expect(
     header.getByText(
-      'TipMe checked this business’s name, address and contact.',
+      'TipMe checked this business’s name, address and contact when it joined.',
     ),
   ).toBeInViewport();
   const person = supporter.getByRole('link', { name: 'Tobi', exact: true });

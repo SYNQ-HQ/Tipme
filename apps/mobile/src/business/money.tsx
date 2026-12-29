@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { OwnPayoutDestinationState } from '@tipme/contracts';
 import { WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
-import { withdrawalMinimumMinor } from '@tipme/domain';
 import {
   useBusinessMoney,
   type BusinessMoneyModel,
@@ -12,6 +11,7 @@ import { useWithdrawalPin } from '@/components/dashboard-redesign/use-withdrawal
 import { usePanel } from '@/components/dashboard/use-panel';
 import { useOnline } from '@/components/use-online';
 import { holderName } from '@/lib/bank-holder-name';
+import { businessAmountProblem } from '@/lib/business/money-state';
 import { formatNaira } from '@/lib/demo-amount';
 import { groupDigits, wrongPinWords } from '@/lib/redesign-withdraw';
 import { bankLabel } from '@/lib/withdrawal-bank';
@@ -54,12 +54,12 @@ export function BusinessMoney({ business }: PartProps) {
     window.addEventListener('pageshow', back);
     return () => window.removeEventListener('pageshow', back);
   }, []);
-  return <MoneyPart key={visit} businessId={business.id} />;
+  return <MoneyPart key={visit} business={business} />;
 }
 
-function MoneyPart({ businessId }: { businessId: string }) {
+function MoneyPart({ business }: Pick<PartProps, 'business'>) {
   const t = useTheme();
-  const money = useBusinessMoney(businessId);
+  const money = useBusinessMoney(business.id, business.suspendedReason);
   const online = useOnline();
   const [withdrawing, setWithdrawing] = useState(false);
   const { loaded, state, load, payoutSteps } = money;
@@ -399,11 +399,7 @@ function Withdraw({
 
   const problem =
     error ||
-    (chosen === null || summary
-      ? ''
-      : chosen > state.withdrawableMinor
-        ? 'That’s more than you have ready.'
-        : `The smallest withdrawal is ${formatNaira(withdrawalMinimumMinor())}, or everything you have.`);
+    (chosen === null || summary ? '' : businessAmountProblem(quote, chosen));
   const needsPin = pin.state?.required ?? false;
   const submit = async () => {
     if (sending.current || !online) return;

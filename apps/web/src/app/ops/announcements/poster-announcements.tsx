@@ -193,7 +193,6 @@ export function PosterAnnouncements() {
                     cells.when,
                   ],
                   onOpen: () => edit(row),
-                  openLabel: `Open ${row.subject}`,
                 };
               })}
             />

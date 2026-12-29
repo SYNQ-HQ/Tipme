@@ -201,6 +201,14 @@ export const organisationWithdrawalRequestSchema = z
     emailCode: z.string().regex(/^\d{6}$/),
   })
   .strict();
+
+/** `POST .../withdrawals/code`: the amount the code is for. The email names it, and it approves no other. */
+export const organisationWithdrawalCodeSchema = z
+  .object({ amountMinor: z.string().regex(/^\d{1,12}$/) })
+  .strict();
+export type OrganisationWithdrawalCodeRequest = z.infer<
+  typeof organisationWithdrawalCodeSchema
+>;
 export type OrganisationWithdrawalRequest = z.infer<
   typeof organisationWithdrawalRequestSchema
 >;

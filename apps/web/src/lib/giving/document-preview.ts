@@ -14,6 +14,18 @@ import { documentProblem, latestDocument } from './get-ready.ts';
 
 export type PreviewShape = 'image' | 'pdf-frame' | 'pdf-card';
 
+/**
+ * Whether this browser shows a PDF inside the page. Safari says it has a viewer, but it applies this
+ * page's own "never in a frame" rule to the frame too and leaves it blank, so there the card with
+ * Open full size shows instead.
+ */
+export const framesPdf = (browser: {
+  pdfViewerEnabled?: boolean;
+  vendor: string;
+}): boolean =>
+  browser.pdfViewerEnabled === true &&
+  browser.vendor !== 'Apple Computer, Inc.';
+
 /** Photos always show; a PDF shows in a frame only where the browser has its own viewer. */
 export function previewShape(
   type: GivingDocumentType,

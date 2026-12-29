@@ -68,7 +68,7 @@ test('a schedule can be a cron pattern in a time zone', async () => {
         name: 'reports.weekly',
         opts: {
           removeOnComplete: true,
-          removeOnFail: { age: 7 * 24 * 3600 },
+          removeOnFail: true,
         },
       },
     },
@@ -76,7 +76,7 @@ test('a schedule can be a cron pattern in a time zone', async () => {
   await schedule.stop();
 });
 
-test('a scheduled run is removed when it completes, and kept a week when it fails, with no count', async () => {
+test('a scheduled run is removed when it finishes, failed or not, with no count', async () => {
   // Without these, every finished run stayed in Redis for good and filled it (21 Nov 2026). A
   // count would trim the whole queue's sets, relay dedupe jobs included, so there is none.
   const templates = [];
@@ -94,6 +94,6 @@ test('a scheduled run is removed when it completes, and kept a week when it fail
   await schedule.ready;
   assert.equal(templates.length, 1);
   assert.equal(templates[0].opts.removeOnComplete, true);
-  assert.deepEqual(templates[0].opts.removeOnFail, { age: 604_800 });
+  assert.equal(templates[0].opts.removeOnFail, true);
   await schedule.stop();
 });

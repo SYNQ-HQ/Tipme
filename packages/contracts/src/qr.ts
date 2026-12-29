@@ -3,7 +3,7 @@ import type { PagePlan } from './profiles.js';
 
 // QR styles a page can save as its `qrStyle`. The three Free styles are drawn in the browser; the
 // Pro designs are drawn only by the server (design spec section 7), so the web app holds their
-// ids and nothing about how they look. `sunset`, `glow` and `stripe` are retired: they are not
+// ids, names and kinds, and nothing about how they look. `sunset`, `glow` and `stripe` are retired: they are not
 // accepted any more, and a page still holding one shows `purple`.
 export const FREE_QR_STYLES = ['purple', 'night', 'clean'] as const;
 export const PRO_QR_STYLES = [
@@ -40,6 +40,49 @@ export const PRO_QR_STYLES = [
 ] as const;
 export type FreeQrStyle = (typeof FREE_QR_STYLES)[number];
 export type ProQrStyle = (typeof PRO_QR_STYLES)[number];
+
+export type QrArtKind = 'style' | 'card' | 'photo';
+
+/**
+ * The Pro designs in the order they are listed. Ids are what a page stores as its `qrStyle`. The
+ * Lagoon card is `lagooncard` because `lagoon` is the gradient style.
+ */
+export const QR_ART = [
+  { id: 'heart', name: 'Heart modules', kind: 'style' },
+  { id: 'jewel', name: 'Jewel', kind: 'style' },
+  { id: 'stitch', name: 'Cross-stitch', kind: 'style' },
+  { id: 'keys', name: 'Raised keys', kind: 'style' },
+  { id: 'petals', name: 'Petals', kind: 'style' },
+  { id: 'chips', name: 'Stone chips', kind: 'style' },
+  { id: 'coin', name: 'Coin', kind: 'style' },
+  { id: 'heartshape', name: 'Heart shape', kind: 'style' },
+  { id: 'liquid', name: 'Liquid', kind: 'style' },
+  { id: 'pillars', name: 'Pillars', kind: 'style' },
+  { id: 'diamond', name: 'Diamond', kind: 'style' },
+  { id: 'sparkle', name: 'Sparkle', kind: 'style' },
+  { id: 'circles', name: 'Circles', kind: 'style' },
+  { id: 'leaf', name: 'Leaf', kind: 'style' },
+  { id: 'dusk', name: 'Dusk gradient', kind: 'style' },
+  { id: 'lagoon', name: 'Lagoon gradient', kind: 'style' },
+  { id: 'naira', name: 'Naira centre', kind: 'style' },
+  { id: 'mosaic', name: 'Photo mosaic', kind: 'photo' },
+  { id: 'indigo', name: 'Indigo Grid', kind: 'card' },
+  { id: 'woven', name: 'Woven Strips', kind: 'card' },
+  { id: 'danfo', name: 'Danfo', kind: 'card' },
+  { id: 'harmattan', name: 'Harmattan', kind: 'card' },
+  { id: 'lagooncard', name: 'Lagoon', kind: 'card' },
+  { id: 'citylights', name: 'City Lights', kind: 'card' },
+  { id: 'vinyl', name: 'Vinyl', kind: 'card' },
+  { id: 'sunburst', name: 'Sunburst', kind: 'card' },
+  { id: 'engraved', name: 'Engraved', kind: 'card' },
+  { id: 'contour', name: 'Contour', kind: 'card' },
+  { id: 'geometry', name: 'Geometry', kind: 'card' },
+  { id: 'paper', name: 'Paper Hearts', kind: 'card' },
+] as const satisfies readonly {
+  id: ProQrStyle;
+  name: string;
+  kind: QrArtKind;
+}[];
 
 export const qrStyleSchema = z.enum([...FREE_QR_STYLES, ...PRO_QR_STYLES]);
 
@@ -89,7 +132,7 @@ export type QrArtSize = (typeof QR_ART_SIZES)[number];
 export interface QrArtItem {
   id: ProQrStyle;
   name: string;
-  kind: 'style' | 'card' | 'photo';
+  kind: QrArtKind;
   /** True on a Free page: the image is a marked preview that leads to the TipMe home page. */
   locked: boolean;
   /** Where the list picture is: shared and public for a Free page, the page's own for a Pro one. */

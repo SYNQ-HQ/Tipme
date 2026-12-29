@@ -124,7 +124,14 @@ function waitingWords(
   };
 }
 
-export function TipReceipt({ pilotNotice }: { pilotNotice?: ReactNode }) {
+export function TipReceipt({
+  pilotNotice,
+  invites = false,
+}: {
+  pilotNotice?: ReactNode;
+  /** The tip_invites switch: someone else they'd like to tip, who isn't on TipMe. */
+  invites?: boolean;
+}) {
   const copy = paymentModeCopy(usePaymentMode());
   const {
     tipId,
@@ -305,6 +312,15 @@ export function TipReceipt({ pilotNotice }: { pilotNotice?: ReactNode }) {
           {copied ? 'Receipt link copied' : 'Copy receipt link'}
         </PubButton>
       </div>
+      {/* Quiet, and only once their tip has arrived. Not for someone going back to another site. */}
+      {invites && paid && !tip.refund && !site && (
+        <div className="pub-else">
+          <p className="pub-lede">Someone else you’d like to tip?</p>
+          <Link className="pub-link" href="/invite?new=1" prefetch={false}>
+            Invite them to TipMe
+          </Link>
+        </div>
+      )}
       {awaitsReturnLink(tip.state) && site && (
         <p className="pub-lede">
           A link back to {site} appears here once your payment is confirmed or

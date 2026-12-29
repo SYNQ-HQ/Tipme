@@ -88,7 +88,11 @@ export function BusinessNotices({
         title="TipMe paused this business."
         acts={<Button label="Contact TipMe" small href="/dashboard/help" />}
       >
-        {`${business.suspendedReason ? `${business.suspendedReason} ` : ''}Your pages don’t take tips for now.`}
+        {`${business.suspendedReason ? `${business.suspendedReason} ` : ''}${
+          owner && sharesOn
+            ? 'Your pages don’t take tips, and withdrawals and bank changes wait for now.'
+            : 'Your pages don’t take tips for now.'
+        }`}
       </Told>
     );
 

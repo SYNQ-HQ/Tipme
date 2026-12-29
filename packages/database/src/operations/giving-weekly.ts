@@ -5,6 +5,7 @@ import { givingOwnerUserId } from './giving-access.js';
 import { lagosEnd, lagosStart } from './giving-scope.js';
 import { guarded } from './errors.js';
 import type { MailSealing } from './mail-queue.js';
+import { pageByPage, type OnPageFailure } from './page-by-page.js';
 import { mondayOf, previousIsoWeek } from './reports.js';
 
 // TipMe Giving, Task 15 (spec §6.6): the weekly summary email, Monday 07:00 Lagos on the existing
@@ -27,6 +28,7 @@ export function sendGivingWeeklySummaries(
   db: Database,
   sealing: MailSealing,
   now: Date,
+  onOrganisationFailure?: OnPageFailure,
 ): Promise<{ queued: number }> {
   return guarded(async () => {
     const isoWeek = previousIsoWeek(now);
@@ -56,25 +58,29 @@ export function sendGivingWeeklySummaries(
        GROUP BY o.id, o.name
        ORDER BY o.id`);
     let queued = 0;
-    for (const row of rows.rows) {
-      const userId = await givingOwnerUserId(db, row.id);
-      if (!userId) continue;
-      const sent = await mailOwner(db, sealing, {
-        userId,
-        type: 'giving_weekly_summary',
-        data: {
-          organisationName: row.name,
-          organisationId: row.id,
-          isoWeek,
-          totalMinor: row.total,
-          giftCount: Number(row.n),
-          topCategory: row.top,
-        },
-        dedupeKey: `giving_weekly:${row.id}:${isoWeek}`,
-        now,
-      });
-      if (sent?.created) queued += 1;
-    }
+    await pageByPage(
+      rows.rows,
+      async (row) => {
+        const userId = await givingOwnerUserId(db, row.id);
+        if (!userId) return;
+        const sent = await mailOwner(db, sealing, {
+          userId,
+          type: 'giving_weekly_summary',
+          data: {
+            organisationName: row.name,
+            organisationId: row.id,
+            isoWeek,
+            totalMinor: row.total,
+            giftCount: Number(row.n),
+            topCategory: row.top,
+          },
+          dedupeKey: `giving_weekly:${row.id}:${isoWeek}`,
+          now,
+        });
+        if (sent?.created) queued += 1;
+      },
+      onOrganisationFailure,
+    );
     return { queued };
   });
 }

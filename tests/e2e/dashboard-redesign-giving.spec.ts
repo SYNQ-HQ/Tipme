@@ -7,7 +7,13 @@ import {
   seedOrganisationBank,
 } from './giving-fixtures';
 import { seedInvitation } from './giving-poster-forms';
-import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
+import {
+  allowClipboard,
+  expectAccessible,
+  fitsViewport,
+  readClipboard,
+  signUpRecipient,
+} from './helpers';
 import { sql } from './ops-helpers';
 import { redesignOn } from './redesign-preview';
 
@@ -145,7 +151,6 @@ test('a new organisation is told the four steps, and the owner sends the details
 
 test('verified: the bank first, then “You can take gifts now” with a page to share', async ({
   page,
-  context,
 }, testInfo) => {
   const { organisationId, slug } = await running(page, testInfo, {
     route: 'collect',
@@ -162,15 +167,13 @@ test('verified: the bank first, then “You can take gifts now” with a page to
   await seedOrganisationBank(organisationId);
   await page.goto('/dashboard/giving');
   await expect(at.getByText('You can take gifts now')).toBeVisible();
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await allowClipboard(page);
   await page.evaluate(() =>
     Object.defineProperty(navigator, 'share', { value: undefined }),
   );
   await at.getByRole('button', { name: 'Share your giving page' }).click();
   await expect(page.getByText('Link copied')).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
-    `/give/${slug}`,
-  );
+  expect(await readClipboard(page)).toContain(`/give/${slug}`);
 });
 
 test('a paused organisation says so, and a Viewer sees no money part and is told their role', async ({

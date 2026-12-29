@@ -129,7 +129,6 @@ export function PosterProviders() {
                   row.sent,
                 ],
                 onOpen: () => setOpened(card.name),
-                openLabel: `${row.provider}. Open`,
               };
             })}
           />
@@ -203,7 +202,7 @@ function ProviderSheet({
           {canAsk && (
             <HoldPill
               label="Hold to make active"
-              name={`Hold to make ${card.label} active`}
+              name={`Hold to make active: ${card.label}`}
               onDone={() => setAsking(true)}
             />
           )}

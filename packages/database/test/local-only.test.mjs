@@ -26,3 +26,10 @@ test('only local database hosts are accepted, and errors never echo credentials'
     assert.doesNotThrow(() => assertLocalDatabaseUrl(url));
   }
 });
+
+test('the tip-by-tip payout is for tests only, never part of the package', async () => {
+  const index = await import('../dist/index.js');
+  const support = await import('../dist/test-support.js');
+  assert.equal('createPayout' in index, false);
+  assert.equal(typeof support.createPayout, 'function');
+});

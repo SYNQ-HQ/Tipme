@@ -736,7 +736,7 @@
   align-self: flex-start;
   margin-top: 4px;
   background: #e3f5ea;
-  color: #1f9d55;
+  color: #187a42;
 }
 /* The act sits outside the shell (reference 1208), so on dark its tag and its bold words take the
    dark root set: --okbg/--ok, and ltype's .lsay em in --hl #b58cff (811). */

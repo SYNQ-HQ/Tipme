@@ -60,8 +60,9 @@ export function CreatorCard({ c, dup }: { c: Creator; dup: boolean }) {
 /**
  * "Real people. Real tips." A slow belt of creator cards (a swipe row on phones). Cards with a
  * missing name, handle or photo are placeholders, labelled as such, until real creators (with
- * their permission) are added in lib/landing/creators.ts. The second copy of the row is for the
- * seamless loop: hidden from screen readers and the tab order.
+ * their permission) are added in lib/landing/creators.ts; until then the home page leaves the strip
+ * out. The second copy of the row is for the seamless loop: hidden from screen readers and the tab
+ * order.
  */
 export function CreatorStrip() {
   const allReal = CREATORS.every((c) => !isPlaceholder(c));

@@ -4,11 +4,13 @@ import * as Clipboard from 'expo-clipboard';
 import { screen, type RenderRouterResult } from 'expo-router/testing-library';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { apiFetch } from '@/lib/session-client';
+import type { WebhookEndpointView } from '@tipme/contracts';
 import {
   answer,
   APP,
   button,
   forgetAnswers,
+  HOOK,
   press,
   type,
   watch,
@@ -26,6 +28,29 @@ afterEach(() => {
   writeAmountsHidden(false);
 });
 
+/** The one webhook the server has, a live one. */
+const liveHook = (more: Partial<WebhookEndpointView> = {}) =>
+  answer('GET', '/webhook-endpoints', ({ query }) => ({
+    data:
+      query.get('mode') === 'live'
+        ? [
+            {
+              id: HOOK,
+              mode: 'live',
+              url: 'https://bookings.example.com/live',
+              events: ['*'],
+              description: null,
+              enabled: true,
+              disabledReason: null,
+              disabledAt: null,
+              secretLast4: '0001',
+              previousSecretUntil: null,
+              createdAt: '2026-12-01T09:00:00.000Z',
+              ...more,
+            } satisfies WebhookEndpointView,
+          ]
+        : [],
+  }));
 const shown = async () =>
   String((await screen.findByTestId('dev-once-value')).props.children);
 /** Everything the app writes down from here on, and the address it is at. */
@@ -113,6 +138,52 @@ test('a live key is made only with the emailed code, and a wrong one is said whe
   await screen.findByText(/That code isn’t right/);
   expect(made.mock.lastCall[0].body.emailCode).toBe('000000');
   expect(screen.queryByTestId('dev-once-value')).toBeNull();
+});
+
+test('a live webhook takes the emailed code before its address is added', async () => {
+  const sent = watch('POST', '/keys/code');
+  const added = answer('POST', '/webhook-endpoints', () => ({
+    status: 400,
+    error: { code: 'CODE_INVALID' },
+  }));
+  await open('/dashboard/developers/webhooks?add=live');
+  await type('Address', 'https://bookings.example.com/live');
+  await press('Add it');
+  await screen.findByLabelText('The 6-digit code');
+  expect(sent).toHaveBeenCalledTimes(1);
+  expect(added).not.toHaveBeenCalled();
+  await type('The 6-digit code', '000000');
+  await press('Add it');
+  await screen.findByText(/That code isn’t right/);
+  expect(added.mock.lastCall[0].body).toMatchObject({
+    mode: 'live',
+    url: 'https://bookings.example.com/live',
+    emailCode: '000000',
+  });
+});
+
+test('a live webhook’s new secret takes the emailed code', async () => {
+  liveHook();
+  const sent = watch('POST', '/keys/code');
+  const rolled = watch('POST', `/webhook-endpoints/${HOOK}/roll-secret`);
+  await open(`/dashboard/developers/webhooks?id=${HOOK}`);
+  await press(/^Signing secret/);
+  await press('Make a new one');
+  await screen.findByLabelText('The 6-digit code');
+  expect(sent).toHaveBeenCalledTimes(1);
+  expect(rolled).not.toHaveBeenCalled();
+  await type('The 6-digit code', '123456');
+  await press('Make a new one');
+  await shown();
+  expect(rolled.mock.lastCall[0].body).toEqual({ emailCode: '123456' });
+});
+
+test('a webhook TipMe turned off after a recovery says so, and to check it first', async () => {
+  liveHook({ enabled: false, disabledReason: 'recovered' });
+  await open(`/dashboard/developers/webhooks?id=${HOOK}`);
+  await screen.findByText(
+    'TipMe turned this off when your account was recovered.',
+  );
 });
 
 test('a key is turned off only after it is asked about', async () => {

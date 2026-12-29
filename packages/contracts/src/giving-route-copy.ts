@@ -48,7 +48,7 @@ export const GIVING_ROUTE_NOTIFICATION_KINDS = [
 
 // Slice 2 adds no issue kinds (S17). A kind added here needs a severity in the database package.
 export const GIVING_ROUTE_ISSUE_KINDS = [] as const;
-// The inbox label for each issue kind above. Web spreads this into
+// The inbox label for each issue kind above. issue-labels.ts spreads this into
 // ISSUE_KIND_LABELS; a kind without a label fails typecheck. Plain words only: no names, messages or numbers.
 export const GIVING_ROUTE_ISSUE_LABELS = {} as const satisfies Record<
   (typeof GIVING_ROUTE_ISSUE_KINDS)[number],

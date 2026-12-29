@@ -8,7 +8,6 @@ import type {
 } from '@tipme/contracts';
 import { useProPlan } from '@/app/dashboard/settings/sections/plan';
 import {
-  useEmailMove,
   useNumberMove,
   useRecoveryEmail,
 } from '@/app/dashboard/settings/sections/use-security';
@@ -291,20 +290,12 @@ function useBankLine() {
   };
 }
 
-/** Someone asked to move this account: said above every part, until it is stopped. */
+/** Someone asked to move this account to a new number: said above every part, until it is stopped. */
 function Moves() {
-  const email = useEmailMove();
   const number = useNumberMove();
   const other = number.pending[0];
   return (
     <>
-      {email.first && (
-        <Notice
-          title="Your account is being moved"
-          body={`It moves to ${email.first.newEmailHint} on ${whenAt(email.first.effectiveAt)}. If this wasn’t you, stop it now.${email.failed ? ' That didn’t go through. Try again now.' : ''}`}
-          action={{ label: 'Stop it', onPress: () => void email.cancel() }}
-        />
-      )}
       {other && (
         <Notice
           title="Your number is about to change"

@@ -148,7 +148,7 @@ test.describe('with the switch on', () => {
       expect(await fitsViewport(page)).toBe(true);
 
       // A row opens the person: today's card and actions, Remove and Reset as held pills.
-      await row.getByRole('button', { name: `Open ${email}` }).click();
+      await row.getByRole('button', { name: email }).click();
       const sheet = page.getByTestId('staff-sheet');
       await expect(sheet.getByRole('heading', { name: email })).toHaveCount(2);
       await expect(
@@ -159,13 +159,13 @@ test.describe('with the switch on', () => {
       ).toBeVisible();
       await expect(
         sheet.getByRole('button', {
-          name: `Hold to reset the authenticator of ${email}`,
+          name: `Hold to reset authenticator of ${email}`,
         }),
       ).toBeVisible();
       // Destructive holds are red (owner, 14 Dec: "pills should be red"; reference .pill.bad).
       for (const name of [
-        `Hold to reset the authenticator of ${email}`,
-        `Hold to remove ${email} from staff`,
+        `Hold to reset authenticator of ${email}`,
+        `Hold to remove from staff: ${email}`,
       ]) {
         const pill = sheet.getByRole('button', { name });
         await expect(pill).toHaveAttribute('data-tone', 'bad');
@@ -179,7 +179,7 @@ test.describe('with the switch on', () => {
       await hold(
         page,
         sheet.getByRole('button', {
-          name: `Hold to reset the authenticator of ${email}`,
+          name: `Hold to reset authenticator of ${email}`,
         }),
       );
       const confirm = page.getByTestId('staff-confirm');
@@ -200,7 +200,7 @@ test.describe('with the switch on', () => {
 
       // A short press does nothing.
       const remove = sheet.getByRole('button', {
-        name: `Hold to remove ${email} from staff`,
+        name: `Hold to remove from staff: ${email}`,
       });
       await remove.click();
       await expect(confirm).toBeHidden();
@@ -250,11 +250,11 @@ test.describe('with the switch on', () => {
       await table
         .locator('tbody tr')
         .filter({ hasText: email })
-        .getByRole('button', { name: `Open ${email}` })
+        .getByRole('button', { name: email })
         .click();
       const sheet = page.getByTestId('staff-sheet');
       await sheet
-        .getByRole('button', { name: `Hold to remove ${email} from staff` })
+        .getByRole('button', { name: `Hold to remove from staff: ${email}` })
         .focus();
       await page.keyboard.press('Enter');
       const confirm = page.getByTestId('staff-confirm');

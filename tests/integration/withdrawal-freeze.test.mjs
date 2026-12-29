@@ -391,3 +391,51 @@ test('staff can end all of an account’s sessions, audited; not a staff account
   );
   assert.equal((await end(staffId)).status, 409);
 });
+
+test('an account with no page is frozen and released from People, by staff who may act on payouts', async () => {
+  const person = await signIn(stack.api, '+2348031110023');
+  const [{ id: userId }] = await rows(
+    `SELECT u.id FROM users u LEFT JOIN profiles p ON p.user_id = u.id
+      WHERE p.id IS NULL ORDER BY u.created_at DESC LIMIT 1`,
+  );
+  const path = `/v1/ops/users/${userId}/withdrawal-freeze`;
+  const state = async (cookie = owner.cookie) =>
+    fetch(`${stack.api}${path}`, { headers: { cookie } });
+  assert.equal(
+    (await post(path, person.cookie, { reason: REASON })).status,
+    404,
+  );
+  assert.equal((await state(person.cookie)).status, 404);
+  assert.equal(
+    (await post(path, owner.cookie, { reason: 'short' })).status,
+    400,
+  );
+  assert.equal(
+    (
+      await post(
+        `/v1/ops/users/${randomUUID()}/withdrawal-freeze`,
+        owner.cookie,
+        { reason: REASON },
+      )
+    ).status,
+    404,
+  );
+  const response = await post(path, owner.cookie, { reason: REASON });
+  assert.equal(response.status, 200, await response.clone().text());
+  const { state: frozen, issueId } = (await response.json()).data;
+  assert.equal(frozen, 'frozen');
+  assert.deepEqual((await (await state()).json()).data, {
+    issueId,
+    issueOpen: true,
+  });
+  const done = await resolve(issueId, {
+    outcome: 'account_secured',
+    bankAndSignInChecked: true,
+  });
+  assert.equal(done.status, 200, await done.clone().text());
+  assert.equal((await done.json()).data.withdrawals, 'released');
+  assert.deepEqual((await (await state()).json()).data, {
+    issueId: null,
+    issueOpen: false,
+  });
+});

@@ -7,6 +7,7 @@ import {
   rowTag,
   rowWhen,
   showNumbers,
+  barName,
 } from '../src/lib/poster-home-lower.ts';
 
 // The lower half of the poster Home (plan 2026-12-12-dashboard-home-fidelity, Tasks 10–12).
@@ -165,4 +166,14 @@ test('the state words live in one place, shared by the Tips list and the poster 
     assert.match(source, /activity-words/, path);
     assert.doesNotMatch(source, /in_review:\s*'/, path);
   }
+});
+
+test('a bar is named by the words under it, so voice control can press what it reads', () => {
+  const bar = { minor: '0', scale: 1, best: false };
+  assert.equal(barName({ ...bar, label: 'Today' }), 'Today');
+  assert.equal(barName({ ...bar, label: 'Mon', name: 'Monday' }), 'Monday');
+  assert.equal(
+    barName({ ...bar, label: 'This wk', name: 'Week of 28 Dec, so far' }),
+    'This wk, Week of 28 Dec, so far',
+  );
 });

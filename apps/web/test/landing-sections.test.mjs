@@ -10,7 +10,7 @@ import {
   naira,
   percentOff,
 } from '../src/lib/landing/copy.ts';
-import { CREATORS, isPlaceholder } from '../src/lib/landing/creators.ts';
+import * as creators from '../src/lib/landing/creators.ts';
 import {
   renderToStaticMarkup,
   createElement as h,
@@ -31,6 +31,7 @@ import {
   WhoCarousel,
 } from './landing-render.mjs';
 
+const { CREATORS, creatorsReady, isPlaceholder } = creators;
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const render = (C, props) => renderToStaticMarkup(h(C, props));
 const text = (html) =>
@@ -161,16 +162,13 @@ test('faq: an accordion, one question open at a time (shared details name, and a
   assert.match(read('../src/components/landing/faq.tsx'), /<FaqAccordion \/>/);
 });
 
-test('footer: the four relative links and no absolute site link', () => {
+test('footer: the three relative links and no absolute site link', () => {
   const html = render(Footer);
-  for (const href of [
-    '/#our-promise',
-    '/careers',
-    '/legal/privacy',
-    '/legal/terms',
-  ])
+  // The home page has had no such section since its redesign, so the link went nowhere.
+  assert.doesNotMatch(html, /our-promise/i);
+  for (const href of ['/careers', '/legal/privacy', '/legal/terms'])
     assert.match(html, new RegExp(`href="${href}"`));
-  assert.equal((html.match(/<a /g) ?? []).length, 4);
+  assert.equal((html.match(/<a /g) ?? []).length, 3);
   assert.doesNotMatch(html, /https?:\/\//);
 });
 
@@ -216,6 +214,18 @@ test('creator strip: placeholder cards and the reference caption', () => {
   assert.equal(
     (html.match(/class="person empty dup" aria-hidden="true"/g) ?? []).length,
     8,
+  );
+});
+
+test('creator strip: off the home page until every card is a real person (owner, 29 Dec 2026)', () => {
+  const real = { name: 'Ada', handle: 'ada', role: 'Barber', photo: '/a.jpg' };
+  assert.equal(creatorsReady(CREATORS), false, 'placeholders are never shown');
+  assert.equal(creatorsReady([]), false);
+  assert.equal(creatorsReady([real, { ...real, photo: '' }]), false);
+  assert.equal(creatorsReady([real, real]), true);
+  assert.match(
+    read('../src/components/landing/landing-page.tsx'),
+    /\{creatorsReady\(CREATORS\) && <CreatorStrip \/>\}/,
   );
 });
 

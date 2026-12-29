@@ -27,12 +27,14 @@ import {
   mailSealing,
   pendingEmailRecoveries,
   proposeRecoveredEmail,
-  recoveryEmailOf,
+  recoveryEmailState,
   removeRecoveryEmail,
   requestRecoveryChangeCode,
   requestRecoveryEmailCode,
   startEmailRecovery,
+  OperationError,
   type MailSealing,
+  type RecoveryEmailHeld,
 } from '@tipme/database';
 import type { z } from 'zod';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
@@ -47,6 +49,15 @@ import {
   SessionGuard,
   type AuthContext,
 } from './session.guard.js';
+
+/** 409 RECOVERY_EMAIL_HELD, with when it can be changed again. */
+function refuseHeld(outcome: string | { status: string }): void {
+  if (typeof outcome !== 'string' && outcome.status === 'held')
+    throw new OperationError(
+      'RECOVERY_EMAIL_HELD',
+      (outcome as RecoveryEmailHeld).until.toISOString(),
+    );
+}
 
 /** The recovery email, and getting back in with it when the sign-in email is lost. */
 @Controller('v1')
@@ -78,11 +89,15 @@ export class RecoveryController {
   async status(
     @CurrentUser() auth: AuthContext,
   ): Promise<ApiDataResponse<RecoveryEmailStatus>> {
-    const email = await recoveryEmailOf(this.database.db, auth.userId);
+    const { email, heldUntil } = await recoveryEmailState(
+      this.database.db,
+      auth.userId,
+    );
     return {
       data: {
         confirmed: Boolean(email),
         hint: email ? maskEmail(email) : null,
+        changesFrom: heldUntil?.toISOString() ?? null,
       },
     };
   }
@@ -116,6 +131,7 @@ export class RecoveryController {
         secret: this.config.AUTH_CODE_SECRET,
       },
     );
+    refuseHeld(outcome);
     if (outcome.status === 'same_as_sign_in')
       throw new CodedHttpException(409, 'SAME_AS_SIGN_IN_EMAIL');
     if (outcome.status === 'bad_address')
@@ -126,7 +142,7 @@ export class RecoveryController {
     return { data: { sent: true } };
   }
 
-  /** A code to the sign-in email, for changing or removing a confirmed recovery email. */
+  /** A code to the sign-in email, for adding, changing or removing a recovery email. */
   @Post('me/recovery-email/change-code')
   @HttpCode(202)
   @UseGuards(SessionGuard)
@@ -139,6 +155,7 @@ export class RecoveryController {
       this.sealing,
       { userId: auth.userId, secret: this.config.AUTH_CODE_SECRET },
     );
+    refuseHeld(outcome);
     if (outcome.status === 'no_email')
       throw new CodedHttpException(409, 'NO_SIGN_IN_EMAIL');
     const refused = codeRefused(outcome);
@@ -155,13 +172,14 @@ export class RecoveryController {
     @Body(new ZodValidationPipe(recoveryEmailConfirmSchema))
     body: z.infer<typeof recoveryEmailConfirmSchema>,
   ): Promise<ApiDataResponse<{ confirmed: true }>> {
-    const outcome = await confirmRecoveryEmail(this.database.db, {
+    const outcome = await confirmRecoveryEmail(this.database.db, this.sealing, {
       userId: auth.userId,
       recoveryEmail: body.email,
       code: body.code,
       secret: this.config.AUTH_CODE_SECRET,
       ...(body.signInCode ? { signInCode: body.signInCode } : {}),
     });
+    refuseHeld(outcome);
     if (outcome === 'taken') throw new CodedHttpException(409, 'EMAIL_TAKEN');
     if (outcome === 'same_as_sign_in')
       throw new CodedHttpException(409, 'SAME_AS_SIGN_IN_EMAIL');
@@ -192,6 +210,7 @@ export class RecoveryController {
       signInCode: body.signInCode,
       secret: this.config.AUTH_CODE_SECRET,
     });
+    refuseHeld(outcome);
     // With when the lock ends, as the 429 on a code request (review of #550, m2).
     const locked = codeRefused(outcome);
     if (locked) throw locked;

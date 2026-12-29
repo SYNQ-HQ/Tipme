@@ -31,7 +31,9 @@ test('the jobs are scheduled and dispatched by name', () => {
   assert.match(source, /proExpireSchedule\.stop\(\)/);
   assert.match(source, /proRemindersSchedule\.stop\(\)/);
   // Open Pro purchases are read back on every reconcile run.
-  assert.match(source, /const pro = await reconcileProEverywhere\(now\)/);
+  const run = source.slice(source.indexOf('job.name === RECONCILE_JOB'));
+  assert.match(run, /\.\.\.proSteps\(now\)/);
+  assert.match(source, /await reconcileProPurchases\(database\.db/);
 });
 
 test('expiry revalidates the handle and publishes profile.changed once per changed profile', async () => {

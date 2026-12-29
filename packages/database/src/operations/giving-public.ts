@@ -51,7 +51,11 @@ export function publicGivingPage(
   orgSlug: string,
   path: string[],
   /** What this copy can collect (a chosen collection per route, the collect switch). */
-  readiness: GivingReadiness & { accountCheck?: RouteAccountCheck },
+  readiness: GivingReadiness & {
+    accountCheck?: RouteAccountCheck;
+    /** `own_checkout_gifts` is on, for a copy that can open TipMe's own payment page. */
+    ownPage?: boolean;
+  },
   now: Date = new Date(),
 ): Promise<PublicGivingPage | null> {
   return guarded(async () => {
@@ -88,7 +92,11 @@ export async function resolveGivingAddress(
   orgSlug: string,
   path: string[],
   now: Date,
-  readiness: GivingReadiness & { accountCheck?: RouteAccountCheck },
+  readiness: GivingReadiness & {
+    accountCheck?: RouteAccountCheck;
+    /** `own_checkout_gifts` is on, for a copy that can open TipMe's own payment page. */
+    ownPage?: boolean;
+  },
 ): Promise<ResolvedGivingAddress | null> {
   const slug = orgSlug.toLowerCase();
   const [org] = await db
@@ -283,6 +291,9 @@ export async function resolveGivingAddress(
       // and for You collect the switch is on): where it can't, the page says so up front instead of
       // letting the giver type an amount and press Give.
       takingGifts,
+      ...(readiness.ownPage && route === 'collect'
+        ? { ownPage: true as const }
+        : {}),
       // Free, or Pro lapsed, reads as Classic (spec §7.1, G-R11): the stored look waits for a renewal.
       look:
         org.plan === 'pro'

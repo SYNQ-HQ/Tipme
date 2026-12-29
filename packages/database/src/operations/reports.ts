@@ -5,6 +5,7 @@ import { notifications, profiles, users, weeklyReports } from '../schema.js';
 import { guarded } from './errors.js';
 import { newId } from './ids.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
+import { pageByPage, type OnPageFailure } from './page-by-page.js';
 
 const ZONE = 'Africa/Lagos';
 const DAY_MS = 86_400_000;
@@ -125,11 +126,17 @@ const ngn = (minor: bigint) =>
 /**
  * Creates the week's report for every recipient who was tipped that week (a "nothing this week"
  * report would only nudge), with a notification and, for a verified email, a pretend email.
- * Each report exists once per recipient and week, however often this runs.
+ * Each report exists once per recipient and week, however often this runs. A page that fails is
+ * skipped, and gets its report when the week runs again.
  */
 export function runWeeklyReports(
   db: Database,
-  input: { sealing: MailSealing; isoWeek: string; onlyHandle?: string },
+  input: {
+    sealing: MailSealing;
+    isoWeek: string;
+    onlyHandle?: string;
+    onPageFailure?: OnPageFailure;
+  },
 ): Promise<{
   created: number;
   /** The pages that got a new report, for live updates. Never logged. */
@@ -144,56 +151,60 @@ export function runWeeklyReports(
          AND ${netOfDay} BETWEEN ${monday}::date AND ${monday}::date + 6`);
     let created = 0;
     const profileIds: string[] = [];
-    for (const { profile_id: profileId } of tipped.rows) {
-      const data = await buildWeeklyReport(db, profileId, input.isoWeek);
-      const made = await db.transaction(async (tx) => {
-        const reportId = newId();
-        const inserted = await tx
-          .insert(weeklyReports)
-          .values({ id: reportId, profileId, isoWeek: input.isoWeek, data })
-          .onConflictDoNothing()
-          .returning({ id: weeklyReports.id });
-        if (!inserted[0]) return false;
-        const [owner] = await tx
-          .select({
-            userId: profiles.userId,
-            email: users.email,
-            verified: users.emailVerifiedAt,
-            wants: profiles.notifyWeeklyReports,
-          })
-          .from(profiles)
-          .leftJoin(users, eq(users.id, profiles.userId))
-          .where(eq(profiles.id, profileId));
-        // The report is made either way; telling them about it is their choice (PR-013).
-        if (!owner?.userId || !owner.wants) return true;
-        const body = `${ngn(BigInt(data.totalNetMinor))} from ${data.tipCount} ${data.tipCount === 1 ? 'tip' : 'tips'}`;
-        await tx.insert(notifications).values({
-          id: newId(),
-          userId: owner.userId,
-          kind: 'weekly_report',
-          reportId,
-          title: 'Your week on TipMe',
-          body,
-        });
-        if (owner.email && owner.verified)
-          await enqueueMail(tx, input.sealing, {
-            type: 'weekly_report',
-            to: owner.email,
+    await pageByPage(
+      tipped.rows,
+      async ({ profile_id: profileId }) => {
+        const data = await buildWeeklyReport(db, profileId, input.isoWeek);
+        const made = await db.transaction(async (tx) => {
+          const reportId = newId();
+          const inserted = await tx
+            .insert(weeklyReports)
+            .values({ id: reportId, profileId, isoWeek: input.isoWeek, data })
+            .onConflictDoNothing()
+            .returning({ id: weeklyReports.id });
+          if (!inserted[0]) return false;
+          const [owner] = await tx
+            .select({
+              userId: profiles.userId,
+              email: users.email,
+              verified: users.emailVerifiedAt,
+              wants: profiles.notifyWeeklyReports,
+            })
+            .from(profiles)
+            .leftJoin(users, eq(users.id, profiles.userId))
+            .where(eq(profiles.id, profileId));
+          // The report is made either way; telling them about it is their choice (PR-013).
+          if (!owner?.userId || !owner.wants) return true;
+          const body = `${ngn(BigInt(data.totalNetMinor))} from ${data.tipCount} ${data.tipCount === 1 ? 'tip' : 'tips'}`;
+          await tx.insert(notifications).values({
+            id: newId(),
             userId: owner.userId,
-            data: {
-              isoWeek: input.isoWeek,
-              totalNetMinor: String(data.totalNetMinor),
-              tipCount: data.tipCount,
-            },
-            dedupeKey: `weekly_report.${profileId}.${input.isoWeek}`,
+            kind: 'weekly_report',
+            reportId,
+            title: 'Your week on TipMe',
+            body,
           });
-        return true;
-      });
-      if (made) {
-        created += 1;
-        profileIds.push(profileId);
-      }
-    }
+          if (owner.email && owner.verified)
+            await enqueueMail(tx, input.sealing, {
+              type: 'weekly_report',
+              to: owner.email,
+              userId: owner.userId,
+              data: {
+                isoWeek: input.isoWeek,
+                totalNetMinor: String(data.totalNetMinor),
+                tipCount: data.tipCount,
+              },
+              dedupeKey: `weekly_report.${profileId}.${input.isoWeek}`,
+            });
+          return true;
+        });
+        if (made) {
+          created += 1;
+          profileIds.push(profileId);
+        }
+      },
+      input.onPageFailure,
+    );
     return { created, profileIds };
   });
 }

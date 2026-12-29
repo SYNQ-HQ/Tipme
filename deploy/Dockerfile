@@ -1,6 +1,6 @@
 # TipMe API and worker image (PR-010). One image, three uses: api, worker, and tools
-# (migrate, backup, restore drill). The web app is built and served by Vercel, not here.
-# Built on the server from a git commit: docker build -f deploy/Dockerfile -t tipme-app:<sha> .
+# (migrate, backup, restore drill). The website has its own image: web.Dockerfile.
+# Built by GitHub Actions from a git commit: docker build -f deploy/Dockerfile -t tipme-app:<sha> .
 
 FROM node:24.22.0-alpine AS base
 ENV PNPM_HOME=/pnpm CI=true NEXT_TELEMETRY_DISABLED=1 TURBO_TELEMETRY_DISABLED=1

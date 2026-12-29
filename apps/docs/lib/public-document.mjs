@@ -3,6 +3,8 @@
 // field or rule: the public host, a plain title and description per route (the API file's own words
 // win when it has them), and only the /v1 routes (the health checks are for monitoring, not callers).
 
+import { errorResponses } from './operation-errors.mjs';
+
 export const PUBLIC_HOST = 'https://open.usetipme.xyz';
 
 /** Plain words per operation id; a route missing here still shows, titled by its method and path. */
@@ -13,14 +15,14 @@ export const OPERATION_TEXT = {
       'Answers with the key you sent (its name, kind, scopes and last four characters), the mode (test or live), your handle and plan, and your request limits. Secret keys only. The first call in the quick start.',
   },
   'Pages.page': {
-    summary: 'Read a public tip page',
+    summary: 'Read your tip page',
     description:
-      "A page's name, photo, link, currency, preset amounts, minimum amount and whether tipping is open: enough to draw your own button. Public data only. Secret or publishable keys, for your own pages.",
+      "Your page's name, photo, link, currency, preset amounts, minimum amount and whether tipping is open: enough to draw your own button. Public data only. A key reads its own account's page. Secret or publishable keys.",
   },
   'Checkouts.create': {
     summary: 'Start a checkout',
     description:
-      'Makes a checkout for one of your own pages and answers with its url: send the supporter there to pay on TipMe’s page. With a test key it is a test checkout that moves no money; with a live key the supporter pays for real, and the payment starts only when they press Pay. An Idempotency-Key header is required, so a retry never makes a second checkout. Unpaid checkouts expire after 60 minutes. Each key may hold a limited number of open checkouts and make a limited number an hour, by plan. Secret or publishable keys.',
+      'Makes a checkout for your own tip page and answers with its url: send the supporter there to pay on TipMe’s page. With a test key it is a test checkout that moves no money; with a live key the supporter pays for real, and the payment starts only when they press Pay. An Idempotency-Key header is required, so a retry never makes a second checkout. Unpaid checkouts expire after 60 minutes. Each key may hold a limited number of open checkouts and make a limited number an hour, by plan. Secret or publishable keys.',
   },
   'Checkouts.read': {
     summary: 'Read a checkout',
@@ -70,6 +72,25 @@ const METHODS = [
   'trace',
 ];
 
+/** The API file only marks the routes that need it; tools and examples need the header itself. */
+/** The example shown; "Try it" sends a new one in its place. */
+export const IDEMPOTENCY_KEY_EXAMPLE = 'order-1042-1';
+
+const IDEMPOTENCY_KEY = {
+  name: 'Idempotency-Key',
+  in: 'header',
+  required: true,
+  description:
+    'Your own key for this request, up to 255 characters. Send the same one when you try again.',
+  schema: { type: 'string', minLength: 1, maxLength: 255 },
+  example: IDEMPOTENCY_KEY_EXAMPLE,
+};
+
+/** Example bodies, by operation id, the same as the guides'. */
+const REQUEST_EXAMPLE = {
+  'Checkouts.create': { page: 'ada', amount: '500000', currency: 'NGN' },
+};
+
 /** A copy of `doc` ready for the reference; `doc` itself is not changed. */
 export function publicDocument(doc) {
   const out = structuredClone(doc);
@@ -90,6 +111,19 @@ export function publicDocument(doc) {
       const words = OPERATION_TEXT[operation.operationId] ?? {};
       operation.summary ??= words.summary ?? `${method.toUpperCase()} ${route}`;
       operation.description ??= words.description ?? operation.summary;
+      // Its own refusals by status, in place of the file's one "default".
+      if (out.components?.schemas?.ErrorResponse && operation.responses) {
+        delete operation.responses.default;
+        Object.assign(operation.responses, errorResponses(operation));
+      }
+      const body = operation.requestBody?.content?.['application/json'];
+      const example = REQUEST_EXAMPLE[operation.operationId];
+      if (body && example) body.example = structuredClone(example);
+      if (operation['x-tipme-idempotency-key'] === 'required')
+        operation.parameters = [
+          ...(operation.parameters ?? []),
+          structuredClone(IDEMPOTENCY_KEY),
+        ];
     }
   }
   return out;

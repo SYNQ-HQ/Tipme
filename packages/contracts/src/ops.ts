@@ -250,6 +250,8 @@ export const ISSUE_KINDS = [
   'pending_recovery',
   'message_reported',
   'profile_reported',
+  // Invites to get a tip (28 Dec 2026): the person who opened one said they don't know who sent it.
+  'invite_reported',
   'account_takeover_reported',
   'reserve_empty',
   'provider_key_refused',
@@ -378,6 +380,8 @@ export interface OpsIssueSubject {
   providerEventRowId?: string;
   /** Pro: the saved-card charge with no answer (its purchase), the reference staff look up. */
   chargePurchaseId?: string;
+  /** Pro: a refund the partner never clearly answered (`pro_refund_failed`), the one staff look up. */
+  unansweredRefundId?: string;
   /** TipMe for businesses: the business (business_waiting) or the noted tip's business. */
   businessId?: string;
   /** TipMe Giving: the organisation waiting to be verified (giving_waiting), or a gift's. */
@@ -398,6 +402,8 @@ export interface OpsIssueSubject {
   refundedMinor?: string;
   /** A fee the paid refund itself carried, in minor units (decimal string): TipMe's expense. */
   refundFeeMinor?: string;
+  /** The invite an `invite_reported` is about; `profileId` is its supporter's page, when they have one. */
+  inviteId?: string;
   /** Public API step 9: the app whose App earnings a `balance_below_zero` is about. */
   oauthAppId?: string;
   /** Public API step 3: the developer key (`key_…`, never the key itself) a `developer_key_paused` is about. */
@@ -538,6 +544,11 @@ export interface OpsIssueEvidence {
   } | null;
   /** Visitors' reports of this page since the issue opened (PR-013), counts by reason only. */
   pageReports?: { reason: ProfileReportReason; count: number }[];
+  /**
+   * An `invite_reported`: the amount it named, when it was made, and whether by an account. Null once it
+   * was deleted. The two names are private: read by Reveal.
+   */
+  invite?: { amountMinor: string; createdAt: string; signedIn: boolean } | null;
   person: {
     userId: string;
     phoneHint: string | null;
@@ -571,6 +582,8 @@ export interface OpsIssueEvidence {
     supporterLabel: boolean;
     phone: boolean;
     email: boolean;
+    /** The two names on a reported invite. Optional for the copy of the web that deploys first. */
+    inviteNames?: boolean;
   };
 }
 
@@ -580,6 +593,7 @@ export interface OpsPrivateDetails {
   supporterLabel?: string;
   phone?: string;
   email?: string;
+  inviteNames?: { supporterName: string; recipientName: string };
 }
 
 export const opsNoteSchema = z
@@ -923,13 +937,13 @@ export const opsHandleChangesGrantSchema = opsReasonSchema
 export type OpsHandleChangesGrantRequest = z.infer<
   typeof opsHandleChangesGrantSchema
 >;
-/** Staff froze a page's withdrawals after a reported takeover; `issueId` is the case that holds it. */
+/** Staff froze a page's or an account's withdrawals after a reported takeover; `issueId` is the case that holds it. */
 export interface OpsWithdrawalFreeze {
   state: 'frozen' | 'already_frozen';
   issueId: string;
 }
 
-/** Whether a page's withdrawals are frozen now, the issue that holds them, and if it's still open. */
+/** Whether a page's or an account's withdrawals are frozen now, the issue that holds them, and if it's still open. */
 export interface OpsWithdrawalFreezeState {
   issueId: string | null;
   issueOpen: boolean;

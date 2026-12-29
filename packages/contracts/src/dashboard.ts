@@ -315,6 +315,12 @@ export type WithdrawalQuote =
        * such limit, and always for a business or an organisation. Absent from an API before it.
        */
       limitRoomMinor?: string | null;
+      /**
+       * A business (28 Dec 2026): the most it can withdraw in a Lagos day, and what is left of it
+       * today. `withdrawableMinor` is already within it. Absent for anyone else, and from an API
+       * before it.
+       */
+      dailyLimit?: { limitMinor: string; leftMinor: string };
     }
   | { state: 'setup_needed'; requirementsDue: string[]; onboardingUrl?: string }
   | { state: 'no_destination' }
@@ -337,7 +343,9 @@ export type WithdrawalQuote =
         | 'in_debt'
         | 'unexpected_payout'
         | 'review'
-        | 'switched_off';
+        | 'switched_off'
+        /** A business's: TipMe suspended the business. Its own page gives staff's reason. */
+        | 'business_suspended';
     }
   | { state: 'provider_unavailable' };
 

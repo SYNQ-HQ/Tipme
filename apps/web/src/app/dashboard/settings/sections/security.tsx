@@ -1,14 +1,16 @@
 'use client';
 import { useId } from 'react';
+import Link from 'next/link';
 import { Button, Card, InputField, StandingWarning } from '@tipme/ui';
 import { CodeField } from '@/components/account/code-field';
 import { CodeSheet } from '@/components/dashboard-poster/settings/poster-codes';
+import { recoveryHeldWords } from '@/lib/email-code-words';
+import { whenAt } from '@/lib/redesign-withdraw';
 import { ConnectedApps } from './connected-apps';
 import { SettingsChapter } from './section';
 import {
   useDevices,
   useEmailChange,
-  useEmailMove,
   useNumberMove,
   useRecoveryEmail,
   useRemoveRecovery,
@@ -31,25 +33,6 @@ export function PendingRecovery() {
       <Button variant="secondary" onClick={() => void cancel()}>
         Cancel the change
       </Button>
-    </StandingWarning>
-  );
-}
-
-/** A recovery of this account is waiting out its 24 hours: the owner can stop it. */
-export function EmailMoveNotice() {
-  const { first, failed, cancel } = useEmailMove();
-  if (!first) return null;
-  return (
-    <StandingWarning title="Your account is being moved">
-      Your account is being moved to {first.newEmailHint} on{' '}
-      {new Date(first.effectiveAt).toLocaleString('en-NG', {
-        timeZone: 'Africa/Lagos',
-      })}
-      . If this wasn’t you, cancel it now.{' '}
-      <Button variant="secondary" onClick={() => void cancel()}>
-        Cancel the move
-      </Button>
-      {failed && <p role="alert">That didn’t go through. Try again now.</p>}
     </StandingWarning>
   );
 }
@@ -138,7 +121,6 @@ export function RecoveryEmailCard() {
     setSheet,
     refused,
     setRefused,
-    replacing,
     submit,
     removed,
   } = useRecoveryEmail();
@@ -150,10 +132,14 @@ export function RecoveryEmailCard() {
           ? `Recovery email: ${status.hint}`
           : 'Add a second address, so you can get back in if you lose access to your email.'}
       </p>
+      {status?.changesFrom && (
+        <p>{recoveryHeldWords(whenAt(status.changesFrom))}</p>
+      )}
       <form
         className="settings-form"
         onSubmit={(e) => void submit(e)}
         noValidate
+        hidden={Boolean(status?.changesFrom)}
       >
         <InputField
           id={`${id}-address`}
@@ -172,7 +158,7 @@ export function RecoveryEmailCard() {
             onChange={setCode}
           />
         )}
-        {step === 'code' && replacing && !poster && (
+        {step === 'code' && !poster && (
           <CodeField
             id={`${id}-sign-in-code`}
             label="Code sent to your sign-in email"
@@ -191,16 +177,12 @@ export function RecoveryEmailCard() {
                 value: code,
                 onChange: setCode,
               },
-              ...(replacing
-                ? [
-                    {
-                      id: 'sign-in',
-                      label: 'Code sent to your sign-in email',
-                      value: signInCode,
-                      onChange: setSignInCode,
-                    },
-                  ]
-                : []),
+              {
+                id: 'sign-in',
+                label: 'Code sent to your sign-in email',
+                value: signInCode,
+                onChange: setSignInCode,
+              },
             ]}
             note={note}
             problem={refused}
@@ -217,7 +199,7 @@ export function RecoveryEmailCard() {
         )}
         <Button type="submit" variant="secondary" disabled={busy || !status}>
           {step === 'idle'
-            ? 'Send code to recovery email'
+            ? 'Send a code to each address'
             : 'Confirm recovery email'}
         </Button>
         {step === 'code' && (
@@ -226,6 +208,7 @@ export function RecoveryEmailCard() {
             onClick={() => {
               setStep('idle');
               setCode('');
+              setSignInCode('');
               setNote('');
             }}
           >
@@ -236,7 +219,7 @@ export function RecoveryEmailCard() {
           {note}
         </p>
       </form>
-      {status?.confirmed && step === 'idle' && (
+      {status?.confirmed && !status.changesFrom && step === 'idle' && (
         <RemoveRecoveryEmail onRemoved={removed} />
       )}
     </Card>
@@ -255,6 +238,9 @@ export function ContactDetails() {
     setEmailNote,
     code,
     setCode,
+    both,
+    signInCode,
+    setSignInCode,
     emailStep,
     setEmailStep,
     poster,
@@ -301,6 +287,16 @@ export function ContactDetails() {
                 value: code,
                 onChange: setCode,
               },
+              ...(both
+                ? [
+                    {
+                      id: 'current-email',
+                      label: 'Code sent to your current email',
+                      value: signInCode,
+                      onChange: setSignInCode,
+                    },
+                  ]
+                : []),
             ]}
             note={emailNote}
             problem={refused}
@@ -323,6 +319,14 @@ export function ContactDetails() {
             onChange={setCode}
           />
         )}
+        {emailStep === 'code' && both && !poster && (
+          <CodeField
+            id={`${id}-current-email-code`}
+            label="Code sent to your current email"
+            value={signInCode}
+            onChange={setSignInCode}
+          />
+        )}
         <Button type="submit" variant="secondary">
           {emailStep === 'idle' ? 'Send code to new address' : 'Change email'}
         </Button>
@@ -332,6 +336,7 @@ export function ContactDetails() {
             onClick={() => {
               setEmailStep('idle');
               setCode('');
+              setSignInCode('');
               setEmailNote('');
             }}
           >
@@ -342,10 +347,15 @@ export function ContactDetails() {
           {emailNote}
         </p>
       </form>
-      <p className="tm-hint">
-        Phone numbers are coming soon.{' '}
-        {profile?.phone ? `Yours on file: ${profile.phone}.` : ''}
-      </p>
+      {emailVerified && (
+        <p className="tm-hint">
+          To change it, we send a code to your current email too. Can’t open
+          that inbox? <Link href="/recover">Recover your account</Link> instead.
+        </p>
+      )}
+      {profile?.phone && (
+        <p className="tm-hint">Phone number on file: {profile.phone}</p>
+      )}
       {profile?.emailVerified && (
         <label className="tip-remember" htmlFor={`${id}-email-public`}>
           <input
@@ -393,11 +403,10 @@ export function Devices() {
   );
 }
 
-/** Sign-in and security (ScreenSettings): a pending move first, then email, recovery and devices. */
+/** Sign-in and security (ScreenSettings): email, recovery and devices. */
 export function SecuritySection() {
   return (
     <SettingsChapter id="security">
-      <EmailMoveNotice />
       <ContactDetails />
       <RecoveryEmailCard />
       <Devices />

@@ -4,6 +4,7 @@ import {
   signOutOfDashboard,
   expectAccessible,
   fitsViewport,
+  gotoSettled,
   identity,
   passClaimMoment,
   signInWithEmail,
@@ -30,7 +31,7 @@ test('a new recipient signs up, claims a handle and controls whether the page is
     page.getByRole('heading', { name: 'Welcome to TipMe.' }),
   ).toBeVisible();
   await page.getByRole('link', { name: 'I’ll do this later' }).click();
-  await page.goto('/dashboard/settings');
+  await gotoSettled(page, '/dashboard/settings');
   await expect(page.getByText('Your page is not live')).toBeVisible();
   await expectAccessible(page);
 

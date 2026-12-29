@@ -1431,6 +1431,36 @@ test('a refund.paid nobody expected opens a money issue and books nothing twice'
   assert.equal((await reversalsOf(tip.tipId)).length, 1);
 });
 
+test('a refund.paid in another currency than the tip books nothing and keeps what is held for it', async () => {
+  const tip = await paidTip(TOBI);
+  const refund = await refundAsked(tip.tipId);
+  const { provider } = refunder();
+  await send(provider);
+  // The right number, in the wrong currency.
+  assert.equal(await paid(refund.id, { currency: 'USD' }), 'noted');
+  assert.deepEqual(await reversalsOf(tip.tipId), []);
+  assert.equal((await refundRow(tip.tipId)).status, 'PROCESSING');
+  const share = await shareOf(tip.rowId);
+  assert.equal(share.status, 'review');
+  assert.equal(share.review_reason, 'refund');
+  assert.equal(await available(TOBI), 0n);
+  const [issue] = await q(
+    `SELECT severity, summary FROM issues WHERE dedupe_key = $1`,
+    [`tip_refund_currency.${refund.id}`],
+  );
+  assert.equal(issue.severity, 'money');
+  assert.match(issue.summary, /USD/);
+  // Never refunded a second time while staff look at it.
+  assert.equal((await facts(tip.tipId)).refusal, 'paid_unbooked');
+  await person();
+  await assert.rejects(ask(await person(), tip.tipId), {
+    code: 'TIP_REFUND_REFUSED',
+  });
+  // Naira, or no currency named, books it as always.
+  assert.equal(await paid(refund.id, { currency: 'NGN' }), 'refunded');
+  assert.equal((await reversalsOf(tip.tipId)).length, 1);
+});
+
 test('staff return money a failed refund took back to the recipient, once', async () => {
   await verified(TOBI);
   const { provider: transfers, state: moves } = partner();

@@ -1,5 +1,5 @@
 {
-  "id": "5289ef30-e22c-432e-9df8-cc3c96accc49",
+  "id": "7eedc891-7ee6-4070-962a-6177495185fa",
   "prevId": "d308235d-46bf-4b57-b4ce-077aeeecb08c",
   "version": "7",
   "dialect": "postgresql",
@@ -3748,6 +3748,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "daily_withdrawal_limit_minor": {
+          "name": "daily_withdrawal_limit_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3827,6 +3833,10 @@
         "businesses_plan": {
           "name": "businesses_plan",
           "value": "plan IN ('free', 'pro')"
+        },
+        "businesses_daily_withdrawal_limit": {
+          "name": "businesses_daily_withdrawal_limit",
+          "value": "daily_withdrawal_limit_minor BETWEEN 1 AND 5000000000"
         },
         "businesses_slug": {
           "name": "businesses_slug",
@@ -21678,264 +21688,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.store_payments": {
-      "name": "store_payments",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "subscription_id": {
-          "name": "subscription_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "store": {
-          "name": "store",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reference": {
-          "name": "reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "price_milli": {
-          "name": "price_milli",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "paid_until": {
-          "name": "paid_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "store_payments_subscription": {
-          "name": "store_payments_subscription",
-          "columns": [
-            {
-              "expression": "subscription_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "store_payments_subscription_id_store_subscriptions_id_fk": {
-          "name": "store_payments_subscription_id_store_subscriptions_id_fk",
-          "tableFrom": "store_payments",
-          "tableTo": "store_subscriptions",
-          "columnsFrom": ["subscription_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "store_payments_reference": {
-          "name": "store_payments_reference",
-          "nullsNotDistinct": false,
-          "columns": ["store", "reference"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "store_payments_store": {
-          "name": "store_payments_store",
-          "value": "\"store_payments\".\"store\" IN ('apple', 'google')"
-        },
-        "store_payments_price": {
-          "name": "store_payments_price",
-          "value": "\"store_payments\".\"price_milli\" IS NULL OR \"store_payments\".\"price_milli\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.store_subscriptions": {
-      "name": "store_subscriptions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "profile_id": {
-          "name": "profile_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "store": {
-          "name": "store",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reference": {
-          "name": "reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sandbox": {
-          "name": "sandbox",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "renews": {
-          "name": "renews",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "paid_until": {
-          "name": "paid_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "covered_until": {
-          "name": "covered_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "read_at": {
-          "name": "read_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "next_read_at": {
-          "name": "next_read_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "store_subscriptions_profile": {
-          "name": "store_subscriptions_profile",
-          "columns": [
-            {
-              "expression": "profile_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "store_subscriptions_due": {
-          "name": "store_subscriptions_due",
-          "columns": [
-            {
-              "expression": "next_read_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"store_subscriptions\".\"next_read_at\" IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "store_subscriptions_profile_id_profiles_id_fk": {
-          "name": "store_subscriptions_profile_id_profiles_id_fk",
-          "tableFrom": "store_subscriptions",
-          "tableTo": "profiles",
-          "columnsFrom": ["profile_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "store_subscriptions_reference": {
-          "name": "store_subscriptions_reference",
-          "nullsNotDistinct": false,
-          "columns": ["store", "reference"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "store_subscriptions_store": {
-          "name": "store_subscriptions_store",
-          "value": "\"store_subscriptions\".\"store\" IN ('apple', 'google')"
-        },
-        "store_subscriptions_state": {
-          "name": "store_subscriptions_state",
-          "value": "\"store_subscriptions\".\"state\" IN ('ACTIVE', 'GRACE', 'RETRY', 'ENDED', 'REVOKED')"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.studio_draft_cover_renditions": {

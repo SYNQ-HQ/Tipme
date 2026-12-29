@@ -2,15 +2,15 @@
 
 PRD §15 (4). The states a tip, a payment attempt and a withdrawal can be in, what moves them, and what can never happen. The diagrams are **generated from the domain's own transition tables** (`packages/domain/src/state-machines.ts`); `scripts/generate-docs.test.mjs` fails when they drift. History is never rewritten: finished states have no way out.
 
-Status: pretend money. Names follow the PRD (§6.3) and will be mapped onto the approved provider's names (D-03). Some states in the tables are **not used yet**; each is marked below.
+Status: current on 28 December 2026. Names follow the PRD (§6.3); each provider adapter maps its own statuses onto them (`packages/payments/src/bachs`, ADR-0004). Some states in the tables are **not used yet**; each is marked below.
 
 ## The rules that never bend
 
 1. **Only a verified provider answer finishes a payment.** A redirect, a return address or a browser poll never marks a tip paid. The verdict comes from a signed webhook or a server-to-server status query, and is checked against the amount and currency TipMe quoted.
 2. **A transition must be allowed.** Every change goes through `canTransition` under a row lock, in the same database transaction as its ledger postings and its outbox event. Two workers cannot both finish the same tip.
-3. **A repeated or late event changes nothing.** A provider event is stored once, by its id; a second copy, or one that would move a finished attempt, is stored and ignored. Only a _success_ that arrives after a failure or expiry is flagged to staff.
+3. **A repeated or late event changes nothing.** A provider event is stored once, by its id; a second copy, or one that would move a finished attempt, is stored and ignored. Two are flagged to staff: a _success_ that arrives after a failure or expiry, and a _failure_ that arrives for a withdrawal already paid.
 4. **Money moves only with a balanced ledger entry.** The books balance per currency for every business operation; a wrong entry is reversed by a new one, never edited.
-5. **A refund or dispute must be a separate record,** not a rewritten tip. Not built yet: it needs a real provider.
+5. **A refund or dispute must be a separate record,** not a rewritten tip: the tip stays `SUCCEEDED`, and a reversing ledger entry with its own record says what was given back.
 
 ## Tip
 
@@ -139,7 +139,7 @@ stateDiagram-v2
 | `FAILED`     | The provider confirmed it failed                | A verified failure                                                                   | The reservation is released                           |
 | `REVERSED`   | Not used today                                  | —                                                                                    | —                                                     |
 
-The minimum withdrawal is ₦1,000 (the whole balance may always be withdrawn). A success reported after `FAILED` opens a payout-conflict issue. A failure reported after `PAID` is stored and ignored, with no issue; payout reversals are not built (threat model, M12).
+The smallest withdrawal is the smallest tip, read from the fee policy (`minTipMinor`, `packages/domain/src/fees.ts`); the whole balance may always be withdrawn below it. A success reported after `FAILED` opens a payout-conflict issue. A failure reported after `PAID` (a bank that sent the money back) opens one payout-conflict issue per withdrawal and changes no balance; payout reversals are not built (threat model, M12), so staff settle it with the provider.
 
 ## Provider events: what happens to each
 
@@ -156,23 +156,30 @@ The minimum withdrawal is ₦1,000 (the whole balance may always be withdrawn). 
 
 ## Where it is tested
 
-| Rule                                                             | Test                                                                                                                                         |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Transition tables: reachable, finished states closed             | `scripts/generate-docs.test.mjs`, `packages/domain/test/state-machines.test.mjs`                                                             |
-| Redirects and polls never mark a tip paid                        | `tests/e2e/checkout.spec.ts`, `packages/database/test/integration/tip-status.test.mjs`                                                       |
-| Duplicate, out-of-order and forged events                        | `tests/integration/scenarios.test.mjs`, `tests/integration/webhooks.test.mjs`, `packages/database/test/integration/provider-events.test.mjs` |
-| One intent, tip and attempt per idempotency key                  | `packages/database/test/integration/intents.test.mjs`, `tests/integration/checkout-api.test.mjs`                                             |
-| A payment the provider never reported is found by reconciliation | `tests/integration/reconcile-flow.test.mjs`, `packages/database/test/integration/reconcile.test.mjs`                                         |
-| Unpaid tips expire; a paid one is never cancelled                | `packages/database/test/integration/expire.test.mjs`                                                                                         |
-| The books balance                                                | `packages/domain/test/ledger.test.mjs`, `packages/database/test/integration/invariants.test.mjs`                                             |
-| Withdrawals reserve, settle, fail and release                    | `packages/database/test/integration/withdrawals.test.mjs`, `packages/database/test/integration/payouts.test.mjs`                             |
-| A recipient is credited exactly once                             | `packages/database/test/integration/provider-events.test.mjs`, `packages/database/test/integration/reconcile.test.mjs`                       |
+| Rule                                                             | Test                                                                                                                                                              |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Transition tables: reachable, finished states closed             | `scripts/generate-docs.test.mjs`, `packages/domain/test/state-machines.test.mjs`                                                                                  |
+| Redirects and polls never mark a tip paid                        | `tests/e2e/checkout.spec.ts`, `packages/database/test/integration/tip-status.test.mjs`                                                                            |
+| Duplicate, out-of-order and forged events                        | `tests/integration/scenarios.test.mjs`, `tests/integration/webhooks.test.mjs`, `packages/database/test/integration/provider-events.test.mjs`                      |
+| One intent, tip and attempt per idempotency key                  | `packages/database/test/integration/intents.test.mjs`, `tests/integration/checkout-api.test.mjs`                                                                  |
+| A payment the provider never reported is found by reconciliation | `tests/integration/reconcile-flow.test.mjs`, `packages/database/test/integration/reconcile.test.mjs`                                                              |
+| Unpaid tips expire; a paid one is never cancelled                | `packages/database/test/integration/expire.test.mjs`                                                                                                              |
+| The books balance                                                | `packages/domain/test/ledger.test.mjs`, `packages/database/test/integration/invariants.test.mjs`                                                                  |
+| Withdrawals reserve, settle, fail and release                    | `packages/database/test/integration/withdrawals.test.mjs`, `packages/database/test/integration/payouts.test.mjs`                                                  |
+| Refunds, reversals and disputes balance                          | `packages/database/test/integration/tip-refunds.test.mjs`, `packages/database/test/integration/reversals.test.mjs`, `tests/integration/collect-disputes.test.mjs` |
+| A recipient is credited exactly once                             | `packages/database/test/integration/provider-events.test.mjs`, `packages/database/test/integration/reconcile.test.mjs`                                            |
 
-## Not built yet (needs a provider)
+## Money given back
 
-- Refunds, chargebacks and disputes: a separate record linked to the tip, with a reversing ledger entry.
-- Payout reversals (`REVERSED`) and a failure reported after `PAID`.
+Refunds, chargebacks and disputes are records of their own beside the tip, each with a reversing ledger entry:
+
+- staff refunds of a tip (`packages/database/src/operations/tip-refunds.ts`, the `tip_refunds` switch);
+- reversals of a refunded or charged-back tip (`reversals.ts`);
+- disputes on tips TipMe collects (`disputes.ts`, `dispute-hold.ts`).
+
+Who may do what: `docs/runbooks/admin-roles.md`.
+
+## Not built yet
+
+- Payout reversals (`REVERSED`), and acting on a failure reported after `PAID`.
 - More than one attempt per tip.
-- Settlement reports.
-
-The approved provider's own statuses will be mapped onto these states in an ADR before any of this is added.

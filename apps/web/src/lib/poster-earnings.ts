@@ -265,19 +265,18 @@ export const bpsPercent = (bps: number): string =>
   String(Math.round(bps) / 100);
 
 /**
- * The reference's "3% on Pro" or "5% on Free": the fees as a whole percent of what supporters
- * gave; null with none.
+ * The fees as a whole percent of what supporters gave; null with none. It never names a plan: the
+ * total can hold tips from before and after a change of plan, each at its own rate.
  */
 export function feesWords(
   grossMinor: string,
   feesMinor: string,
-  plan: 'free' | 'pro' = 'pro',
 ): string | null {
   const gross = BigInt(grossMinor);
   if (gross <= BigInt(0)) return null;
   const percent =
     (BigInt(feesMinor) * BigInt(200) + gross) / (gross * BigInt(2));
-  return `${percent.toString()}% on ${plan === 'pro' ? 'Pro' : 'Free'}`;
+  return `${percent.toString()}% of what they gave`;
 }
 
 /** The Free card's words (reference): what Pro takes instead, and the live price when known. */

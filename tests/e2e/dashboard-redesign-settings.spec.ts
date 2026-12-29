@@ -200,7 +200,7 @@ test('Notifications save as they are tapped, two quick taps both count, and a fa
   await expect(tips).toHaveAttribute('aria-checked', other(tipsOn));
 });
 
-test('Changing the email: a wrong code is said by the code, the right one finishes', async ({
+test('Changing the email: a code from each address, a wrong one is said, the right ones finish', async ({
   page,
 }, testInfo) => {
   await openSettings(page, testInfo, '#security');
@@ -208,9 +208,12 @@ test('Changing the email: a wrong code is said by the code, the right one finish
   let tried = 0;
   await page.route('**/v1/me/email/code', (route) => {
     if (route.request().method() === 'POST') asked += 1;
-    return route.fulfill({ json: { data: {} } });
+    return route.fulfill({ json: { data: { sent: true, signInCode: true } } });
   });
+  let body: unknown = null;
   await page.route('**/v1/me/email/confirm', (route) => {
+    if (route.request().method() === 'POST')
+      body = route.request().postDataJSON();
     tried += 1;
     return tried === 1
       ? route.fulfill({
@@ -224,16 +227,28 @@ test('Changing the email: a wrong code is said by the code, the right one finish
     .click();
   await sheet(page).getByLabel('New email').fill('new@example.com');
   await expect(sheet(page)).toContainText('For 72 hours after');
-  await sheet(page).getByRole('button', { name: 'Send a code to it' }).click();
-  const code = sheet(page).getByLabel('6-digit code');
+  await expect(
+    sheet(page).getByRole('link', { name: 'Recover your account' }),
+  ).toHaveAttribute('href', '/recover');
+  await sheet(page)
+    .getByRole('button', { name: /^Send a code to / })
+    .click();
+  const code = sheet(page).getByLabel('Code from your new email');
   await code.fill('111111');
+  await sheet(page).getByLabel('Code from your current email').fill('333333');
   await sheet(page).getByRole('button', { name: 'Change email' }).click();
-  await expect(sheet(page).getByRole('alert').first()).not.toBeEmpty();
+  // Said once, under the second code.
+  await expect(sheet(page).getByRole('alert').last()).not.toBeEmpty();
   await sheet(page).getByRole('button', { name: 'New code' }).click();
   await expect.poll(() => asked).toBe(2);
   await code.fill('222222');
   await sheet(page).getByRole('button', { name: 'Change email' }).click();
   await toast(page, 'Your email was changed');
+  expect(body).toEqual({
+    email: 'new@example.com',
+    code: '222222',
+    signInCode: '333333',
+  });
   await expect(sheet(page)).toHaveCount(0);
 });
 
@@ -359,9 +374,32 @@ test('Closing the account: money first, then only the typed word @mobile', async
   await expect(sheet(page).getByRole('alert')).toContainText(
     'Type CLOSE to confirm.',
   );
+  expect(closed).toBe(0);
+  // Then the code from the account's own email, before anything closes.
+  await page.unroute('**/v1/me/account**');
+  const bodies: unknown[] = [];
+  await page.route('**/v1/me/account**', (route) => {
+    if (route.request().url().endsWith('/close-code'))
+      return route.fulfill({ status: 202, json: { data: { sent: true } } });
+    bodies.push(route.request().postDataJSON());
+    return route.fulfill({
+      status: 400,
+      json: { error: { code: 'CODE_INVALID', message: 'x' } },
+    });
+  });
+  await sheet(page).getByLabel('Type CLOSE to confirm').fill('CLOSE');
+  await sheet(page).getByRole('button', { name: 'Close my account' }).click();
+  const code = sheet(page).getByLabel('6-digit code');
+  await expect(code).toBeFocused();
+  expect(bodies).toEqual([]);
+  await code.fill('123456');
+  await sheet(page).getByRole('button', { name: 'Close my account' }).click();
+  await expect(sheet(page).getByRole('alert')).toContainText(
+    'That code isn’t right',
+  );
+  expect(bodies).toEqual([{ confirm: 'DELETE', emailCode: '123456' }]);
   await sheet(page).getByRole('button', { name: 'Keep my account' }).click();
   await expect(sheet(page)).toHaveCount(0);
-  expect(closed).toBe(0);
 });
 
 // A login with a business and no page (the board's "Business only, no page", approved 25 Dec 2026).

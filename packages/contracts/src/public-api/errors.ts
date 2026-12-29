@@ -169,8 +169,11 @@ export const PUBLIC_API_ERRORS: Record<
   },
 };
 
+/** The developer docs. Their "Try it" may call the API from the browser, with test keys only. */
+export const PUBLIC_DOCS_ORIGIN = 'https://docs.usetipme.xyz';
+
 export const publicErrorDocUrl = (code: PublicApiErrorCode): string =>
-  `https://docs.usetipme.xyz/errors#${code}`;
+  `${PUBLIC_DOCS_ORIGIN}/errors#${code}`;
 
 export const isPublicApiErrorCode = (
   value: string,

@@ -352,8 +352,12 @@ const SAVED_CARD_REFUSALS = new Set([
   'NOT_FOUND',
   'VALIDATION_ERROR',
 ]);
-/** Partner checkouts last 30 minutes (sandbox evidence, 9 Nov 2026); asked for explicitly. */
-const PLATFORM_CHECKOUT_MINUTES = 30;
+/**
+ * How long every payment page TipMe opens takes payment, asked for each time: whole minutes from 1
+ * to 1440, and 60 when not asked (docs.bachs.io/api-reference/payments/create-checkout-session).
+ * The expiry job gives up on an unpaid tip only once this is over (packages/database expire.ts).
+ */
+const CHECKOUT_MINUTES = 30;
 
 /** The script TipMe's own payment page loads (docs.bachs.io/guides/checkout/elements). */
 const CHECKOUT_SCRIPTS: Readonly<Record<BachsEnvironment, string>> = {
@@ -798,7 +802,7 @@ export function createBachsProvider(
       providerReference: `${PLATFORM_PREFIX}${providerIdentifier(checkout.checkout_id, 'checkout reference')}`,
       expiresAt:
         statedTime(checkout.expires_at) ??
-        new Date(Date.now() + PLATFORM_CHECKOUT_MINUTES * 60_000),
+        new Date(Date.now() + CHECKOUT_MINUTES * 60_000),
     };
   }
 
@@ -830,7 +834,7 @@ export function createBachsProvider(
             ? partnerMethods(input.paymentMethods)
             : ALL_PARTNER_METHODS,
           customer_bears_fee: false,
-          expires_in_minutes: PLATFORM_CHECKOUT_MINUTES,
+          expires_in_minutes: CHECKOUT_MINUTES,
           ...input.extra,
         },
         schema,
@@ -1050,6 +1054,7 @@ export function createBachsProvider(
         customer_creation: 'if_required',
         // TipMe quotes and books naira only: Bachs must not offer crypto or other currencies.
         payment_method_types: methods,
+        expires_in_minutes: CHECKOUT_MINUTES,
       };
       if (input.tipmeShareMinor > 0n) {
         body['platform_fee'] = minorToDecimal(
@@ -1440,6 +1445,7 @@ export function createBachsProvider(
       if (checkoutStatus === 'expired' || checkoutStatus === 'cancelled')
         return {
           status: 'failed',
+          ended: true,
           amountMinor: providerAmountToMinor(
             checkout.amount,
             checkout.currency,

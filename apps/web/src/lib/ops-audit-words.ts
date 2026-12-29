@@ -258,6 +258,12 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
       `Business Pro price: ${naira(c.from)} → ${naira(c.to)} a month`,
       approved(c),
     ),
+  // Owner, 28 Dec 2026: one business's daily withdrawal limit.
+  'business.daily_limit_changed': (c, s) =>
+    parts(
+      `Daily withdrawal limit for business ${short(s)}: ${naira(c.from)} → ${naira(c.to)}`,
+      approved(c),
+    ),
   'giving_pro.price_changed': (c) =>
     parts(
       `Giving Pro price: ${naira(c.from)} → ${naira(c.to)} a month`,
@@ -442,6 +448,14 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
 
   'account.recovery_refused_staff': (c) =>
     `Recovery to ${text(c.newEmail)} refused`,
+  'account.recovery_developer_off': (c) =>
+    parts(
+      `Live keys switched off: ${text(c.keys)}`,
+      `live webhooks: ${text(c.webhooks)}`,
+      `connected apps: ${text(c.connections)}`,
+      `own apps’ secrets: ${text(c.appSecrets)}`,
+      `own apps’ live webhooks: ${text(c.appWebhooks)}`,
+    ),
   'account.email_set_by_script': (c) =>
     parts(
       `Email ${text(c.from)} → ${text(c.to)}`,

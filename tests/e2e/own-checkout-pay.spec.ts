@@ -118,7 +118,7 @@ async function chooseTransfer(page: Page, email = EMAIL) {
   await page.getByRole('radio', { name: 'Bank transfer' }).check();
   await page.getByRole('button', { name: 'Show account details' }).click();
   await at(page, 'transfer');
-  return page.locator('.pay-acc__num dd').innerText();
+  return page.locator('.pay-acc__num dt + dd').innerText();
 }
 
 /**
@@ -267,7 +267,7 @@ test('a reload during a transfer keeps the same account; paid in one tab, the ot
   const number = await chooseTransfer(page, 'tobi+never@example.com');
   await page.reload();
   await at(page, 'transfer');
-  await expect(page.locator('.pay-acc__num dd')).toHaveText(number);
+  await expect(page.locator('.pay-acc__num dt + dd')).toHaveText(number);
 
   // The same payment in a second tab (which has the token, as a copied tab does), paid there by card.
   const token = await page.evaluate(

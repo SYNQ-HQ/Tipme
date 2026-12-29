@@ -82,13 +82,26 @@ function pretend(extra = {}) {
     load: async () => api,
     onInteractive: (on) => interactive.push(on),
     onWaiting: (on) => waiting.push(on),
-    timeoutMs: 40,
-    waitingMs: 20,
+    // Far past any test: only the ones about time say how long, on `clock`.
+    timeoutMs: 60_000,
+    waitingMs: 30_000,
     ...extra,
   });
   return { check, widgets, removed, interactive, waiting };
 }
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** A clock the test moves by hand, so a busy computer can't make a wait longer than it says. */
+function clock(t) {
+  let at = 0;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.method(performance, 'now', () => at);
+  return async (ms) => {
+    at += ms;
+    t.mock.timers.tick(ms);
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+}
 
 test('each press gets a new token from a new widget, shown only if Cloudflare needs it', async () => {
   const { check, widgets, removed, interactive } = pretend();
@@ -110,13 +123,14 @@ test('each press gets a new token from a new widget, shown only if Cloudflare ne
   assert.ok(!interactive.includes(true));
 });
 
-test('a visible step is announced to the page and has no time limit of ours', async () => {
-  const { check, widgets, interactive } = pretend();
+test('a visible step is announced to the page and has no time limit of ours', async (t) => {
+  const pass = clock(t);
+  const { check, widgets, interactive } = pretend({ timeoutMs: 40 });
   const asked = check.getToken();
-  await tick();
+  await pass(0);
   widgets[0].options['before-interactive-callback']();
   assert.deepEqual(interactive, [true]);
-  await new Promise((resolve) => setTimeout(resolve, 80));
+  await pass(80);
   widgets[0].options.callback('slow');
   assert.deepEqual(await asked, { token: 'slow' });
   assert.equal(interactive.at(-1), false);
@@ -137,7 +151,10 @@ test('no token: why is told, so the words can match the cause', async () => {
     why: 'blocked',
   });
   assert.deepEqual(
-    await pretend({ load: () => new Promise(() => {}) }).check.getToken(),
+    await pretend({
+      load: () => new Promise(() => {}),
+      timeoutMs: 40,
+    }).check.getToken(),
     { why: 'slow' },
     'a script that never answers',
   );
@@ -165,7 +182,7 @@ test('no token: why is told, so the words can match the cause', async () => {
     assert.deepEqual(await asked, { why }, name);
   }
   assert.deepEqual(
-    await pretend().check.getToken(),
+    await pretend({ timeoutMs: 40 }).check.getToken(),
     { why: 'slow' },
     'a widget that never ends',
   );
@@ -192,38 +209,44 @@ test('Cloudflare’s documented error codes, by what the person can do', () => {
     assert.equal(causeOf(code), why, String(code));
 });
 
-test('a slow check says so while it waits, once, and stops saying it when it ends', async () => {
-  const { check, widgets, waiting } = pretend();
+test('a slow check says so while it waits, once, and stops saying it when it ends', async (t) => {
+  const pass = clock(t);
+  const short = { timeoutMs: 40, waitingMs: 20 };
+  const { check, widgets, waiting } = pretend(short);
   const asked = check.getToken();
-  await tick();
+  await pass(19);
   assert.deepEqual(waiting, []);
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await pass(1);
+  assert.deepEqual(waiting, [true]);
+  await pass(10);
   assert.deepEqual(waiting, [true]);
   widgets[0].options.callback('late');
   await asked;
   assert.deepEqual(waiting, [true, false]);
   // Not while the person has a step to do: the card says enough.
-  const step = pretend();
+  const step = pretend(short);
   void step.check.getToken();
-  await tick();
+  await pass(0);
   step.widgets[0].options['before-interactive-callback']();
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await pass(30);
   assert.deepEqual(step.waiting, []);
   step.check.cancel();
 });
 
-test('the limit is one total: the person’s own step doesn’t count, and doesn’t start it again', async () => {
+test('the limit is one total: the person’s own step doesn’t count, and doesn’t start it again', async (t) => {
+  const pass = clock(t);
   const { check, widgets } = pretend({ timeoutMs: 100, waitingMs: 1000 });
-  const asked = check.getToken();
-  await tick();
-  await new Promise((resolve) => setTimeout(resolve, 70));
+  let ended = null;
+  void check.getToken().then((outcome) => (ended = outcome));
+  await pass(70);
   const { options } = widgets[0];
   options['before-interactive-callback']();
-  await new Promise((resolve) => setTimeout(resolve, 120));
-  const from = performance.now();
+  await pass(120);
   options['after-interactive-callback']();
-  assert.deepEqual(await asked, { why: 'slow' });
-  assert.ok(performance.now() - from < 70, 'about 30 ms were left');
+  await pass(29);
+  assert.equal(ended, null, '30 ms were left');
+  await pass(1);
+  assert.deepEqual(ended, { why: 'slow' });
 });
 
 test('45 seconds unless told otherwise', () => {

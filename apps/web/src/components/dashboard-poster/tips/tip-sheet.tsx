@@ -114,6 +114,7 @@ function Body({
   const who = tip.supporterLabel ?? 'Anonymous supporter';
   const first = tip.supporterLabel ?? 'Anonymous';
   const tag = TAG[tip.state];
+  const steps = tipSteps(tip.state);
   const fee = feeLine(
     tip.platformFeeMinor,
     tip.providerFeeMinor,
@@ -194,31 +195,33 @@ function Body({
           {FEE_WAIVER_RECIPIENT_COPY.tipCovered}
         </p>
       )}
-      <div className="dpt-stepcard">
-        <ol className="dpt-steps">
-          {tipSteps(tip.state).map((step, i) => (
-            <li
-              key={step.label}
-              className={`${step.on ? '' : 'dpt-off'}${step.bad ? ' dpt-bad' : ''}`.trim()}
-            >
-              <i>
-                <Tick cross={step.bad} />
-              </i>
-              <span>
-                <b>{step.label}</b>
-                <span className="dp-sr">
-                  {step.bad
-                    ? '. Did not go through'
-                    : step.on
-                      ? '. Done'
-                      : '. Not yet'}
+      {steps.length > 0 && (
+        <div className="dpt-stepcard">
+          <ol className="dpt-steps">
+            {steps.map((step, i) => (
+              <li
+                key={step.label}
+                className={`${step.on ? '' : 'dpt-off'}${step.bad ? ' dpt-bad' : ''}`.trim()}
+              >
+                <i>
+                  <Tick cross={step.bad} />
+                </i>
+                <span>
+                  <b>{step.label}</b>
+                  <span className="dp-sr">
+                    {step.bad
+                      ? '. Did not go through'
+                      : step.on
+                        ? '. Done'
+                        : '. Not yet'}
+                  </span>
+                  <small>{i === 0 ? sentWhen : step.small}</small>
                 </span>
-                <small>{i === 0 ? sentWhen : step.small}</small>
-              </span>
-            </li>
-          ))}
-        </ol>
-      </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       <p className="dpt-sfine">
         {tip.proof.verified
           ? `Confirmed by our payment partner${tip.proof.verifiedAt ? ` on ${lagos(tip.proof.verifiedAt)}` : ''}. `

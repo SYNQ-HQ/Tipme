@@ -115,9 +115,18 @@ test('changing the email closes the other session’s stream with session.ended'
     202,
   );
   const code = await codeTo(emailHint(newEmail), 'new tipme email');
+  const signInCode = await codeTo(
+    emailHint(oldEmail),
+    'change of your tipme sign-in email',
+  );
   assert.equal(
-    (await post('/v1/me/email/confirm', { email: newEmail, code }, here.cookie))
-      .status,
+    (
+      await post(
+        '/v1/me/email/confirm',
+        { email: newEmail, code, signInCode },
+        here.cookie,
+      )
+    ).status,
     200,
   );
   await theirs.waitFor(ENDED);

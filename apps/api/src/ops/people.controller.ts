@@ -17,8 +17,16 @@ import {
   type OpsPeopleQuery,
   type OpsPersonEmail,
   type OpsReasonRequest,
+  type OpsWithdrawalFreeze,
+  type OpsWithdrawalFreezeState,
 } from '@tipme/contracts';
-import { listOpsPeople, recordAudit, revealPersonEmail } from '@tipme/database';
+import {
+  freezeWithdrawals,
+  listOpsPeople,
+  recordAudit,
+  revealPersonEmail,
+  withdrawalFreezeState,
+} from '@tipme/database';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
@@ -97,5 +105,40 @@ export class OpsPeopleController {
       : null;
     if (!found) throw new CodedHttpException(404, 'NOT_FOUND');
     return { data: found };
+  }
+
+  /** Whether an account's withdrawals are frozen, for one with no page to look up. */
+  @Get(':id/withdrawal-freeze')
+  @OpsPermission('payouts.resolve')
+  async freezeState(
+    @Param('id') id: string,
+  ): Promise<ApiDataResponse<OpsWithdrawalFreezeState>> {
+    if (!UUID.test(id)) throw new CodedHttpException(404, 'NOT_FOUND');
+    return {
+      data: await withdrawalFreezeState(this.database.db, { userId: id }),
+    };
+  }
+
+  /**
+   * A reported takeover of an account, as `/v1/ops/pages/:profileId/withdrawal-freeze` is of a page:
+   * its businesses' withdrawals and the ones it asks for at an organisation stop, with their bank
+   * changes. An account that has a page is frozen by its page.
+   */
+  @Post(':id/withdrawal-freeze')
+  @HttpCode(200)
+  @OpsPermission('payouts.resolve')
+  async freeze(
+    @CurrentOps() ops: OpsContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(opsReasonSchema)) body: OpsReasonRequest,
+  ): Promise<ApiDataResponse<OpsWithdrawalFreeze>> {
+    if (!UUID.test(id)) throw new CodedHttpException(404, 'NOT_FOUND');
+    return {
+      data: await freezeWithdrawals(this.database.db, {
+        staffUserId: ops.userId,
+        userId: id,
+        reason: body.reason,
+      }),
+    };
   }
 }

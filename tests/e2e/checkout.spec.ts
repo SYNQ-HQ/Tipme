@@ -605,7 +605,7 @@ test('fix: an expired tip is described honestly and cannot be paid afterwards', 
     );
     // Only this tip: its quote is moved into the past, then expiry runs with a provider saying "pending".
     await database.pool.query(
-      `UPDATE tip_quotes SET expires_at = now() - interval '1 hour'
+      `UPDATE tip_quotes SET expires_at = now() - interval '2 hours'
          WHERE id = (SELECT i.quote_id FROM payment_intents i
                        JOIN payment_attempts a ON a.intent_id = i.id WHERE a.id = $1)`,
       [rows[0].id],

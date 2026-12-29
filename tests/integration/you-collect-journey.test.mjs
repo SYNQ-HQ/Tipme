@@ -484,6 +484,12 @@ test('sign up → tip → held → reminder day 7 → add bank details → trans
       await ops.requestPayoutDestinationCode(database.db, sealing, {
         userId,
         secret: SECRET,
+        bank: {
+          owner: 'me',
+          bankCode: '058',
+          accountNumber: ACCOUNT_NUMBER,
+          bankName: 'Guaranty Trust Bank',
+        },
       })
     ).status,
     'sent',

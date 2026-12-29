@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { ActivityRow, DashboardSummary, MyTipRow } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
 import { TrialQuestion } from '@/components/dashboard/trial-question';
@@ -15,6 +15,7 @@ import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { useShareLink } from '@/components/dashboard-poster/use-share-link';
 import { useWithdrawalInFlight } from '@/components/live/live-provider';
 import { useOnline } from '@/components/use-online';
+import { formatNaira } from '@/lib/demo-amount';
 import { recipientReturned } from '@/lib/analytics';
 import { updatedLabel } from '@/lib/live-merge';
 import {
@@ -29,6 +30,7 @@ import { greeting, posterCopyState } from '@/lib/poster-home';
 import { withdrawalInFlight } from '@/lib/quote-merge';
 import {
   bankMissing,
+  directBank,
   homeActions,
   homeLine,
   homeNotices,
@@ -258,9 +260,7 @@ export function RedesignHome() {
           : 'checking'
       : !settled
         ? null
-        : withdraw.kind === 'no_destination'
-          ? 'missing'
-          : 'ready';
+        : directBank(withdraw.kind);
   const withdrawable =
     quoteNow !== null &&
     !blocked &&
@@ -405,7 +405,15 @@ export function RedesignHome() {
       <UsernameTakeBackBanner />
       {hello}
       <h1 className="sr-only">Home</h1>
-      <div className="dr-balance">
+      <div
+        className="dr-balance"
+        // A long amount is written smaller, so it never covers the button beside it on a phone.
+        style={
+          {
+            '--dr-long': formatNaira(balances.totalMinor).length,
+          } as CSSProperties
+        }
+      >
         <p data-testid="balance">
           <span className="sr-only">Your balance </span>
           <RisingMoney

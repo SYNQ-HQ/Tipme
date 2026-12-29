@@ -23,6 +23,14 @@ export const apiErrorCodes = [
   'SIGN_IN_CHECK_NOT_SET_UP',
   'SIGN_IN_CHECK_KEYS_REFUSED',
   'SIGN_IN_CHECK_UNREACHABLE',
+  // Invites to get a tip (28 Dec 2026): unknown or not theirs; used, over or cancelled; their own; ten
+  // waiting; no name to put on it; a page TipMe paused.
+  'TIP_INVITE_NOT_FOUND',
+  'TIP_INVITE_CLOSED',
+  'TIP_INVITE_OWN',
+  'TIP_INVITES_FULL',
+  'TIP_INVITE_NAME_NEEDED',
+  'TIP_INVITES_NOT_ALLOWED',
   'HANDLE_TAKEN',
   'HANDLE_CHANGE_PRO_REQUIRED',
   'HANDLE_CHANGE_LIMIT',
@@ -79,6 +87,8 @@ export const apiErrorCodes = [
   // sent or taken for 72 hours after that owner's sign-in email changed (`availableFrom`).
   'OWNER_INVITE_CODE_NEEDED',
   'OWNER_INVITE_HELD',
+  // For 72 hours after the sign-in email changes, the recovery email stays as it is (409).
+  'RECOVERY_EMAIL_HELD',
   'OWNER_INVITE_OPEN',
   'PAYMENT_ACCOUNT_REQUIRED',
   'PROVIDER_OUTCOME_UNKNOWN',
@@ -90,6 +100,8 @@ export const apiErrorCodes = [
   // You collect (Task 12): a new account's first withdrawal is capped, and its Lagos day limited.
   'WITHDRAWAL_FIRST_CAP',
   'WITHDRAWAL_DAILY_LIMIT',
+  // A business past what it can withdraw in a Lagos day (28 Dec 2026).
+  'BUSINESS_DAILY_LIMIT',
   // You collect (Task 13): the bank couldn't name the account; no match with the recipient's name;
   // their verified name is locked (support changes it).
   'BANK_NAME_UNKNOWN',
@@ -222,6 +234,8 @@ export const apiErrorCodes = [
   // Only TipMe staff end another owner's seat, until the removal procedure ships (plan #204, E).
   'OWNER_REMOVAL_NEEDS_TIPME',
   'BUSINESS_NOT_VERIFIED',
+  // TipMe paused the business: its money and its bank wait until it is restored.
+  'BUSINESS_SUSPENDED',
   // Business Pro (plan Task A4): adding past the plan's limit. Nobody already there is touched.
   'BUSINESS_STAFF_LIMIT',
   'BUSINESS_LOCATION_LIMIT',
@@ -290,6 +304,8 @@ export const apiErrorCodes = [
   'GIVING_NOT_TAKING_GIFTS',
   // The live payments hold (spec 2026-12-14): no new gift starts, in words that blame nobody (409).
   'GIVING_NOT_OPEN',
+  // Paying a gift on TipMe's own page (28 Dec 2026): it is decided, or its half hour is over (409).
+  'GIFT_NOT_PAYABLE',
   'GIVING_AMOUNT_TOO_SMALL',
   'GIVING_AMOUNT_TOO_LARGE',
   'GIVING_COLLECTION_NOT_CHOSEN',
@@ -347,6 +363,8 @@ export const apiErrorCodes = [
   // App fees (step 9, review I-4): deleting an app that still has App earnings, fees on their way,
   // a withdrawal in flight or a balance below zero (409).
   'OAUTH_APP_HAS_EARNINGS',
+  // Closing an account while a Giving organisation the person owns has money in it, or on its way (409).
+  'GIVING_ORG_HAS_MONEY',
   'LIVE_KEY_HELD',
   'WEBHOOK_TEST_LIMIT',
   // Ops → Developers (public API step 10): no such leak alert (404); a limit cut below half its value
@@ -395,6 +413,7 @@ export interface ApiErrorResponse {
     /**
      * When this can be done again (ISO 8601). LIVE_KEY_HELD: live keys can be made or rolled.
      * FREE_CHOICE_WAIT: who takes tips can be changed. WITHDRAWAL_PIN_WAIT: withdrawals open. WITHDRAWAL_PIN_HELD: the PIN can be replaced.
+     * RECOVERY_EMAIL_HELD: the recovery email can be added, changed or removed.
      * OWNER_INVITE_HELD: an owner can be invited. OWNER_INVITE_OPEN: that person's open invitation ends.
      */
     availableFrom?: string;

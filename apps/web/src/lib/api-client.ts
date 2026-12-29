@@ -1,4 +1,6 @@
 import type {
+  GiftPaymentOpened,
+  GiftPaymentView,
   GiftReceipt,
   GiftStart,
   HostedCheckoutPayment,
@@ -125,6 +127,22 @@ export const openTipPayment = (
 ) =>
   call<TipPaymentOpened>(
     `/v1/tips/${encodeURIComponent(tipId)}/payment`,
+    json({ ui }, { authorization: `Bearer ${token}` }),
+  );
+
+/** The same for a gift, with its receipt token (TipMe's own payment page, /give/pay/<gift>). */
+export const giftPayment = (giftId: string, token: string) =>
+  call<GiftPaymentView>(`/v1/gifts/${encodeURIComponent(giftId)}/payment`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+
+export const openGiftPayment = (
+  giftId: string,
+  token: string,
+  ui: 'embedded' | 'hosted',
+) =>
+  call<GiftPaymentOpened>(
+    `/v1/gifts/${encodeURIComponent(giftId)}/payment`,
     json({ ui }, { authorization: `Bearer ${token}` }),
   );
 

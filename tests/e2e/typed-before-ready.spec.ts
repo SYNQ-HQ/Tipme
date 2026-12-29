@@ -153,3 +153,39 @@ for (const [how, choose] of [
       main.getByRole('button', { name: 'Give ₦5,000' }),
     ).toBeVisible();
   });
+
+for (const look of ['today', 'redesign'] as const)
+  for (const { path, label, send, request } of [
+    {
+      path: '/sign-in',
+      label: /^Email( address)?$/,
+      send: /^Send (my )?code$/,
+      request: '**/v1/auth/code',
+    },
+    {
+      path: '/recover',
+      label: 'Your sign-in email',
+      send: /^Send recovery code$/,
+      request: '**/v1/auth/email-recovery/start',
+    },
+  ])
+    test(`${look}’s ${path}: an email typed before the page’s scripts arrive is the one asked for @mobile`, async ({
+      page,
+      context,
+    }) => {
+      if (look === 'redesign') await redesignOn(context);
+      await page.route(request, (route) =>
+        route.fulfill({ status: 503, contentType: 'application/json' }),
+      );
+      const release = await openEarly(page, path);
+      const main = page.getByRole('main');
+      const field = main.getByLabel(label).first();
+      await field.fill('ada@example.com');
+      release();
+      const sent = page.waitForRequest(request);
+      await main.locator('form').getByRole('button', { name: send }).click();
+      expect((await sent).postDataJSON()).toMatchObject({
+        email: 'ada@example.com',
+      });
+      await expect(field).toHaveValue('ada@example.com');
+    });

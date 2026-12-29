@@ -38,17 +38,24 @@ export function withToken(
   kept: () => string | null = () =>
     sessionStorage.getItem(statusTokenKey(tipId)),
 ): string {
+  return carryToken(url, token, [`/pay/${tipId}`, `/tip/${tipId}`], page, kept);
+}
+
+/** The same rule for a gift too (lib/giving/gift-pay.ts): only to `paths`, on this site. */
+export function carryToken(
+  url: string,
+  token: string,
+  paths: readonly string[],
+  page: Pick<Location, 'origin'>,
+  kept: () => string | null,
+): string {
   try {
     if (kept() === token) return url;
   } catch {
     // Session storage is refused: the fragment carries it.
   }
   const next = new URL(url, page.origin);
-  if (
-    next.origin !== page.origin ||
-    (next.pathname !== `/pay/${tipId}` && next.pathname !== `/tip/${tipId}`)
-  )
-    return url;
+  if (next.origin !== page.origin || !paths.includes(next.pathname)) return url;
   next.hash = `t=${token}`;
   return next.toString();
 }

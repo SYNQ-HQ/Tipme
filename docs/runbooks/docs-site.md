@@ -4,6 +4,8 @@ The developer docs (`apps/docs`, Fumadocs) are a static export: plain files, no 
 
 ## Once, before the first deploy (owner)
 
+Done in December 2026: the site is live. Kept for a new server.
+
 1. **DNS:** an `A` record (and `AAAA` if the server has IPv6) for `docs.usetipme.xyz` pointing at the app server, the same address as `usetipme.xyz`. Caddy requests the certificate itself once the record resolves; before that it retries and backs off, and the other sites are unaffected.
 2. **Docs folder and edge mount:** the next production deploy copies the new `compose.edge.yml` to the server but does not apply it (that restarts the edge, a few seconds in which staging and production don't answer); its notice prints the command. Everything here runs as **`tipme-prod`**, the production SSH user that owns `/srv/tipme-edge` (`production.md` §3). It has no sudo and needs none. Other users, `deploy` included, can't enter the folder. Check the new file has arrived (it prints 1 or more):
 
@@ -25,7 +27,13 @@ The developer docs (`apps/docs`, Fumadocs) are a static export: plain files, no 
 
 Actions → **Deploy docs** → Run workflow (from `main`; waits for the production environment's approval). It builds and tests `apps/docs`, then `deploy/scripts/ship-docs.sh` unpacks the files into `/srv/tipme-edge/docs/releases/<version>` and switches `current` to them. Nothing restarts. Running it again for the version already serving changes nothing. If `/srv/tipme-edge/docs` isn't writable by `tipme-prod`, it stops and prints the command to fix that.
 
+**Deploy it after a production release that changes the developer API, the tip button or a guide.** A production deploy doesn't include the docs, so until this runs the site shows the last version built.
+
 It also runs every hour to check whether What's new changed, and then waits for the same approval: `docs/runbooks/docs-whats-new.md`.
+
+## Tests
+
+`pnpm --filter @tipme/docs build && pnpm --filter @tipme/docs test`. They hold the pages to the code: every error code, limit and example field, the tip button's integrity hash, and that no page types in a fee, a price or a minimum. A screen that has two names while `dashboard_redesign` is off for most people is given both, as "**Button & links** (**Tip button** in some dashboards)"; when the old dashboard goes, remove the old name there and in `apps/docs/test/content.test.mjs`.
 
 ## Go back
 

@@ -228,6 +228,9 @@ export async function tipRefundFacts(
       // Task 15: staff booked it since (`tip_refund.record_paid`), under the refund's own key.
       booked: sql<boolean>`EXISTS (SELECT 1 FROM ledger_transactions l
         WHERE l.operation_key = 'collect_refund.' || tip_refunds.id::text)`,
+      // Paid in another currency than the tip: the amount can't be stored, so its open issue stands for it.
+      otherCurrency: sql<boolean>`EXISTS (SELECT 1 FROM issues i
+        WHERE i.dedupe_key = 'tip_refund_currency.' || tip_refunds.id::text AND i.status = 'open')`,
     })
     .from(tipRefunds)
     .where(eq(tipRefunds.tipId, tipId))
@@ -239,7 +242,10 @@ export async function tipRefundFacts(
   // RI3: a refund the partner paid that TipMe didn't book (an unexpected refund.paid).
   const unbooked =
     rows.find(
-      (r) => r.status !== 'PAID' && r.refundedMinor !== null && !r.booked,
+      (r) =>
+        r.status !== 'PAID' &&
+        (r.refundedMinor !== null || r.otherCurrency) &&
+        !r.booked,
     ) ?? null;
   // Task 15: once staff booked it, the tip's money has gone back: nothing more to refund.
   const bookedByStaff = rows.some((r) => r.booked && r.status !== 'PAID');
@@ -2327,7 +2333,8 @@ export async function recordUnbookedRefund(
 /**
  * A partner refund event about a tip refund TipMe asked for (it repeats `tipme-tip-refund-<id>`).
  * Pending: noted. Paid: booked once by `reverseTip` under the refund rule (each side gives back what
- * it received; TipMe keeps its fee), then PAID. Failed: nothing moved, staff told.
+ * it received; TipMe keeps its fee), then PAID. Failed: nothing moved, staff told. Paid in another
+ * currency than the tip: nothing is booked, what is held stays held, and staff are told.
  */
 export async function applyTipRefundEvent(
   db: Database,
@@ -2336,6 +2343,8 @@ export async function applyTipRefundEvent(
     refundState: 'pending' | 'paid' | 'failed';
     /** The partner's refund, as `refund.<id>`. */
     partnerReversalId: string | null;
+    /** The currency a paid refund's event names; null when it names none: the tip's own. */
+    currency: string | null;
     refundedMinor: bigint | null;
     refundFeeMinor: bigint | null;
     now: Date;
@@ -2359,6 +2368,21 @@ export async function applyTipRefundEvent(
       const partnerRef = input.partnerReversalId?.startsWith('refund.')
         ? input.partnerReversalId.slice('refund.'.length)
         : null;
+      if (
+        input.refundState === 'paid' &&
+        row.status !== 'PAID' &&
+        input.currency &&
+        input.currency !== row.currency
+      ) {
+        await openIssue(tx, {
+          dedupeKey: `tip_refund_currency.${row.id}`,
+          kind: 'collect_recon_mismatch',
+          subject: { tipId: row.tipId },
+          note: `Our payment partner (Bachs) reports refund ${tipRefundKey(row.id)} paid in ${input.currency}, but this tip was paid in ${row.currency}. Nothing was booked, and what is held for it stays held. Check the refund at the partner.`,
+          now,
+        });
+        return 'noted';
+      }
       // RC1 (defence in depth): a collect refund paid that TipMe didn't expect to be sent (it was
       // stopped or failed), or whose tip's money already went back another way (a lost dispute),
       // is never booked twice and never dropped: a money issue names it, and what it held stays

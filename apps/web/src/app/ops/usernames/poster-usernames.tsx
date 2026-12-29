@@ -220,7 +220,6 @@ export function PosterUsernames() {
                         cells.when,
                       ],
                       onOpen: () => setOpened(row),
-                      openLabel: `${cells.name}. Open`,
                     };
                   })}
                 />

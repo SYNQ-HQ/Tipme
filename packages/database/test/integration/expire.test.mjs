@@ -8,6 +8,7 @@ import {
   expireStaleTips,
   markAttemptInitiated,
   markAttemptUnknown,
+  reconcileAttempts,
   recordProviderEvent,
 } from '../../dist/index.js';
 import { useDatabase } from './helpers.mjs';
@@ -46,8 +47,10 @@ test('stale tip expiry', async (t) => {
   const q = (sql, params) =>
     database.pool.query(sql, params).then((r) => r.rows);
   const quoteTime = new Date('2026-10-18T10:00:00Z');
-  // Quotes live 15 minutes; expiry waits a further 15 minutes of grace.
-  const staleNow = new Date(quoteTime.getTime() + 31 * 60_000);
+  // Quotes live 15 minutes. The provider is asked 15 minutes after that; a page it still calls open
+  // (pending) is given up on only an hour after the quote ended, when no page can still be open.
+  const askedNow = new Date(quoteTime.getTime() + 31 * 60_000);
+  const staleNow = new Date(quoteTime.getTime() + 76 * 60_000);
   const freshNow = new Date(quoteTime.getTime() + 29 * 60_000);
   const initiatedTip = async () => {
     const { quoteId } = await createQuote(database.db, {
@@ -142,6 +145,91 @@ test('stale tip expiry', async (t) => {
     },
   );
 
+  await t.test(
+    'a tip whose payment page may still be open is asked about, never cancelled',
+    async () => {
+      await database.fresh();
+      const tip = await initiatedTip();
+      const provider = fakeProvider();
+      const run = (now) => expireStaleTips({ db: database.db, provider, now });
+      const lastOpen = new Date(quoteTime.getTime() + 74 * 60_000);
+      for (const now of [askedNow, lastOpen])
+        assert.deepEqual(await run(now), {
+          expired: 0,
+          paid: 0,
+          errors: 0,
+          expiredTipIds: [],
+        });
+      assert.deepEqual(provider.asked, [tip.reference, tip.reference]);
+      assert.deepEqual(await statuses(tip), {
+        tip: 'AWAITING_PAYMENT',
+        attempt: 'INITIATED',
+      });
+      // Paid in its last minutes: booked, as any other tip.
+      provider.answer(tip.reference, 'succeeded');
+      assert.equal((await run(lastOpen)).paid, 1);
+      assert.equal((await statuses(tip)).tip, 'SUCCEEDED');
+    },
+  );
+
+  await t.test(
+    'a page the provider says ended unpaid cancels its tip at once',
+    async () => {
+      await database.fresh();
+      const tip = await initiatedTip();
+      const provider = {
+        ...fakeProvider(),
+        verifyTransaction: async () => ({
+          status: 'failed',
+          ended: true,
+          amountMinor: 200000n,
+          currency: 'NGN',
+          feeMinor: 0n,
+        }),
+      };
+      const result = await expireStaleTips({
+        db: database.db,
+        provider,
+        now: askedNow,
+      });
+      assert.equal(result.expired, 1);
+      assert.deepEqual(await statuses(tip), {
+        tip: 'CANCELLED',
+        attempt: 'EXPIRED',
+      });
+    },
+  );
+
+  await t.test(
+    'reconciliation leaves a tip whose page ended unpaid to be cancelled; a declined one fails',
+    async () => {
+      const answering = (ended) => ({
+        environment: 'sandbox',
+        verifyTransaction: async () => ({
+          status: 'failed',
+          ...(ended ? { ended: true } : {}),
+          amountMinor: 200000n,
+          currency: 'NGN',
+          feeMinor: 0n,
+        }),
+      });
+      for (const [ended, tipStatus, attempt] of [
+        [true, 'AWAITING_PAYMENT', 'INITIATED'],
+        [false, 'FAILED', 'VERIFIED_FAILED'],
+      ]) {
+        await database.fresh();
+        const tip = await initiatedTip();
+        await reconcileAttempts({
+          db: database.db,
+          provider: answering(ended),
+          now: new Date(Date.now() + 60_000),
+          minAgeMs: 0,
+        });
+        assert.deepEqual(await statuses(tip), { tip: tipStatus, attempt });
+      }
+    },
+  );
+
   // A provider that can't look a payment up by TipMe's own id, as the real partner.
   const cannotLookUp = () => {
     const provider = fakeProvider();
@@ -163,7 +251,7 @@ test('stale tip expiry', async (t) => {
       const provider = cannotLookUp();
       const run = (now) => expireStaleTips({ db: database.db, provider, now });
       assert.equal((await run(freshNow)).expired, 0);
-      assert.deepEqual(await run(staleNow), {
+      assert.deepEqual(await run(askedNow), {
         expired: 1,
         paid: 0,
         errors: 0,

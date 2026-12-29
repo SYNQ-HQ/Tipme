@@ -21,7 +21,11 @@ import {
   weekText,
 } from '@/lib/business/insights-api';
 import { useBusinessRevision } from '@/lib/business/use-business-live';
-import { stampValue, weekFewerLine } from '@/lib/poster-business';
+import {
+  stampValue,
+  weekCountedLine,
+  weekFewerLine,
+} from '@/lib/poster-business';
 import { tipCountWord } from '@/lib/poster-tips';
 import { busiestLine } from '@/lib/redesign-business';
 import { stageDay } from '@/lib/referral-dates';
@@ -142,6 +146,7 @@ export function BusinessWeekPart({
                   across.week.fewer > 0 &&
                   `. ${weekFewerLine(across.week.fewer)}`}
               </p>
+              <Counted week={totals} />
               <div className="dr-biz__places">
                 {across.week.places.map((entry) => {
                   const amount = totals?.places.find(
@@ -284,6 +289,12 @@ export function BusinessWeekPart({
   );
 }
 
+/** When the week's naira was last added up. */
+function Counted({ week }: { week: BusinessWeek | null }) {
+  const words = weekCountedLine(week);
+  return words && <p className="dr-quiet">{words}</p>;
+}
+
 function Retry({ words, onRetry }: { words: string; onRetry: () => void }) {
   return (
     <div role="alert">
@@ -352,6 +363,7 @@ function PlaceWeek({
                 ? 'The amount is private'
                 : ''}
           </p>
+          <Counted week={read.week} />
         </>
       )}
       {insights.peopleHidden && (

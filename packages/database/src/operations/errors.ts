@@ -25,6 +25,8 @@ export type OperationErrorCode =
   | 'OAUTH_APP_STATE'
   // App fees (step 9, review I-4): an app with App earnings, fees on their way or below zero.
   | 'OAUTH_APP_HAS_EARNINGS'
+  // Closing an account: a Giving organisation the person owns has money in it, or on its way.
+  | 'GIVING_ORG_HAS_MONEY'
   // The dashboard's key routes (step 6a): not one of the caller's working keys; a 24-hour roll while
   // another of that mode and kind runs; live keys held after an email change (`detail`: until when);
   // too many wrong live key codes.
@@ -87,6 +89,8 @@ export type OperationErrorCode =
   | 'PAGE_PAUSED'
   | 'WITHDRAWAL_FIRST_CAP'
   | 'WITHDRAWAL_DAILY_LIMIT'
+  // A business past its day's withdrawal limit (28 Dec 2026); the limit is the detail.
+  | 'BUSINESS_DAILY_LIMIT'
   // You collect (Task 13): a verified legal name changes only through support; support's change
   // needs one that is locked.
   | 'NAME_LOCKED'
@@ -120,6 +124,7 @@ export type OperationErrorCode =
   // owner's sign-in email changed (`detail`: until when).
   | 'OWNER_INVITE_CODE_NEEDED'
   | 'OWNER_INVITE_HELD'
+  | 'RECOVERY_EMAIL_HELD'
   | 'OWNER_INVITE_OPEN'
   | 'PHONE_TAKEN'
   | 'ENROLMENT_INVALID'
@@ -183,6 +188,14 @@ export type OperationErrorCode =
   | 'LOCATION_SLUG_TAKEN'
   | 'SLUG_LOCKED'
   | 'BUSINESS_NAME_LOCKED'
+  // Invites to get a tip (28 Dec 2026): not theirs or unknown; already used, over or cancelled; their
+  // own; ten waiting; no name to put on it; a paused or closed account.
+  | 'TIP_INVITE_NOT_FOUND'
+  | 'TIP_INVITE_CLOSED'
+  | 'TIP_INVITE_OWN'
+  | 'TIP_INVITES_FULL'
+  | 'TIP_INVITE_NAME_NEEDED'
+  | 'TIP_INVITES_NOT_ALLOWED'
   // TipMe Giving (Task 3). NOT_A_GIVING_ADMIN answers as GIVING_ORGANISATION_NOT_FOUND (404).
   | 'NOT_A_GIVING_ADMIN'
   | 'GIVING_ORGANISATION_NOT_FOUND'
@@ -234,6 +247,7 @@ export type OperationErrorCode =
   | 'GIVING_ROUTE_NOT_READY'
   | 'GIVING_ROUTE_SWITCH_PENDING'
   | 'GIFT_NOT_FOUND'
+  | 'GIFT_NOT_PAYABLE'
   | 'OWNER_REQUIRED'
   | 'INVITATION_INVALID'
   | 'INVITATIONS_BLOCKED'
@@ -246,6 +260,7 @@ export type OperationErrorCode =
   // An owner tried to end another owner's seat: TipMe staff do that (interim lock, 14 Nov 2026).
   | 'OWNER_REMOVAL_NEEDS_TIPME'
   | 'BUSINESS_NOT_VERIFIED'
+  | 'BUSINESS_SUSPENDED'
   // Business Pro (plan Task A4).
   | 'BUSINESS_STAFF_LIMIT'
   | 'BUSINESS_LOCATION_LIMIT'

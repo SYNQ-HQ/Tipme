@@ -239,7 +239,7 @@ const activeBanks = () =>
   );
 
 /** A bank-account code sent to the signed-in person's own address, read from the dev inbox. */
-async function codeFor(session) {
+async function codeFor(session, bank) {
   await q(`DELETE FROM email_codes`);
   const inbox = async () =>
     (await (await fetch(`${stack.api}/v1/dev/inbox`)).json()).data.filter(
@@ -249,6 +249,7 @@ async function codeFor(session) {
   const asked = await fetch(`${stack.api}/v1/me/payout-destination/code`, {
     method: 'POST',
     headers: browserHeaders(session.cookie),
+    body: JSON.stringify(bank),
   });
   assert.equal(asked.status, 202);
   for (let i = 0; i < 100; i++) {
@@ -270,7 +271,7 @@ const changeBankAs = async (session, bankCode, accountNumber) =>
       bankCode,
       accountNumber,
       accountName: 'ADA OKAFOR',
-      emailCode: await codeFor(session),
+      emailCode: await codeFor(session, { bankCode, accountNumber }),
     }),
   });
 const changeBank = (bankCode, accountNumber) =>

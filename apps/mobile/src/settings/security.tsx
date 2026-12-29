@@ -72,7 +72,10 @@ export function SettingsSecurity({
                     ? (status.hint ?? 'Added')
                     : 'None. Add one, in case you lose the first'
               }
-              after={status?.confirmed === false && <NeedDot />}
+              after={
+                status?.confirmed === false &&
+                !status.changesFrom && <NeedDot />
+              }
               onPress={() => open('recovery')}
             />
             {profile?.emailVerified && (

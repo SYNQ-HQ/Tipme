@@ -40,6 +40,23 @@ test('the staff plan-fee route stays credentialed', async (t) => {
   );
 });
 
+test('invites carry the session and the browser’s own secret, from the web app only', async (t) => {
+  const { origin } = await startApp(t, { WEB_ORIGIN: WEB });
+  for (const path of ['/v1/tip-invites', '/v1/tip-invites/open']) {
+    const response = await preflight(origin, path, WEB);
+    assert.equal(response.headers.get('access-control-allow-origin'), WEB);
+    assert.equal(
+      response.headers.get('access-control-allow-credentials'),
+      'true',
+    );
+    const other = await preflight(origin, path, 'https://evil.example');
+    assert.equal(other.headers.get('access-control-allow-origin'), null);
+  }
+  // A tip's own start stays without credentials.
+  const tip = await preflight(origin, '/v1/tip-intents', WEB);
+  assert.equal(tip.headers.get('access-control-allow-credentials'), null);
+});
+
 test('the consent page’s check and decide carry the session cookie, from the web app only', async (t) => {
   const { origin } = await startApp(t, { WEB_ORIGIN: WEB });
   // Connect with TipMe (public API step 8): the page reads who is signed in, and decides with the

@@ -25,7 +25,7 @@ Status: the code can move real money once the owner works through `docs/runbooks
 4. **State-changing requests with a session need the CSRF check:** the web app's exact `Origin` and the `x-tipme-csrf: 1` header, which a cross-site form cannot send. Reads never change anything.
 5. **Public routes that change state are rate-limited** per client address (a /64 for IPv6), in Redis. The exceptions are the pretend-only routes (mock checkout, diagnostics, the weekly-report trigger), which are refused in production; the test lists them so a new one is reviewed too. If Redis is down the limiter lets requests through and logs the failure (availability over throttling; see the threat model).
 6. **No route returns phone numbers, emails or supporter messages to staff by default.** A message is revealed only through the `private.view` permission with a written reason, and every reveal is audited. The same reveal also shows the recipient's full phone number and email.
-7. **CORS** allows only the web app's origin. Credentials are allowed only on `/v1/auth/`, `/v1/me/`, `/v1/ops/`, `/v1/handles/`, `/v1/dev/`, `/v1/referrals/` and `/v1/oauth/authorize/` (the consent page) (and on every route in a private preview, where the preview cookie must travel). Checkout never sends them.
+7. **CORS** allows only the web app's origin. Credentials are allowed only on `/v1/auth/`, `/v1/me/`, `/v1/ops/`, `/v1/handles/`, `/v1/dev/`, `/v1/referrals/`, `/v1/tip-invites` (the session, or the secret a signed-out supporter's browser holds) and `/v1/oauth/authorize/` (the consent page) (and on every route in a private preview, where the preview cookie must travel). Checkout never sends them.
 8. **Private previews** (staging) put a password gate in front of the web app and the API; only health, release info, backup health, payment reserve health and signed webhooks pass without it.
 9. **Every privileged change is audited** (who, what, when, why) in an append-only table. Most admin actions move no money, and there are no refunds or ledger adjustments in the admin. Three can affect money leaving: the takeover freeze and the withdrawals switch stop withdrawals, and Resume queues a payout that was never tried, which then sends real money on a live copy.
 
@@ -64,7 +64,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `announcements.send` | GET `/v1/ops/announcements`<br>POST `/v1/ops/announcements`<br>GET `/v1/ops/announcements/{id}`<br>PUT `/v1/ops/announcements/{id}`<br>POST `/v1/ops/announcements/{id}/cancel`<br>POST `/v1/ops/announcements/{id}/send`<br>POST `/v1/ops/announcements/{id}/test`<br>POST `/v1/ops/announcements/preview` |
 | `audit.view` | GET `/v1/ops/audit`<br>GET `/v1/ops/staff-activity` |
 | `bank_names.review` | POST `/v1/ops/businesses/bank-name-reviews/{reviewId}/approve`<br>POST `/v1/ops/businesses/bank-name-reviews/{reviewId}/refuse`<br>GET `/v1/ops/collect/bank-names`<br>POST `/v1/ops/collect/bank-names/{reviewId}/approve`<br>POST `/v1/ops/collect/bank-names/{reviewId}/refuse`<br>POST `/v1/ops/giving/bank-name-reviews/{reviewId}/approve`<br>POST `/v1/ops/giving/bank-name-reviews/{reviewId}/refuse` |
-| `businesses.manage` | POST `/v1/ops/businesses/{id}/owners/{managerId}/remove`<br>POST `/v1/ops/businesses/{id}/restore`<br>POST `/v1/ops/businesses/{id}/suspend`<br>POST `/v1/ops/businesses/{id}/verify` |
+| `businesses.manage` | POST `/v1/ops/businesses/{id}/daily-limit`<br>POST `/v1/ops/businesses/{id}/owners/{managerId}/remove`<br>POST `/v1/ops/businesses/{id}/restore`<br>POST `/v1/ops/businesses/{id}/suspend`<br>POST `/v1/ops/businesses/{id}/verify` |
 | `changelog.edit` | GET `/v1/ops/changelog`<br>GET `/v1/ops/changelog/{number}`<br>PUT `/v1/ops/changelog/{number}`<br>POST `/v1/ops/changelog/{number}/ask`<br>POST `/v1/ops/changelog/{number}/withdraw` |
 | `changelog.publish` | GET `/v1/ops/changelog`<br>GET `/v1/ops/changelog/{number}`<br>PUT `/v1/ops/changelog/{number}`<br>POST `/v1/ops/changelog/{number}/approve`<br>POST `/v1/ops/changelog/{number}/withdraw` |
 | `collect.manage` | POST `/v1/ops/collect/disputes/{id}/evidence`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files/{index}/remove`<br>POST `/v1/ops/collect/disputes/{id}/release-hold`<br>POST `/v1/ops/collect/refunds/{tipId}/record-paid`<br>POST `/v1/ops/collect/same-bank/{profileId}/clear`<br>POST `/v1/ops/collect/transfers/{id}/record-paid`<br>POST `/v1/ops/collect/transfers/{id}/retry`<br>POST `/v1/ops/collect/transfers/{id}/review` |
@@ -84,7 +84,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `pages.suspend` | GET `/v1/ops/pages/{profileId}/images/{image}`<br>POST `/v1/ops/pages/{profileId}/images/{image}/remove`<br>GET `/v1/ops/pages/{profileId}/studio-images/{imageId}`<br>POST `/v1/ops/pages/{profileId}/studio-images/{imageId}/remove`<br>POST `/v1/ops/pages/{profileId}/suspend`<br>POST `/v1/ops/pages/{profileId}/unsuspend` |
 | `payments.recheck` | POST `/v1/ops/recheck` |
 | `payments.repair` | POST `/v1/ops/bachs/account-recovery`<br>POST `/v1/ops/bachs/checkout-recovery`<br>POST `/v1/ops/bachs/fee-bearer-confirmation`<br>POST `/v1/ops/collect-transfers/pause`<br>POST `/v1/ops/collect-transfers/resume`<br>POST `/v1/ops/issues/{id}/reverse-tip`<br>GET `/v1/ops/pro/businesses/{businessId}/payments`<br>GET `/v1/ops/pro/pages/{profileId}/payments`<br>POST `/v1/ops/pro/purchases/{purchaseId}/refund`<br>GET `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund/absorb-gap`<br>POST `/v1/ops/tips/{tipId}/refund/return` |
-| `payouts.resolve` | POST `/v1/ops/issues/{id}/payout-apply`<br>POST `/v1/ops/issues/{id}/payout-mark-failed`<br>POST `/v1/ops/issues/{id}/payout-read`<br>POST `/v1/ops/issues/{id}/payout-resume`<br>GET `/v1/ops/pages/{profileId}/withdrawal-freeze`<br>POST `/v1/ops/pages/{profileId}/withdrawal-freeze`<br>GET `/v1/ops/withdrawals-switch`<br>POST `/v1/ops/withdrawals-switch` |
+| `payouts.resolve` | POST `/v1/ops/issues/{id}/payout-apply`<br>POST `/v1/ops/issues/{id}/payout-mark-failed`<br>POST `/v1/ops/issues/{id}/payout-read`<br>POST `/v1/ops/issues/{id}/payout-resume`<br>GET `/v1/ops/pages/{profileId}/withdrawal-freeze`<br>POST `/v1/ops/pages/{profileId}/withdrawal-freeze`<br>GET `/v1/ops/users/{id}/withdrawal-freeze`<br>POST `/v1/ops/users/{id}/withdrawal-freeze`<br>GET `/v1/ops/withdrawals-switch`<br>POST `/v1/ops/withdrawals-switch` |
 | `private.view` | POST `/v1/ops/business-notes/{tipId}/reveal`<br>POST `/v1/ops/businesses/{id}/reveal`<br>POST `/v1/ops/email/messages/{id}/reveal-recipient`<br>POST `/v1/ops/giving/organisations/{id}/documents/{docId}/open`<br>POST `/v1/ops/giving/organisations/{id}/reveal`<br>POST `/v1/ops/issues/{id}/reveal`<br>POST `/v1/ops/providers/suppressions/lookup`<br>POST `/v1/ops/users/{id}/reveal` |
 | `pro.price` | GET `/v1/ops/business-pro-price`<br>POST `/v1/ops/business-pro-price`<br>GET `/v1/ops/giving-pro-price`<br>POST `/v1/ops/giving-pro-price`<br>GET `/v1/ops/pro-price`<br>POST `/v1/ops/pro-price` |
 | `providers.manage` | GET `/v1/ops/providers/mail`<br>POST `/v1/ops/providers/mail/{provider}/health/clear`<br>POST `/v1/ops/providers/mail/{provider}/test`<br>POST `/v1/ops/providers/mail/active`<br>POST `/v1/ops/providers/mail/failover`<br>POST `/v1/ops/providers/overrides`<br>POST `/v1/ops/providers/overrides/remove`<br>GET `/v1/ops/providers/payments/retire`<br>POST `/v1/ops/providers/suppressions/remove`<br>POST `/v1/ops/providers/tests/confirm` |
@@ -181,6 +181,13 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/test-checkouts/{id}` | n/a (read) | `test_checkouts` | – |
 | POST | `/v1/test-checkouts/{id}` | – | `test_checkouts` | – |
 | POST | `/v1/tip-intents` | – | `intents` | – |
+| GET | `/v1/tip-invites` | n/a (read) | `tip_invites_read` | – |
+| POST | `/v1/tip-invites` | yes | `tip_invites_make` | – |
+| POST | `/v1/tip-invites/{id}/cancel` | yes | `tip_invites_act` | – |
+| POST | `/v1/tip-invites/{id}/email` | yes | `tip_invites_act` | – |
+| POST | `/v1/tip-invites/join` | yes | `tip_invites_act` | – |
+| POST | `/v1/tip-invites/open` | yes | `tip_invites_read` | – |
+| POST | `/v1/tip-invites/report` | yes | `tip_invites_act` | – |
 | POST | `/v1/tip-quotes` | – | `quotes` | – |
 | POST | `/v1/vitals` | – | `analytics` | – |
 
@@ -188,6 +195,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 
 | Method | Path | Needs CSRF check | Rate limit | Pretend only |
 | --- | --- | --- | --- | --- |
+| GET | `/v1/gifts/{giftId}/payment` | n/a (read) | – | – |
+| POST | `/v1/gifts/{giftId}/payment` | – | – | – |
 | POST | `/v1/tips/{tipId}/business-note` | – | `business_note` | – |
 | GET | `/v1/tips/{tipId}/events` | n/a (read) | `live_connect` | – |
 | GET | `/v1/tips/{tipId}/payment` | n/a (read) | – | – |
@@ -233,11 +242,12 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/giving/organisations/{organisationId}/settlement/withdrawals` | n/a (read) | – | – |
 | POST | `/v1/giving/organisations/{organisationId}/settlement/withdrawals` | yes | `auth_verify` | – |
 | POST | `/v1/giving/organisations/{organisationId}/settlement/withdrawals/code` | yes | `auth_code` | – |
-| DELETE | `/v1/me/account` | yes | – | – |
+| DELETE | `/v1/me/account` | yes | `auth_verify` | – |
 | GET | `/v1/me/account` | n/a (read) | – | – |
 | POST | `/v1/me/account-reset/confirm` | yes | `auth_verify` | – |
 | POST | `/v1/me/account-reset/decline` | yes | `auth_verify` | – |
 | POST | `/v1/me/account-reset/preview` | yes | `auth_verify` | – |
+| POST | `/v1/me/account/close-code` | yes | `auth_code` | – |
 | GET | `/v1/me/activity` | n/a (read) | – | – |
 | DELETE | `/v1/me/avatar` | yes | – | – |
 | PUT | `/v1/me/avatar` | yes | `avatars` | – |
@@ -373,7 +383,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/giving/organisations/{id}/cover` | n/a (read) | – | – |
 | PUT | `/v1/me/giving/organisations/{id}/cover` | yes | `avatars` | – |
 | GET | `/v1/me/giving/organisations/{id}/gifts` | n/a (read) | – | – |
-| GET | `/v1/me/giving/organisations/{id}/gifts.csv` | n/a (read) | – | – |
+| GET | `/v1/me/giving/organisations/{id}/gifts.csv` | n/a (read) | `giving_reports` | – |
 | GET | `/v1/me/giving/organisations/{id}/gifts/{giftId}` | n/a (read) | – | – |
 | GET | `/v1/me/giving/organisations/{id}/gifts/{giftId}/receipt` | n/a (read) | – | – |
 | GET | `/v1/me/giving/organisations/{id}/invitations` | n/a (read) | – | – |
@@ -387,7 +397,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/giving/organisations/{id}/pro/keep` | n/a (read) | – | – |
 | POST | `/v1/me/giving/organisations/{id}/pro/keep` | yes | – | – |
 | POST | `/v1/me/giving/organisations/{id}/pro/purchases` | yes | – | – |
-| GET | `/v1/me/giving/organisations/{id}/reports/{file}` | n/a (read) | – | – |
+| GET | `/v1/me/giving/organisations/{id}/reports/{file}` | n/a (read) | `giving_reports` | – |
 | GET | `/v1/me/giving/organisations/{id}/route` | n/a (read) | – | – |
 | POST | `/v1/me/giving/organisations/{id}/route/direct-account` | yes | `intents` | – |
 | POST | `/v1/me/giving/organisations/{id}/route/direct-account/refresh` | yes | – | – |
@@ -478,7 +488,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/work` | n/a (read) | – | – |
 | PATCH | `/v1/me/work/{memberId}` | yes | – | – |
 | POST | `/v1/me/work/{memberId}/leave` | yes | – | – |
-| POST | `/v1/me/work/{memberId}/report-business` | yes | – | – |
+| POST | `/v1/me/work/{memberId}/report-business` | yes | `business_report` | – |
 | PATCH | `/v1/me/work/{memberId}/share-amounts` | yes | – | – |
 | POST | `/v1/me/work/{memberId}/shift/end` | yes | – | – |
 | POST | `/v1/me/work/{memberId}/shift/start` | yes | – | – |
@@ -533,6 +543,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/ops/business-pro-price` | `pro.price` | yes | `ops_request` | – |
 | GET | `/v1/ops/businesses` | `search.view` | n/a (read) | – | – |
 | GET | `/v1/ops/businesses/{id}` | `search.view` | n/a (read) | – | – |
+| POST | `/v1/ops/businesses/{id}/daily-limit` | `businesses.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/businesses/{id}/logo` | `search.view` | n/a (read) | – | – |
 | POST | `/v1/ops/businesses/{id}/owners/{managerId}/remove` | `businesses.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/businesses/{id}/restore` | `businesses.manage` | yes | – | – |
@@ -742,6 +753,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/ops/usernames/take-backs/{id}/cancel` | `usernames.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/users` | `search.view` | n/a (read) | – | – |
 | POST | `/v1/ops/users/{id}/reveal` | `private.view` | yes | – | – |
+| GET | `/v1/ops/users/{id}/withdrawal-freeze` | `payouts.resolve` | n/a (read) | – | – |
+| POST | `/v1/ops/users/{id}/withdrawal-freeze` | `payouts.resolve` | yes | – | – |
 | POST | `/v1/ops/users/{userId}/cancel-recovery` | `recoveries.cancel` | yes | – | – |
 | GET | `/v1/ops/withdrawals-switch` | `payouts.resolve` | n/a (read) | – | – |
 | POST | `/v1/ops/withdrawals-switch` | `payouts.resolve` | yes | – | – |
@@ -772,7 +785,7 @@ Reviewed one by one; the test lists them and fails when one is added.
 | `GET /health`, `/health/live`, `/health/ready`                                         | Load balancers and uptime checks                                                                                                                                             | Reveal only "up/down"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `GET /health/release`                                                                  | The release check and the watcher read the deployed version and mode                                                                                                         | No secrets; says nothing about people                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `GET /health/backups`                                                                  | The 15-minute watcher reads backup ages                                                                                                                                      | Ages and counts only, no file names; cached 30 s                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `GET /health/payments`                                                                 | The production watcher reads whether reserve checks have stopped                                                                                                             | Low, unreadable or stale, when read: no amount or name                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `GET /health/payments`                                                                 | The production watcher reads whether reserve checks have stopped                                                                                                             | Low, unreadable or stale, when read, and whether the job queue is nearly full: no amount, size or name                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `GET /v1/profiles/{handle}`                                                            | The public tipping page                                                                                                                                                      | Only live, active pages; nothing else answers differently from "not found"                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `POST /v1/profiles/{handle}/report`                                                    | Anyone can report a page                                                                                                                                                     | A reason from a fixed list; always answers the same; rate-limited                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `GET /v1/handles/{handle}/availability`                                                | Choosing a handle before signing up                                                                                                                                          | Rate-limited                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -815,10 +828,7 @@ Reviewed one by one; the test lists them and fails when one is added.
 | Inviting an owner needs the inviting owner's emailed code     | `packages/database/test/integration/business-owner-code.test.mjs`, `tests/integration/business-invitations-api.test.mjs`                                                |
 | An owner can't remove another business owner                  | `tests/integration/business-manage-api.test.mjs`, `tests/integration/ops-business-owner-remove.test.mjs`, `packages/database/test/integration/business-manage.test.mjs` |
 
-## Not done yet (needs a provider or a decision)
+## Not done yet (needs a decision)
 
-- Two-person approval for refunds and manual adjustments: needs two staff and a real provider (D-03 to D-06).
-- Per-recipient payout holds and limits: needs the provider's verification model (D-06).
-- Bot protection beyond rate limits: needs a captcha service.
 - Removing a business owner: until plan #204 Phase E, only through TipMe support and `business.owner_remove`, with no notice period or objection step yet.
 - A separate read-only support role: a database row away, but its permissions are not decided.

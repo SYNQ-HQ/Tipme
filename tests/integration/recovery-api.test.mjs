@@ -83,9 +83,26 @@ async function withRecovery(email, recovery) {
     202,
   );
   const code = await codeFor(recovery, 'recovery email');
-  const confirmed = await post(
+  // The first one also takes a code from the sign-in email.
+  const half = await post(
     '/v1/me/recovery-email',
     { email: recovery, code },
+    session.cookie,
+  );
+  assert.equal(half.status, 409);
+  assert.equal((await half.json()).error.code, 'SIGN_IN_CODE_REQUIRED');
+  assert.equal(
+    (await post('/v1/me/recovery-email/change-code', {}, session.cookie))
+      .status,
+    202,
+  );
+  const signInCode = await codeFor(
+    email,
+    'change to your TipMe recovery email',
+  );
+  const confirmed = await post(
+    '/v1/me/recovery-email',
+    { email: recovery, code, signInCode },
     session.cookie,
   );
   assert.equal(confirmed.status, 200);
@@ -140,7 +157,7 @@ test('lockout fix: recovery email codes say how long to wait, and a late code sa
   await expire(recovery);
   const late = await post(
     '/v1/me/recovery-email',
-    { email: recovery, code },
+    { email: recovery, code, signInCode: '000000' },
     session.cookie,
   );
   assert.equal(late.status, 400);
@@ -158,7 +175,7 @@ test('lockout fix: recovery email codes say how long to wait, and a late code sa
       (
         await post(
           '/v1/me/recovery-email',
-          { email: recovery, code: guess },
+          { email: recovery, code: guess, signInCode: guess },
           session.cookie,
         )
       ).status,
@@ -291,7 +308,11 @@ test('the account’s reminder state and pending recoveries are readable by its 
       headers: browserHeaders(session.cookie),
     })
   ).json();
-  assert.deepEqual(status.data, { confirmed: false, hint: null });
+  assert.deepEqual(status.data, {
+    confirmed: false,
+    hint: null,
+    changesFrom: null,
+  });
 });
 
 test('fix: a code that won’t be sent is reported, not claimed', async () => {

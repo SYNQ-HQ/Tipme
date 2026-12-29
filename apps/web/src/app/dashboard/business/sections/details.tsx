@@ -17,7 +17,10 @@ function Standing({ business }: { business: BusinessDetail }) {
     return (
       <p className="business-standing" data-testid="business-standing">
         <strong>Verified business</strong>
-        <span>TipMe checked this business’s name, address and contact.</span>
+        <span>
+          TipMe checked this business’s name, address and contact when it
+          joined.
+        </span>
       </p>
     );
   if (business.status === 'suspended')

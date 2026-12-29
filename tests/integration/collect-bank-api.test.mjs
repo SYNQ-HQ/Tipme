@@ -316,12 +316,21 @@ function controllerFor(provider, logs = []) {
 }
 
 /** A code sent to the recipient's own address, as the existing bank form asks (one per add). */
-async function freshCode(profile) {
+async function freshCode(profile, bank = {}) {
   await q(`DELETE FROM email_codes`);
   const { status } = await ops.requestPayoutDestinationCode(
     database.db,
     sealing,
-    { userId: profile.userId, secret: SECRET },
+    {
+      userId: profile.userId,
+      secret: SECRET,
+      bank: {
+        owner: 'me',
+        bankCode: bank.bankCode ?? '058',
+        accountNumber: bank.accountNumber ?? accountNumber(1),
+        bankName: 'Guaranty Trust Bank',
+      },
+    },
   );
   assert.equal(status, 'sent');
   const mails = await queuedMail(database.db, sealing, { limit: 50 });
@@ -339,7 +348,7 @@ async function addBank(controller, profile, overrides = {}) {
       bankCode: '058',
       accountNumber: accountNumber(1),
       confirmed: true,
-      emailCode: await freshCode(profile),
+      emailCode: await freshCode(profile, overrides),
       ...overrides,
     },
   );
@@ -686,7 +695,7 @@ test('no words in common is refused with nothing saved and no partner write', as
   const { provider, state } = partner();
   const controller = controllerFor(provider);
   state.bankNames.set(OWN_NUMBER, 'GRACE NWOSU');
-  const code = await freshCode(TOBI);
+  const code = await freshCode(TOBI, { accountNumber: OWN_NUMBER });
   assert.deepEqual(
     await refused(() =>
       addWithCode(controller, TOBI, code, { accountNumber: OWN_NUMBER }),
@@ -762,7 +771,7 @@ test('a partner outage at resolve saves nothing and keeps the code', async () =>
   const { provider, state } = partner();
   const controller = controllerFor(provider);
   state.resolveFails = 1;
-  const code = await freshCode(TOBI);
+  const code = await freshCode(TOBI, { accountNumber: OWN_NUMBER });
   assert.deepEqual(
     await refused(() =>
       addWithCode(controller, TOBI, code, { accountNumber: OWN_NUMBER }),
@@ -776,11 +785,27 @@ test('a partner outage at resolve saves nothing and keeps the code', async () =>
   );
 });
 
+test('a code adds only the account its email names', async () => {
+  await collect(TOBI);
+  const { provider } = partner();
+  const controller = controllerFor(provider);
+  const code = await freshCode(TOBI, { accountNumber: OWN_NUMBER });
+  assert.deepEqual(await refused(() => addWithCode(controller, TOBI, code)), {
+    status: 400,
+    code: 'CODE_INVALID',
+  });
+  assert.deepEqual(await destinations(TOBI), []);
+  assert.deepEqual(
+    await addWithCode(controller, TOBI, code, { accountNumber: OWN_NUMBER }),
+    { data: { state: 'verified' } },
+  );
+});
+
 test('an unresolved account is refused before the code is spent', async () => {
   await collect(TOBI);
   const { provider } = partner();
   const controller = controllerFor(provider);
-  const code = await freshCode(TOBI);
+  const code = await freshCode(TOBI, { accountNumber: OWN_NUMBER });
   assert.deepEqual(
     await refused(() =>
       addWithCode(controller, TOBI, code, { accountNumber: UNRESOLVED }),
@@ -2440,7 +2465,7 @@ const changeAdaBank = async (controller) =>
       bankCode: '058',
       accountNumber: accountNumber(2),
       accountName: 'ADA OKAFOR',
-      emailCode: await freshCode(ADA),
+      emailCode: await freshCode(ADA, { accountNumber: accountNumber(2) }),
     },
   );
 

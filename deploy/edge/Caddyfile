@@ -139,12 +139,63 @@
 # copy's address, nothing about the visitor). The deploy then drains the old colour before stopping
 # it (lib.sh, drain_web): its /api/version answers 503, page requests move to the new colour (a new
 # cookie), and its own assets stay reachable on the static route below until it stops.
+(production_pages) {
+	reverse_proxy {
+		to tipme-production-web-blue-1:3000 tipme-production-web-green-1:3000
+		lb_policy cookie tipme_web
+		# A visitor pinned to a copy that stopped without draining waits here until two active
+		# checks take it out (up to about 6 s), then moves; no passive fail_duration: outside a
+		# deploy only one colour runs, and one refused connection would take the only copy out.
+		lb_try_duration 10s
+		lb_try_interval 50ms
+		# The build id (no API call, open on every copy): the same check the deploy waits for.
+		health_uri /api/version
+		health_interval 2s
+		health_timeout 3s
+		health_fails 2
+		health_status 200
+		import website_transport
+	}
+}
+
+# An asset for a browser with no pin: one colour ({args[0]} first), and a retry as the static route's.
+(production_asset) {
+	to {args[0]} {args[1]}
+	lb_policy first
+	lb_try_duration 5s
+	lb_try_interval 50ms
+	max_fails 3
+	fail_duration 2s
+	import website_transport
+}
+
 {$PRODUCTION_WEB_HOST} {
 	import website
+	# The tip box on someone else's website: their visitors get no cookie from it, pin included. With
+	# no pin, its assets come from whichever colour has them (below).
+	@embed path /embed/*
+	handle @embed {
+		header -Set-Cookie
+		import production_pages
+	}
 	# Assets: the pinned copy, with no active check, so a draining copy still serves the chunks of the
 	# pages it sent. Passive: a copy refusing connections (stopped) is left out after 3 tries for 2 s.
 	@static path /_next/static/*
 	handle @static {
+		# An asset never sets the pin: the page does.
+		header -Set-Cookie
+		@unpinned not header_regexp Cookie (^|;\s*)tipme_web=
+		handle @unpinned {
+			reverse_proxy {
+				import production_asset tipme-production-web-blue-1:3000 tipme-production-web-green-1:3000
+				@missing status 404
+				handle_response @missing {
+					reverse_proxy {
+						import production_asset tipme-production-web-green-1:3000 tipme-production-web-blue-1:3000
+					}
+				}
+			}
+		}
 		reverse_proxy {
 			to tipme-production-web-blue-1:3000 tipme-production-web-green-1:3000
 			lb_policy cookie tipme_web
@@ -156,22 +207,7 @@
 		}
 	}
 	handle {
-		reverse_proxy {
-			to tipme-production-web-blue-1:3000 tipme-production-web-green-1:3000
-			lb_policy cookie tipme_web
-			# A visitor pinned to a copy that stopped without draining waits here until two active
-			# checks take it out (up to about 6 s), then moves; no passive fail_duration: outside a
-			# deploy only one colour runs, and one refused connection would take the only copy out.
-			lb_try_duration 10s
-			lb_try_interval 50ms
-			# The build id (no API call, open on every copy): the same check the deploy waits for.
-			health_uri /api/version
-			health_interval 2s
-			health_timeout 3s
-			health_fails 2
-			health_status 200
-			import website_transport
-		}
+		import production_pages
 	}
 }
 
@@ -204,7 +240,9 @@ www.{$STAGING_WEB_HOST} {
 		Referrer-Policy strict-origin-when-cross-origin
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
 		# Next's static export inlines its boot scripts and styles; nothing loads from elsewhere.
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
+		# wasm-unsafe-eval: the reference's code colours are WebAssembly (text still never runs as code).
+		# connect-src: "Try it" calls the public API, and no other address.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://open.usetipme.xyz; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
 		-Server
 	}
 }
@@ -219,6 +257,9 @@ www.{$STAGING_WEB_HOST} {
 	# The search index is a file with no extension (written by the build): say it is JSON.
 	@search path /api/search
 	header @search Content-Type "application/json; charset=utf-8"
+	# The Markdown copy of each page: said out loud, so a browser shows it instead of downloading it.
+	@markdown path *.md
+	header @markdown Content-Type "text/markdown; charset=utf-8"
 	# /quick-start and /quick-start/ both answer out/quick-start/index.html.
 	try_files {path} {path}/index.html {path}.html
 	file_server

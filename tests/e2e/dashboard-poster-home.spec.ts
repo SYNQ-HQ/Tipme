@@ -1,5 +1,10 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { fitsViewport, signUpRecipient, tipAsVisitor } from './helpers';
+import {
+  allowClipboard,
+  fitsViewport,
+  signUpRecipient,
+  tipAsVisitor,
+} from './helpers';
 import { sql } from './ops-helpers';
 import { API_ORIGIN } from './stack';
 import { posterOn } from './poster-preview';
@@ -904,10 +909,9 @@ test.describe('the lower half, with the switch on', () => {
   test('tips: the list, the latest note and the page card', async ({
     page,
     browser,
-    context,
   }, testInfo) => {
     test.setTimeout(120_000);
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await allowClipboard(page);
     const { handle } = await withOneTip(page, browser, testInfo, {
       name: 'Ada M.',
     });

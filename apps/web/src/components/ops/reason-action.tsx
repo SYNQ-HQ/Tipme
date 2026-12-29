@@ -1,5 +1,5 @@
 'use client';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Button, Slip, TextareaField } from '@tipme/ui';
 
 /**
@@ -17,11 +17,13 @@ export function ReasonAction({
   startOpen = false,
   onCancel,
   holdMidSend = false,
+  children,
 }: {
   open: string;
   field: string;
   submit: string;
-  onSubmit: (reason: string) => Promise<string | null>;
+  /** The reason, and the form's own data for any field in `children`. */
+  onSubmit: (reason: string, form: FormData) => Promise<string | null>;
   variant?: 'primary' | 'secondary' | 'quiet';
   /** Who reads the text; say so plainly when it is not only staff. */
   hint?: string;
@@ -36,6 +38,8 @@ export function ReasonAction({
    * every page that doesn't ask keeps today's live Cancel.
    */
   holdMidSend?: boolean;
+  /** Fields asked for above the reason. */
+  children?: ReactNode;
 }) {
   const id = useId();
   const [open, setOpen] = useState(startOpen);
@@ -43,16 +47,15 @@ export function ReasonAction({
   const [error, setError] = useState('');
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const reason = String(
-      new FormData(event.currentTarget).get('reason') ?? '',
-    ).trim();
+    const form = new FormData(event.currentTarget);
+    const reason = String(form.get('reason') ?? '').trim();
     if (reason.length < 10) {
       setError('Please write at least 10 characters.');
       return;
     }
     setBusy(true);
     setError('');
-    const problem = await onSubmit(reason);
+    const problem = await onSubmit(reason, form);
     setBusy(false);
     if (problem) setError(problem);
     else setOpen(false);
@@ -70,6 +73,7 @@ export function ReasonAction({
     );
   return (
     <form className="ops-reason" onSubmit={(e) => void send(e)}>
+      {children}
       <TextareaField
         id={`${id}-reason`}
         name="reason"
@@ -78,7 +82,7 @@ export function ReasonAction({
         minLength={10}
         maxLength={500}
         required
-        autoFocus
+        autoFocus={!children}
       />
       {error && (
         <Slip dense tone="error" title={errorTitle}>

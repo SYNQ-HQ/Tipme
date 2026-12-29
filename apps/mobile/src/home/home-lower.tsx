@@ -252,10 +252,11 @@ export function AccountCard({
           lines={4}
           small={
             <>
-              One QR for each place. Tips reach your staff.
+              One QR for each place. Tips reach your staff. Free to start.
               {business.priceMinor !== null && (
                 <>
                   {' '}
+                  Business Pro is{' '}
                   {was !== null && (
                     <>
                       <Txt
@@ -277,7 +278,7 @@ export function AccountCard({
                   >
                     {formatNaira(business.priceMinor)}
                   </Txt>{' '}
-                  a month
+                  a month.
                 </>
               )}
             </>

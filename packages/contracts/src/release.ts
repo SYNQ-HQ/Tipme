@@ -59,6 +59,11 @@ export interface ReleaseInfo {
    */
   opsRedesign?: boolean;
   /**
+   * Invites to get a tip are switched on (the `tip_invites` switch, 28 Dec 2026). Older APIs send
+   * nothing: read as off.
+   */
+  tipInvites?: boolean;
+  /**
    * The live developer API is open (the `developer_api` switch). The web's /embed/<handle> frame
    * (public API step 7) answers 404 while it is off. Older APIs send nothing: read as off.
    */
@@ -121,4 +126,9 @@ export interface PaymentsHealth {
    * a deploy that failed partway. The watcher raises it. Older APIs send nothing.
    */
   switchRecordMatches?: boolean;
+  /**
+   * True when the job queue's memory is three quarters full or more: at full it refuses every
+   * write. Left out when it can't be read. Never the size. Older APIs send nothing.
+   */
+  queueMemoryHigh?: boolean;
 }

@@ -26,6 +26,12 @@ test('Work says where they work, what is asked of them and what customers wrote'
   expect(words).toContain('She kept our table when we ran late.');
 });
 
+test('with no photo of their own, their place says there is none yet', async () => {
+  await open('/dashboard/work');
+  await waitFor(() => expect(wordsOn(screen)).toContain(', no photo yet'));
+  expect(wordsOn(screen)).not.toContain(', with your photo');
+});
+
 test('a shift starts only once the server says so', async () => {
   await open('/dashboard/work');
   await screen.findByText('Mama Put Lekki');

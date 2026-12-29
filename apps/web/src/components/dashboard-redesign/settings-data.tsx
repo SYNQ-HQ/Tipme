@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import type { DashboardSummary } from '@tipme/contracts';
 import { useCloseAccount } from '@/app/dashboard/settings/sections/data';
 import { loadBusinessRoles } from '@/lib/business/roles-api';
@@ -13,6 +13,7 @@ import { apiDownload, apiFetch } from '@/lib/session-client';
 import { useStoreCharging } from '@/lib/use-store-charging';
 import { Bone, Money } from './parts';
 import { Field, Main, Quiet, SetSheet } from './settings-parts';
+import { DigitsField } from './withdraw-pin';
 
 /** Your own copy of what TipMe has, and closing the account. */
 export function SettingsData({ say }: { say: (words: string) => void }) {
@@ -120,8 +121,19 @@ function Close({ onClose }: { onClose: () => void }) {
     'reading',
   );
   const [round, setRound] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const { confirm, setConfirm, error, remove } = useCloseAccount(words);
+  const {
+    confirm,
+    setConfirm,
+    step,
+    code,
+    setCode,
+    codeInput,
+    error,
+    note,
+    busy,
+    remove,
+    sendCode,
+  } = useCloseAccount(words);
   const charging = useStoreCharging();
   useEffect(() => {
     let current = true;
@@ -133,12 +145,6 @@ function Close({ onClose }: { onClose: () => void }) {
     };
   }, [round]);
   const stage = closeAccountStage(read);
-  const submit = async (event: FormEvent) => {
-    if (busy) return event.preventDefault();
-    setBusy(true);
-    await remove(event);
-    setBusy(false);
-  };
   if (stage.kind === 'withdraw')
     return (
       <SetSheet title="Withdraw your money first" onClose={onClose}>
@@ -186,18 +192,40 @@ function Close({ onClose }: { onClose: () => void }) {
           </Main>
         </div>
       ) : (
-        <form onSubmit={(event) => void submit(event)} noValidate>
+        <form onSubmit={(event) => void remove(event)} noValidate>
           <p className="dr-soft">{words.body}</p>
           {charging && <p className="dr-lead">{charging}</p>}
-          <Field
-            label={words.label}
-            autoComplete="off"
-            autoCapitalize="characters"
-            value={confirm}
-            onChange={(event) => setConfirm(event.target.value)}
-            error={error}
-          />
+          {step === 'word' ? (
+            <Field
+              label={words.label}
+              autoComplete="off"
+              autoCapitalize="characters"
+              value={confirm}
+              onChange={(event) => setConfirm(event.target.value)}
+              error={error}
+            />
+          ) : (
+            <>
+              <p className="dr-soft">{words.codeNote}</p>
+              <DigitsField
+                label="6-digit code"
+                length={6}
+                value={code}
+                onChange={setCode}
+                problem={error}
+                inputRef={codeInput}
+              />
+            </>
+          )}
           <Main busy={busy}>{words.submit}</Main>
+          {step === 'code' && (
+            <Quiet disabled={busy} onClick={() => void sendCode()}>
+              New code
+            </Quiet>
+          )}
+          <p className="dr-fine" role="status">
+            {note}
+          </p>
           <Quiet disabled={busy} onClick={onClose}>
             Keep my account
           </Quiet>

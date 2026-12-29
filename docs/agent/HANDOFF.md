@@ -1,3 +1,8 @@
+# Handoff: the iPhone app, drawn for iPhone (29 December 2026)
+
+- `feat/iphone-look` holds `dev` as it was on 29 December. The app follows the website's newer account rules: closing an account, a new sign-in email, a recovery email and a live webhook each take an emailed code; a business has a daily limit; a paused business says its money waits.
+- `apps/mobile/src/swaps/lib/use-typed-early.ts` exists because the website's own reads the page's HTML: without it, sign-in stops the app. Look for `document.` in shared hooks after every merge from `dev`.
+
 # Current handoff: the phone app without its demo (29 December 2026)
 
 - Branch `feat/app-links`. `src/demo` is now `test/made-up`: the server, live stream, store and phone the tests use, put in place by `test/setup.ts`. A test that wants the real store or phone asks for it (`store.test.tsx`, `phone-alerts.test.tsx`).
@@ -34,6 +39,95 @@
 - A page of the bottom bar is told the bar is part of its bottom edge. A sheet covers the bar, so `Sheet` measures the screen itself.
 - Not seen: an iPhone older than iOS 26 (no such simulator here; its blur was looked at by forcing it), the foldable opened, a card payment to its end, the robot check, a real printer.
 - Known and left: the phone's clock stays white over the lilac tip moment on iOS; no tip sound; after paying in the browser sheet the person closes it by hand; animated covers stand still.
+
+# Current handoff: the release of 29 December 2026
+
+- `release/2026-12-29` holds `dev` up to #686, the account changes below, and the three items here. After it is merged, merge `main` back into `dev`.
+- **Refunds and disputes say their currency.** A refund event keeps the currency it names (`provider.ts`), and tips, collect tips and Pro book it only when it is the payment's own. Otherwise an issue opens (`tip_refund_currency.<id>`, or the refund's own `payment_reversed`), what is held stays held, and the tip can't be refunded again while it is open. A dispute in another currency holds the whole share (migration 0194 lets the database keep that; `feat/tips-from-abroad` carries the same change in its own 0192, to drop when it renumbers).
+- **The staging release check** pressed "Make my page live" or the switch, and stopped when Settings showed both. `tests/shared/make-live.ts` now takes the first; `release-steps.spec.ts` tries it with both on screen.
+
+# Earlier handoff: emailed codes, staff and business permissions (28 December 2026)
+
+- An emailed code approves one thing (`approves` in `email-sign-in.ts`): one bank, one withdrawal, one closing. The calls that send those codes now take the details in their body.
+- `refuseOwnRecord` (`own-record.ts`) and `interested` (`serious-actions.ts`) say which staff may decide; both let someone act when nobody else can.
+- The business week's naira is added up at midnight in Lagos (`businessWeek`, `countedTo`); its counts are live.
+- Migration 0192 (a withdrawal hold can name an account instead of a page).
+- The phone app draft has to send the new code requests and show the new answers.
+
+# Earlier handoff: faint words made readable (29 December 2026)
+
+- `--chip` on purple is 0.1 white, not 0.18: white 14px words on it now keep 4.5:1. `--warn` in light is `#a84c08`. Unit tests in `dashboard-poster-shell-css.test.mjs` and `ops-redesign.test.mjs` measure both.
+- Ops tables: a table whose rows don't open can be scrolled with the keyboard, and a row that opens is named by the words it shows. "Hold to…" buttons are named by their visible words, so voice control can press them.
+- On a phone a long state in an Ops table takes a second line instead of running off the edge.
+- The contrast check skips the footer's sliding wordmark (`.mega`): it is a logo, hidden from screen readers.
+
+# Earlier handoff: gifts on our own payment page, invites, and fewer words (28 December 2026)
+
+- **Before `own_checkout_gifts` goes on:** a real gift on staging; in production only once `own_checkout` is on and settled.
+- **Before `tip_invites` goes on:** the Privacy page has to cover invites (the names kept, the one-use email, two cookies). It also needs `public_redesign`.
+- **Fewer words** (owner, 28 December): gone are "No account needed. You pay exactly this amount.", the lines under the email and the card boxes on the payment page, "includes processing" beside the fee, and the steps on a tip that has arrived. A tip still on its way, declined or taken back keeps its steps. "Your bank statement will say TipMe", the reference and the refund line stay.
+- `tipSteps` answers an empty list for a paid tip, in both looks; the sheet then draws no steps.
+- The older tip form keeps its first line: it shows only in test mode.
+- The phone app draft has to copy the fee label and the missing steps.
+
+- **The home page's "Real people. Real tips." strip is hidden** (owner, 29 December). It comes back by itself once every card in `lib/landing/creators.ts` is a real person with a name, handle and photo, each with their permission.
+
+# Earlier handoff: what a day of testing found (28 December 2026)
+
+- **Sign-up** keeps where someone is in this tab (`lib/sign-up-place.ts`): the choice, the email and that a code was sent, never the code. A reload goes on from the same step; Back returns to the choice.
+- **An account being moved** is said above every dashboard page and in the bell (`components/account/account-move.tsx`), in all three looks, with the way to stop it.
+- **Reads give up after 15 seconds** (`session-client.ts`), so a silent server ends in "Try again". Writes never give up on their own: a payment or a withdrawal may still have gone through.
+- **With no connection** a tapped link keeps the page and says why (`components/dashboard/offline-links.tsx`).
+- A control's accessible name holds the words written on it (Tips cards, Earnings bars, Copy link in Campaigns), so voice control can press it.
+- The phone app draft still needs two of these: Home's Business Pro price line, and links into one part of Settings.
+
+# Earlier handoff: My QR holds still while its designs arrive (28 December 2026)
+
+- The names and groups of the QR designs now live in `packages/contracts/src/qr.ts`, so the page can draw every place before the list answers; the API's catalogue reads the same names. A design can be picked only once the list has arrived.
+- If the list can't be loaded, the empty places go and the page says so.
+- `tests/e2e/qr-holds-still.spec.ts` measures what is under the list, before and after, in all three looks.
+
+# Earlier handoff: a daily withdrawal limit for businesses (28 December 2026)
+
+- `business-daily-limit.ts` holds the rule. The quote is already within it; the request checks it again under the business row's lock and answers `BUSINESS_DAILY_LIMIT` (409).
+- `businesses.daily_withdrawal_limit_minor` is null for everyone's limit, or one business's higher one, set only by the serious action `business.daily_limit`.
+- Migration 0190. Other branches that carry a 0190 have to renumber theirs and give it a later `when`.
+- The phone app draft has to copy the owner's words (`money-state.ts`).
+
+# Earlier handoff: closing the account that owns a Giving organisation (28 December 2026)
+
+- `refuseWhileGivingHoldsMoney` (`giving-withdraw-limits.ts`) runs in `deleteAccount` beside the check on apps. It answers `GIVING_ORG_HAS_MONEY` (409); both Settings screens say what to do (`account-end-words.ts`). Only the owner is stopped: other admins can close.
+- Once the owner has closed, `givingReadinessFor` answers `owner_closed`: the page says it isn't taking gifts, a gift can't start, and Ops says why.
+- The phone app draft has to copy the new words.
+
+# Earlier handoff: money that is still moving (28 December 2026)
+
+- Branch `fix/money-edges`. `refuseWhileMoneyIsTheirs` is now the one guard for closing an account and for a reset; the phone app shows its general message for the new reasons until it copies the words in `account-end-words.ts`.
+- `PAGE_MAY_BE_OPEN_MS` (`expire.ts`) must stay longer than the quote's grace plus `CHECKOUT_MINUTES` (`bachs/provider.ts`).
+- `createPayout` is for local tests only, in `test-support`; people withdraw with `requestWithdrawal`.
+- Left alone on purpose: extra indexes (building them would stop payments being written) and the old request form (the website still sends it).
+
+# Earlier handoff: watching the servers, and jobs that were missed (28 December 2026)
+
+- Branch `fix/server-watch`. After it is merged, the owner puts the outside check online by hand (`docs/runbooks/uptime-check.md`). Its queue alert starts only once this is in production too.
+- `rollback-production.sh` needs the word `true` at the end while live payments are on; without it, it stops and changes nothing (`docs/runbooks/production.md`).
+- The steps for restoring production in `docs/runbooks/backup-and-restore.md` have never been rehearsed.
+- Left out on purpose: a container health check for the workers (a restart could cut a money job in half) and a server setting for the reserve alert level (limits live in code).
+
+# Earlier handoff: small fixes (28 December 2026)
+
+- Branch `fix/small-fixes`, on top of #663; one PR into `dev`.
+- **Chance failures.** Tests of a limit per minute call `clearOfMinuteEnd()` (`tests/integration/helpers.mjs`) just before they count. The live stack's API is started again when another test file took its port. An altered ticket is altered inside its seal, never at its last character. The sign-in check's waits use a clock the test moves.
+- **Bank details** (`pay-pieces.tsx`): the Copy button is in a `dd` of its own, because a list's rows may hold only names and values. It looks the same.
+- **Switches, on staging only:** `useOwnApprovals` reads which waiting requests the reader may approve (`canApproveOwn`, which the API sends only on a test copy), and the button calls the approve-own route Approvals uses. All three looks of the page have it.
+- Still open: the poster admin's green and amber tags are under 4.5 to 1 on light cards. The redesigned admin's are not.
+
+# Earlier handoff: docs that match the product (28 December 2026)
+
+- Branch `docs/refresh-28-dec`. The docs site has to be deployed by hand from `main` after the next release (`docs/runbooks/docs-site.md`); a run already waiting for approval ships the guides as they were when it was queued, so reject it.
+- Where the old and the redesigned dashboard name something differently, the guides give both names. Remove the old ones when `dashboard_redesign` is on for everybody.
+- When `oauth_apps` or `developer_app_fees` goes on, take the "not open yet" notes off the Connect with TipMe and App fees guides, "What is coming" off the first page, and the matching lines in Limits and Errors.
+- ADRs and decisions got dated notes, not new meanings. D-02, D-04, D-06 and D-07 stay OPEN.
 
 # Earlier handoff: an invite link asks first (27 December 2026)
 
@@ -515,7 +609,7 @@
 
 - Branch `feat/business-b2`, lane 5, committed, not pushed; based on `feat/business-b0`. No migration.
 - Staff see contacts masked (`f•••@domain`, phone last 4). The full contact and managers' emails need `private.view` and a reason, audited as `business.reveal` in the same transaction.
-- Suspend/restore: `businesses.manage`, a reason, fresh code, audited. Suspending a waiting business is `BUSINESS_NOT_VERIFIED`; repeating either is a no-op. Attribution stops because B0's `tippableMember` reads the status; money is untouched.
+- Suspend/restore: `businesses.manage`, a reason, fresh code, audited. Suspending a waiting business is `BUSINESS_NOT_VERIFIED`; repeating either is a no-op. Attribution stops because B0's `tippableMember` reads the status. No money moves, and since 28 Dec 2026 (owner) none leaves either: while suspended the business can't withdraw or change its bank, a withdrawal not yet started waits for staff, and its owners see staff's reason, as for a suspended Giving organisation.
 - `business.verify` is in `SERIOUS_ACTIONS` (count 11) and wired in the gating test. The business's own managers can't decide it. Verifying a business that isn't waiting is refused at asking (`INVALID_INPUT`, on the wire `VALIDATION_FAILED`).
 - Contract additions (additive): `opsBusinessListQuerySchema`, `OpsBusinessContact`. `ProfileRevalidator.revalidateBusiness(slug)`; the web's `/api/revalidate` accepts `{ business }`.
 - Evidence: `.superpowers/program/b2b-report.md` (main checkout).

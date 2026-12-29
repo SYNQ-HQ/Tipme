@@ -12,9 +12,10 @@ test('Pro says that it renews at the store, and what is in it', async () => {
     'through the App Store',
     'Use what you’re paying for',
     'What’s in Pro',
-    'Coming',
   ])
     expect(said).toContain(words);
+  // Only what is built is listed.
+  expect(said).not.toContain('Coming');
 });
 
 test('a plan that didn’t load says nothing changed, and offers nothing to buy', async () => {

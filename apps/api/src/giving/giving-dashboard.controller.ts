@@ -39,6 +39,7 @@ import {
   SessionGuard,
   type AuthContext,
 } from '../auth/session.guard.js';
+import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
@@ -97,6 +98,7 @@ export class GivingDashboardController {
 
   /** The list's filters as CSV; needs `export`. Writes `export.csv` to the audit log. */
   @Get('gifts.csv')
+  @RateLimit('giving_reports')
   @Header('Cache-Control', 'private, no-store')
   async csv(
     @CurrentUser() auth: AuthContext,

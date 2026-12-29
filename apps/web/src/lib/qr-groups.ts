@@ -1,4 +1,4 @@
-import type { QrArtItem } from '@tipme/contracts';
+import { QR_ART, type QrArtItem } from '@tipme/contracts';
 
 export type QrDesignGroupId = 'patterns' | 'cards' | 'photo';
 
@@ -31,4 +31,17 @@ export function groupDesigns(items: readonly QrArtItem[]): QrDesignGroup[] {
         : item.kind === kind,
     ),
   })).filter((group) => group.items.length > 0);
+}
+
+/**
+ * Every design with no picture yet: what My QR draws, blank, while the page's own list is on its
+ * way, so nothing under it moves when the list arrives.
+ */
+export function waitingDesigns(pro: boolean): QrArtItem[] {
+  return QR_ART.map((design) => ({
+    ...design,
+    locked: !pro,
+    thumb: '',
+    note: null,
+  }));
 }

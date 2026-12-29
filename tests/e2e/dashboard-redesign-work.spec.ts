@@ -76,7 +76,7 @@ test('the shown name and photo are saved, a bad name isn’t, and the badge can 
   await expect(sheet).toBeHidden();
   await expect(
     main.getByRole('button', { name: /^How customers see you/ }),
-  ).toContainText('Adaeze, with your photo');
+  ).toContainText('Adaeze, no photo yet');
   const [row] = await sql<{ shown_name: string }>(
     'SELECT shown_name FROM business_members WHERE id = $1',
     [memberId],

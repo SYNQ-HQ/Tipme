@@ -63,7 +63,7 @@ export const GIVING_SETTLEMENT_NOTIFICATION_KINDS = [
 
 // Ops issue kinds (their severities live in the database package).
 export const GIVING_SETTLEMENT_ISSUE_KINDS = ['giving_bank_name'] as const;
-// The inbox label for each issue kind above. Web spreads this into
+// The inbox label for each issue kind above. issue-labels.ts spreads this into
 // ISSUE_KIND_LABELS; a kind without a label fails typecheck. Plain words only: no names, messages or numbers.
 export const GIVING_SETTLEMENT_ISSUE_LABELS = {
   giving_bank_name: 'An organisation’s bank name needs a check',

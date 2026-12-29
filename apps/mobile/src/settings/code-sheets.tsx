@@ -4,11 +4,14 @@ import {
   useRemoveRecovery,
   type useRecoveryEmail,
 } from '@/app/dashboard/settings/sections/use-security';
+import { recoveryHeldWords } from '@/lib/email-code-words';
+import { whenAt } from '@/lib/redesign-withdraw';
 import { CodeField } from '~/account/email-code';
 import { Field } from '~/ui/field';
 import { Problem, Slip } from '~/ui/parts';
-import { Button } from '~/ui/press';
+import { Button, TextButton } from '~/ui/press';
 import { Sheet } from '~/ui/sheet';
+import { useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import type { Job } from './about-sheet';
 import { Acts, Soft } from './parts';
@@ -73,7 +76,13 @@ export function EmailSheet({
   return (
     <Sheet
       open={open}
-      title={coding ? 'Check your new email' : 'Change your email'}
+      title={
+        coding
+          ? email.both
+            ? 'Check both emails'
+            : 'Check your new email'
+          : 'Change your email'
+      }
       busy={busy}
       onClose={onClose}
       testID="email-sheet"
@@ -81,26 +90,42 @@ export function EmailSheet({
       {coding ? (
         <>
           <Soft>
-            {email.refused
-              ? `We sent a code to ${email.email.trim()}.`
-              : email.emailNote}
+            {email.both
+              ? 'We sent a code to each address, so we know it’s you.'
+              : email.refused
+                ? `We sent a code to ${email.email.trim()}.`
+                : email.emailNote}
           </Soft>
           <CodeField
             key="code"
-            label="6-digit code"
+            label={email.both ? 'Code from your new email' : '6-digit code'}
             value={email.code}
             onChange={(digits) => {
               email.setCode(digits);
               email.setRefused(false);
             }}
-            problem={email.refused ? email.emailNote : ''}
+            problem={!email.both && email.refused ? email.emailNote : ''}
           />
+          {email.both && (
+            <CodeField
+              label="Code from your current email"
+              value={email.signInCode}
+              onChange={(digits) => {
+                email.setSignInCode(digits);
+                email.setRefused(false);
+              }}
+              problem={email.refused ? email.emailNote : ''}
+            />
+          )}
           <Acts>
             <Button
               label="Change email"
               full
               busy={busy}
-              disabled={email.code.length !== 6}
+              disabled={
+                email.code.length !== 6 ||
+                (email.both && email.signInCode.length !== 6)
+              }
               onPress={() => void run()}
             />
             <Again
@@ -109,6 +134,7 @@ export function EmailSheet({
               onBack={() => {
                 email.setEmailStep('idle');
                 email.setCode('');
+                email.setSignInCode('');
                 email.setEmailNote('');
               }}
             />
@@ -136,13 +162,17 @@ export function EmailSheet({
           />
           {hasPage && (
             <Slip title="For 72 hours after">
-              You can’t change your bank or your withdrawal PIN. Withdrawals to
-              your current bank carry on.
+              You can’t change your bank, your withdrawal PIN or your recovery
+              email. Withdrawals to your current bank carry on.
             </Slip>
           )}
           <Acts>
             <Button
-              label="Send a code to it"
+              label={
+                email.emailVerified
+                  ? 'Send a code to each'
+                  : 'Send a code to it'
+              }
               full
               busy={busy}
               disabled={!email.email.trim()}
@@ -151,7 +181,23 @@ export function EmailSheet({
           </Acts>
         </>
       )}
+      {(coding ? email.both : email.emailVerified) && <LostInbox />}
     </Sheet>
+  );
+}
+
+/** The way out for someone whose current inbox is gone. */
+function LostInbox() {
+  const t = useTheme();
+  return (
+    <>
+      <Soft>Can’t open your current email?</Soft>
+      <TextButton
+        label="Recover your account"
+        color={t.sheetLink}
+        href="/recover"
+      />
+    </>
   );
 }
 
@@ -185,9 +231,23 @@ export function RecoverySheet({
       done('Your recovery email is confirmed');
   };
   const coding = step === 'code';
-  const ready =
-    recovery.code.length === 6 &&
-    (!replacing || recovery.signInCode.length === 6);
+  const ready = recovery.code.length === 6 && recovery.signInCode.length === 6;
+  if (status?.changesFrom)
+    return (
+      <Sheet
+        open={open}
+        title="Recovery email"
+        onClose={shut}
+        testID="recovery-sheet"
+      >
+        <Soft>
+          {`${status.confirmed ? `Set to ${status.hint}. ` : ''}${recoveryHeldWords(whenAt(status.changesFrom))}`}
+        </Soft>
+        <Acts>
+          <Button label="OK" full onPress={shut} />
+        </Acts>
+      </Sheet>
+    );
   return (
     <Sheet
       open={open}
@@ -195,7 +255,7 @@ export function RecoverySheet({
         removing
           ? 'Remove your recovery email?'
           : coding
-            ? 'Check your email'
+            ? 'Check both emails'
             : 'Recovery email'
       }
       busy={busy || removeBusy}
@@ -264,11 +324,7 @@ export function RecoverySheet({
         </>
       ) : coding ? (
         <>
-          <Soft>
-            {replacing
-              ? 'We sent a code to each address, so we know it’s you.'
-              : `We sent a code to ${recovery.address.trim()}.`}
-          </Soft>
+          <Soft>We sent a code to each address, so we know it’s you.</Soft>
           <CodeField
             key="code"
             label="Code from your recovery email"
@@ -277,19 +333,17 @@ export function RecoverySheet({
               recovery.setCode(digits);
               recovery.setRefused(false);
             }}
-            problem={!replacing && refused ? note : ''}
+            problem=""
           />
-          {replacing && (
-            <CodeField
-              label="Code from your sign-in email"
-              value={recovery.signInCode}
-              onChange={(digits) => {
-                recovery.setSignInCode(digits);
-                recovery.setRefused(false);
-              }}
-              problem={refused ? note : ''}
-            />
-          )}
+          <CodeField
+            label="Code from your sign-in email"
+            value={recovery.signInCode}
+            onChange={(digits) => {
+              recovery.setSignInCode(digits);
+              recovery.setRefused(false);
+            }}
+            problem={refused ? note : ''}
+          />
           <Acts>
             <Button
               label="Confirm recovery email"
@@ -333,7 +387,7 @@ export function RecoverySheet({
           />
           <Acts>
             <Button
-              label={replacing ? 'Change it' : 'Send a code to it'}
+              label="Send a code to each"
               full
               busy={busy}
               disabled={!recovery.address.trim()}

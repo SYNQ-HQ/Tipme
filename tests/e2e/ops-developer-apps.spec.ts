@@ -197,7 +197,7 @@ test.describe('ops → developer apps', () => {
     await expectAccessible(page);
     expect(await fitsViewport(page)).toBe(true);
 
-    await page.getByRole('button', { name: 'Example Books. Open' }).click();
+    await page.getByRole('button', { name: 'Example Books' }).click();
     const sheet = page.getByTestId('ops-app-sheet');
     await expect(sheet.getByText(CLIENT)).toBeVisible();
     await expect(sheet.getByText('Same domain')).toBeVisible();
@@ -273,7 +273,7 @@ test.describe('ops → developer apps', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await enrolOwner(page, testInfo);
     await page.goto('/ops/developers/apps');
-    await page.getByRole('button', { name: 'Example Books. Open' }).click();
+    await page.getByRole('button', { name: 'Example Books' }).click();
     const sheet = page.getByTestId('ops-app-sheet');
     await sheet.getByRole('button', { name: 'Reject…' }).click();
     await sheet.getByLabel('Reason, shown to the developer').fill(REASON);
@@ -288,7 +288,7 @@ test.describe('ops → developer apps', () => {
       .getByRole('button', { name: 'Suspended' })
       .click();
     await expect(page.getByText('Suspended apps:').first()).toBeVisible();
-    await page.getByRole('button', { name: 'Old Shop. Open' }).click();
+    await page.getByRole('button', { name: 'Old Shop' }).click();
     await hold(
       page,
       sheet.getByRole('button', { name: 'Hold to restore Old Shop' }),
@@ -312,7 +312,7 @@ test.describe('ops → developer apps', () => {
     await expect(page.getByText('Example Books').first()).toBeVisible();
     expect(await fitsViewport(page)).toBe(true);
     // The sheet stacks each label over its value on a phone (board A8, fix round 1).
-    await page.getByRole('button', { name: 'Example Books. Open' }).click();
+    await page.getByRole('button', { name: 'Example Books' }).click();
     const sheet = page.getByTestId('ops-app-sheet');
     const pair = sheet
       .locator('.ops-kv > div')
@@ -383,7 +383,7 @@ test.describe('ops → developer apps', () => {
       .getByRole('group', { name: 'Show' })
       .getByRole('button', { name: 'All' })
       .click();
-    await page.getByRole('button', { name: 'Example Books. Open' }).click();
+    await page.getByRole('button', { name: 'Example Books' }).click();
     const sheet = page.getByTestId('ops-app-sheet');
     const section = sheet.getByRole('region', { name: 'Custom TipMe rate' });
     await expect(

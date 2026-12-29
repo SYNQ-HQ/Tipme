@@ -43,7 +43,7 @@ The server already owned every plan change, so a store is one more thing it can 
 
 ## Rollout and rollback
 
-Steps and accounts: `docs/runbooks/store-pro.md`. Off, nothing new is sold, and Pro already bought goes on and is still read. Turning it off never cancels anyone: only they can, in the store. Migration `0190` adds two tables and changes no existing data.
+Steps and accounts: `docs/runbooks/store-pro.md`. Off, nothing new is sold, and Pro already bought goes on and is still read. Turning it off never cancels anyone: only they can, in the store. Migration `0195` adds two tables and changes no existing data.
 
 ## Consequences
 

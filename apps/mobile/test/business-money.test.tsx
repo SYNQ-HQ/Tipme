@@ -33,13 +33,14 @@ function watch(answer?: () => Promise<Response>) {
 }
 const press = async (name: string | RegExp) =>
   fireEvent.press(screen.getByRole('button', { name }));
-async function openWithPin() {
+async function openWithPin(before?: () => void) {
   startOver();
   const set = await apiFetch('/v1/me/withdrawal-pin', {
     method: 'PUT',
     body: { emailCode: '123456', pin: PIN },
   });
   expect(set.ok).toBe(true);
+  before?.();
   await renderRouter('./src/app', { initialUrl: AT });
 }
 async function toPin() {
@@ -62,6 +63,34 @@ test('an owner withdraws the business’s share, and the balance is lower after'
   expect(asked[0]?.body).toMatchObject({ amountMinor: '2000000', pin: PIN });
   await press('Done');
   await waitFor(() => expect(wordsOn(screen)).toContain('₦18,650'));
+});
+
+/** The quote, with some of it changed. */
+function quoted(more: Record<string, unknown>) {
+  const at = `/v1/me/businesses/${BUSINESS.id}/withdrawal-quote`;
+  const made = globalThis.fetch;
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    const response = await made(input, init);
+    if (!input.endsWith(at)) return response;
+    const { data } = (await response.json()) as { data: object };
+    return new Response(JSON.stringify({ data: { ...data, ...more } }), {
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as typeof fetch;
+}
+test('a business over its limit for a day is told so, and how much can go now', async () => {
+  await openWithPin(() =>
+    quoted({
+      withdrawableMinor: '3000000',
+      dailyLimit: { limitMinor: '3000000', leftMinor: '3000000' },
+    }),
+  );
+  await screen.findByText(/can withdraw up to ₦30,000 a day/);
+  await press('Withdraw');
+  await fireEvent.changeText(await screen.findByLabelText(AMOUNT), '35000');
+  await screen.findByText(
+    'That’s over today’s limit. You can withdraw up to ₦30,000 now.',
+  );
 });
 
 test('two presses send one withdrawal, and the sheet can’t be closed until the answer is back', async () => {

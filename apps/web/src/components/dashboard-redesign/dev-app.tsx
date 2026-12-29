@@ -260,7 +260,7 @@ function Credentials({
               setStep('ask');
             }}
           >
-            {app.secretLast4 && `••••${app.secretLast4}`}
+            {app.secretLast4 ? `••••${app.secretLast4}` : 'None. Make one.'}
             {app.secretMadeAt && `, made on ${dateOf(app.secretMadeAt)}`}
             {app.previousSecretUntil &&
               `. The old one works until ${lowerWhen(whenAt(app.previousSecretUntil))}`}

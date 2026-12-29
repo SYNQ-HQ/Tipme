@@ -115,8 +115,20 @@ async function until(check, what, timeoutMs = 20_000) {
   }
 }
 
-async function startApi(wanted, extra = {}) {
-  const port = wanted || (await freePort());
+/**
+ * The API on a free port. Test files run side by side, and another one's API can take the port after
+ * it was found free and before this one listens: then this one stops, and starts on another.
+ */
+async function startApi(extra = {}) {
+  for (let tries = 1; ; tries += 1) {
+    const api = await startApiOn(await freePort(), extra);
+    if (api) return api;
+    if (tries === 5) throw new Error('no free port for the API');
+  }
+}
+
+/** Null when the port was taken meanwhile. */
+async function startApiOn(port, extra) {
   const api = start(API_MAIN, {
     ...shared(),
     LIVE_CHECKOUT_HANDLES: '',
@@ -130,14 +142,21 @@ async function startApi(wanted, extra = {}) {
     OPS_TOTP_KEY: Buffer.alloc(32, 1).toString('base64'),
   });
   const origin = `http://127.0.0.1:${port}`;
+  const taken = () => /EADDRINUSE/.test(api.err + api.out);
   await until(async () => {
+    if (taken()) return true;
     if (api.child.exitCode !== null)
       throw new Error(`API exited: ${api.err || api.out}`);
+    // Its own version: another API on this port answers with another.
     return fetch(`${origin}/health/release`).then(
-      (r) => r.ok,
+      async (r) => r.ok && (await r.json()).data.version === VERSION,
       () => false,
     );
   }, 'the API to answer');
+  if (taken()) {
+    api.child.kill('SIGKILL');
+    return null;
+  }
   return { ...api, origin, process: api };
 }
 
@@ -181,8 +200,7 @@ test(
   'live payments started for real: recorded once, stale until checks run, then the watcher quiet, then stale again',
   { timeout: 90_000 },
   async () => {
-    const port = await freePort();
-    let api = await startApi(port);
+    let api = await startApi();
 
     // It reports itself as live, and the boot was recorded.
     const release = await data(`${api.origin}/health/release`);
@@ -208,7 +226,7 @@ test(
 
     // A restart with no change records nothing.
     await stop(api);
-    api = await startApi(port);
+    api = await startApi();
     assert.equal(
       (await rows('SELECT id FROM live_payment_switches')).length,
       1,
@@ -337,7 +355,7 @@ test(
   async () => {
     await seededProfile('stage_owner');
     await seededProfile('stage_other');
-    const start = (handles) => startApi(0, { LIVE_CHECKOUT_HANDLES: handles });
+    const start = (handles) => startApi({ LIVE_CHECKOUT_HANDLES: handles });
     const named = await start('stage_owner');
     assert.equal((await quoteOn(named, 'stage_owner')).status, 201);
     const refused = await quoteOn(named, 'stage_other');
@@ -364,7 +382,7 @@ test(
   { timeout: 60_000 },
   async () => {
     const off = { PAYMENTS_LIVE_ENABLED: 'false' };
-    const api = await startApi(0, { ...off, LIVE_CHECKOUT_HANDLES: '*' });
+    const api = await startApi({ ...off, LIVE_CHECKOUT_HANDLES: '*' });
     const release = await data(`${api.origin}/health/release`);
     assert.equal(release.paymentsLive, false);
     assert.equal(release.paymentProvider, 'bachs-live');

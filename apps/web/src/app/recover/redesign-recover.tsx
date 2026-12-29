@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { InputField } from '@tipme/ui';
 import { CodeField } from '@/components/account/code-field';
 import { JoinCard } from '@/components/pub/join-card';
@@ -23,8 +23,9 @@ const BackToSignIn = () => (
  * still never says whether the email has an account.
  */
 export function RedesignRecover() {
-  const id = useId();
   const {
+    id,
+    hydrated,
     step,
     email,
     setEmail,
@@ -90,7 +91,7 @@ export function RedesignRecover() {
               error={error || undefined}
               hint="The one you can’t get into."
             />
-            <PubButton kind="go" type="submit" busy={busy}>
+            <PubButton kind="go" type="submit" busy={busy} disabled={!hydrated}>
               {busy ? 'Sending' : 'Send recovery code'}
             </PubButton>
           </form>

@@ -429,7 +429,7 @@ the appreciation moment) is unchanged.
 ## 2026-11-06 — TipMe for businesses: the verified badge and the business header
 
 - **Owner direction, 6 Nov 2026** (board `redesign/boards/Business.dc.html`). A product and visual decision, not a regulatory approval.
-- **Badge copy.** "Verified business", with the line "TipMe checked this business's name, address and contact." It never says approved, licensed or regulated.
+- **Badge copy.** "Verified business", with the line "TipMe checked this business's name, address and contact when it joined." ("when it joined" since 28 Dec 2026: places can be added or renamed later). It never says approved, licensed or regulated.
 - **The business header is always above the people list** on a location page and a staff tip page (business initial, name, location, the verified line), so a sticker that leads somewhere else is easy to spot (QR-sticker fraud). It is never scrolled away on the list.
 
 ## 2026-11-06 — What's new in the dashboard (changelog plan)
@@ -941,3 +941,7 @@ The owner approved the drawing (review board, batch 16) and said to build it. A 
 1. "You opened someone’s invite link. Can we remember it, so they get the credit if you join?", what Yes saves and that No saves nothing, then **Yes, remember it** and **No, don’t**, which look alike. Either one goes on.
 2. The same for every code, so the page never says whether one is real.
 3. A browser that holds one can remove it. On the Privacy page until there is a Cookies page.
+
+## 2026-12-28 — Approve your own switch where you asked for it, on staging
+
+The owner asked for it. On Switches, under a change you asked for: "This is staging, so you can approve it yourself. The live site won’t let you.", then **Approve it myself**. The redesigned admin asks "Are you sure?" first, as it does in Approvals. Production is unchanged: two people.

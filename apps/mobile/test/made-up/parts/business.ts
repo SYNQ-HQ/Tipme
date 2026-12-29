@@ -278,6 +278,9 @@ function insights(locationId: string, week: string): LocationInsights {
       : {}),
   };
 }
+/** The last midnight in Lagos, which is an hour ahead of UTC. */
+const lagosMidnight = () =>
+  new Date(Math.floor((Date.now() + HOUR) / DAY) * DAY - HOUR).toISOString();
 function weekMoney(week: string): BusinessWeek {
   const back = weeksBack(week);
   const places = mama.detail.locations.filter((place) => !place.closed);
@@ -296,6 +299,7 @@ function weekMoney(week: string): BusinessWeek {
               sum(mama.people.map((one) => minorOf(one, back))),
             ),
           },
+    countedTo: lagosMidnight(),
     places: places.map((place) => {
       const n = sum(at(place.id).map((one) => tipsOf(one, back)));
       return {

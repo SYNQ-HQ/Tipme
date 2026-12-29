@@ -81,6 +81,9 @@ export const FEATURE_SWITCHES = [
   // Paying on TipMe's own page (spec 2026-12-22-own-checkout-design; owner, 22 Dec 2026): tips TipMe
   // collects open at /pay/<tip> instead of the payment partner's page. Off everywhere.
   'own_checkout',
+  // The same for gifts TipMe collects, at /give/pay/<gift> (owner, 28 Dec 2026). Apart from tips' own,
+  // which goes on in production first. Off everywhere.
+  'own_checkout_gifts',
   // The redesigned dashboard (owner, 24 Dec 2026): its own switch, apart from dashboard_poster. Only
   // screens that are rebuilt and approved change; every other one keeps the look it has today.
   'dashboard_redesign',
@@ -98,6 +101,8 @@ export const FEATURE_SWITCHES = [
   // Deleting old data (owner, 27 Dec 2026). Off everywhere until a lawyer has answered.
   'delete_closed_notes',
   'delete_expired_records',
+  // Inviting someone who isn't on TipMe to get a tip (owner, 28 Dec 2026). Off everywhere.
+  'tip_invites',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -109,7 +114,7 @@ export interface FeatureSwitchEntry {
   money: boolean;
   /**
    * Moves no money, but a change is that same serious action, because everyone sees it at once
-   * (public_redesign), it mails people by itself (getting_started_emails), or it deletes for good
+   * (public_redesign, tip_invites), it mails people by itself (getting_started_emails), or it deletes for good
    * (delete_closed_notes, delete_expired_records). Never set with `money`, which already asks. Turning off: see `closesAlone`.
    */
   secondPerson?: true;
@@ -293,11 +298,12 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
   business_owners: {
     label: 'Business co-owners',
     description:
-      'Co-owners and handing a business over (Phase E). Moves no money. Needs TipMe for businesses on.',
+      'Changes nothing, on or off: owners can already invite another owner while TipMe for businesses is on.',
     money: false,
     default: false,
     env: truthy('BUSINESS_OWNERS_ENABLED'),
-    // Only reported on /health/release; no screen or route reads it yet.
+    // Only reported on /health/release: no screen or route reads it. Co-owners came without it, so
+    // unmarking this would offer staff a switch that does nothing.
     notBuilt: true,
   },
   campaign_pages: {
@@ -446,6 +452,15 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     // Step 2 (22 Dec 2026) built the page and removed `notBuilt`. Staging first: the runbook has the
     // owner's checks (settings-and-switches.md, "Paying on TipMe's own page").
   },
+  own_checkout_gifts: {
+    label: 'Paying a gift on TipMe’s own page',
+    description:
+      'Gifts that TipMe collects are paid on TipMe’s own page instead of our payment partner’s. Gifts paid straight to an organisation’s own account are unchanged, and so are tips. Off, new gifts use the partner’s page; a payment already opened finishes where it started.',
+    money: true,
+    default: false,
+    env: null,
+    // Turn it on in production only after own_checkout is on and settled there (owner, 28 Dec 2026).
+  },
   dashboard_redesign: {
     label: 'Redesigned dashboard',
     description:
@@ -502,6 +517,18 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     label: 'Delete records when their time is up',
     description:
       'Each night, two things. Five years after a person closes their account, their bank details and identity checks are deleted. Six years after the tax year a payment belongs to, supporters’ names and our payment partner’s references are removed from it. Amounts, dates and results stay. Deleting can’t be undone. Wait for the lawyer’s answer before turning this on.',
+    money: false,
+    secondPerson: true,
+    closesAlone: true,
+    default: false,
+    env: null,
+  },
+  tip_invites: {
+    label: 'Invites to get a tip',
+    description:
+      'Anyone can make a link that asks one person who isn’t on TipMe to make a page, so they can tip them. No money is taken or held: the supporter tips from the person’s page once it is ready, as today. The links to it show at an address nobody has and on a tip’s receipt, on the redesigned public pages. Someone without an account may ask for one email when the page is ready. Off, nothing shows, and invites already sent say invites are closed.',
+    // Anyone can use it and it sends one email people asked for, so turning it on takes a second
+    // person; off is one person's.
     money: false,
     secondPerson: true,
     closesAlone: true,

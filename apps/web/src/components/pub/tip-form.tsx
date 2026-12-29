@@ -363,15 +363,14 @@ export function TipForm({
             )}
           </PubButton>
         )}
-        <p>
-          No account needed. You pay exactly this amount.
-          {refundFeeBps ? (
+        {refundFeeBps ? (
+          <p>
             <b>
               If it’s refunded, TipMe keeps its {bpsToPercent(refundFeeBps)}{' '}
               fee.
             </b>
-          ) : null}
-        </p>
+          </p>
+        ) : null}
         {copy.formDisclaimer && <p>{copy.formDisclaimer}</p>}
         {pilotNotice}
       </div>

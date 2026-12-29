@@ -39,7 +39,7 @@ import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { markResolved, openIssue } from './issues.js';
 import { enqueueOutbox } from './outbox.js';
-import { managerOf } from './business-access.js';
+import { assertBusinessNotSuspended, managerOf } from './business-access.js';
 import { givingOwnerUserId } from './giving-access.js';
 import { holdsOf, withdrawalsFrozen } from './payouts.js';
 import type { MoneyOwner } from './owner.js';
@@ -62,7 +62,11 @@ const STATUSES = new Set<string>(['usable', 'pending_review', 'rejected']);
  */
 export const BANK_CHANGE_HOLD_MS = 72 * 60 * 60 * 1000;
 
-const heldUntil = (changedAt: Date | null, now: Date): Date | null => {
+/** Until when an email change at `changedAt` holds what it holds; null when it no longer does. */
+export const emailChangeHeldUntil = (
+  changedAt: Date | null,
+  now: Date,
+): Date | null => {
   if (!changedAt) return null;
   const until = new Date(changedAt.getTime() + BANK_CHANGE_HOLD_MS);
   return until > now ? until : null;
@@ -78,7 +82,10 @@ export function payoutBankChangesFrom(
       .select({ changedAt: users.emailChangedAt })
       .from(users)
       .where(eq(users.id, input.userId));
-    return heldUntil(user?.changedAt ?? null, input.now ?? new Date());
+    return emailChangeHeldUntil(
+      user?.changedAt ?? null,
+      input.now ?? new Date(),
+    );
   });
 }
 
@@ -103,18 +110,65 @@ async function codeOwner(
   };
 }
 
-/** Sends a code to the account's own verified address; the caller never names one. */
+/** The bank account a code is asked for: the code saves no other, and for nobody else. */
+export interface BankToConfirm {
+  /** Whose withdrawals it is for: the person's own page, or something they own. */
+  owner: 'me' | { businessId: string } | { organisationId: string };
+  bankCode: string;
+  accountNumber: string;
+}
+// Only ever part of the code's keyed hash: the full number is never stored.
+const bankApproval = ({ owner, bankCode, accountNumber }: BankToConfirm) => {
+  const whose =
+    owner === 'me'
+      ? 'me'
+      : 'businessId' in owner
+        ? `business.${owner.businessId}`
+        : `organisation.${owner.organisationId}`;
+  return `bank:${whose}:${bankCode}:${accountNumber}`;
+};
+
+/** The business's or organisation's name, for the email; none for the person's own bank. */
+async function bankOwnerName(
+  tx: Tx,
+  owner: BankToConfirm['owner'],
+): Promise<string | undefined> {
+  if (owner === 'me') return undefined;
+  const [row] =
+    'businessId' in owner
+      ? await tx
+          .select({ name: businesses.name })
+          .from(businesses)
+          .where(eq(businesses.id, owner.businessId))
+      : await tx
+          .select({ name: givingOrganisations.name })
+          .from(givingOrganisations)
+          .where(eq(givingOrganisations.id, owner.organisationId));
+  return row?.name;
+}
+
+/**
+ * Sends a code to the account's own verified address; the caller never names one. The email names the
+ * bank and the account's last four digits, and the code works for that account only.
+ */
 export function requestPayoutDestinationCode(
   db: Database,
   sealing: MailSealing,
-  input: { userId: string; secret: string; now?: Date },
+  input: {
+    userId: string;
+    secret: string;
+    bank: BankToConfirm & { bankName: string };
+    now?: Date;
+  },
 ): Promise<IssuedEmailCode | { status: 'no_email' | 'held' }> {
   const now = input.now ?? new Date();
   return guarded(() =>
     db.transaction(async (tx) => {
       const { email, changedAt } = await codeOwner(tx, input.userId);
       if (!email) return { status: 'no_email' as const };
-      if (heldUntil(changedAt, now)) return { status: 'held' as const };
+      if (emailChangeHeldUntil(changedAt, now))
+        return { status: 'held' as const };
+      const whose = await bankOwnerName(tx, input.bank.owner);
       return issueEmailCode(tx, sealing, {
         email,
         purpose: 'payout_destination',
@@ -122,6 +176,12 @@ export function requestPayoutDestinationCode(
         secret: input.secret,
         userId: input.userId,
         now,
+        approves: bankApproval(input.bank),
+        mailData: {
+          bankName: input.bank.bankName,
+          last4: input.bank.accountNumber.slice(-4),
+          ...(whose ? { whose } : {}),
+        },
       });
     }),
   );
@@ -133,20 +193,27 @@ export function requestPayoutDestinationCode(
  */
 export function spendPayoutDestinationCode(
   db: Database,
-  input: { userId: string; code: string; secret: string; now?: Date },
+  input: {
+    userId: string;
+    code: string;
+    secret: string;
+    bank: BankToConfirm;
+    now?: Date;
+  },
 ): Promise<EmailCodeCheck | 'no_email' | 'held'> {
   const now = input.now ?? new Date();
   return guarded(() =>
     db.transaction(async (tx) => {
       const { email, changedAt } = await codeOwner(tx, input.userId);
       if (!email) return 'no_email' as const;
-      if (heldUntil(changedAt, now)) return 'held' as const;
+      if (emailChangeHeldUntil(changedAt, now)) return 'held' as const;
       return checkEmailCode(tx, {
         email,
         purpose: 'payout_destination',
         code: input.code,
         secret: input.secret,
         now,
+        approves: bankApproval(input.bank),
       });
     }),
   );
@@ -308,12 +375,8 @@ export async function savePayoutDestinationIn(
   let actingUserId: string | null;
   if ('organisationId' in input) {
     // The organisation's row lock is the caller's (setOrganisationBank takes it first). As for a
-    // business, an owner whose own page is frozen as a suspected takeover may not move the bank.
-    const [ownPage] = await tx
-      .select({ id: profiles.id })
-      .from(profiles)
-      .where(eq(profiles.userId, input.userId));
-    if (ownPage && (await withdrawalsFrozen(tx, { profileId: ownPage.id })))
+    // business, an owner whose own account is frozen as a suspected takeover may not move the bank.
+    if (await withdrawalsFrozen(tx, { userId: input.userId }))
       throw new OperationError('WITHDRAWALS_PAUSED');
     actingUserId = input.userId;
   } else if ('businessId' in input) {
@@ -324,6 +387,7 @@ export async function savePayoutDestinationIn(
       .for('update');
     if (!business) throw new OperationError('NOT_A_MANAGER');
     await managerOf(tx, input.userId, input.businessId, { owner: true });
+    await assertBusinessNotSuspended(tx, input.businessId);
     const [frozen] = await tx
       .select({ id: withdrawalHolds.id })
       .from(withdrawalHolds)
@@ -395,7 +459,7 @@ export async function savePayoutDestinationIn(
       .from(users)
       .where(eq(users.id, actingUserId))
       .for('share');
-    if (heldUntil(acting?.changedAt ?? null, now))
+    if (emailChangeHeldUntil(acting?.changedAt ?? null, now))
       throw new OperationError('BANK_CHANGE_HELD');
   }
   // C1b (You collect): an answer for a destination saved under another name proves nothing.

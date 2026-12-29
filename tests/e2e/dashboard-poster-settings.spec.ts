@@ -600,7 +600,20 @@ test.describe('with the switch on', () => {
         json: { error: { code: 'HAS_BALANCE', message: 'x' } },
       });
     });
+    await page.route('**/v1/me/account/close-code', (route) =>
+      route.fulfill({ status: 202, json: { data: { sent: true } } }),
+    );
     await field.fill('CLOSE');
+    await sheet.getByRole('button', { name: 'Close my account' }).click();
+    // The code goes to the account's own email; nothing closes before it is typed.
+    const code = sheet.getByLabel('6-digit code');
+    await expect(code).toBeFocused();
+    expect(body).toBeNull();
+    await sheet.getByRole('button', { name: 'Close my account' }).click();
+    await expect(
+      sheet.getByText('Enter the 6-digit code from your email.'),
+    ).toBeVisible();
+    await code.fill('123456');
     await sheet.getByRole('button', { name: 'Close my account' }).click();
     await expect(
       sheet.getByText(
@@ -608,7 +621,7 @@ test.describe('with the switch on', () => {
       ),
     ).toBeVisible();
     // The API's own confirm value is unchanged.
-    expect(body).toEqual({ confirm: 'DELETE' });
+    expect(body).toEqual({ confirm: 'DELETE', emailCode: '123456' });
     // Nothing was closed: the page is still here.
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL(/\/dashboard\/settings/);
@@ -686,12 +699,15 @@ test.describe('with the switch on', () => {
     await expect(digitBoxes(sheet)[0]!).toBeFocused();
   });
 
-  test('codes: adding a recovery email asks for its code in the sheet', async ({
+  test('codes: adding a recovery email asks for both codes in the sheet', async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openPoster(page, testInfo, '/dashboard/settings#security');
     await page.route('**/v1/me/recovery-email/code', (route) =>
+      route.fulfill({ json: { data: {} } }),
+    );
+    await page.route('**/v1/me/recovery-email/change-code', (route) =>
       route.fulfill({ json: { data: {} } }),
     );
     let body: unknown = null;
@@ -704,17 +720,26 @@ test.describe('with the switch on', () => {
       .getByLabel('Recovery email address')
       .fill('r@code-sheet.example');
     await page
-      .getByRole('button', { name: 'Send code to recovery email' })
+      .getByRole('button', { name: 'Send a code to each address' })
       .click();
     const sheet = page.getByRole('dialog', { name: 'Enter your code' });
     await expect(sheet).toBeVisible();
-    await expect(
-      sheet.getByRole('group', { name: 'Code sent to your recovery email' }),
-    ).toBeVisible();
-    await pasteInto(digitBoxes(sheet)[0]!, '246810');
+    const group = (name: string) => sheet.getByRole('group', { name });
+    await pasteInto(
+      group('Code sent to your recovery email').getByLabel('Digit 1 of 6'),
+      '246810',
+    );
+    await pasteInto(
+      group('Code sent to your sign-in email').getByLabel('Digit 1 of 6'),
+      '135791',
+    );
     await sheet.getByRole('button', { name: 'Confirm recovery email' }).click();
     await expect(sheet).toBeHidden();
-    expect(body).toEqual({ email: 'r@code-sheet.example', code: '246810' });
+    expect(body).toEqual({
+      email: 'r@code-sheet.example',
+      code: '246810',
+      signInCode: '135791',
+    });
   });
 
   test('codes: removing a confirmed recovery email asks for the sign-in code in the sheet', async ({

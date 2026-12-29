@@ -29,8 +29,10 @@ import { applyLook, type CardColour, type CodeColour } from '@/lib/qr-look';
 import { qrSvg } from '@/lib/qr-svg';
 import { styleById } from '@/lib/qr-render';
 import { trackOwnPage } from '@/lib/analytics';
+import { hasAvatar } from '@/lib/avatar-source';
 import { apiFetch } from '@/lib/session-client';
 import { fetchArt, useArtImage } from '@/lib/qr-art-client';
+import { waitingDesigns } from '@/lib/qr-groups';
 
 // My QR's state, reads and requests, shared by today's page (qr-studio.tsx) and the poster My QR
 // behind dashboard_poster (plan 2026-12-13-dashboard-qr-fidelity). Moved out of QrStudio as it was:
@@ -104,9 +106,21 @@ export function useQr({
   const [artTries, setArtTries] = useState(0);
   const [designs, setDesigns] = useState<QrArtItem[] | null>(null);
   const [designsFailed, setDesignsFailed] = useState(false);
-  // A thumbnail whose picture didn't load is left out, never shown as a broken image (UI audit).
+  // Until the list arrives each design keeps its place, blank; if it can't be loaded, none do.
+  const waiting = designs === null && !designsFailed;
+  const listed = useMemo(
+    () => designs ?? (waiting ? waitingDesigns(pro) : []),
+    [designs, waiting, pro],
+  );
+  // A thumbnail whose picture didn't load is left out, never shown as a broken image (UI audit). The
+  // photo mosaic of someone with no photo has none, so it is never asked for.
   const [brokenThumbs, setBrokenThumbs] = useState<ReadonlySet<string>>(
-    () => new Set(),
+    () =>
+      new Set(
+        profile.avatarPath !== undefined && !hasAvatar(profile.avatarPath)
+          ? ['mosaic']
+          : [],
+      ),
   );
   // A design a Free page is only looking at: it is never saved, and never printed.
   const [looking, setLooking] = useState<string | null>(null);
@@ -538,7 +552,8 @@ export function useQr({
     link,
     label,
     pro,
-    designs,
+    listed,
+    waiting,
     designsFailed,
     brokenThumbs,
     setBrokenThumbs,

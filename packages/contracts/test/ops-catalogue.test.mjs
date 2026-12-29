@@ -142,6 +142,8 @@ test('the serious actions are the agreed forty-one', () => {
       // app_fee_sandbox.confirm.
       3 +
       // The business bank name check (27 Dec 2026): business_bank_name.approve.
+      1 +
+      // One business's daily withdrawal limit (28 Dec 2026): business.daily_limit.
       1,
   );
   // Fee waivers (spec 2026-11-23 §6) added `fee_waiver.set`; profit guards added `card_costs.change`.
@@ -210,6 +212,11 @@ test('the serious actions are the agreed forty-one', () => {
   assert.equal(
     SERIOUS_ACTION_WORDS['business.owner_remove'],
     'Remove a business owner',
+  );
+  // Owner, 28 Dec 2026: more money can leave a business in a day, so a second person decides.
+  assert.equal(
+    SERIOUS_ACTION_PERMISSIONS['business.daily_limit'],
+    'businesses.manage',
   );
   // Business Pro, plan Task A5: its own price, decided like the personal one.
   assert.equal(

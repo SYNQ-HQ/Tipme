@@ -176,10 +176,8 @@ test.describe('with the switch on', () => {
     await show('Anonymous', /who=anonymous/);
     expect(Math.abs((await barTop()) - barBefore)).toBeLessThan(1);
     await expect(cards).toHaveCount(3);
-    for (const label of await cards.evaluateAll((els) =>
-      els.map((el) => el.getAttribute('aria-label') ?? ''),
-    ))
-      expect(label).toContain('Anonymous');
+    for (const card of await cards.all())
+      await expect(card).toHaveAccessibleName(/Anonymous/);
     await show('Being checked', /status=confirming/);
     await expect(cards).toHaveCount(1);
     await expect(cards.first()).toContainText('Chidi');
@@ -232,8 +230,9 @@ test.describe('with the switch on', () => {
     await withMixedTips(page, browser, testInfo);
     const note = page.locator('.dpt-card.dpt-note');
     await expect(note).toHaveCount(1);
-    const described = await note.getAttribute('aria-describedby');
-    const tipId = described?.replace('dpt-note-', '');
+    // Its name is what it says: the amount, the note, who from.
+    await expect(note).toHaveAccessibleName(/₦.*Thanks for the patience\./);
+    const tipId = await note.getAttribute('data-tip');
     expect(tipId).toBeTruthy();
     await sql(
       `INSERT INTO message_flags (tip_id, hidden_at) VALUES ($1, now())`,
@@ -648,6 +647,8 @@ test.describe('the tip sheet', () => {
     await expect(dialog.getByText('Ada M. tipped you')).toBeVisible();
     await expect(dialog.getByText('₦2,000').first()).toBeVisible();
     await expect(dialog.getByText('You keep')).toBeVisible();
+    // It arrived, so no steps say it again (owner, 28 Dec 2026).
+    await expect(dialog.locator('.dpt-steps')).toHaveCount(0);
     await expect(dialog.locator('.dp-paper q')).toHaveText(
       'Thanks for the lovely evening',
     );

@@ -36,7 +36,7 @@ The app has everything a person does on the dashboard, but it only speaks while 
 
 ## Rollout and rollback
 
-`docs/runbooks/phone-alerts.md`. Off, the app offers nothing and nothing is written or sent. Migration `0191` adds two tables and changes no existing data.
+`docs/runbooks/phone-alerts.md`. Off, the app offers nothing and nothing is written or sent. Migration `0196` adds two tables and changes no existing data.
 
 ## Consequences
 

@@ -257,10 +257,11 @@ export function AccountCard({
           title="Do you run a business?"
           small={
             <>
-              One QR for each place. Tips reach your staff.
+              One QR for each place. Tips reach your staff. Free to start.
               {business.priceMinor !== null && (
                 <>
                   {' '}
+                  Business Pro is{' '}
                   {was !== null && (
                     <>
                       <del className="money">{formatNaira(was)}</del>{' '}
@@ -269,7 +270,7 @@ export function AccountCard({
                   <span className="money">
                     {formatNaira(business.priceMinor)}
                   </span>{' '}
-                  a month
+                  a month.
                 </>
               )}
             </>

@@ -25,6 +25,7 @@ import { greeting, posterCopyState } from '@/lib/poster-home';
 import { withdrawalInFlight } from '@/lib/quote-merge';
 import {
   bankMissing,
+  directBank,
   homeActions,
   homeLine,
   homeNotices,
@@ -227,9 +228,7 @@ export function Home() {
           : 'checking'
       : !settled
         ? null
-        : withdraw.kind === 'no_destination'
-          ? 'missing'
-          : 'ready';
+        : directBank(withdraw.kind);
   const withdrawable =
     quoteNow !== null &&
     !blocked &&

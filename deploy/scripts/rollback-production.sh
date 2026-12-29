@@ -6,13 +6,22 @@
 # Rolling back again goes further back, never forward. The website rolls back with the API: each
 # colour runs both on one version.
 #
-#   deploy/scripts/rollback-production.sh            # to the version deployed before the current one
-#   deploy/scripts/rollback-production.sh <version>  # to a specific earlier version (still shipped)
+# Say last whether real payments are on: true or false (false when left out, as in a deploy). It
+# must be what production.env says, or nothing starts.
+#
+#   deploy/scripts/rollback-production.sh true            # to the version before the current one
+#   deploy/scripts/rollback-production.sh <version> true  # to an earlier version (still shipped)
 set -euo pipefail
 TIPME_STACK=production
 source "$(dirname "$0")/lib.sh"
 
+expected_live=false
+if [[ "${!#}" == true || "${!#}" == false ]]; then
+  expected_live=${!#}
+  set -- "${@:1:$#-1}"
+fi
 take_lock
+preflight_live_payments "$expected_live"
 current=$(current_version)
 target=${1:-$(version_before "$current")}
 [[ -n "$target" && "$target" != "$current" ]] || { echo "No earlier version to roll back to." >&2; exit 2; }
@@ -24,6 +33,7 @@ awk -v cur="$current" -v want="$target" '$0 == want { seen = 1 } $0 == cur { if 
   echo "$target was not deployed before $current; deploy it with deploy-production.sh instead." >&2
   exit 2
 }
+compose_agrees_on_live "$target" "$expected_live"
 
 echo "==> Rolling back $current → $target"
 start_idle_colour "$target"

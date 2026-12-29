@@ -124,7 +124,7 @@ test('an email choice that isn’t saved goes back, with words', async () => {
   expect(screen.getByRole('switch', { name: 'Each tip' })).toBeChecked();
 });
 
-test('a new sign-in email needs its code, and a sheet that is busy stays open', async () => {
+test('a new sign-in email needs a code from each address, and a sheet that is busy stays open', async () => {
   await open('/dashboard/settings/security');
   await fireEvent.press(await screen.findByText('Email you sign in with'));
   await type('New email', 'okon@example.com');
@@ -134,15 +134,19 @@ test('a new sign-in email needs its code, and a sheet that is busy stays open', 
     'POST /v1/me/email/confirm': () =>
       new Promise<Response>((resolve) => (answer = resolve)),
   });
-  await press('Send a code to it');
-  await type('6-digit code', '111111');
+  expect(wordsOn(screen)).toContain('Can’t open your current email?');
+  await press('Send a code to each');
+  await type('Code from your new email', '111111');
+  // One code of the two isn't enough.
+  await press('Change email');
+  await type('Code from your current email', '222222');
   await press('Change email');
   await press('Change email');
   const confirms = () =>
     asked.filter((one) => one === 'POST /v1/me/email/confirm').length;
   await waitFor(() => expect(confirms()).toBe(1));
   await press('Close');
-  expect(screen.getByLabelText('6-digit code')).toBeTruthy();
+  expect(screen.getByLabelText('Code from your new email')).toBeTruthy();
   await act(async () =>
     answer(reply(400, { error: { code: 'CODE_INVALID', message: 'x' } })),
   );
@@ -152,14 +156,32 @@ test('a new sign-in email needs its code, and a sheet that is busy stays open', 
   expect(wordsOn(screen)).not.toContain('Your email was changed');
 });
 
-test('a recovery email is added with a code, then the list stops asking for one', async () => {
+test('a recovery email is added with a code from each address, then the list stops asking for one', async () => {
   await open('/dashboard/settings/recovery');
   await type('Recovery email', 'okon.home@example.com');
-  await press('Send a code to it');
+  await press('Send a code to each');
   await type('Code from your recovery email', '222222');
+  await type('Code from your sign-in email', '333333');
   await press('Confirm recovery email');
   await said('Your recovery email is confirmed');
   await said('o••••@example.com');
+});
+
+test('for 72 hours after the sign-in email changed, the recovery email says when it can change', async () => {
+  watch({
+    'GET /v1/me/recovery-email': () =>
+      reply(200, {
+        data: {
+          confirmed: false,
+          hint: null,
+          changesFrom: '2026-12-31T13:05:00.000Z',
+        },
+      }),
+  });
+  await open('/dashboard/settings/recovery');
+  await said(/Your sign-in email changed recently.* from .*31 Dec/);
+  expect(screen.queryByLabelText('Recovery email')).toBeNull();
+  await press('OK');
 });
 
 test('a withdrawal PIN is set from here, with a code from the email', async () => {
@@ -223,30 +245,82 @@ const EMPTY = () =>
       refundHeldMinor: '0',
     },
   });
-test('closing the account needs the word, sends once, and says why it was refused', async () => {
-  const asked = watch({
-    'GET /v1/me/dashboard': EMPTY,
-    'DELETE /v1/me/account': () =>
-      reply(409, { error: { code: 'BUSINESS_LAST_OWNER', message: 'x' } }),
-  });
+/** The close sheet, open on an empty balance, with the button that goes on. */
+async function closing(says: Record<string, () => Response>) {
+  const asked = watch({ 'GET /v1/me/dashboard': EMPTY, ...says });
+  const watched = globalThis.fetch;
+  const bodies: unknown[] = [];
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    if (init?.method === 'DELETE') bodies.push(JSON.parse(String(init.body)));
+    return watched(input, init);
+  }) as typeof fetch;
   await open('/dashboard/settings/data');
   await press('Close my account');
   const sheet = await screen.findByTestId('close-sheet');
+  return {
+    bodies,
+    times: (what: string) => asked.filter((one) => one === what).length,
+    go: () =>
+      fireEvent.press(
+        within(sheet).getByRole('button', { name: 'Close my account' }),
+      ),
+  };
+}
+const CODE = 'POST /v1/me/account/close-code';
+const END = 'DELETE /v1/me/account';
+const SENT = () => reply(202, { data: { sent: true } });
+const refuse = (status: number, code: string) => () =>
+  reply(status, { error: { code, message: 'x' } });
+
+test('closing the account needs the word, then the emailed code, and says why it was refused', async () => {
+  const { go, times, bodies } = await closing({
+    [CODE]: SENT,
+    [END]: refuse(409, 'BUSINESS_LAST_OWNER'),
+  });
   await type('Type CLOSE to confirm', 'close it');
-  const go = () =>
-    fireEvent.press(
-      within(sheet).getByRole('button', { name: 'Close my account' }),
-    );
   await go();
   await said('Type CLOSE to confirm.');
-  const deletes = () =>
-    asked.filter((one) => one === 'DELETE /v1/me/account').length;
-  expect(deletes()).toBe(0);
+  expect(times(CODE)).toBe(0);
   await type('Type CLOSE to confirm', 'CLOSE');
   await go();
+  await said(
+    'We’ve sent a code to your email. Enter it to close your account.',
+  );
+  expect(times(CODE)).toBe(1);
+  await type('6-digit code', '12345');
+  await go();
+  await said('Enter the 6-digit code from your email.');
+  expect(times(END)).toBe(0);
+  await type('6-digit code', '123456');
+  await go();
   await said('You’re the only owner of a business on TipMe.');
-  expect(deletes()).toBe(1);
+  expect(bodies).toEqual([{ confirm: 'DELETE', emailCode: '123456' }]);
   expect(screen).toHavePathname('/dashboard/settings/data');
+});
+test('an old closing code says so, and a new one can be asked for', async () => {
+  const { go, times } = await closing({
+    [CODE]: SENT,
+    [END]: refuse(400, 'CODE_EXPIRED'),
+  });
+  await type('Type CLOSE to confirm', 'CLOSE');
+  await go();
+  await type('6-digit code', '000000');
+  await go();
+  await said('That code has expired. Send a new one.');
+  await press('Send a new code');
+  await said('We’ve sent a new code.');
+  expect(times(CODE)).toBe(2);
+  expect((await screen.findByLabelText('6-digit code')).props.value).toBe('');
+});
+test('an account with no email of its own closes on the word alone', async () => {
+  const { go, bodies } = await closing({
+    [CODE]: refuse(409, 'EMAIL_VERIFICATION_REQUIRED'),
+    [END]: refuse(409, 'HAS_BALANCE'),
+  });
+  await type('Type CLOSE to confirm', 'CLOSE');
+  await go();
+  await said(/You can’t close your account while money is still confirming/);
+  expect(bodies).toEqual([{ confirm: 'DELETE' }]);
 });
 test('with the balance unknown there is no way to close the account', async () => {
   watch({

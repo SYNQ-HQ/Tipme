@@ -13,6 +13,7 @@ import {
   OperationError,
   refuseBankNameReview,
   refuseOrganisationBankNameReview,
+  resolveIssue,
   setPayoutDestination,
   supersedeOrganisationBankNameReviewIn,
 } from '../../dist/index.js';
@@ -84,6 +85,23 @@ test('an organisation’s bank name check', async (t) => {
       org.ownerId,
       kind,
     ]);
+  await t.test(
+    'the generic close refuses it: its withdrawals would stay held',
+    async () => {
+      const org = await setUp();
+      const { issue_id: issueId } = await reviewRow(org.reviewId);
+      await assert.rejects(
+        resolveIssue(db, {
+          issueId,
+          staffUserId: org.staffId,
+          reason: 'Closing this one by hand today',
+        }),
+        (error) => error.detail === 'use_bank_name_decide',
+      );
+      assert.equal((await issueRow(issueId)).status, 'open');
+    },
+  );
+
   const approve = (reviewId, org) =>
     db.transaction((tx) =>
       approveOrganisationBankNameReview(tx, {

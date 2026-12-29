@@ -1,0 +1,83 @@
+name: Browser tests (nightly)
+# The whole browser suite in Chromium and the load test, on dev's newest commit, every night. Pull
+# requests into dev run only the core tests (scripts/ci-core.mjs), so this is where a break in any
+# other screen shows first, before a release into main runs everything again. The Studio's random
+# pages have their own nightly. A schedule runs from the default branch's copy of this file, so it
+# starts once this file reaches main. Run it by hand from the Actions tab at any time.
+on:
+  schedule:
+    # 00:30 UTC, 01:30 in Lagos: before the Studio (01:30 UTC) and WebKit (02:30) nightlies.
+    - cron: '30 0 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: e2e-nightly
+  cancel-in-progress: false
+jobs:
+  # Not `e2e`: the setup's turbo cache is saved under the job id, as webkit-nightly.yml explains.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, alone-1, alone-2]
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      TURBO_TELEMETRY_DISABLED: '1'
+      TURBO_CACHE_DIR: .turbo/cache
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: dev
+          persist-credentials: false
+      - uses: ./.github/actions/e2e-setup
+      - run: |
+          case "$SHARD" in
+            alone-*) pnpm test:e2e --alone --shard="${SHARD#alone-}/2" ;;
+            *) pnpm test:e2e --shard="$SHARD/10" --grep-invert @studio-lab ;;
+          esac
+      - name: Upload the screenshots and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-e2e-${{ matrix.shard }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TURBO_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: dev
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: docker compose up -d --wait postgres redis
+      - run: pnpm exec turbo run build --filter=!@tipme/web
+      - run: pnpm test:load
+  # GitHub emails whoever last changed the schedule; Slack tells everyone else.
+  tell:
+    needs: [browser, load]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$ALERT_WEBHOOK_URL" ] || exit 0
+          curl -fsS -H 'content-type: application/json' \
+            -d "{\"text\": \"Last night's browser tests on dev failed. Look before the next release: $RUN\"}" \
+            "$ALERT_WEBHOOK_URL"

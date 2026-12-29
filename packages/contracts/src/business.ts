@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { opsReasonSchema } from './ops.js';
 import type { PublicProfile } from './profiles.js';
 import { cleanThanksLine, hasLink } from './thanks.js';
+import { hasContactDetails } from './text-rules.js';
 
 /**
  * TipMe for businesses (plan `docs/superpowers/plans/2026-11-06-business.md`, PR B0): every shape
@@ -144,15 +146,7 @@ const plain = (max: number) =>
       message: `1 to ${max} characters.`,
     });
 
-const EMAIL_IN_TEXT = /[^\s@]+@[^\s@]+\.[a-z]{2,}/i;
-// Seven or more digits, allowing spaces, dashes, dots, brackets and a leading + between them.
-const PHONE_IN_TEXT = /\+?\d(?:[\s\-.()]*\d){6,}/;
-
-/** True when the text holds an email address or something that reads as a phone number. */
-export function hasContactDetails(text: string): boolean {
-  const visible = cleanThanksLine(text);
-  return EMAIL_IN_TEXT.test(visible) || PHONE_IN_TEXT.test(visible);
-}
+export { hasContactDetails };
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 const slug = (max: number) =>
@@ -509,7 +503,7 @@ export interface ManagerRow {
   name: string;
   you: boolean;
 }
-/** A manager's own business: the contact is unmasked, it is theirs. */
+/** A manager's own business. */
 export interface BusinessDetail {
   id: string;
   slug: string;
@@ -519,6 +513,7 @@ export interface BusinessDetail {
   slugLocked: boolean;
   /** The uploaded logo's served address; it is served publicly only once the business is verified. */
   logoPath?: string;
+  /** Who TipMe writes to about it. Unmasked for an owner; a location manager's is blank. */
   contact: { name: string; email: string; phone?: string };
   /** When the business was sent to TipMe (business sign-up: "Sent to TipMe" while waiting). */
   appliedAt: string;
@@ -688,6 +683,12 @@ export interface PlaceWeekMoney {
 export interface BusinessWeek {
   week: string;
   total: TotalShown;
+  /**
+   * The naira counts tips up to this moment, a midnight in Lagos: it moves once a day, never with a
+   * tip (owner, 28 Dec 2026). null: nothing is counted yet. Before the week's end on a finished
+   * week, its last tips were too few to add without giving one away. The tip counts are live.
+   */
+  countedTo: string | null;
   places: PlaceWeekMoney[];
 }
 export const businessWeekQuerySchema = z
@@ -801,6 +802,14 @@ export interface OpsBusinessDetail extends OpsBusinessRow {
   usage: BusinessUsage;
   /** When the last month paid for ends (its grace comes after); null with none covering now or later. */
   paidUntil: string | null;
+  /** What it can withdraw in a Lagos day (28 Dec 2026), in kobo: its own limit, or the usual one. */
+  withdrawalLimit: {
+    dailyMinor: string;
+    usualMinor: string;
+    /** The most staff can raise it to. */
+    mostMinor: string;
+    own: boolean;
+  };
   /** Whether the owners uploaded a logo; staff read it through their own route, whatever the status. */
   hasLogo?: boolean;
 }
@@ -815,6 +824,21 @@ export const opsBusinessListQuerySchema = z
   })
   .strict();
 export type OpsBusinessListQuery = z.infer<typeof opsBusinessListQuerySchema>;
+/**
+ * `POST /v1/ops/businesses/:id/daily-limit`: a higher daily limit for one business in kobo, or null
+ * for everyone's, with a reason. The bounds are the server's, in the serious action.
+ */
+export const opsBusinessDailyLimitSchema = opsReasonSchema
+  .extend({
+    dailyLimitMinor: z
+      .string()
+      .regex(/^[1-9][0-9]{0,11}$/)
+      .nullable(),
+  })
+  .strict();
+export type OpsBusinessDailyLimitRequest = z.infer<
+  typeof opsBusinessDailyLimitSchema
+>;
 /** PR B2: what a `private.view` reveal with a reason shows. Managers without an email say so. */
 export interface OpsBusinessContact {
   contactName: string;

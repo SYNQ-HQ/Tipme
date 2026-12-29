@@ -95,6 +95,9 @@ import { queueReferralCheck } from './referral-check.js';
  *             Nothing changes unless the loss can be booked in the payment's currency. Waiting a
  *             day on money in flight raises `dispute_waiting.<id>`.
  *
+ * A dispute in another currency than the tip can't be compared with it: the whole share is held, a
+ * loss is not booked and staff are told.
+ *
  * Every step is conditional and idempotent; the transfer sweep (`runDisputeSteps`) retries what
  * could not be done yet. The partner documents no dispute fee field, so a fee is booked only when
  * one is reported, in its currency; otherwise `dispute_fee_unposted` asks staff (R6). Never $15 on a
@@ -394,6 +397,10 @@ async function recipientAvailable(tx: Tx, profileId: string): Promise<bigint> {
   return availableMinor > 0n ? availableMinor : 0n;
 }
 
+/** What is disputed of the share. In another currency its number says nothing here: all of it. */
+const disputedOf = (row: DisputeRow, share: CollectTransferRow): bigint =>
+  row.currency === share.currency ? row.amountMinor : share.amountMinor;
+
 /**
  * How much of a moved share can be held or taken back: this tip's share at most, never more than is
  * disputed, and never more than is still in the balance. The same cap on open and on loss, so a
@@ -405,7 +412,7 @@ async function fromMovedShare(
   share: CollectTransferRow,
 ): Promise<bigint> {
   return min(
-    min(share.amountMinor, row.amountMinor),
+    min(share.amountMinor, disputedOf(row, share)),
     await recipientAvailable(tx, share.profileId),
   );
 }
@@ -451,7 +458,7 @@ async function holdShare(
             .from(tipRefunds)
             .where(eq(tipRefunds.tipId, row.tipId))
         ).reduce((sum, r) => sum + r.heldMinor, 0n);
-  const told = held > 0n ? held : min(reserved, row.amountMinor);
+  const told = held > 0n ? held : min(reserved, disputedOf(row, share));
   if (told > 0n && reason === 'dispute')
     await tellDisputeHold(tx, {
       disputeId: row.id,
@@ -718,7 +725,7 @@ async function settleLost(
       dedupeKey: `dispute_currency.${row.id}`,
       kind: 'collect_recon_mismatch',
       subject: { tipId: row.tipId },
-      note: `Dispute ${row.partnerDisputeId} is in ${row.currency}, the tip in ${payment.currency}. Nothing was held back, cancelled or booked.`,
+      note: `Dispute ${row.partnerDisputeId} is in ${row.currency}, the tip in ${payment.currency}. Nothing was booked, and what is held of the share is still held. Check it at the partner.`,
       now,
     });
     return 'waiting_back';

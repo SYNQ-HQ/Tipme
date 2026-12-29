@@ -241,6 +241,7 @@ function Detail({
     followsCurrentRule(tip.feePolicyVersion, PROCESSING_INCLUDED_FEE_VERSIONS),
   );
   const reversal = appReversalSlip(tip, fee);
+  const steps = tipSteps(tip.state, reversal !== null);
   const paid = tip.state === 'paid';
   // What is kept and the fee are facts of a paid tip only: nothing was kept of one that never was.
   const rows = sheetRows(tip, fee).filter(
@@ -290,11 +291,13 @@ function Detail({
       {tip.feeCoveredByTipMe && (
         <Quiet small>{FEE_WAIVER_RECIPIENT_COPY.tipCovered}</Quiet>
       )}
-      <Steps
-        steps={tipSteps(tip.state, reversal !== null).map((step, i) =>
-          i === 0 ? { ...step, small: noteWhen(tip.at, new Date()) } : step,
-        )}
-      />
+      {steps.length > 0 && (
+        <Steps
+          steps={steps.map((step, i) =>
+            i === 0 ? { ...step, small: noteWhen(tip.at, new Date()) } : step,
+          )}
+        />
+      )}
       {copy.tipFineNote && <Quiet small>{copy.tipFineNote}</Quiet>}
       <Acts>
         {tip.message && (

@@ -1,28 +1,83 @@
+# Current task: the iPhone app, drawn for iPhone (29 December 2026)
+
+- The owner approved every iPhone screen on the review board (batches 20 to 26) and asked for them to be built, iPhone only, no iPad. Branch `feat/iphone-look` on top of `feat/app-links`, with `dev` merged in. On this Mac only: not pushed, merged or released.
+- Each screen gets its own iPhone file (`*.ios.tsx`). Android keeps today's look and the website doesn't change. The rules underneath (fees, limits, PINs, withdrawals) are the website's own, as before.
+- Order: shared parts; opening and sign-up; Home, Tips and Withdraw; QR, Page and campaigns; Earnings and Account; Business, Giving, Developers.
+- Not in it, each needs its own yes: Face ID for withdrawals, widgets, quick actions, Lock Screen look.
+- The merge renumbered this branch's migrations: 0195 (Pro through the stores) and 0196 (phone notifications).
+
 # Current task: the phone app without its demo (29 December 2026)
 
 - The owner asked for the demo ("Look around first") to go. Done on `feat/app-links`, committed on this Mac only: not pushed, merged or released. ADR-0018, item 8. Still to decide with the owner: a test account the stores' reviewers can open.
 
 # Current task: notifications on the phone (28 December 2026)
 
-- The owner asked for four the same day (ADR-0020). Branch `feat/phone-notifications` on top of `feat/store-pro`; one draft PR into that branch. Not merged, released or switched on. Migration 0191; switch `phone_alerts`, off.
+- The owner asked for four the same day (ADR-0020). Branch `feat/phone-notifications` on top of `feat/store-pro`; one draft PR into that branch. Not merged, released or switched on. Migration 0196; switch `phone_alerts`, off.
 - Links that open the app, asked for the same day (ADR-0021). Branch `feat/app-links` on top of `feat/phone-notifications`; one draft PR into that branch. Off until `APP_LINKS_APPLE_TEAM_ID` and `APP_LINKS_ANDROID_CERTS` are set.
 
 # Current task: Pro sold in the phone app (28 December 2026)
 
-- The owner decided it the same day (ADR-0019). Branch `feat/store-pro` on top of `feat/mobile-app`; one draft PR into that branch. Not merged, released or switched on. Migration 0190; switch `pro_store_sales`, off.
+- The owner decided it the same day (ADR-0019). Branch `feat/store-pro` on top of `feat/mobile-app`; one draft PR into that branch. Not merged, released or switched on. Migration 0195; switch `pro_store_sales`, off.
 
 # Current task: the phone app (28 December 2026)
 
 - The owner asked, in one message, for the full app in React Native in the new dashboard's style, built in one long session: everything a person does on the dashboard, in Giving, in a business and in their work, with the admin side left on the web, Liquid Glass on iPhones that have it and each phone's own newer features. It is left for review: not merged, not released, nothing switched on.
 - Branch `feat/mobile-app` from `dev`, one draft PR. Rules: `apps/mobile/AGENTS.md`. Decision and what is open: `docs/adr/ADR-0018-phone-app.md`.
 
+# Current task: the release of 29 December 2026
+
+- Branch `release/2026-12-29`; one PR into `main`. The owner asked for it and merges it. No switch is turned on. Migrations 0189 to 0194.
+
+# Earlier task: gifts on our own payment page, invites, and fewer words (28 December 2026)
+
+- Three PRs into `dev`, in this order; the owner approved merging each once its checks pass.
+- `feat/gift-own-page`: a gift is paid on our own page. Switch `own_checkout_gifts`, off. No migration.
+- `feat/tip-invites`: a supporter invites someone who isn't on TipMe. Switch `tip_invites`, off. Migration 0191.
+- `fix/fewer-words`: five lines that repeated what the screen already says come off the tip, giving, payment and one tip screens. No switch, no migration, no money rule.
+
+# Earlier task: what a day of testing found (28 December 2026)
+
+- Branch `fix/testing-findings` from `dev`; one PR into `dev`. The owner asked for the fixes, and decided against a largest tip. Web only: no migration, no switch, no money rule.
+
+# Current task: My QR holds still while its designs arrive (28 December 2026)
+
+- Branch `fix/my-qr-jump` from `dev`; one PR into `dev`. The owner asked for it, in every look of My QR. No migration, no switch, no change to what a design costs or who may use it.
+
+# Current task: a daily withdrawal limit for businesses (28 December 2026)
+
+- Branch `feat/business-daily-limit`, on top of `fix/giving-owner-closing`; not merged. The owner decided it: ₦2,000,000 a Lagos day, and staff can raise it for one business in Ops. Migration 0190; no switch.
+
+# Current task: a Giving organisation's owner closes their account once its money is out (28 December 2026)
+
+- Branch `fix/giving-owner-closing`, on top of `fix/money-edges`; not merged. The owner decided it: closing waits while the organisation has money in it, or on its way to it or its bank. After that its giving page takes no gifts. No migration, no switch.
+
+# Current task: money that is still moving (28 December 2026)
+
+- Branch `fix/money-edges`, on top of `fix/server-watch`; one PR into `dev`. No migration, no new switch.
+- Closing an account waits for payments and withdrawals still under way; every payment page asks for 30 minutes and an unpaid tip ends only after it; a failure reported for a paid withdrawal opens one issue; a half-made Pro purchase is checked and ends like any other.
+
+# Current task: watching the servers, and jobs that were missed (28 December 2026)
+
+- Branch `fix/server-watch` from `dev`; one draft PR into `dev`, approved by the owner as a draft, not merged or deployed. No migration, no new switch.
+- The one-minute check also asks about the database, the queue and the workers; staff get one Slack line when a money issue opens; the payment safety check runs one at a time and carries on past a failed step; weekly, monthly and nightly jobs missed while the workers were down run when they start.
+
+# Current task: four chance failures, the bank details list, and approving your own switch (28 December 2026)
+
+- Branch `fix/small-fixes`, on top of #663; one PR into `dev`, not merged. The owner asked for each. No migration, no new route, no permission change.
+- A plan only, nothing built: `docs/superpowers/specs/2026-12-28-abroad-invites-gift-page-plan.md`. It has four decisions for the owner.
+
+# Current task: docs that match the product (28 December 2026)
+
+- Branch `docs/refresh-28-dec` from `dev`; one draft PR into `dev`, not merged. The public guides, the runbooks, the architecture, security and decision pages, checked against the code. No product behaviour changes, except that a changelog note saying only "None." is now left out of What's new.
+- Branch `fix/coming-soon` from `dev`; a second draft PR: words that promised something not built, or called something live "coming soon".
+
 # Current task: an invite link asks before it is remembered (27 December 2026)
 
-- Branch `feat/invite-link-asks` from `dev`; one PR into `dev`, not merged. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration.
+- Branch `feat/invite-link-asks` from `dev`; merged into `dev`. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration.
 
 # Current task: what a refund gives back, said before paying (27 December 2026)
 
-- Branch `feat/refund-line` from `dev`; one PR into `dev`, not merged. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration, no money rule.
+- Branch `feat/refund-line` from `dev`; merged into `dev`. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration, no money rule.
 
 # Current task: the website, the tip card and the admin, redesigned (27 December 2026)
 

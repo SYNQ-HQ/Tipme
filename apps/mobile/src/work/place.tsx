@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type {
   MyMembership,
@@ -7,8 +7,9 @@ import type {
   WorkNoteView,
 } from '@tipme/contracts';
 import { useAccount } from '@/components/account/account-context';
+import { RecipientContext } from '@/components/account/recipient-context';
 import { useOnline } from '@/components/use-online';
-import { API_ORIGIN, businessLogoSource } from '@/lib/avatar-source';
+import { API_ORIGIN, businessLogoSource, hasAvatar } from '@/lib/avatar-source';
 import { saveShareAmounts } from '@/lib/business/insights-api';
 import { shareDate } from '@/lib/business/shares-api';
 import {
@@ -20,6 +21,7 @@ import {
   noCodeWords,
   shareLines,
   shiftWords,
+  shownLine,
   takesTips,
 } from '@/lib/redesign-work';
 import { ListPanel } from '~/business/parts';
@@ -81,6 +83,7 @@ export function WorkPlace({
   reload: () => void;
 }) {
   const [open, setOpen] = useState<Open | null>(null);
+  const hasPhoto = hasAvatar(useContext(RecipientContext)?.profile.avatarPath);
   const { memberId, business, location } = membership;
   const here = (shares ?? []).filter((view) => view.memberId === memberId);
   const proposal = here.find((view) => view.state === 'proposed');
@@ -100,7 +103,7 @@ export function WorkPlace({
           on="sheet"
           first
           title="How customers see you"
-          small={`${membership.shownName}, ${membership.showPhoto ? 'with your photo' : 'without your photo'}`}
+          small={shownLine(membership, hasPhoto)}
           onPress={() => setOpen('shown')}
         />
         <ShowTotal membership={membership} />
