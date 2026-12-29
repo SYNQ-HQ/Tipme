@@ -21,7 +21,7 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import { FormSheet } from 'react-native-screens/experimental';
-import { buzz, IconButton } from './press';
+import { Button, buzz, IconButton } from './press';
 import { OnSheet, useTheme } from './theme';
 import { ToastInside } from './toast';
 import { readFrom, Txt, type TextHandle } from './type';
@@ -45,8 +45,16 @@ export interface SheetProps {
   footer?: ReactNode;
   /** The tick that keeps what was changed. */
   done?: { label: string; onPress: () => void; disabled?: boolean };
+  /** Where the tick would be: another way on, in words. */
+  way?: { label: string; href: string; onPress?: () => void };
+  /** The lower half of the screen, and the page above it as bright as before: what is chosen shows there. */
+  half?: boolean;
   testID?: string;
 }
+
+/** How much of the screen a `half` sheet takes. */
+export const HALF = 0.54;
+const DETENTS = [HALF];
 
 /**
  * The phone's own sheet, as tall as what is in it: pull it down, press outside or press the cross to leave.
@@ -59,6 +67,7 @@ export function Sheet({
   busy = false,
   held = false,
   onHeldDismiss,
+  half = false,
   testID,
   ...inside
 }: SheetProps) {
@@ -67,32 +76,32 @@ export function Sheet({
   const path = usePathname();
   const [openedOn, setOpenedOn] = useState(path);
   const [was, setWas] = useState(open);
-  // Kept drawn while it slides away.
-  const [drawn, setDrawn] = useState(open);
+  // Kept drawn while it slides away. Open always counts first: a late timer once took away a sheet that had
+  // only just come up.
+  const [leaving, setLeaving] = useState(false);
   if (open !== was) {
     setWas(open);
-    if (open) {
-      setOpenedOn(path);
-      setDrawn(true);
-    }
+    setLeaving(!open);
+    if (open) setOpenedOn(path);
   }
   const shown = open && path === openedOn;
   useEffect(() => {
-    if (open) return;
-    const timer = setTimeout(() => setDrawn(false), GONE_MS);
+    if (!leaving) return;
+    const timer = setTimeout(() => setLeaving(false), GONE_MS);
     return () => clearTimeout(timer);
-  }, [open]);
+  }, [leaving]);
   const heading = useRef<TextHandle>(null);
   const ask = useCallback(() => {
     if (busy) return;
     if (held) onHeldDismiss?.();
     else onClose();
   }, [busy, held, onHeldDismiss, onClose]);
-  if (!drawn) return null;
+  if (!open && !leaving) return null;
   return (
     <FormSheet
       isOpen={shown}
-      detents="fitToContents"
+      detents={half ? DETENTS : 'fitToContents'}
+      largestUndimmedDetentIndex={half ? 'last' : 'none'}
       prefersGrabberVisible={!busy && !held}
       preventNativeDismiss={busy || held}
       onNativeDismiss={onClose}
@@ -104,14 +113,18 @@ export function Sheet({
       onDidAppear={() => readFrom(heading.current)}
       nativeContainerStyle={{ backgroundColor: t.sheet }}
     >
-      <GestureHandlerRootView>
+      <GestureHandlerRootView style={half ? styles.fill : undefined}>
         {/* Its own measure of the screen: a page of the tabs counts the bar in, and a sheet covers it. */}
-        <SafeAreaProvider initialMetrics={SCREEN} style={styles.fit}>
+        <SafeAreaProvider
+          initialMetrics={SCREEN}
+          style={half ? styles.fill : styles.fit}
+        >
           <KeyboardProvider>
             <OnSheet value>
               <Body
                 {...inside}
                 heading={heading}
+                half={half}
                 testID={testID}
                 busy={busy}
                 onLeave={held ? null : ask}
@@ -130,11 +143,16 @@ function Body({
   children,
   footer,
   done,
+  way,
+  half,
   testID,
   busy,
   onLeave,
   heading,
-}: Pick<SheetProps, 'title' | 'children' | 'footer' | 'done' | 'testID'> & {
+}: Pick<
+  SheetProps,
+  'title' | 'children' | 'footer' | 'done' | 'way' | 'half' | 'testID'
+> & {
   busy: boolean;
   onLeave: (() => void) | null;
   heading: RefObject<TextHandle | null>;
@@ -146,10 +164,12 @@ function Body({
     <View
       testID={testID}
       accessibilityViewIsModal
-      style={{ maxHeight: height - SCREEN.insets.top - 10 }}
+      style={
+        half ? styles.fill : { maxHeight: height - SCREEN.insets.top - 10 }
+      }
     >
       <View style={styles.top}>
-        <View style={styles.side}>
+        <View style={[styles.side, way ? styles.wide : null]}>
           {onLeave && <IconButton icon="x" label="Close" onPress={onLeave} />}
         </View>
         <Txt
@@ -163,8 +183,17 @@ function Body({
         >
           {title}
         </Txt>
-        <View style={[styles.side, styles.right]}>
-          {done && (
+        <View style={[styles.side, styles.right, way ? styles.wide : null]}>
+          {way && (
+            <Button
+              small
+              kind="purple"
+              label={way.label}
+              href={way.href}
+              onPress={way.onPress}
+            />
+          )}
+          {done && !way && (
             <IconButton
               icon="check"
               label={done.label}
@@ -196,6 +225,8 @@ function Body({
 
 const styles = StyleSheet.create({
   fit: { flex: 0 },
+  fill: { flex: 1 },
+  wide: { width: 104 },
   top: {
     flexDirection: 'row',
     alignItems: 'center',

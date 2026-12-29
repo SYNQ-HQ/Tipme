@@ -1,22 +1,14 @@
-import { Image } from 'expo-image';
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { SvgXml } from 'react-native-svg';
 import { styleLabel } from '@/lib/poster-qr';
 import { groupDesigns } from '@/lib/qr-groups';
-import { paperCode, paperCodeSvg } from '@/lib/qr-paper';
 import { frameCss, QR_STYLES } from '@/lib/qr-render';
 import type { QrModel } from '~/swaps/app/dashboard/qr/use-qr';
 import { Icon } from '~/ui/icon';
 import { buzz, Press } from '~/ui/press';
 import { BRAND, RADIUS, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
-import { thumbAt } from './art';
-
-const SIDE = 88;
-/** A made-up code, small: only to show a style. */
-const sample = (style: string, colour: 'black' | null = null) =>
-  paperCodeSvg('tipme', paperCode(style, colour));
+import { Sample, sample, SIDE, Thumb } from './sample';
 
 /** Every design, a row to swipe for each kind. Tapping one shows it at once. */
 export function Styles({ model }: { model: QrModel }) {
@@ -54,32 +46,6 @@ export function Styles({ model }: { model: QrModel }) {
         ))}
     </>
   );
-}
-
-const Sample = ({ xml }: { xml: string }) => (
-  <View style={styles.sample}>
-    <SvgXml xml={xml} width={SIDE * 0.7} height={SIDE * 0.7} />
-  </View>
-);
-
-function Thumb({ path }: { path: string }) {
-  const [address, setAddress] = useState<string | null | undefined>();
-  useEffect(() => {
-    let live = true;
-    void thumbAt(path).then((found) => live && setAddress(found));
-    return () => {
-      live = false;
-    };
-  }, [path]);
-  if (address === undefined) return null;
-  // No picture of it (the photo mosaic before there is a photo): a plain code, faint.
-  if (address === null)
-    return (
-      <View style={styles.none}>
-        <Sample xml={sample('clean', 'black')} />
-      </View>
-    );
-  return <Image source={{ uri: address }} style={styles.fill} />;
 }
 
 function Group({
@@ -216,9 +182,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: '#0000002e',
   },
-  sample: { borderRadius: 8, overflow: 'hidden' },
-  none: { opacity: 0.3 },
-  fill: { width: '100%', height: '100%' },
   lock: {
     position: 'absolute',
     top: 5,

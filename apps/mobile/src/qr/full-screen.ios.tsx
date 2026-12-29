@@ -1,0 +1,89 @@
+import { StatusBar } from 'expo-status-bar';
+import { Modal, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
+import { initialWindowMetrics } from 'react-native-safe-area-context';
+import type { QrModel } from '~/swaps/app/dashboard/qr/use-qr';
+import { Press } from '~/ui/press';
+import { Icon } from '~/ui/icon';
+import { FONT, Txt } from '~/ui/type';
+import { CodePicture } from './square';
+
+/** The code alone on white, for someone to scan: white in the dark look too, so every phone reads it. */
+export function FullScreen({
+  model,
+  open,
+  onClose,
+}: {
+  model: QrModel;
+  card?: unknown;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const { width, height } = useWindowDimensions();
+  const still = useReducedMotion();
+  const top = initialWindowMetrics?.insets.top ?? 20;
+  const { handle } = model.profile;
+  const words = (text: string, size: number) => (
+    <Txt
+      center
+      color="#0b0b0b"
+      maxFontSizeMultiplier={1.2}
+      style={{
+        fontFamily: FONT[700],
+        fontWeight: undefined,
+        fontSize: size,
+        lineHeight: size * 1.25,
+        letterSpacing: size * -0.03,
+      }}
+    >
+      {text}
+    </Txt>
+  );
+  return (
+    <Modal
+      visible={open}
+      animationType={still ? 'none' : 'fade'}
+      onRequestClose={onClose}
+    >
+      <StatusBar style="dark" />
+      <View accessibilityViewIsModal style={styles.all}>
+        {words('Scan to tip', 28)}
+        <CodePicture model={model} side={Math.min(width - 48, height * 0.6)} />
+        {/* A long username is smaller, and never cut. */}
+        {words(
+          `@${handle}`,
+          Math.min(20, (width - 48) / ((handle.length + 1) * 0.6)),
+        )}
+        <View style={[styles.corner, { top: top + 4 }]}>
+          <Press
+            accessibilityLabel="Close"
+            onPress={onClose}
+            hitSlop={8}
+            style={styles.close}
+          >
+            <Icon name="x" color="#000000" size={18} width={2.5} />
+          </Press>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  all: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 18,
+    backgroundColor: '#ffffff',
+  },
+  corner: { position: 'absolute', right: 16 },
+  close: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#7878801f',
+  },
+});

@@ -25,6 +25,16 @@ import { say } from '~/ui/toast';
 export const isFree = (id: string) =>
   (FREE_QR_STYLES as readonly string[]).includes(id);
 
+/** Choices tried on together: the code shows them, and nothing is saved until they are kept. */
+interface Trial {
+  style: string;
+  codeColour: CodeColour | null;
+  cardColour: CardColour | null;
+  lettered: boolean;
+  /** The server said this one needs Pro. */
+  refused: boolean;
+}
+
 type Look = {
   codeColour?: CodeColour | null;
   cardColour?: CardColour | null;
@@ -92,8 +102,9 @@ export function useQr({
 
   // A design a Free page is only looking at: it is never saved, and never printed.
   const [looking, setLooking] = useState<string | null>(null);
-  const current = chosen ?? profile.qrStyle;
-  const viewing = looking ?? current;
+  const [trial, setTrial] = useState<Trial | null>(null);
+  const current = trial?.style ?? chosen ?? profile.qrStyle;
+  const viewing = trial?.style ?? looking ?? current;
   // The list may not have loaded yet (or may have failed): the saved design still shows.
   const design: QrArtItem | null = isFree(viewing)
     ? null
@@ -107,15 +118,18 @@ export function useQr({
       });
 
   const [draft, setDraft] = useState<Look>({});
-  const codeColour =
-    draft.codeColour !== undefined
+  const codeColour = trial
+    ? trial.codeColour
+    : draft.codeColour !== undefined
       ? draft.codeColour
       : (profile.qrCodeColour ?? null);
-  const cardColour =
-    draft.cardColour !== undefined
+  const cardColour = trial
+    ? trial.cardColour
+    : draft.cardColour !== undefined
       ? draft.cardColour
       : (profile.qrCardColour ?? null);
-  const lettered = draft.showHandle ?? profile.qrShowHandle ?? true;
+  const lettered =
+    trial?.lettered ?? draft.showHandle ?? profile.qrShowHandle ?? true;
   const freeStyle = isFree(current) ? current : 'purple';
   const style = useMemo(
     () => applyLook(styleById(freeStyle), { codeColour, cardColour }),
@@ -133,7 +147,7 @@ export function useQr({
     `${profile.plan}${artTries || ''}`,
     target === PAGE_LINK ? undefined : target,
     // Nor into a design that is only being looked at.
-    design && design.kind !== 'photo' && !looking
+    design && design.kind !== 'photo' && !looking && !(trial && design.locked)
       ? (codeColour ?? undefined)
       : undefined,
   );
@@ -220,7 +234,73 @@ export function useQr({
       );
   };
 
+  const saved: Omit<Trial, 'refused'> = {
+    style: profile.qrStyle,
+    codeColour: profile.qrCodeColour ?? null,
+    cardColour: profile.qrCardColour ?? null,
+    lettered: profile.qrShowHandle ?? true,
+  };
+  const [keeping, setKeeping] = useState(false);
+  /** Tries something on. Another design comes in its own colours; the saved one, in the saved ones. */
+  const tryOn = (next: Partial<Omit<Trial, 'refused'>>) =>
+    setTrial((now) => {
+      const was = now ?? { ...saved, refused: false };
+      if (next.style === undefined || next.style === was.style)
+        return { ...was, ...next };
+      return {
+        ...was,
+        codeColour: next.style === saved.style ? saved.codeColour : null,
+        ...next,
+        refused: false,
+      };
+    });
+  /** Saves all that was tried on, in one go. Whether it is done with. */
+  const keep = async (): Promise<boolean> => {
+    if (!trial) return true;
+    const body = {
+      ...(trial.style === saved.style ? {} : { qrStyle: trial.style }),
+      ...(trial.codeColour === saved.codeColour
+        ? {}
+        : { qrCodeColour: trial.codeColour }),
+      ...(trial.cardColour === saved.cardColour
+        ? {}
+        : { qrCardColour: trial.cardColour }),
+      ...(trial.lettered === saved.lettered
+        ? {}
+        : { qrShowHandle: trial.lettered }),
+    };
+    if (Object.keys(body).length > 0) {
+      setKeeping(true);
+      const result = await apiFetch<MyProfile>('/v1/me/profile', {
+        method: 'PATCH',
+        body,
+      });
+      setKeeping(false);
+      if (!result.ok) {
+        const pro = result.code === 'QR_DESIGN_PRO_REQUIRED';
+        if (pro) setTrial({ ...trial, refused: true });
+        say(
+          pro
+            ? 'Saving a Pro design is part of TipMe Pro, and this page is on the Free plan. You can still preview it.'
+            : 'We couldn’t save that. Please try again.',
+        );
+        return false;
+      }
+      setProfile(result.data);
+    }
+    setTrial(null);
+    return true;
+  };
+
   return {
+    /** The iPhone's way of choosing: several things tried on, then kept or dropped together. */
+    trying: {
+      on: tryOn,
+      keep,
+      keeping,
+      drop: () => setTrial(null),
+      needsPro: trial !== null && (trial.refused || (design?.locked ?? false)),
+    },
     profile,
     targets,
     target,

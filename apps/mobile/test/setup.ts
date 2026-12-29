@@ -77,6 +77,15 @@ jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => {
   };
 });
 
+// A menu a button opens: its choices are kept on it (test/pull.ts presses one).
+jest.mock('@expo/ui/community/menu', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  return {
+    MenuView: ({ children, ...props }: { children: unknown }) =>
+      createElement('PullMenu', props as never, children as never),
+  };
+});
+
 jest.mock('react-native-webview', () => ({ WebView: () => null }));
 
 // The app is built for this address, where made-up people answer for TipMe (made-up/): under the app's own

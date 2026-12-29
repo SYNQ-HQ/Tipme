@@ -1,9 +1,11 @@
 import { StatusBar } from 'expo-status-bar';
 import {
+  Fragment,
   useCallback,
   useContext,
   useState,
   type ReactNode,
+  type ComponentRef,
   type Ref,
 } from 'react';
 import {
@@ -38,6 +40,12 @@ export type Reads = readonly (
 export const sides = ({ left, right }: EdgeInsets) => ({
   paddingLeft: left,
   paddingRight: right,
+});
+
+/** The same, for a page that is one scroll with no box around it. */
+export const clear = ({ left, right }: EdgeInsets) => ({
+  paddingLeft: 16 + left,
+  paddingRight: 16 + right,
 });
 
 /**
@@ -77,7 +85,7 @@ export function Screen({
   /** Stays in sight at the bottom while the page scrolls. */
   foot?: ReactNode;
   testID?: string;
-  scrollRef?: Ref<ScrollView>;
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
   /** `alone`: outside the dashboard, with no bar above it. */
   root?: boolean | 'alone';
   /** A page one step in: its name stays small, in the middle of the bar. */
@@ -103,11 +111,11 @@ export function Screen({
   // A step of a flow has its bar from the flow (shell/flow.ios.tsx).
   const step = useContext(InFlow);
   const heading = step ? step.title : alone ? title : undefined;
+  // The phone finds the scroll it shrinks the page's name by only a few views down: one box more around a page
+  // with a bar, and its large name stays where it is while the page goes under it.
+  const Around = alone || step ? Boxed : Fragment;
   return (
-    <View
-      testID="page"
-      style={[styles.fill, sides(insets), { backgroundColor: t.ground }]}
-    >
+    <Around>
       <StatusBar style="auto" />
       {!alone && !step && (
         <Bar
@@ -122,7 +130,7 @@ export function Screen({
       <KeyboardAwareScrollView
         ref={scrollRef as never}
         testID={testID}
-        style={styles.fill}
+        style={[styles.fill, { backgroundColor: t.ground }]}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -142,7 +150,11 @@ export function Screen({
             <RefreshControl refreshing={pulling} onRefresh={pull} />
           ) : undefined
         }
-        contentContainerStyle={[styles.page, middle ? styles.middle : null]}
+        contentContainerStyle={[
+          styles.page,
+          Around === Fragment ? clear(insets) : null,
+          middle ? styles.middle : null,
+        ]}
       >
         {top}
         {heading && (
@@ -174,6 +186,19 @@ export function Screen({
         </KeyboardStickyView>
       )}
       <Toasts />
+    </Around>
+  );
+}
+
+function Boxed({ children }: { children: ReactNode }) {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      testID="page"
+      style={[styles.fill, sides(insets), { backgroundColor: t.ground }]}
+    >
+      {children}
     </View>
   );
 }

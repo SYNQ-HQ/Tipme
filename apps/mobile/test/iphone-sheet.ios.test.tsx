@@ -71,3 +71,30 @@ test('the tick keeps what was changed', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
   expect(onPress).toHaveBeenCalledTimes(1);
 });
+test('opened long after its page came, it stays open', async () => {
+  jest.useFakeTimers();
+  await render(sheet({ open: false }));
+  await act(async () => jest.advanceTimersByTime(900));
+  await screen.rerender(sheet());
+  await act(async () => jest.advanceTimersByTime(900));
+  jest.useRealTimers();
+  expect(native()).toMatchObject({ isOpen: true });
+  screen.getByText('Your page stays live.');
+});
+test('half a screen tall, what it changes stays bright above it', async () => {
+  await render(sheet({ half: true }));
+  expect(native()).toMatchObject({
+    detents: [0.54],
+    largestUndimmedDetentIndex: -2,
+  });
+});
+test('another way on stands where the tick would be', async () => {
+  await render(
+    sheet({
+      way: { label: 'Get Pro', href: '/dashboard/pro' },
+      done: { label: 'Done', onPress: () => undefined },
+    }),
+  );
+  screen.getByRole('link', { name: 'Get Pro' });
+  expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+});

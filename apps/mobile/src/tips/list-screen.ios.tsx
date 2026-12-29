@@ -4,14 +4,13 @@ import {
   FlatList,
   RefreshControl,
   StyleSheet,
-  View,
   type ListRenderItem,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useWhiteClock } from '~/ui/clock';
 import { Bar, type SearchField } from '~/ui/bar';
 import type { BarMenu } from '~/ui/menu';
-import { Offline, sides } from '~/ui/screen';
+import { Offline, clear } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
 import { Toasts } from '~/ui/toast';
 
@@ -56,15 +55,13 @@ export function ListScreen<T>({
   const insets = useSafeAreaInsets();
   const [pulling, setPulling] = useState(false);
   return (
-    <View
-      testID="page"
-      style={[styles.fill, sides(insets), { backgroundColor: t.ground }]}
-    >
+    // No box around it: see ui/screen.ios.tsx.
+    <>
       <StatusBar style="auto" />
       <Bar title={title} end={end} menu={menu} search={search} />
       <FlatList
         testID={testID}
-        style={styles.fill}
+        style={[styles.fill, { backgroundColor: t.ground }]}
         data={data}
         keyExtractor={keyOf}
         renderItem={renderItem}
@@ -85,10 +82,10 @@ export function ListScreen<T>({
             }}
           />
         }
-        contentContainerStyle={styles.page}
+        contentContainerStyle={[styles.page, clear(insets)]}
       />
       <Toasts />
-    </View>
+    </>
   );
 }
 
