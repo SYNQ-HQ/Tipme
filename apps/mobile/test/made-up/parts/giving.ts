@@ -15,7 +15,7 @@ import type {
   WithdrawalQuoteResponse,
 } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
-import type { DemoAnswer, DemoPart } from '../answer';
+import type { MadeUpAnswer, MadeUpPart } from '../answer';
 import { weeksSince } from '../dates';
 
 // Grace Chapel Lekki, a made-up church that Adaeze Okon runs on Giving Pro.
@@ -482,18 +482,18 @@ function overview(query: URLSearchParams): GivingOverview {
   };
 }
 
-const MISSING: DemoAnswer = { status: 404, error: { code: 'NOT_FOUND' } };
+const MISSING: MadeUpAnswer = { status: 404, error: { code: 'NOT_FOUND' } };
 const under = (rest: string) =>
   new RegExp(`^/v1/me/giving/organisations/${ID}${rest}$`);
 const settlement = (rest: string) =>
   new RegExp(`^/v1/giving/organisations/${ID}/settlement${rest}$`);
 const reads = (path: RegExp, data: () => unknown) =>
   ['GET', path, () => ({ data: data() })] as NonNullable<
-    DemoPart['routes']
+    MadeUpPart['routes']
   >[number];
 
 /** Giving: the whole of it reads; purposes, branches, the look and what people are asked can be tried. */
-export const giving: DemoPart = {
+export const giving: MadeUpPart = {
   reads: {
     '/v1/payout-banks': {
       data: [
@@ -536,7 +536,7 @@ export const giving: DemoPart = {
             };
             return { data: organisation };
           },
-        ] as NonNullable<DemoPart['routes']>[number],
+        ] as NonNullable<MadeUpPart['routes']>[number],
     ),
     reads(under('/categories'), () =>
       [...categories].sort((a, b) => a.position - b.position),
@@ -724,7 +724,7 @@ export const giving: DemoPart = {
         };
       },
     ],
-    // The code step can be seen; asking for the withdrawal itself is refused as in the rest of the demo.
+    // The code step can be seen; asking for the withdrawal itself is refused, as any change not acted out is.
     ['POST', settlement('/withdrawals/code'), () => ({ data: { sent: true } })],
   ],
   reset: () => {

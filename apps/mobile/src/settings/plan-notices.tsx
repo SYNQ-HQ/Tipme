@@ -4,14 +4,13 @@ import { dateOf, dateTimeOf } from '@/lib/lagos-time';
 import {
   MANAGE,
   retryWords,
-  shop,
   startAgain,
   startedByCard,
   sweep,
   THE_STORE,
   useBuying,
 } from '~/pro/buying';
-import { PHONE_STORE } from '~/pro/shop';
+import { PHONE_STORE, shop } from '~/pro/shop';
 import { Notice } from '~/ui/parts';
 import { Button } from '~/ui/press';
 
@@ -24,7 +23,7 @@ export const ManageStore = ({ plan }: { plan: Plan }) =>
       full
       kind="quiet"
       label={MANAGE}
-      onPress={() => void shop().manage()}
+      onPress={() => void shop.manage()}
     />
   ) : null;
 
@@ -75,7 +74,7 @@ export function PlanNotices({ plan }: { plan: Plan }) {
         : 'The app store on your other phone couldn’t take your payment for Pro',
       retryWords(pro),
       pro.store.name === PHONE_STORE
-        ? { label: MANAGE, onPress: () => void shop().manage() }
+        ? { label: MANAGE, onPress: () => void shop.manage() }
         : undefined,
     );
   if (pro?.autoRenew.refused && pro.current && !pro.next && !plan.grace)

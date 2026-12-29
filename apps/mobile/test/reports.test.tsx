@@ -9,8 +9,8 @@ import type {
 } from '@tipme/contracts';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { apiFetch } from '@/lib/session-client';
-import recorded from '~/demo/data/me.json';
-import { setDemo } from '~/demo/mode';
+import recorded from './made-up/data/me.json';
+import { startOver } from './made-up';
 import { open, wordsOn } from './open';
 
 const mockTaken = jest.fn<Promise<string>, []>();
@@ -72,7 +72,7 @@ test('a month is Pro’s: it says what was kept, and Free sees the way to Pro', 
   await screen.findByRole('image', { name: /^Tips week by week: / });
   expect(wordsOn(screen)).toContain('16 to 22 Nov, 1 tip');
   await screen.unmount();
-  setDemo(true);
+  startOver();
   await apiFetch('/v1/me/profile', { method: 'PATCH', body: { plan: 'free' } });
   await renderRouter('./src/app', {
     initialUrl: '/dashboard/reports/month/2026-11',
@@ -100,7 +100,7 @@ async function at(moment: number, run: () => Promise<void>) {
     static override now = () => moment;
   } as typeof Date;
   try {
-    setDemo(true);
+    startOver();
     await run();
   } finally {
     globalThis.Date = RealDate;
@@ -114,7 +114,7 @@ const get = async <T,>(path: string) => {
 const RECORDED = Date.UTC(2026, 11, 28, 9);
 const WEEK_MS = 7 * 86_400_000;
 
-test('five weeks on, every month and week the demo offers to look back on has tips', () =>
+test('five weeks on, every month and week offered to look back on has tips', () =>
   at(RECORDED + 5 * WEEK_MS, async () => {
     const [latest] = await get<{ week: string }[]>('/v1/me/reports');
     const week = await get<WeeklyReportData>(`/v1/me/reports/${latest?.week}`);
@@ -146,7 +146,7 @@ test('five weeks on, every month and week the demo offers to look back on has ti
     expect(trend.points.reduce((sum, point) => sum + point.tips, 0)).toBe(16);
   }));
 
-test('on the day it was recorded, the demo’s chart is the recorded one', () =>
+test('on the day it was recorded, the chart is the recorded one', () =>
   at(RECORDED, async () => {
     for (const unit of ['week', 'month', 'year'] as const) {
       const path = `/v1/me/earnings/trend?unit=${unit}` as const;

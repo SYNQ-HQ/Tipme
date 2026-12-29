@@ -30,7 +30,7 @@ export interface Ears {
   bought: (what: Bought) => void;
   refused: (code: string) => void;
 }
-/** What the app asks of a store. The demo has a pretend one (demo/shop.ts). */
+/** What the app asks of a store. The tests have a made-up one. */
 export interface Shop {
   listen: (ears: Ears) => () => void;
   price: () => Promise<StorePrice | null>;

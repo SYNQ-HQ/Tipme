@@ -11,7 +11,7 @@ export const PLATFORM: PhonePlatform =
 
 /** May TipMe show notifications here: yes; the person hasn't been asked; they said no. */
 export type May = 'yes' | 'ask' | 'no';
-/** What the app asks of the phone itself. The demo has a pretend one (demo/phone.ts). */
+/** What the app asks of the phone itself. The tests have a made-up one. */
 export interface Phone {
   may: () => Promise<May>;
   /** The phone's own question. It is only ever asked after someone pressed a button that says so. */

@@ -6,7 +6,7 @@ import type {
   ShareAgreementView,
   WorkNoteView,
 } from '@tipme/contracts';
-import type { DemoPart } from '../answer';
+import type { MadeUpPart } from '../answer';
 import recorded from '../data/me.json';
 import {
   ADAEZE,
@@ -26,7 +26,7 @@ import {
 } from './business';
 import { onRecord } from './tips';
 
-// Where Adaeze works in the demo: the business she runs, and a made-up one that invites her.
+// Where Adaeze works: the business she runs, and a made-up one that invites her.
 
 const ROLES = recorded['/v1/me/business-roles'].data;
 const HERE = recorded['/v1/me/work'].data[0] as MyMembership;
@@ -115,7 +115,7 @@ const answered = (id: unknown) => {
   };
 };
 
-export const work: DemoPart = {
+export const work: MadeUpPart = {
   routes: [
     [
       'GET',

@@ -1,12 +1,9 @@
 jest.mock('~/native/config', () => ({
   API_ORIGIN: 'https://api.test',
   WEB_ORIGIN: 'https://web.test',
-  DEMO_ORIGIN: 'https://demo.tipme.invalid',
-  HAS_SERVER: true,
 }));
 import '~/native/boot';
 import { redirectSystemPath } from '~/app/+native-intent';
-import { demoOn, setDemo } from '~/demo/mode';
 import { WEB_ORIGIN } from '~/native/config';
 
 const from = (path: string) => redirectSystemPath({ path, initial: false });
@@ -31,11 +28,4 @@ test('a link to a public page opens Home, and any other part is not kept', () =>
   expect(from(`${WEB_ORIGIN}/@adaeze`)).toBe('/');
   from(`${WEB_ORIGIN}/dashboard/tips#top`);
   expect(location.hash).toBe('');
-});
-test('a real invitation leaves the demo, which cannot answer it; any other link does not', () => {
-  setDemo(true);
-  from(`${WEB_ORIGIN}/dashboard/tips`);
-  expect(demoOn()).toBe(true);
-  from(`${WEB_ORIGIN}/dashboard/work#join=ABCDEFGHIJKLMNOP`);
-  expect(demoOn()).toBe(false);
 });

@@ -1,10 +1,10 @@
-import type { DemoPart } from '../answer';
+import type { MadeUpPart } from '../answer';
 import recorded from '../data/me.json';
 
 let changed: Record<string, unknown> = {};
 let read = new Set<string>();
-/** The page's plan, when the demo's store starts or ends Pro (growth.ts). */
-export const setDemoPlan = (plan: 'free' | 'pro') => {
+/** The page's plan, when the made-up store starts or ends Pro (growth.ts). */
+export const setMadeUpPlan = (plan: 'free' | 'pro') => {
   changed = { ...changed, plan };
 };
 const notices = () =>
@@ -14,7 +14,7 @@ const notices = () =>
 const profile = () => ({ ...recorded['/v1/me/profile'].data, ...changed });
 
 /** Adaeze Okon: Home, Earnings, reports, codes, Settings and the rest that only reads. */
-export const me: DemoPart = {
+export const me: MadeUpPart = {
   reads: recorded,
   routes: [
     ['GET', /^\/v1\/me\/profile$/, () => ({ data: profile() })],

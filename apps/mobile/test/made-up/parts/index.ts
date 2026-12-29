@@ -1,4 +1,4 @@
-import type { DemoPart } from '../answer';
+import type { MadeUpPart } from '../answer';
 import { business } from './business';
 import { developers } from './developers';
 import { giving } from './giving';
@@ -11,7 +11,7 @@ import { withdraw } from './withdraw';
 import { work } from './work';
 
 /** Every area's part. The first that knows a path answers it. */
-export const PARTS: readonly DemoPart[] = [
+export const PARTS: readonly MadeUpPart[] = [
   tips,
   withdraw,
   business,

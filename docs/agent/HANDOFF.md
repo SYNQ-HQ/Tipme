@@ -1,4 +1,10 @@
-# Current handoff: links that open the phone app (28 December 2026)
+# Current handoff: the phone app without its demo (29 December 2026)
+
+- Branch `feat/app-links`. `src/demo` is now `test/made-up`: the server, live stream, store and phone the tests use, put in place by `test/setup.ts`. A test that wants the real store or phone asks for it (`store.test.tsx`, `phone-alerts.test.tsx`).
+- The app needs `TIPME_API` when it is built; `app.config.ts` stops without it.
+- App checks: types and lint clean, 320 tests and 29 file checks pass. Not run: the website's and server's suites, which nothing here touches.
+
+# Earlier handoff: links that open the phone app (28 December 2026)
 
 - Branch `feat/app-links`, stacked on `feat/phone-notifications`. ADR-0021 says how; `docs/runbooks/app-links.md` says what the owner sets and what to try first.
 - Website: `apps/web/src/lib/app-links.ts` holds the paths and both answers. App: `app.config.ts` holds Android's list, `+native-intent.tsx` takes the link, `dashboard/[...missing].tsx` stands in for a page this version lacks.
@@ -9,7 +15,7 @@
 
 - Branch `feat/phone-notifications`, stacked on `feat/store-pro`. ADR-0020 says how; `docs/runbooks/phone-alerts.md` says what the owner sets up and what to try first.
 - Server: `operations/phone-alerts.ts` leaves word inside the event's own transaction and hands rows out; `apps/worker/src/push` talks to Apple and Google; `phone-alerts-loop.ts` runs both. A new event calls `alertPhones` or `alertAccountProblem` beside its bell notice.
-- App: `src/alerts/phone.ts` is the only file that asks the phone; `alerts.ts` holds the steps; the demo has a pretend phone.
+- App: `src/alerts/phone.ts` is the only file that asks the phone; `alerts.ts` holds the steps; the tests have a made-up phone.
 - Never delivered to a real phone: there are no developer accounts yet. The Privacy page must name this before the switch goes on.
 
 # Earlier handoff: Pro sold in the phone app (28 December 2026)

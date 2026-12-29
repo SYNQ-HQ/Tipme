@@ -1,10 +1,7 @@
 jest.mock('~/native/config', () => ({
   API_ORIGIN: 'https://api.test',
   WEB_ORIGIN: 'https://web.test',
-  DEMO_ORIGIN: 'https://demo.tipme.invalid',
-  HAS_SERVER: true,
 }));
-import { setDemo } from '~/demo/mode';
 import { forApi, installFetch } from '~/native/net';
 import '~/native/boot';
 
@@ -16,7 +13,6 @@ beforeEach(() => {
     return new Response('{}');
   }) as typeof fetch;
   installFetch();
-  setDemo(false);
 });
 
 test('a change names the website it belongs to and keeps its own headers; a read adds nothing', () => {
@@ -37,13 +33,4 @@ test('only TipMe hears where the app comes from', async () => {
   expect(calls[0]?.[1]).toEqual({ method: 'POST' });
   await fetch('https://api.test.example.com/v1/x', { method: 'POST' });
   expect(calls[1]?.[1]).toEqual({ method: 'POST' });
-});
-test('the demo never reaches a server, not even with a change', async () => {
-  setDemo(true);
-  await fetch('https://api.test/v1/me/withdrawals', {
-    method: 'POST',
-    body: '{}',
-  });
-  await fetch('https://api.test/v1/me/profile');
-  expect(calls).toEqual([]);
 });

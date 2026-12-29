@@ -21,7 +21,7 @@ People run their TipMe from a phone, in a browser. The dashboard was redesigned 
 5. **The session is the website's cookie.** It is HttpOnly, kept by the phone's own cookie store, and never read by the app's code. No token is stored.
 6. **`Origin` on a change.** The API takes a change only when the request names the website and carries `x-tipme-csrf`. A phone app has no origin, so it names the website it belongs to. That guard stops _other websites_ using someone's browser. An app was never what it guards against, and any program could always send both headers. Nothing on the server is loosened.
 7. **The server still decides money.** Fees, limits, balances and results are read, never worked out. A withdrawal uses the website's hook: one key per attempt, the PIN each time, and "we're checking" when an answer is lost.
-8. **A demo.** "Look around" runs the app on made-up people, inside the app, with no server. It says so on every screen. A build with no server address has only the demo.
+8. **No demo.** The app first had one ("Look around first": made-up people, no server). The owner had it removed on 29 December 2026. The made-up people are in the tests only, and an app can't be built without the address of a TipMe.
 9. **No analytics** (D-07), no crash reporting service, no advertising or tracking package.
 
 ## Not decided, or needed before anyone outside the team gets it
@@ -29,6 +29,7 @@ People run their TipMe from a phone, in a browser. The dashboard was redesigned 
 - **Buying Pro.** Apple and Google may require their own in-app purchase for a digital plan sold in an app, and take a share. Decided by the owner on 28 December 2026: each phone's store sells it (ADR-0019). Built and off.
 - **Push notifications.** Four, decided by the owner on 28 December 2026 (ADR-0020). Built and off; they need Apple and Google credentials.
 - **Store accounts, signing, privacy labels, age rating and review**, in SYNQ REPUBLIC LIMITED's name. Apple asks that an account can be closed in the app; it can.
+- **An account for the stores' reviewers.** Reviewers must be able to get in, and signing in needs an emailed code. Before the app is sent for review they need a test account they can open. That touches sign-in, so it needs the owner's own approval. Not designed yet.
 - **Links that open the app** (`www.usetipme.xyz/...`). Asked for by the owner on 28 December 2026 (ADR-0021). Built and off; they need the signing identities.
 - **Old versions.** An app stays on phones for months. Before release the API needs a way to say "update TipMe", and shared answers may only grow.
 - **Staging's preview password** is a page of the website.

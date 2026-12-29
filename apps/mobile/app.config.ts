@@ -3,9 +3,13 @@ import type { ExpoConfig } from 'expo/config';
 /**
  * Which TipMe the app talks to. Nothing here is a secret: both are public addresses.
  * TIPME_API is where calls go; TIPME_WEB is the website's own address (links, and the Origin the API
- * asks every change to name). Unset, the app opens on demo data only and calls nobody.
+ * asks every change to name). An app that knows no TipMe can do nothing, so none is made.
  */
-const api = process.env.TIPME_API ?? '';
+const api = process.env.TIPME_API;
+if (!api)
+  throw new Error(
+    'Set TIPME_API to the address of the TipMe this app talks to, for example TIPME_API=http://127.0.0.1:4180 (apps/mobile/AGENTS.md).',
+  );
 const web = process.env.TIPME_WEB ?? 'https://www.usetipme.xyz';
 
 /**

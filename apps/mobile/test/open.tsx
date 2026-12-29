@@ -1,9 +1,9 @@
 import { renderRouter, screen } from 'expo-router/testing-library';
-import { setDemo } from '~/demo/mode';
+import { startOver } from './made-up';
 
-/** Opens the app in the demo at one of its addresses, as a phone does with a link. */
+/** Opens the app, signed in as the made-up Adaeze, at one of its addresses, as a phone does with a link. */
 export async function open(path: string) {
-  setDemo(true);
+  startOver();
   await renderRouter('./src/app', { initialUrl: path });
   return screen;
 }

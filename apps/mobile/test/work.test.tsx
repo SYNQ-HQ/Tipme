@@ -3,15 +3,15 @@ import { fireEvent, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
 import { open, wordsOn } from './open';
 
-const answerDemo = globalThis.fetch;
+const answerMadeUp = globalThis.fetch;
 afterEach(() => {
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
 });
 const refuse = (path: RegExp, status: number, code: string) => {
   globalThis.fetch = (async (input: string, init?: RequestInit) =>
     path.test(input) && init?.method && init.method !== 'GET'
       ? Response.json({ error: { code } }, { status })
-      : answerDemo(input, init)) as typeof fetch;
+      : answerMadeUp(input, init)) as typeof fetch;
 };
 const press = async (name: string | RegExp) =>
   fireEvent.press(screen.getByRole('button', { name }));
@@ -35,7 +35,7 @@ test('a shift starts only once the server says so', async () => {
   expect(
     screen.queryByRole('button', { name: 'I’m done for today' }),
   ).toBeNull();
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   await press('Start my shift');
   await screen.findByRole('button', { name: 'I’m done for today' });
 });
@@ -49,7 +49,7 @@ test('showing the business a tip total is put back when it isn’t saved', async
   await fireEvent.press(total());
   await screen.findByText('We couldn’t save that. Please try again.');
   expect(total()).not.toBeChecked();
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   await fireEvent.press(total());
   await waitFor(() => expect(total()).toBeChecked());
 });
@@ -69,7 +69,7 @@ test('a share is declined without a word about it, and never decided by itself',
   const decline = () => screen.getAllByRole('button', { name: 'Decline' })[1]!;
   await fireEvent.press(decline());
   await screen.findByText('This proposal can’t be answered any more.');
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   await fireEvent.press(decline());
   await waitFor(() =>
     expect(screen.queryByTestId('work-share-ask')).toBeNull(),
@@ -80,14 +80,13 @@ test('leaving asks first, and a refusal keeps them there', async () => {
   await open('/dashboard/work');
   await fireEvent.press(await screen.findByText('Leave Admiralty Way'));
   await screen.findByText(/You stop showing there straight away/);
-  // The demo's strip has a "Leave" too; the sheet's is last.
   const leave = () =>
     fireEvent.press(screen.getAllByRole('button', { name: 'Leave' }).at(-1)!);
   refuse(/leave/, 500, 'INTERNAL_ERROR');
   await leave();
   await screen.findByText('That didn’t go through. Please try again.');
   expect(screen.getByText('Leave Admiralty Way')).toBeOnTheScreen();
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   await leave();
   await waitFor(() =>
     expect(screen.queryByText('Leave Admiralty Way')).toBeNull(),

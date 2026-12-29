@@ -7,9 +7,9 @@ import { open, wordsOn } from './open';
 
 // The phone's web view (the robot check) has no native half here.
 
-const answerDemo = globalThis.fetch;
+const answerMadeUp = globalThis.fetch;
 afterEach(() => {
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   writeAmountsHidden(false);
 });
 const reply = (status: number, body: unknown) =>
@@ -23,7 +23,7 @@ function watch(says: Record<string, () => Response | Promise<Response>> = {}) {
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
     const to = `${init?.method ?? 'GET'} ${input.replace(/^https?:\/\/[^/]+/, '')}`;
     asked.push(to);
-    return says[to]?.() ?? answerDemo(input, init);
+    return says[to]?.() ?? answerMadeUp(input, init);
   }) as typeof fetch;
   return asked;
 }
@@ -105,7 +105,7 @@ test('a page turned off says so only once the server has saved it', async () => 
   expect(
     screen.getByRole('switch', { name: /People can open my page/ }),
   ).toBeChecked();
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   await fireEvent.press(
     screen.getByRole('switch', { name: /People can open my page/ }),
   );
@@ -273,7 +273,7 @@ test('a business is offered with no price for its plan, which the app doesn’t 
   expect(screen.queryByText(/Business Pro/)).toBeNull();
 });
 
-test('in the demo Pro can be ended and got again, at the pretend store', async () => {
+test('Pro can be ended and got again, at the made-up store', async () => {
   await open('/dashboard/settings/plan');
   await press(/^Manage in/);
   await said('You’re on Free');

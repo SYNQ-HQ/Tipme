@@ -1,4 +1,4 @@
-/** The moment the demo's answers were recorded: the first Monday after the made-up people's last tip. */
+/** The moment the answers were recorded: the first Monday after the made-up people's last tip. */
 const RECORDED = Date.UTC(2026, 11, 28);
 const DAY = 86_400_000;
 const WEEK = 7 * DAY;
@@ -17,7 +17,7 @@ function mondayOf(week: string): number {
   const firstMonday = fourth - ((new Date(fourth).getUTCDay() + 6) % 7) * DAY;
   return firstMonday + (number - 1) * WEEK;
 }
-/** Whole weeks since the demo was recorded, so weekdays stay what they were. */
+/** Whole weeks since they were recorded, so weekdays stay what they were. */
 export const weeksSince = (now: Date) =>
   Math.max(0, Math.floor((now.getTime() - RECORDED) / WEEK));
 

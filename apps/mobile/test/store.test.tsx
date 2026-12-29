@@ -8,10 +8,8 @@ import { apiFetch } from '@/lib/session-client';
 import { json, refused, stubServer } from './growing-server';
 import { open, wordsOn } from './open';
 
-// The demo's pretend store gives way to the real one, with the phone's half of it acted out here.
-jest.mock('~/demo/shop', () => ({
-  demoShop: jest.requireActual('~/pro/shop').shop,
-}));
+// The made-up store (setup.ts) gives way to the real one, with the phone's half of it acted out here.
+jest.mock('~/pro/shop', () => jest.requireActual('~/pro/shop'));
 type Heard<T> = (what: T) => void;
 const heard = {
   bought: null as Heard<unknown> | null,
@@ -78,7 +76,7 @@ async function planIs(change: Partial<MyPro>) {
     apiFetch<MyPro>('/v1/me/pro'),
     apiFetch<object>('/v1/me/profile'),
   ]);
-  if (!pro.ok || !profile.ok) throw new Error('the demo has no plan');
+  if (!pro.ok || !profile.ok) throw new Error('there is no plan');
   let now: Partial<MyPro> = {
     plan: 'free',
     source: null,

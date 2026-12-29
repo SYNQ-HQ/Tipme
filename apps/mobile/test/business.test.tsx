@@ -3,16 +3,16 @@ import { fireEvent, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
 import type { BusinessDetail } from '@tipme/contracts';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
-import { answerFrom } from '~/demo/answer';
-import { PARTS } from '~/demo/parts';
-import { BUSINESS } from '~/demo/parts/business';
+import { answerFrom } from './made-up/answer';
+import { PARTS } from './made-up/parts';
+import { BUSINESS } from './made-up/parts/business';
 import { open, wordsOn } from './open';
 
 const ID = BUSINESS.id;
 const AT = `/dashboard/business?business=${ID}`;
-const answerDemo = globalThis.fetch;
+const answerMadeUp = globalThis.fetch;
 afterEach(() => {
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   writeAmountsHidden(false);
 });
 
@@ -31,7 +31,7 @@ function watch(answer?: (sent: Sent) => Promise<Response> | Response | null) {
           : {},
     };
     if (method !== 'GET') asked.push(sent);
-    return (await answer?.(sent)) ?? answerDemo(input, init);
+    return (await answer?.(sent)) ?? answerMadeUp(input, init);
   }) as typeof fetch;
   return asked;
 }
@@ -40,9 +40,9 @@ const say = (status: number, body: unknown) =>
     status,
     headers: { 'content-type': 'application/json' },
   });
-/** The demo's own business, as somebody else sees it. */
+/** Her own business, as somebody else sees it. */
 async function seenAs(change: (detail: BusinessDetail) => BusinessDetail) {
-  const { response } = await answerFrom(PARTS, `/v1/me/businesses/${ID}`);
+  const response = await answerFrom(PARTS, `/v1/me/businesses/${ID}`);
   const { data } = (await response.json()) as { data: BusinessDetail };
   return watch(({ method, path }) =>
     method === 'GET' && path === `/v1/me/businesses/${ID}`
@@ -93,7 +93,7 @@ test('someone starts a shift for a person, and a refusal puts the switch back', 
   await fireEvent.press(halima());
   await screen.findByText(/a shift can’t start/);
   expect(halima()).not.toBeChecked();
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   await fireEvent.press(halima());
   await waitFor(() => expect(halima()).toBeChecked());
 });
@@ -181,7 +181,7 @@ test('removing someone asks first, and a refusal keeps them', async () => {
   );
   await pressInSheet('Remove');
   await screen.findByText('That didn’t go through. Please try again.');
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   await pressInSheet('Remove');
   await waitFor(() =>
     expect(screen.queryByText('@halima, Admiralty Way')).toBeNull(),

@@ -11,7 +11,6 @@ import {
 import { apiDownload, apiFetch } from '@/lib/session-client';
 import { useStoreCharging } from '@/lib/use-store-charging';
 import { PRESSED } from '~/account/form';
-import { demoOn } from '~/demo/mode';
 import { PHONE_STORE } from '~/pro/shop';
 import { Field } from '~/ui/field';
 import { Money } from '~/ui/money';
@@ -19,7 +18,6 @@ import { Bones, Columns, Panel, Problem, Slip, Stack } from '~/ui/parts';
 import { Button, Press, TextButton } from '~/ui/press';
 import { Sheet } from '~/ui/sheet';
 import { RADIUS, useTheme } from '~/ui/theme';
-import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
 import type { Job } from './about-sheet';
 import { Acts, Fresh, Lead, Soft } from './parts';
@@ -107,8 +105,6 @@ function Download({
   const [problem, setProblem] = useState('');
   const get = async () => {
     if (busy) return;
-    // The demo answers in JSON only: a made-up spreadsheet would be one more thing to mistake for real.
-    if (demoOn()) return say('This is the demo, so there’s no file to send.');
     setBusy(true);
     setProblem('');
     const day = new Date().toISOString().slice(0, 10);

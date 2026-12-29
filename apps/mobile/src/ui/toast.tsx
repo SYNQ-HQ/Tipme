@@ -9,7 +9,6 @@ import Animated, {
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
-import { DEMO_REFUSED } from '~/demo/mode';
 import { buzz } from './press';
 import { BRAND, RADIUS } from './theme';
 import { Txt } from './type';
@@ -88,11 +87,6 @@ function Line({ id }: { id: symbol | null }) {
   );
 }
 export function Toasts() {
-  useEffect(() => {
-    const refused = () => say('This is the demo, so nothing was saved.');
-    window.addEventListener(DEMO_REFUSED, refused);
-    return () => window.removeEventListener(DEMO_REFUSED, refused);
-  }, []);
   return <Line id={null} />;
 }
 export function ToastInside() {

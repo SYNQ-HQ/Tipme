@@ -1,7 +1,7 @@
-import { answerFrom, type DemoPart } from '~/demo/answer';
-import { later } from '~/demo/dates';
+import { answerFrom, type MadeUpPart } from './made-up/answer';
+import { later } from './made-up/dates';
 
-const part: DemoPart = {
+const part: MadeUpPart = {
   reads: { '/v1/a?x=1': { data: 'one' }, '/v1/a': { data: 'plain' } },
   routes: [
     [
@@ -13,24 +13,23 @@ const part: DemoPart = {
   ],
 };
 const ask = async (path: string, init?: RequestInit) => {
-  const { response, refused } = await answerFrom([part], path, init);
-  return { status: response.status, json: await response.json(), refused };
+  const response = await answerFrom([part], path, init);
+  return { status: response.status, json: await response.json() };
 };
 
 test('a page gets the answer recorded for its exact question, else the one for the path', async () => {
   expect((await ask('/v1/a?x=1')).json).toEqual({ data: 'one' });
   expect((await ask('/v1/a?x=2')).json).toEqual({ data: 'plain' });
 });
-test('a change the demo knows is answered with what was sent', async () => {
+test('a change it knows is answered with what was sent', async () => {
   const sent = await ask('/v1/b/7', { method: 'POST', body: '{"n":1}' });
   expect(sent.json).toEqual({ data: { id: '7', body: { n: 1 } } });
 });
-test('a change the demo does not know is refused, never pretended', async () => {
+test('a change it does not know is refused, never pretended', async () => {
   const sent = await ask('/v1/c', { method: 'POST', body: '{}' });
   expect(sent).toMatchObject({
     status: 403,
-    refused: true,
-    json: { error: { code: 'DEMO_ONLY' } },
+    json: { error: { code: 'NOT_ACTED_OUT' } },
   });
 });
 test('an unknown read is missing, and a wrong answer keeps its code', async () => {

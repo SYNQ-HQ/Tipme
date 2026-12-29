@@ -2,7 +2,8 @@ import '~/native/boot';
 import { apiFetch } from '@/lib/session-client';
 import { withoutSelling } from '~/shell/notifications';
 import { BUSINESS_PRO_NOTICES } from '@tipme/contracts';
-import { open, wordsOn } from './open';
+import { notActedOut } from './made-up';
+import { open } from './open';
 
 test('a notice about a plan the app doesn’t sell asks for no payment', () => {
   const { ending, renewalFailed } = BUSINESS_PRO_NOTICES;
@@ -30,5 +31,5 @@ test('seen notifications count as read, and stay marked as new while the page is
     ok: true,
     data: [],
   });
-  expect(wordsOn(screen)).not.toContain('nothing was saved');
+  expect(notActedOut).toEqual([]);
 });

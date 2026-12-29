@@ -1,4 +1,4 @@
-/** The demo behind the screens, with some answers of the test's own; keeps what was sent. */
+/** The made-up server behind the screens, with some answers of the test's own; keeps what was sent. */
 export function stubServer() {
   const plain = globalThis.fetch;
   const server = {

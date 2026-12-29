@@ -2,12 +2,12 @@ import '~/native/boot';
 import { fireEvent, waitFor, within } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
-import recorded from '~/demo/data/tips.json';
+import recorded from './made-up/data/tips.json';
 import { open, wordsOn } from './open';
 
-const answerDemo = globalThis.fetch;
+const answerMadeUp = globalThis.fetch;
 afterEach(() => {
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   writeAmountsHidden(false);
 });
 const press = async (name: string | RegExp) =>
@@ -24,7 +24,7 @@ const refuse = (what: RegExp) => {
           status: 500,
           headers: { 'content-type': 'application/json' },
         })
-      : answerDemo(input, init)) as typeof fetch;
+      : answerMadeUp(input, init)) as typeof fetch;
 };
 
 test('Tips lists who tipped by date, with the counts, and finds one by its words', async () => {
@@ -55,7 +55,7 @@ test('a note is hidden only after it is asked, and only once the server has done
   await press('Hide it');
   await screen.findByText('That didn’t work. Please try again.');
   expect(screen.queryByText('You hid this note.')).toBeNull();
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   await press('Hide it');
   await screen.findByText('You hid this note.');
   expect(wordsOn(screen)).not.toContain(NOTE);
@@ -80,7 +80,7 @@ test('a list that can’t be read says so and offers another try', async () => {
   await open('/dashboard/tips');
   const tips = await list();
   await tips.findByText('That didn’t load.');
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   await fireEvent.press(tips.getByRole('button', { name: 'Try again' }));
   await tips.findByText('Femi');
 });

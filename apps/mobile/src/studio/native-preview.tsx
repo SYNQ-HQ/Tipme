@@ -74,7 +74,7 @@ const at = (spot: PreviewSpot) => spot.area ?? spot.block ?? '';
 
 /**
  * The page as the draft has it, drawn by the app: its cover, words, colours and blocks in order, not each
- * style's own layout. For the demo, which has no website behind it, and for when the real one can't load.
+ * style's own layout. For when the real one can't load.
  */
 export function NativePreview({
   editor,

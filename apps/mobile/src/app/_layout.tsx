@@ -13,12 +13,11 @@ import {
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Appearance } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { PreviewPassword } from '~/account/preview-password';
-import { demoOn, subscribeDemo } from '~/demo/mode';
 import { Release } from '~/shell/release';
 import { useTheme } from '~/ui/theme';
 
@@ -45,9 +44,7 @@ export default function Root() {
     Appearance.setColorScheme(t.dark ? 'dark' : 'light');
     void SystemUI.setBackgroundColorAsync(t.ground);
   }, [t.dark, t.ground]);
-  // Going in or out of the demo starts everything again: nothing read as one is shown as the other.
-  const demo = useSyncExternalStore(subscribeDemo, demoOn);
-  // So does a test copy's password, once it is taken.
+  // A test copy's password starts everything again, once it is taken.
   const [round, setRound] = useState(0);
   // The navigation's own idea of light and dark: its bars, their glass and the clock above them.
   const navigation = useMemo(() => {
@@ -62,7 +59,7 @@ export default function Root() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <KeyboardProvider>
         <ThemeProvider value={navigation}>
-          <Release key={`${demo ? 'demo' : 'real'}-${round}`}>
+          <Release key={round}>
             <Stack
               screenOptions={{
                 headerShown: false,

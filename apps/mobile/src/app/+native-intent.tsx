@@ -1,5 +1,4 @@
-import { demoOn, setDemo } from '~/demo/mode';
-import { HAS_SERVER, WEB_ORIGIN } from '~/native/config';
+import { WEB_ORIGIN } from '~/native/config';
 import { whereTo } from '~/native/links';
 
 /**
@@ -18,8 +17,6 @@ export function redirectSystemPath({
     : `/${path.replace(/^[a-z]+:\/\//i, '').replace(/^\/+/, '')}`;
   const [address = own, hash] = own.split('#');
   if (hash && /^(join|claim)=/.test(hash)) {
-    // Made-up people can't answer a real invitation.
-    if (HAS_SERVER && demoOn()) setDemo(false);
     location.hash = `#${hash}`;
     // The screen may be open already, on an earlier link's code.
     window.dispatchEvent(new Event('hashchange'));

@@ -1,9 +1,7 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { StudioEditorModel } from '@/app/dashboard/studio/use-studio-editor';
 import { studioScreen } from '@/lib/redesign-studio';
-import { demoOn, subscribeDemo } from '~/demo/mode';
-import { HAS_SERVER } from '~/native/config';
 import { TextButton } from '~/ui/press';
 import { useTheme, useWide } from '~/ui/theme';
 import { Txt } from '~/ui/type';
@@ -14,11 +12,9 @@ import { WebPreview } from './web-preview';
 export function Preview({ editor }: { editor: StudioEditorModel }) {
   const t = useTheme();
   const wide = useWide();
-  const demo = useSyncExternalStore(subscribeDemo, demoOn);
   const [room, setRoom] = useState(330);
   const [failed, setFailed] = useState(false);
   const size = studioScreen(room, wide);
-  const own = demo || !HAS_SERVER || failed;
   return (
     <View
       onLayout={(e) => setRoom(e.nativeEvent.layout.width)}
@@ -43,7 +39,7 @@ export function Preview({ editor }: { editor: StudioEditorModel }) {
             { width: size.w, height: size.h },
           ]}
         >
-          {own ? (
+          {failed ? (
             <NativePreview editor={editor} size={size} />
           ) : (
             <WebPreview
@@ -54,16 +50,16 @@ export function Preview({ editor }: { editor: StudioEditorModel }) {
           )}
         </View>
       </View>
-      {own && (
-        <Txt kind="tiny" weight={600} color={t.ink} center>
-          A simple preview of your real page.
-        </Txt>
-      )}
       {failed && (
-        <TextButton
-          label="Try the full preview again"
-          onPress={() => setFailed(false)}
-        />
+        <>
+          <Txt kind="tiny" weight={600} color={t.ink} center>
+            A simple preview of your real page.
+          </Txt>
+          <TextButton
+            label="Try the full preview again"
+            onPress={() => setFailed(false)}
+          />
+        </>
       )}
     </View>
   );

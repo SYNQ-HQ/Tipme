@@ -4,16 +4,16 @@ import { screen } from 'expo-router/testing-library';
 import { open } from './open';
 
 const at = () => (screen as unknown as { getPathname(): string }).getPathname();
-const answerDemo = globalThis.fetch;
+const answerMadeUp = globalThis.fetch;
 afterEach(() => {
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   location.hash = '';
 });
 const signOutAnswers = (answer: () => Response) => {
   globalThis.fetch = (async (input: string, init?: RequestInit) =>
     /auth\/sign-out/.test(input)
       ? answer()
-      : answerDemo(input, init)) as typeof fetch;
+      : answerMadeUp(input, init)) as typeof fetch;
 };
 const signOut = async () => {
   await open('/dashboard/more');
@@ -41,7 +41,7 @@ test.each([
   await screen.findByText(/We couldn’t sign you out/);
   expect(at()).toBe('/dashboard/more');
   // And it can be asked again.
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   const buttons = screen.getAllByRole('button', { name: 'Sign out' });
   await fireEvent.press(buttons.at(-1)!);
   await waitFor(() => expect(at()).toBe('/start'));

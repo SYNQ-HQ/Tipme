@@ -7,28 +7,28 @@ export type Ask = {
   body: Record<string, unknown>;
 };
 /** What the API would say: `{ data }`, or `{ error }` with its status. */
-export type DemoAnswer = {
+export type MadeUpAnswer = {
   status?: number;
   data?: unknown;
   meta?: unknown;
   error?: { code: string; [more: string]: unknown };
 };
 /**
- * One area's part of the demo (demo/parts). `reads` are recorded answers, by the path asked for, with its
+ * One area's part of the made-up server (parts/). `reads` are recorded answers, by the path asked for, with its
  * question if the answer depends on it. `routes` answer the rest: a list that can be filtered, or a change
- * worth trying in a demo. A part keeps what was changed in its own memory until the demo is left (`reset`).
+ * a test makes. A part keeps what was changed in its own memory until the next test (`reset`).
  */
-export type DemoPart = {
+export type MadeUpPart = {
   reads?: Record<string, unknown>;
   routes?: [
     method: string,
     path: RegExp,
-    answer: (ask: Ask) => DemoAnswer | Promise<DemoAnswer>,
+    answer: (ask: Ask) => MadeUpAnswer | Promise<MadeUpAnswer>,
   ][];
   reset?: () => void;
 };
 
-const reply = ({ status = 200, ...body }: DemoAnswer) =>
+const reply = ({ status = 200, ...body }: MadeUpAnswer) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json' },
@@ -43,12 +43,12 @@ function bodyOf(init?: RequestInit): Record<string, unknown> {
   }
 }
 
-/** `refused`: a change the demo doesn't act out. The app then says that nothing was saved. */
+/** A change no part acts out is refused, never pretended. */
 export async function answerFrom(
-  parts: readonly DemoPart[],
+  parts: readonly MadeUpPart[],
   full: string,
   init?: RequestInit,
-): Promise<{ response: Response; refused: boolean }> {
+): Promise<Response> {
   const method = (init?.method ?? 'GET').toUpperCase();
   const [path = '', question = ''] = full.split('?');
   for (const { routes = [] } of parts)
@@ -61,22 +61,12 @@ export async function answerFrom(
         match,
         body: bodyOf(init),
       });
-      return { response: reply(later(given)), refused: false };
+      return reply(later(given));
     }
   if (method !== 'GET')
-    return {
-      response: reply({ status: 403, error: { code: 'DEMO_ONLY' } }),
-      refused: true,
-    };
+    return reply({ status: 403, error: { code: 'NOT_ACTED_OUT' } });
   for (const key of [full, path])
     for (const { reads = {} } of parts)
-      if (key in reads)
-        return {
-          response: reply(later(reads[key] as DemoAnswer)),
-          refused: false,
-        };
-  return {
-    response: reply({ status: 404, error: { code: 'NOT_FOUND' } }),
-    refused: false,
-  };
+      if (key in reads) return reply(later(reads[key] as MadeUpAnswer));
+  return reply({ status: 404, error: { code: 'NOT_FOUND' } });
 }

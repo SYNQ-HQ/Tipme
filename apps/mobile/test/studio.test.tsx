@@ -9,15 +9,25 @@ import { router } from 'expo-router';
 import { screen } from 'expo-router/testing-library';
 import { AccessibilityInfo, AppState } from 'react-native';
 import { PICTURE_COVERS } from '@/lib/redesign-studio';
-import { setDemo } from '~/demo/mode';
+import { startOver } from './made-up';
 import { open, wordsOn } from './open';
 
+// There is no website in a test for the preview to show, so the app draws its own (preview.tsx).
+jest.mock('react-native-webview', () => {
+  const { useEffect } = jest.requireActual<typeof import('react')>('react');
+  return {
+    WebView: ({ onError }: { onError?: () => void }) => {
+      useEffect(() => onError?.(), [onError]);
+      return null;
+    },
+  };
+});
 const PATH = '/dashboard/studio';
 const COVER = PICTURE_COVERS[0]!;
-const answerDemo = globalThis.fetch;
+const answerMadeUp = globalThis.fetch;
 afterEach(() => {
-  globalThis.fetch = answerDemo;
-  setDemo(false);
+  globalThis.fetch = answerMadeUp;
+  startOver();
 });
 
 const refusal = (status: number, code: string) =>
@@ -42,14 +52,14 @@ function watch(
         path: `${method} ${path}`,
         body: JSON.parse((init?.body as string | undefined) ?? '{}') as object,
       });
-    return answer(`${method} ${path}`) ?? answerDemo(input, init);
+    return answer(`${method} ${path}`) ?? answerMadeUp(input, init);
   }) as typeof fetch;
   return asked;
 }
-/** The demo's studio, changed before the app reads it. */
+/** Adaeze's studio, changed before the app reads it. */
 function serve(change: (studio: MyStudio) => MyStudio) {
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
-    const response = await answerDemo(input, init);
+    const response = await answerMadeUp(input, init);
     if (init?.method && init.method !== 'GET') return response;
     if (new URL(input).pathname !== '/v1/me/studio') return response;
     const { data } = (await response.json()) as { data: MyStudio };
@@ -103,7 +113,7 @@ test('publishing asks first, holds the sheet until the server answers, then says
   watch((call) =>
     call === 'POST /v1/me/studio/publish'
       ? held.then(() =>
-          answerDemo('http://localhost/v1/me/studio/publish', {
+          answerMadeUp('https://api.test/v1/me/studio/publish', {
             method: 'POST',
             body: '{}',
           }),
@@ -141,7 +151,7 @@ test('a publish the server refuses never says it worked', async () => {
   expect(wordsOn(screen)).toMatch(/kept|try again/i);
 });
 
-test('publishing in the demo puts the draft on the page', async () => {
+test('publishing puts the draft on the page', async () => {
   await opened();
   await press('Publish');
   const sheet = screen.getByTestId('studio-publish');
@@ -399,7 +409,7 @@ test('coming back to the studio reads the design again', async () => {
   let reads = 0;
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
     if (new URL(input).pathname === '/v1/me/studio') reads += 1;
-    return answerDemo(input, init);
+    return answerMadeUp(input, init);
   }) as typeof fetch;
   await act(async () => router.push('/dashboard/help'));
   expect(reads).toBe(0);
@@ -412,7 +422,7 @@ test('with the studio switched off, the page stays as it is and says so', async 
   globalThis.fetch = (async (input: string, init?: RequestInit) =>
     new URL(input).pathname === '/v1/me/studio'
       ? refusal(404, 'NOT_FOUND')
-      : answerDemo(input, init)) as typeof fetch;
+      : answerMadeUp(input, init)) as typeof fetch;
   await open(PATH);
   await said('This isn’t open yet');
   expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();

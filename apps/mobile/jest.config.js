@@ -8,6 +8,9 @@ const moduleNameMapper = Object.fromEntries(
   ),
 );
 
+// The app won't be read without an address (app.config.ts). This one is answered inside the tests (test/made-up).
+process.env.TIPME_API = 'https://api.test';
+
 module.exports = {
   ...preset,
   moduleNameMapper,

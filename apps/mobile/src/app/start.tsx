@@ -6,11 +6,9 @@ import {
   JoinScreen,
   JoinTitle,
 } from '~/account/join';
-import { setDemo } from '~/demo/mode';
-import { HAS_SERVER } from '~/native/config';
 import { Button } from '~/ui/press';
 
-/** The first screen, signed out: make a page, sign in, or look around with made-up people. */
+/** The first screen, signed out: make a page or sign in. */
 export default function Start() {
   const router = useRouter();
   const { next } = useLocalSearchParams<{ next?: string }>();
@@ -27,31 +25,17 @@ export default function Start() {
           Get tipped from your own page, and take the money out to your bank.
         </JoinLede>
         <JoinActs>
-          {HAS_SERVER && (
-            <>
-              <Button
-                label="Create your page"
-                kind="purple"
-                full
-                onPress={() => to('/sign-up')}
-              />
-              <Button
-                label="Sign in"
-                kind="quiet"
-                full
-                onPress={() => to('/sign-in')}
-              />
-            </>
-          )}
           <Button
-            label="Look around first"
-            kind={HAS_SERVER ? 'quiet' : 'purple'}
+            label="Create your page"
+            kind="purple"
             full
-            hint="Opens a demo with made-up people and money"
-            onPress={() => {
-              setDemo(true);
-              router.replace('/dashboard' as never);
-            }}
+            onPress={() => to('/sign-up')}
+          />
+          <Button
+            label="Sign in"
+            kind="quiet"
+            full
+            onPress={() => to('/sign-in')}
           />
         </JoinActs>
       </JoinCard>

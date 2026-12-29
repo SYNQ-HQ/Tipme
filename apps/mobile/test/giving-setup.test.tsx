@@ -2,7 +2,7 @@ import '~/native/boot';
 import { printAsync } from 'expo-print';
 import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
-import { giving } from '~/demo/parts/giving';
+import { giving } from './made-up/parts/giving';
 import { answer, churchAs, forgetAnswers, MINE, ORG } from './giving-help';
 import { open, wordsOn } from './open';
 

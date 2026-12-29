@@ -8,10 +8,8 @@ import { apiFetch } from '@/lib/session-client';
 import { json, refused, stubServer } from './growing-server';
 import { open, wordsOn } from './open';
 
-// The demo's pretend phone gives way to the real one, with Apple's half of it acted out here.
-jest.mock('~/demo/phone', () => ({
-  demoPhone: jest.requireActual('~/alerts/phone').phone,
-}));
+// The made-up phone (setup.ts) gives way to the real one, with Apple's half of it acted out here.
+jest.mock('~/alerts/phone', () => jest.requireActual('~/alerts/phone'));
 jest.mock('expo-notifications', () => ({
   getPermissionsAsync: jest.fn(),
   requestPermissionsAsync: jest.fn(),
@@ -97,7 +95,7 @@ test('nobody is asked before their first tip', async () => {
     await apiFetch<object>('/v1/me/dashboard'),
     await apiFetch<unknown[]>('/v1/me/activity'),
   ];
-  if (!money.ok || !activity.ok) throw new Error('the demo has no Home');
+  if (!money.ok || !activity.ok) throw new Error('there is no Home');
   const none = Object.fromEntries(
     Object.entries(money.data).map(([key, value]) => [
       key,

@@ -1,12 +1,9 @@
 import '~/native/boot';
+import { act } from '@testing-library/react-native';
 import type { MyTipRow, TipTotals } from '@tipme/contracts';
 import { apiFetch } from '@/lib/session-client';
+import { tipArrives } from './made-up/arriving';
 import { open } from './open';
-
-jest.mock('~/demo/arriving', () => ({
-  ...jest.requireActual<object>('~/demo/arriving'),
-  ARRIVES_AFTER_MS: 1_000,
-}));
 
 const read = async <T,>(path: string): Promise<T> => {
   const result = await apiFetch<T>(path);
@@ -29,6 +26,8 @@ test('a tip that comes in while Home is open is on Home and in every total', asy
   await screen.findAllByText(/Femi/);
   const before = await figures();
   expect(before.first).toBe('Femi');
+  // Nothing here asks for it: Home hears of it on the live stream, as from the real server.
+  await act(async () => tipArrives());
   await screen.findAllByText(/For the bridal look/, {}, { timeout: 5_000 });
   await screen.findAllByText(/₦77,250/, {}, { timeout: 5_000 });
   const after = await figures();

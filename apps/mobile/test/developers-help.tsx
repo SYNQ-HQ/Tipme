@@ -1,9 +1,9 @@
 import { fireEvent } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
-import type { DemoPart } from '~/demo/answer';
-import { developers } from '~/demo/parts/developers';
+import type { MadeUpPart } from './made-up/answer';
+import { developers } from './made-up/parts/developers';
 
-type Route = NonNullable<DemoPart['routes']>[number];
+type Route = NonNullable<MadeUpPart['routes']>[number];
 const DEV = '/v1/me/developer';
 export const APP = 'app_demo000000000000Bookings';
 export const HOOK = 'we_demo00000000000000000001';
@@ -26,7 +26,7 @@ export const forgetAnswers = () => {
   added = 0;
   developers.reset?.();
 };
-/** Counts how often something is asked of the demo, which still answers. */
+/** Counts how often something is asked, and is still answered. */
 export function watch(method: string, path: string): jest.Mock {
   const route = developers.routes!.find(
     ([verb, pattern]) => verb === method && pattern.test(`${DEV}${path}`),

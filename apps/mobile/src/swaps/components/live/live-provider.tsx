@@ -3,9 +3,6 @@
 // EventSource, and "the app is in front" in place of a visible tab. test/swaps.test.mjs keeps the two
 // files' exports the same.
 import { AppState } from 'react-native';
-import { ARRIVES_AFTER_MS, tipArrives } from '~/demo/arriving';
-import { demoOn } from '~/demo/mode';
-import { HAS_SERVER } from '~/native/config';
 import { apiStream } from '~/native/net';
 import { createFetchEventSource } from '@/lib/fetch-event-source';
 import {
@@ -51,9 +48,6 @@ interface LiveContextValue {
 }
 
 const LiveContext = createContext<LiveContextValue | null>(null);
-
-/** The demo and a build with no server have no stream: panels read once, and again when pulled down. */
-const streams = () => HAS_SERVER && !demoOn();
 
 const PATHS = { me: '/v1/me/events', ops: '/v1/ops/events' } as const;
 const PROBE_TIMEOUT_MS = 5000;
@@ -155,26 +149,8 @@ export function LiveProvider({
     };
   }, []);
 
-  // In the demo one tip comes in by itself, told of as a real one is: a signal, then a read.
-  useEffect(() => {
-    if (!enabled || !demoOn()) return;
-    const timer = setTimeout(() => {
-      if (!tipArrives()) return;
-      for (const type of [
-        'tips.changed',
-        'payments.changed',
-        // The balance it went into is what can be withdrawn.
-        'withdrawals.changed',
-        'notifications.changed',
-      ] as const)
-        scheduler.signal(type);
-    }, ARRIVES_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [enabled, scheduler]);
-
   useEffect(() => {
     if (!enabled) return;
-    if (!streams()) return;
     const url = apiUrl(PATHS[stream]);
     const client = createLiveClient({
       url,
@@ -231,7 +207,7 @@ export function LiveProvider({
         inFlight,
         phase: firstReadPhase({
           enabled,
-          supported: streams(),
+          supported: true,
           status,
         }),
       }}

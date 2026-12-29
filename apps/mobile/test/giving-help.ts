@@ -1,10 +1,10 @@
-import type { DemoPart } from '~/demo/answer';
-import { giving } from '~/demo/parts/giving';
+import type { MadeUpPart } from './made-up/answer';
+import { giving } from './made-up/parts/giving';
 
-type Route = NonNullable<DemoPart['routes']>[number];
+type Route = NonNullable<MadeUpPart['routes']>[number];
 let added = 0;
 
-/** The path of an answer about the demo's church, as its own part has it. */
+/** The path of an answer about the made-up church, as its own part has it. */
 export const ORG = 'a1c0de00-0000-4000-8000-000000000001';
 export const MINE = `/v1/me/giving/organisations/${ORG}`;
 export const MONEY = `/v1/giving/organisations/${ORG}/settlement`;
@@ -29,7 +29,7 @@ export const forgetAnswers = () => {
   added = 0;
 };
 
-/** The demo's church as someone else on its team sees it, or in another state. */
+/** The church as someone else on its team sees it, or in another state. */
 export async function churchAs(change: Record<string, unknown>) {
   const route = giving.routes!.find(
     ([method, path]) => method === 'GET' && path.test(MINE),

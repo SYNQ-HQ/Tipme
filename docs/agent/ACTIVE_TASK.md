@@ -1,3 +1,7 @@
+# Current task: the phone app without its demo (29 December 2026)
+
+- The owner asked for the demo ("Look around first") to go. Done on `feat/app-links`, committed on this Mac only: not pushed, merged or released. ADR-0018, item 8. Still to decide with the owner: a test account the stores' reviewers can open.
+
 # Current task: notifications on the phone (28 December 2026)
 
 - The owner asked for four the same day (ADR-0020). Branch `feat/phone-notifications` on top of `feat/store-pro`; one draft PR into that branch. Not merged, released or switched on. Migration 0191; switch `phone_alerts`, off.

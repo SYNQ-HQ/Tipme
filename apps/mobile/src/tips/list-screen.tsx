@@ -1,6 +1,5 @@
-import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState, useSyncExternalStore, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import {
   FlatList,
   Platform,
@@ -11,7 +10,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useOnline } from '@/components/use-online';
-import { demoOn, setDemo, subscribeDemo } from '~/demo/mode';
 import { Notice } from '~/ui/parts';
 import { Edges, sides } from '~/ui/screen';
 import { BRAND, GAP, useTheme } from '~/ui/theme';
@@ -87,25 +85,9 @@ export function ListScreen<T>({
 }
 
 function Notices() {
-  const demo = useSyncExternalStore(subscribeDemo, demoOn);
   const online = useOnline();
-  const router = useRouter();
   return (
     <>
-      {demo && (
-        <Notice
-          quiet
-          icon="info"
-          body="Demo. These people and amounts are made up."
-          action={{
-            label: 'Leave',
-            onPress: () => {
-              setDemo(false);
-              router.replace('/start' as never);
-            },
-          }}
-        />
-      )}
       {!online && (
         <Notice
           quiet

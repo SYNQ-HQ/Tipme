@@ -10,12 +10,11 @@ import {
   type WebhookDeliveryView,
   type WebhookEndpointView,
 } from '@tipme/contracts';
-import { say } from '~/ui/toast';
-import type { DemoAnswer, DemoPart } from '../answer';
+import type { MadeUpAnswer, MadeUpPart } from '../answer';
 import recorded from '../data/me.json';
 import { onRecord } from './tips';
 
-// Developers, acted out in memory until the demo is left. Nothing here could be taken for a working key
+// Developers, acted out in memory until the next test. Nothing here could be taken for a working key
 // or secret: each says what it is.
 
 const MINUTE = 60_000;
@@ -305,7 +304,7 @@ const readyMinor = () =>
 
 /* ---------- answers ---------- */
 
-const refuse = (status: number, code: string, more = {}): DemoAnswer => ({
+const refuse = (status: number, code: string, more = {}): MadeUpAnswer => ({
   status,
   error: { code, ...more },
 });
@@ -315,7 +314,6 @@ const wrong = (...fields: string[]) =>
 const isHttps = (address: unknown) =>
   typeof address === 'string' && /^https:\/\/[^\s/]+\.[^\s/]+/.test(address);
 const codeSent = () => {
-  say('In the demo, any 6 digits work as the code.');
   return { data: { sent: true } };
 };
 const newKey = (more: Partial<Key>) => {
@@ -387,7 +385,7 @@ const at = (path: string) => new RegExp(`^${BASE}${path}$`);
 const HOOK = '\\/webhook-endpoints\\/(\\w+)';
 const APP = '\\/apps\\/(app_\\w+)';
 
-export const developers: DemoPart = {
+export const developers: MadeUpPart = {
   reset: () => {
     state = null;
   },
@@ -641,14 +639,7 @@ export const developers: DemoPart = {
         },
       }),
     ],
-    [
-      'PUT',
-      at('\\/apps\\/logo'),
-      () => {
-        say('In the demo, your logo isn’t kept.');
-        return { data: { id: 'demo-logo' } };
-      },
-    ],
+    ['PUT', at('\\/apps\\/logo'), () => ({ data: { id: 'demo-logo' } })],
     [
       'POST',
       at('\\/apps'),

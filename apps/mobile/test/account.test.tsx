@@ -8,7 +8,6 @@ import {
   PreviewPassword,
   tryPreviewPassword,
 } from '~/account/preview-password';
-import { setDemo } from '~/demo/mode';
 import { open, wordsOn } from './open';
 
 // The phone's web view (the robot check) has no native half here.
@@ -19,8 +18,6 @@ jest.mock('~/native/config', () => {
   return {
     API_ORIGIN: 'https://api.test',
     WEB_ORIGIN: 'https://web.test',
-    DEMO_ORIGIN: 'https://demo.tipme.invalid',
-    HAS_SERVER: true,
   };
 });
 
@@ -28,15 +25,14 @@ const PHONE = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
 };
-const demo = globalThis.fetch;
+const plain = globalThis.fetch;
 afterEach(() => {
-  globalThis.fetch = demo;
+  globalThis.fetch = plain;
 });
 type Said = { status?: number; body?: unknown };
 /** TipMe's server, as far as a test needs it: the last matching end of an address answers. */
 function server(says: Record<string, Said | (() => Said)>) {
   const asked: { to: string; init: RequestInit | undefined }[] = [];
-  setDemo(false);
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
     const to = `${init?.method ?? 'GET'} ${input.replace(/^https:\/\/\w+\.test/, '')}`;
     asked.push({ to, init });
@@ -65,10 +61,10 @@ const bodies = (asked: ReturnType<typeof server>, to: string) =>
     .filter((one) => one.to === to)
     .map((one) => JSON.parse(one.init?.body as string) as unknown);
 
-test('the first screen offers a page, signing in and a look around, and keeps where someone was going', async () => {
+test('the first screen offers a page and signing in, and keeps where someone was going', async () => {
   server({ 'GET /v1/me/profile': SIGNED_OUT });
   await renderRouter('./src/app', { initialUrl: '/start?next=/dashboard/qr' });
-  for (const name of ['Create your page', 'Sign in', 'Look around first'])
+  for (const name of ['Create your page', 'Sign in'])
     expect(await screen.findByRole('button', { name })).toBeTruthy();
   await press('Sign in');
   await waitFor(() => expect(screen).toHavePathname('/sign-in'));
@@ -131,7 +127,7 @@ test('someone who can’t get into their email can ask for a code at their recov
   expect(wordsOn(screen)).toContain('I have a code from support');
 });
 
-test('the welcome opens in the demo', async () => {
+test('the welcome opens with the name already there', async () => {
   await open('/dashboard/welcome');
   await screen.findByText('Who are people tipping?');
   expect(screen.getByLabelText('Name')).toHaveProp('value', 'Adaeze Okon');

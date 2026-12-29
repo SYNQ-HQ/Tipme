@@ -2,15 +2,12 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { MyPro, StorePurchaseResult } from '@tipme/contracts';
 import { STORE_CALLED } from '@/lib/pro-store';
 import { apiFetch } from '@/lib/session-client';
-import { demoOn } from '~/demo/mode';
-import { demoShop } from '~/demo/shop';
 import type { Plan } from '~/settings/plan-notices';
 import {
   codeOf,
   PHONE_STORE,
-  shop as phoneShop,
+  shop,
   type Bought,
-  type Shop,
   type StorePrice,
 } from './shop';
 
@@ -24,8 +21,6 @@ import {
 export const STORE = STORE_CALLED[PHONE_STORE];
 export const THE_STORE = STORE[0]!.toUpperCase() + STORE.slice(1);
 export const MANAGE = `Manage in ${STORE}`;
-
-export const shop = (): Shop => (demoOn() ? demoShop : phoneShop);
 
 interface Buying {
   busy: 'buying' | 'restoring' | 'checking' | null;
@@ -98,9 +93,7 @@ async function askServer(what: Bought): Promise<Outcome> {
   if (outcome === 'done') recorded.add(what.id);
   if (outcome === 'done' || outcome === 'ended')
     // Not told now, the store offers it again and our server gives the same answer.
-    await shop()
-      .finish(what)
-      .catch(() => undefined);
+    await shop.finish(what).catch(() => undefined);
   return outcome;
 }
 
@@ -154,7 +147,7 @@ export async function getPro(account: string): Promise<void> {
   if (now.busy) return;
   set({ busy: 'buying', said: null });
   try {
-    const found = await shop().buy(account);
+    const found = await shop.buy(account);
     // The store may have told us first, by the listener below.
     if (now.busy !== 'buying') return;
     if (found.length > 0) await settle(found, true);
@@ -169,7 +162,7 @@ export async function restore(already = false): Promise<void> {
   if (now.busy && !already) return;
   set({ busy: 'restoring', said: null });
   try {
-    await settle(await shop().held(true), true);
+    await settle(await shop.held(true), true);
   } catch (error) {
     refused(codeOf(error) === 'already-owned' ? 'unknown' : codeOf(error));
   }
@@ -182,9 +175,7 @@ export async function restore(already = false): Promise<void> {
 export async function sweep(free: boolean): Promise<void> {
   if (now.busy) return;
   // A store that couldn't answer has said nothing, so nothing changes.
-  const found = await shop()
-    .held(false)
-    .catch(() => null);
+  const found = await shop.held(false).catch(() => null);
   if (!found || now.busy) return;
   const fresh = found.filter(
     ({ id }) =>
@@ -202,7 +193,7 @@ export const startAgain = () => set(IDLE);
 
 /** Hears the store for as long as this person is signed in, and forgets what was said after. */
 export function listen(): () => void {
-  const stop = shop().listen({
+  const stop = shop.listen({
     bought: (what) => void settle([what], now.busy === 'buying'),
     refused: (code) => {
       if (now.busy === 'buying') refused(code);
@@ -251,9 +242,7 @@ export function useStorePrice(on: boolean): {
 } {
   const [price, setPrice] = useState<StorePrice | null>();
   const read = useCallback(async () => {
-    const found = await shop()
-      .price()
-      .catch(() => null);
+    const found = await shop.price().catch(() => null);
     setPrice((last) => found ?? last ?? null);
   }, []);
   useEffect(() => {

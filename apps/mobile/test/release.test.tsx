@@ -4,11 +4,11 @@ import { Text } from 'react-native';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import { Release } from '~/shell/release';
 
-const answerDemo = globalThis.fetch;
+const answerMadeUp = globalThis.fetch;
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => {
   jest.useRealTimers();
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
 });
 const Mode = () => <Text>{`payments ${usePaymentMode()}`}</Text>;
 const live = () =>

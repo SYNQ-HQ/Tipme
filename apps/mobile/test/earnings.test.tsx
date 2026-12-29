@@ -3,12 +3,12 @@ import { fireEvent, waitFor } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { apiFetch } from '@/lib/session-client';
-import { setDemo } from '~/demo/mode';
+import { startOver } from './made-up';
 import { open, wordsOn } from './open';
 
-const answerDemo = globalThis.fetch;
+const answerMadeUp = globalThis.fetch;
 afterEach(() => {
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   writeAmountsHidden(false);
 });
 const press = async (name: string | RegExp) =>
@@ -50,7 +50,7 @@ test('hidden amounts leave neither a figure nor the height of a bar', async () =
 });
 
 test('a Free account sees its totals and an example, never Pro’s chart', async () => {
-  setDemo(true);
+  startOver();
   await apiFetch('/v1/me/profile', { method: 'PATCH', body: { plan: 'free' } });
   await renderRouter('./src/app', { initialUrl: '/dashboard/earnings' });
   await screen.findByText('See how your tips grow');
@@ -67,13 +67,13 @@ test('a chart that can’t be read leaves the total, and offers another try', as
   globalThis.fetch = (async (input: string, init?: RequestInit) =>
     /\/earnings\/trend/.test(input)
       ? new Response('{"error":{"code":"INTERNAL_ERROR"}}', { status: 500 })
-      : answerDemo(input, init)) as typeof fetch;
+      : answerMadeUp(input, init)) as typeof fetch;
   await open('/dashboard/earnings');
   await screen.findByText('We couldn’t load the chart.');
   await waitFor(() =>
     expect(screen.getByTestId('earnings-total')).toHaveTextContent('₦72,400'),
   );
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   await press('Try again');
   await waitFor(() =>
     expect(screen.queryByText('We couldn’t load the chart.')).toBeNull(),

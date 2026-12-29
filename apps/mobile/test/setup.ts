@@ -21,13 +21,41 @@ jest.mock('react-native-keyboard-controller', () =>
 
 jest.mock('react-native-webview', () => ({ WebView: () => null }));
 
-// No notifications in a test: the demo's pretend phone answers, unless the test says so (phone-alerts.test.tsx).
+// The app is built for this address, where made-up people answer for TipMe (made-up/): under the app's own
+// fetch, and on its live stream.
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: { expoConfig: { extra: { api: 'https://api.test' } } },
+}));
+globalThis.fetch = ((...asked: Parameters<typeof fetch>) =>
+  (jest.requireActual('./made-up') as typeof import('./made-up')).madeUpServer(
+    ...asked,
+  )) as typeof fetch;
+jest.mock('expo/fetch', () => ({
+  fetch: (
+    jest.requireActual('./made-up/stream') as typeof import('./made-up/stream')
+  ).madeUpStream,
+}));
+
+// Nor is a phone or a store asked for anything, unless the test says so (phone-alerts.test.tsx, store.test.tsx).
+jest.mock('~/alerts/phone', () => ({
+  ...jest.requireActual<object>('~/alerts/phone'),
+  phone: (
+    jest.requireActual('./made-up/phone') as typeof import('./made-up/phone')
+  ).madeUpPhone,
+}));
+jest.mock('~/pro/shop', () => ({
+  ...jest.requireActual<object>('~/pro/shop'),
+  shop: (
+    jest.requireActual('./made-up/shop') as typeof import('./made-up/shop')
+  ).madeUpShop,
+}));
+
 jest.mock('expo-notifications', () => ({
   setNotificationHandler: () => undefined,
   useLastNotificationResponse: () => null,
 }));
 
-// No store in a test: nothing is for sale unless the test says so (store.test.tsx).
 jest.mock('expo-iap', () => ({
   initConnection: async () => false,
   fetchProducts: async () => [],

@@ -1,15 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import type { MyPhoneAlerts, PhoneAlertChoices } from '@tipme/contracts';
 import { apiFetch } from '@/lib/session-client';
-import { demoOn } from '~/demo/mode';
-import { demoPhone } from '~/demo/phone';
-import { phone as thisPhone, PLATFORM, type May, type Phone } from './phone';
+import { phone, PLATFORM, type May } from './phone';
 
 /**
  * Notifications on this phone (ADR-0020). Our server keeps the choices, with this visit: signing out ends
  * them. The phone keeps its own permission, which can change while the app is away.
  */
-const phone = (): Phone => (demoOn() ? demoPhone : thisPhone);
 
 type Choice = keyof PhoneAlertChoices;
 interface Here {
@@ -56,7 +53,7 @@ async function tellServer(
 /** On, and the phone lets it: our server has this phone's address of today. */
 async function keepAddress(address?: string): Promise<void> {
   if (!now.mine?.available || !now.mine.phone || now.may !== 'yes') return;
-  const token = address ?? (await phone().address());
+  const token = address ?? (await phone.address());
   if (token !== told) await tellServer(token);
 }
 
@@ -66,7 +63,7 @@ export async function look(): Promise<void> {
   try {
     const [read, may] = await Promise.all([
       apiFetch<MyPhoneAlerts>('/v1/me/phone-alerts'),
-      phone().may(),
+      phone.may(),
     ]);
     if (at !== visit || now.busy) return;
     set({ may, ...(read.ok ? { mine: read.data } : {}) });
@@ -93,16 +90,16 @@ async function change(
 export async function turnOn(): Promise<'on' | 'refused' | 'failed'> {
   const at = visit;
   const done = await change('all', async () => {
-    const may = await phone().ask();
+    const may = await phone.ask();
     if (at !== visit) return false;
     set({ may });
-    return may !== 'yes' || (await tellServer(await phone().address()));
+    return may !== 'yes' || (await tellServer(await phone.address()));
   });
   return !done ? 'failed' : now.may === 'yes' ? 'on' : 'refused';
 }
 export const choose = (what: Choice, on: boolean): Promise<boolean> =>
   change(what, async () =>
-    tellServer(told ?? (await phone().address()), { [what]: on }),
+    tellServer(told ?? (await phone.address()), { [what]: on }),
   );
 export const turnOff = (): Promise<boolean> =>
   change('all', async () => {
@@ -116,7 +113,7 @@ export const turnOff = (): Promise<boolean> =>
 
 /** Hears the phone for as long as this person is signed in, and forgets their choices after. */
 export function listen(): () => void {
-  const stop = phone().moved(
+  const stop = phone.moved(
     (address) => void keepAddress(address).catch(() => undefined),
   );
   return () => {

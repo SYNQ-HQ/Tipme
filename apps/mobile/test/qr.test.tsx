@@ -26,7 +26,7 @@ jest.mock('expo-file-system', () => {
 
 const sent: { url: string; body: unknown }[] = [];
 const plain = globalThis.fetch;
-/** What the server answers instead of the demo, by path. */
+/** What the server answers instead, by path. */
 let answers: Record<string, () => Promise<Response> | Response> = {};
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {

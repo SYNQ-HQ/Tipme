@@ -5,15 +5,15 @@ import { TextInput } from 'react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { apiFetch } from '@/lib/session-client';
-import { setDemo } from '~/demo/mode';
+import { startOver } from './made-up';
 import type { InputHandle } from '~/ui/field';
 import { open, wordsOn } from './open';
 
 const PIN = '4829';
 const AMOUNT = 'Amount to withdraw, in naira';
-const answerDemo = globalThis.fetch;
+const answerMadeUp = globalThis.fetch;
 afterEach(() => {
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   writeAmountsHidden(false);
 });
 
@@ -28,7 +28,7 @@ function watchWithdrawals(answer?: () => Promise<Response>) {
       });
       if (answer) return answer();
     }
-    return answerDemo(input, init);
+    return answerMadeUp(input, init);
   }) as typeof fetch;
   return asked;
 }
@@ -39,7 +39,7 @@ const type = async (label: string, text: string) =>
 
 /** Withdraw with a PIN already set. */
 async function openWithPin(path = '/dashboard/withdraw') {
-  setDemo(true);
+  startOver();
   const set = await apiFetch('/v1/me/withdrawal-pin', {
     method: 'PUT',
     body: { emailCode: '123456', pin: PIN },
@@ -220,7 +220,7 @@ test('“Try again” on a withdrawal that failed goes back to the amount, ready
           JSON.stringify({ data: { items: [failed], nextCursor: null } }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         )
-      : answerDemo(input, init)) as typeof fetch;
+      : answerMadeUp(input, init)) as typeof fetch;
   await openWithPin();
   const amount = await screen.findByLabelText(AMOUNT);
   await fireEvent.press(await screen.findByRole('button', { name: 'See why' }));

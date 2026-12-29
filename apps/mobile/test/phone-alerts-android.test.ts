@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { PHONE_ALERT_KINDS } from '@tipme/contracts';
 import { phone } from '~/alerts/phone';
 
+jest.mock('~/alerts/phone', () => jest.requireActual('~/alerts/phone'));
 jest.mock('react-native', () => ({
   Platform: { OS: 'android', select: (of: { android: unknown }) => of.android },
 }));

@@ -3,16 +3,16 @@ import { fireEvent, waitFor } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { apiFetch } from '@/lib/session-client';
-import { setDemo } from '~/demo/mode';
-import { BUSINESS } from '~/demo/parts/business';
+import { startOver } from './made-up';
+import { BUSINESS } from './made-up/parts/business';
 import { open, wordsOn } from './open';
 
 const AT = `/dashboard/business?business=${BUSINESS.id}&part=money`;
 const AMOUNT = 'Amount to withdraw, in naira';
 const PIN = '4829';
-const answerDemo = globalThis.fetch;
+const answerMadeUp = globalThis.fetch;
 afterEach(() => {
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
   writeAmountsHidden(false);
 });
 
@@ -27,14 +27,14 @@ function watch(answer?: () => Promise<Response>) {
       });
       if (answer) return answer();
     }
-    return answerDemo(input, init);
+    return answerMadeUp(input, init);
   }) as typeof fetch;
   return asked;
 }
 const press = async (name: string | RegExp) =>
   fireEvent.press(screen.getByRole('button', { name }));
 async function openWithPin() {
-  setDemo(true);
+  startOver();
   const set = await apiFetch('/v1/me/withdrawal-pin', {
     method: 'PUT',
     body: { emailCode: '123456', pin: PIN },

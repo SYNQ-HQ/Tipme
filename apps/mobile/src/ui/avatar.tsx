@@ -24,7 +24,7 @@ export function Avatar({
   const t = useTheme();
   const [failed, setFailed] = useState<string | null>(null);
   const white = onGround && t.look !== 'light';
-  // Demo portraits are the website's own files; the app has no copy, so the letter stands in.
+  // Some portraits are the website's own files; the app has no copy, so the letter stands in.
   const picture = who.avatarPath
     ? avatarSource(who.avatarPath, who.name, API_ORIGIN)
     : null;

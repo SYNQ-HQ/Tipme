@@ -1,11 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import {
-  useCallback,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-  type Ref,
-} from 'react';
+import { useCallback, useState, type ReactNode, type Ref } from 'react';
 import {
   Platform,
   RefreshControl,
@@ -20,8 +14,6 @@ import {
   type EdgeInsets,
 } from 'react-native-safe-area-context';
 import { useOnline } from '@/components/use-online';
-import { demoOn, setDemo, subscribeDemo } from '~/demo/mode';
-import { useRouter } from 'expo-router';
 import { Notice } from './parts';
 import { GAP, useTheme } from './theme';
 import { Toasts } from './toast';
@@ -40,7 +32,7 @@ export const sides = ({ left, right }: EdgeInsets) => ({
 
 /**
  * One screen: the coloured ground, everything on it in one scroll, and what is true of the whole app said
- * first (offline, or the demo). Pull it down to read it all again.
+ * first (offline). Pull it down to read it all again.
  */
 export function Screen({
   title,
@@ -137,7 +129,6 @@ export function Screen({
             {lead}
           </Txt>
         ) : null}
-        <DemoNotice />
         {!online && (
           <Notice
             quiet
@@ -197,27 +188,6 @@ export function Edges({ bar, clock }: { bar: boolean; clock: boolean }) {
         />
       )}
     </>
-  );
-}
-
-/** Said on every screen of the demo, so nobody takes made-up money for their own. */
-function DemoNotice() {
-  const on = useSyncExternalStore(subscribeDemo, demoOn);
-  const router = useRouter();
-  if (!on) return null;
-  return (
-    <Notice
-      quiet
-      icon="info"
-      body="Demo. These people and amounts are made up."
-      action={{
-        label: 'Leave',
-        onPress: () => {
-          setDemo(false);
-          router.replace('/start' as never);
-        },
-      }}
-    />
   );
 }
 

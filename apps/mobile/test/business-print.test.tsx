@@ -4,7 +4,7 @@ import { screen } from 'expo-router/testing-library';
 import * as Print from 'expo-print';
 import { SIGN_INKS } from '@/lib/redesign-sign';
 import { placeSign, signSvg, staffBadge } from '~/business/sign';
-import { BUSINESS } from '~/demo/parts/business';
+import { BUSINESS } from './made-up/parts/business';
 import { open } from './open';
 
 jest.mock('expo-print', () => ({ printAsync: jest.fn(async () => undefined) }));

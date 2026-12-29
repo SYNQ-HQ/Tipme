@@ -11,13 +11,13 @@ import {
   type SupportTopic,
   type WhatsNewEntry,
 } from '@tipme/contracts';
-import type { DemoAnswer, DemoPart } from '../answer';
+import type { MadeUpAnswer, MadeUpPart } from '../answer';
 import { PHONE_STORE } from '~/pro/shop';
 import recorded from '../data/me.json';
-import { setDemoPlan } from './me';
+import { setMadeUpPlan } from './me';
 import { onRecord } from './tips';
 
-const refuse = (status: number, code: string): DemoAnswer => ({
+const refuse = (status: number, code: string): MadeUpAnswer => ({
   status,
   error: { code },
 });
@@ -188,7 +188,7 @@ const NOT_FOUND = refuse(404, 'NOT_FOUND');
 
 /* ---------- Pro ---------- */
 
-/** Bought on this phone. Ended and bought again as they like: demo/shop.ts is the store. */
+/** Bought on this phone. Ended and bought again as they like: ../shop.ts is the store. */
 const STORE_SALES: MyPro['storeSales'] = {
   account: 'demo',
   products: PRO_STORE_PRODUCTS,
@@ -219,10 +219,10 @@ const ON_FREE: MyPro = {
 };
 const proIs = (on: boolean) => {
   now.pro = on;
-  setDemoPlan(on ? 'pro' : 'free');
+  setMadeUpPlan(on ? 'pro' : 'free');
 };
 /** The pretend store's "cancel", at once so there is something to buy. */
-export function endDemoPro(): void {
+export function endMadeUpPro(): void {
   proIs(false);
   window.dispatchEvent(
     Object.assign(new Event('pageshow'), { persisted: true }),
@@ -297,11 +297,11 @@ const fresh = () => ({
 let now = fresh();
 
 /** Campaigns, codes, Pro, Referrals, Help and What's new: what can be tried is acted out here. */
-export const growth: DemoPart = {
+export const growth: MadeUpPart = {
   reads: {
     '/v1/referrals/me': { data: REFERRALS },
     '/v1/me/whats-new': { data: { entries: NEWS, unseen: 0 } },
-    // The designs' pictures are drawn by the server, and the demo has none.
+    // The designs' pictures are drawn by the server, and there is none here.
     '/v1/me/qr-art': { data: { items: [] } },
   },
   routes: [

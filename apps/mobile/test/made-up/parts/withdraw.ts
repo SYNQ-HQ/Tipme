@@ -4,8 +4,7 @@ import {
   WITHDRAWAL_PIN_TRIES,
   type WithdrawalRow,
 } from '@tipme/contracts';
-import { say } from '~/ui/toast';
-import type { DemoAnswer, DemoPart } from '../answer';
+import type { MadeUpAnswer, MadeUpPart } from '../answer';
 import { arrivedNetMinor, arrivedRow } from '../arriving';
 import recorded from '../data/me.json';
 import { onRecord } from './tips';
@@ -70,12 +69,12 @@ const list = () =>
       parts: null,
     };
   });
-const refuse = (status: number, code: string, more = {}): DemoAnswer => ({
+const refuse = (status: number, code: string, more = {}): MadeUpAnswer => ({
   status,
   error: { code, ...more },
 });
 
-function send(body: Record<string, unknown>): DemoAnswer {
+function send(body: Record<string, unknown>): MadeUpAnswer {
   if (now.pin === null) return refuse(409, 'WITHDRAWAL_PIN_NOT_SET');
   if (locked()) return refuse(409, 'WITHDRAWAL_PIN_LOCKED');
   if (waits())
@@ -109,14 +108,13 @@ function send(body: Record<string, unknown>): DemoAnswer {
   };
 }
 
-/** The demo sends no email, so it says what to type instead. */
-const code = (): DemoAnswer => {
-  say('In the demo, any 6 digits work as the code.');
+/** No email is sent: any 6 digits work as the code. */
+const code = (): MadeUpAnswer => {
   return { data: { sent: true } };
 };
 
 /** Withdraw: the balance, the PIN, sending, what was sent, and the bank account it goes to. */
-export const withdraw: DemoPart = {
+export const withdraw: MadeUpPart = {
   routes: [
     [
       'GET',

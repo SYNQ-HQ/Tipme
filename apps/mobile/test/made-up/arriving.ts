@@ -1,18 +1,23 @@
 import type { MyTipDetail } from '@tipme/contracts';
 import recorded from './data/tips.json';
+import { signal } from './stream';
 
-/** The demo's own live tip: it comes in a little while after Home opens, so the moment can be seen. */
-export const ARRIVES_AFTER_MS = 9_000;
+/** One more tip than was recorded, for a test that wants one to come in while the app is open. */
 const TIP_ID = '01a2afd1-0000-7000-8000-000000000001';
 const MODEL = Object.values(recorded.details)[0] as unknown as MyTipDetail;
 let at: string | null = null;
 
 export const hasArrived = (): boolean => at !== null;
-/** True when it came now; false when it had already come in this visit to the demo. */
-export function tipArrives(now = new Date()): boolean {
-  if (at) return false;
+/** It comes in, and every open app is told as the server tells it: by signals, which it answers with a read. */
+export function tipArrives(now = new Date()): void {
   at = now.toISOString();
-  return true;
+  signal(
+    'tips.changed',
+    'payments.changed',
+    // The balance it went into is what can be withdrawn.
+    'withdrawals.changed',
+    'notifications.changed',
+  );
 }
 export function forgetArrival(): void {
   at = null;

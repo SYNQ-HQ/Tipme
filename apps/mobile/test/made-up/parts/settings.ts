@@ -8,7 +8,7 @@ import {
   type SessionView,
   type TipAmounts,
 } from '@tipme/contracts';
-import type { DemoAnswer, DemoPart } from '../answer';
+import type { MadeUpAnswer, MadeUpPart } from '../answer';
 import recorded from '../data/me.json';
 import { onRecord } from './tips';
 
@@ -63,19 +63,19 @@ const fresh = () => ({
 });
 let now = fresh();
 
-const refuse = (status: number, code: string): DemoAnswer => ({
+const refuse = (status: number, code: string): MadeUpAnswer => ({
   status,
   error: { code },
 });
-const DONE: DemoAnswer = { data: null };
-const change = (next: Partial<MyProfile>): DemoAnswer => {
+const DONE: MadeUpAnswer = { data: null };
+const change = (next: Partial<MyProfile>): MadeUpAnswer => {
   now.profile = { ...now.profile, ...next };
   return { data: now.profile };
 };
 /** "adaeze@example.com" as the server shows a second address: "a••••@example.com". */
 const masked = (email: string) => email.replace(/^(.).*@/, '$1••••@');
 
-function chooseCover(body: Record<string, unknown>): DemoAnswer {
+function chooseCover(body: Record<string, unknown>): MadeUpAnswer {
   const { design, colour, animation, motion } = body as {
     design?: string | null;
     colour?: string | null;
@@ -103,7 +103,7 @@ function chooseCover(body: Record<string, unknown>): DemoAnswer {
   });
 }
 
-function rename(handle: string): DemoAnswer {
+function rename(handle: string): MadeUpAnswer {
   if (TAKEN.includes(handle)) return refuse(409, 'HANDLE_TAKEN');
   const { profile } = now;
   const { used, allowed } = profile.handleChanges ?? { used: 0, allowed: 3 };
@@ -114,8 +114,8 @@ function rename(handle: string): DemoAnswer {
   });
 }
 
-/** Settings: what is saved here is remembered until the demo is left. Every code is right in the demo. */
-export const settings: DemoPart = {
+/** Settings: what is saved here is remembered until the next test. Every code is right. */
+export const settings: MadeUpPart = {
   routes: [
     ['GET', /^\/v1\/me\/profile$/, () => ({ data: now.profile })],
     ['PATCH', /^\/v1\/me\/profile$/, ({ body }) => change(body)],

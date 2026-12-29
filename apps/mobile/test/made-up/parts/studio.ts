@@ -10,11 +10,11 @@ import {
   type StudioDocument,
   type StudioDraftCover,
 } from '@tipme/contracts';
-import { answerFrom, type DemoAnswer, type DemoPart } from '../answer';
+import { answerFrom, type MadeUpAnswer, type MadeUpPart } from '../answer';
 import { settings } from './settings';
 import { onRecord } from './tips';
 
-/** Dates sent back by the app are of today; the demo keeps them as recorded, and moves them on again. */
+/** Dates sent back by the app are of today; they are kept as recorded, and moves them on again. */
 const day = (date: string) => onRecord(`${date}T00:00:00.000Z`).slice(0, 10);
 const asRecorded = (doc: StudioDocument): StudioDocument => ({
   ...doc,
@@ -97,7 +97,7 @@ let now = START;
 
 /** Her page as Settings has it, which keeps it. */
 async function page(path: string, init?: RequestInit): Promise<MyProfile> {
-  const { response } = await answerFrom([settings], path, init);
+  const response = await answerFrom([settings], path, init);
   return ((await response.json()) as { data: MyProfile }).data;
 }
 async function studio(): Promise<MyStudio> {
@@ -140,17 +140,17 @@ async function studio(): Promise<MyStudio> {
     liveCoverChangedAt: null,
   };
 }
-const keep = async (change: Partial<Kept>): Promise<DemoAnswer> => {
+const keep = async (change: Partial<Kept>): Promise<MadeUpAnswer> => {
   now = { ...now, ...change };
   return { data: await studio() };
 };
-const STALE: DemoAnswer = {
+const STALE: MadeUpAnswer = {
   status: 409,
   error: { code: 'STUDIO_DRAFT_STALE' },
 };
 
-/** Adaeze designing her page. A photo can't be sent from the demo: there is nowhere to keep it. */
-export const studioPart: DemoPart = {
+/** Adaeze designing her page. A photo can't be sent: there is nowhere to keep it. */
+export const studioPart: MadeUpPart = {
   routes: [
     ['GET', /^\/v1\/me\/studio$/, async () => ({ data: await studio() })],
     [

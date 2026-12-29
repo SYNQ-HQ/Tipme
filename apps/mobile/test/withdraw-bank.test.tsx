@@ -3,13 +3,13 @@ import type { CollectBankView, CollectStatusView } from '@tipme/contracts';
 import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
-import { setDemo } from '~/demo/mode';
+import { startOver } from './made-up';
 import { BankForm, DirectBankForm } from '~/withdraw/bank-form';
 
-const answerDemo = globalThis.fetch;
-beforeEach(() => setDemo(true));
+const answerMadeUp = globalThis.fetch;
+beforeEach(startOver);
 afterEach(() => {
-  globalThis.fetch = answerDemo;
+  globalThis.fetch = answerMadeUp;
 });
 const press = async (name: string | RegExp) =>
   fireEvent.press(screen.getByRole('button', { name }));
@@ -42,7 +42,7 @@ test('a bank is saved under the name the bank has, with a code, and a wrong code
   globalThis.fetch = (async (input: string, init?: RequestInit) =>
     init?.method === 'PUT'
       ? new Response('{"error":{"code":"CODE_INVALID"}}', { status: 400 })
-      : answerDemo(input, init)) as typeof fetch;
+      : answerMadeUp(input, init)) as typeof fetch;
   await press('Save bank account');
   await screen.findByText('Not saved');
   expect(screen.getByLabelText('6-digit code')).toHaveProp('value', '');
@@ -51,7 +51,7 @@ test('a bank is saved under the name the bank has, with a code, and a wrong code
   const sent: unknown[] = [];
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
     if (init?.method === 'PUT') sent.push(JSON.parse(init.body as string));
-    return answerDemo(input, init);
+    return answerMadeUp(input, init);
   }) as typeof fetch;
   await fireEvent.changeText(screen.getByLabelText('6-digit code'), '222222');
   await press('Save bank account');
@@ -123,7 +123,7 @@ function collectServer(
         body: init.body ? JSON.parse(init.body as string) : null,
       });
     const answer = usual[name];
-    if (!answer) return answerDemo(input, init);
+    if (!answer) return answerMadeUp(input, init);
     const { status = 200, ...body } = await answer();
     if (init?.method === 'POST') await new Promise((go) => setTimeout(go, 50));
     return new Response(JSON.stringify(body), {

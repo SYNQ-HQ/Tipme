@@ -3,13 +3,12 @@ import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { open, wordsOn } from './open';
 
-test('Home says what is ready to withdraw, who tipped, and that this is a demo', async () => {
+test('Home says what is ready to withdraw, and who tipped', async () => {
   const screen = await open('/dashboard');
   await screen.findAllByText(/Femi/);
   const words = wordsOn(screen);
   expect(words).toContain('₦72,400');
   expect(words).toContain('Merry Christmas from all of us.');
-  expect(words).toContain('These people and amounts are made up.');
 });
 test('hiding amounts hides every one of them', async () => {
   const screen = await open('/dashboard');
@@ -42,6 +41,6 @@ test('only the tab with something to fix is marked', async () => {
     ...(node?.props?.badgeValue ? [node.props.badgeValue] : []),
     ...(node?.children ?? []).flatMap((child) => marks(child as Drawn)),
   ];
-  // The demo's person has no recovery email yet: that is in Settings, under More.
+  // Adaeze has no recovery email yet: that is in Settings, under More.
   expect(marks(screen.toJSON() as Drawn)).toEqual(['!']);
 });

@@ -50,11 +50,11 @@ The website's redesigned dashboard, drawn by the phone. The board: `.claude/skil
 - Long lists are `FlatList`s. Nothing sets state on every frame.
 - Motion: only what `~/ui` does, unless the board has more. Always less with reduced motion.
 
-## The demo
+## Made-up people
 
-"Look around" runs the whole app on made-up people with no server (`src/demo`). Every new read needs an answer in
-that area's `src/demo/parts/<area>.ts`; a change is acted out only if trying it is worth it, else the app says
-nothing was saved.
+For the tests only (`test/made-up`); a test fails if any reach the app. They answer as TipMe's server would, under
+the app's own fetch and on its live stream, so no test reaches a network. Every new read needs an answer in that
+area's `test/made-up/parts/<area>.ts`; a change no part acts out is refused, and listed in `notActedOut`.
 
 ## Working on it
 
@@ -65,4 +65,4 @@ pnpm typecheck && pnpm lint && pnpm test
 TIPME_API=http://127.0.0.1:4180 TIPME_WEB=http://127.0.0.1:3180 pnpm ios
 ```
 
-Unset `TIPME_API` and the app has the demo only. `ios/` and `android/` are generated; never edit them.
+Without `TIPME_API` no app is built: it would have nobody to talk to. `ios/` and `android/` are generated; never edit them.

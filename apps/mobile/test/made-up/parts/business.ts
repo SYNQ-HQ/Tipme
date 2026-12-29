@@ -17,16 +17,15 @@ import type {
 } from '@tipme/contracts';
 import { BUSINESS_LIMITS, lagosDateOf, shareStartsAt } from '@tipme/domain';
 import { currentWeek, stepWeek } from '@/lib/business/insights-api';
-import { say } from '~/ui/toast';
-import { answerFrom, type DemoAnswer, type DemoPart } from '../answer';
+import { answerFrom, type MadeUpAnswer, type MadeUpPart } from '../answer';
 import recorded from '../data/business.json';
 import quoted from '../data/me.json';
 import { weeksSince } from '../dates';
 import { onRecord } from './tips';
 import { withdraw } from './withdraw';
 
-// Mama Put Lekki, the business Adaeze also runs in the demo: two places, six people, a week of tips. What
-// is changed on Work (demo/parts/work.ts) shows here too, and the other way round. All of it is made up.
+// Mama Put Lekki, the business Adaeze also runs: two places, six people, a week of tips. What
+// is changed on Work (work.ts) shows here too, and the other way round. All of it is made up.
 
 export const DAY = 86_400_000;
 export const BUSINESS = recorded[
@@ -62,7 +61,7 @@ type Share = {
   by: 'business' | 'member';
   state: 'proposed' | 'scheduled' | 'in_force';
 };
-export type DemoNote = {
+export type MadeUpNote = {
   id: string;
   who: string;
   weeksAgo: number;
@@ -175,7 +174,7 @@ const fresh = () => ({
       ],
       [BLESSING, 1, 6, ['made_my_day'], 'She sang for my mother’s birthday.'],
     ] as const
-  ).map(([who, weeksAgo, weekday, tags, body], i): DemoNote => ({
+  ).map(([who, weeksAgo, weekday, tags, body], i): MadeUpNote => ({
     id: idOf(401 + i),
     who,
     weeksAgo,
@@ -195,7 +194,7 @@ const fresh = () => ({
   opens: 0,
 });
 
-/** What the demo's business is now; Work reads and changes the same one. */
+/** What the business is now; Work reads and changes the same one. */
 export let mama = fresh();
 export const change = (next: Partial<typeof mama>) => {
   mama = { ...mama, ...next };
@@ -209,11 +208,11 @@ export const changePerson = (id: string, next: Partial<Person>) =>
 let made = 0;
 export const newId = () => idOf(900 + (made += 1));
 
-export const NOT_FOUND: DemoAnswer = {
+export const NOT_FOUND: MadeUpAnswer = {
   status: 404,
   error: { code: 'NOT_FOUND' },
 };
-export const NOTHING: DemoAnswer = { data: null };
+export const NOTHING: MadeUpAnswer = { data: null };
 
 /** A real date, as the recorded answers would have it. */
 export const dateOnRecord = (date: string) =>
@@ -221,7 +220,7 @@ export const dateOnRecord = (date: string) =>
 
 /* ---------- the week ---------- */
 
-/** Weeks since `week`, up to `most`; the business joined 16 weeks before the demo. */
+/** Weeks since `week`, up to `most`; the business joined 16 weeks before the recording. */
 const MOST = 16;
 function weeksBack(week: string): number {
   let at = currentWeek();
@@ -316,7 +315,7 @@ function weekMoney(week: string): BusinessWeek {
 }
 
 /** The day a note was left: its weekday that week, or today if that is still to come. */
-export function noteDate({ weeksAgo, weekday }: DemoNote): string {
+export function noteDate({ weeksAgo, weekday }: MadeUpNote): string {
   const now = Date.now();
   const monday = now - ((new Date(now).getUTCDay() + 6) % 7) * DAY;
   return onRecord(Math.min(now, monday + (weekday - weeksAgo * 7) * DAY)).slice(
@@ -324,7 +323,7 @@ export function noteDate({ weeksAgo, weekday }: DemoNote): string {
     10,
   );
 }
-const noteFor = (note: DemoNote): BusinessNoteView => ({
+const noteFor = (note: MadeUpNote): BusinessNoteView => ({
   tipId: note.id,
   shownName: mama.people.find((one) => one.id === note.who)?.name ?? '',
   date: noteDate(note),
@@ -348,7 +347,7 @@ const usage = () => ({
     limit: BUSINESS_LIMITS.pro.locations,
   },
 });
-const detail = (): DemoAnswer => ({
+const detail = (): MadeUpAnswer => ({
   data: {
     ...mama.detail,
     plan: 'pro',
@@ -412,7 +411,7 @@ export const newShare = (
 ): Share => ({ id: newId(), percent, startsOn: startOn(), by, state });
 
 /** A shift begun or ended, from either side. */
-export function shift(memberId: string, on: boolean): DemoAnswer {
+export function shift(memberId: string, on: boolean): MadeUpAnswer {
   const person = mama.people.find((one) => one.id === memberId);
   if (!person) return NOT_FOUND;
   const onSince = on ? (person.onSince ?? Date.now()) : null;
@@ -471,10 +470,10 @@ const quote = (): WithdrawalQuoteResponse => {
 };
 /** What Withdraw's part says: the person's PIN and the banks are the same ones. */
 async function fromWithdraw<T>(path: string): Promise<T> {
-  const { response } = await answerFrom([withdraw], path);
+  const response = await answerFrom([withdraw], path);
   return ((await response.json()) as { data: T }).data;
 }
-async function send(body: Record<string, unknown>): Promise<DemoAnswer> {
+async function send(body: Record<string, unknown>): Promise<MadeUpAnswer> {
   const pin = await fromWithdraw<{ set: boolean }>('/v1/me/withdrawal-pin');
   if (!pin.set)
     return { status: 409, error: { code: 'WITHDRAWAL_PIN_NOT_SET' } };
@@ -486,8 +485,7 @@ async function send(body: Record<string, unknown>): Promise<DemoAnswer> {
     data: { payoutId: newId(), status: 'requested', groupId: null, parts: [] },
   };
 }
-const emailed = (data: unknown): DemoAnswer => {
-  say('In the demo, any 6 digits work as the code.');
+const emailed = (data: unknown): MadeUpAnswer => {
   return { data };
 };
 
@@ -497,7 +495,7 @@ const BASE = `/v1/me/businesses/${BUSINESS.id}`;
 const under = (rest: string) => new RegExp(`^${BASE}${rest}$`);
 const ID = '/([0-9a-f-]+)';
 
-export const business: DemoPart = {
+export const business: MadeUpPart = {
   routes: [
     ['GET', under(''), detail],
     [

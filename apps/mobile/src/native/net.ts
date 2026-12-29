@@ -1,7 +1,5 @@
 import { fetch as streamingFetch } from 'expo/fetch';
-import { demoAnswer } from '~/demo';
-import { demoOn } from '~/demo/mode';
-import { API_ORIGIN, DEMO_ORIGIN, WEB_ORIGIN } from './config';
+import { API_ORIGIN, WEB_ORIGIN } from './config';
 
 /**
  * What every call to TipMe carries. The session travels in the phone's own cookie store, out of reach of
@@ -19,9 +17,9 @@ export function forApi(url: string, init: RequestInit = {}): RequestInit {
   };
 }
 
-const isApi = (url: string) => url.startsWith(`${API_ORIGIN || DEMO_ORIGIN}/`);
+const isApi = (url: string) => url.startsWith(`${API_ORIGIN}/`);
 
-/** A fetch whose answers can be read as they arrive (the live stream). Real calls only. */
+/** A fetch whose answers can be read as they arrive (the live stream). */
 export const apiStream = ((url: string, init?: RequestInit) =>
   streamingFetch(url, forApi(url, init) as never)) as unknown as typeof fetch;
 
@@ -35,9 +33,6 @@ export function installFetch(): void {
           ? input.href
           : input.url;
     if (!isApi(url)) return plain(input, init);
-    const path = url.slice((API_ORIGIN || DEMO_ORIGIN).length);
-    // The demo never reaches a server, whatever this build knows.
-    if (demoOn() || !API_ORIGIN) return demoAnswer(path, init);
     return plain(url, forApi(url, init));
   }) as typeof fetch;
 }

@@ -8,7 +8,7 @@ import type {
 } from '@tipme/contracts';
 import { isoWeekRange } from '@/lib/iso-week';
 import { chartBars, monthWeeks } from '@/lib/poster-reports';
-import type { DemoPart } from '../answer';
+import type { MadeUpPart } from '../answer';
 import {
   arrivedDetail,
   arrivedNetMinor,
@@ -25,7 +25,7 @@ const PAGE = 20;
 const DAY = 86_400_000;
 let hidden = new Map<string, 'hide' | 'report'>();
 
-/** Something that happens now, dated as the recorded answers are: the demo moves every date on by whole weeks. */
+/** Something that happens now, dated as the recorded answers are: they all move on by whole weeks. */
 export const onRecord = (at: string | number | Date) =>
   new Date(
     new Date(at).getTime() - weeksSince(new Date()) * 7 * DAY,
@@ -45,7 +45,7 @@ const rows = () => {
 /* ---------- Earnings, counted from the same tips ---------- */
 
 // Months and years are the calendar's, so tips are counted by the days people see them on, moved on by the
-// weeks since. The days answered are put back (`back`), for the demo moves every date it answers.
+// weeks since. The days answered are put back (`back`), for every date answered is moved.
 const dayOf = (at: string | number | Date) =>
   // Lagos is an hour ahead of UTC, all year.
   new Date(new Date(at).getTime() + 3_600_000).toISOString().slice(0, 10);
@@ -243,7 +243,7 @@ const grown = <T extends { netMinor: string; tips: number }>(total: T): T => ({
 });
 
 /** Tips: the list with its filters and search, one tip, hiding or reporting a note, and what they come to. */
-export const tips: DemoPart = {
+export const tips: MadeUpPart = {
   routes: [
     [
       'GET',
