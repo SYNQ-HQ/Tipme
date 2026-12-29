@@ -86,8 +86,11 @@ export function useAmountsHidden(): boolean {
   return forced ?? stored;
 }
 
-/** Every naira amount in a sentence: ₦1,900, −₦250.50, NGN 2,000.00. */
-const AMOUNT = /[−-]?(?:₦|NGN\s?)\d[\d,]*(?:\.\d+)?/g;
+/** Every amount in a sentence: ₦1,900, −₦250.50, NGN 2,000.00, and dollars: $11.16, USD 20. */
+export const AMOUNT = /[−-]?(?:₦|NGN\s?|(?:US)?\$|USD\s?)\d[\d,]*(?:\.\d+)?/g;
+/** The sign a hidden amount keeps: the currency is no secret, the figure is. */
+export const signOf = (amount: string): '₦' | '$' =>
+  /\$|USD/.test(amount) ? '$' : '₦';
 
 /** A label (aria-label, title) with every amount said as hidden. */
 export function maskAmounts(text: string): string {
@@ -99,12 +102,16 @@ export function maskAmounts(text: string): string {
  * blurred stand-in (₦ and HIDDEN_DIGITS) for the eye. The wrapper blurs it (`dp-hide`), unless an
  * element with `dp-hidden` around it already does (the giant number and the lines under it).
  */
-export function HiddenAmount({ className }: { className?: string } = {}) {
+export function HiddenAmount({
+  className,
+  sign = '₦',
+}: { className?: string; sign?: '₦' | '$' } = {}) {
   return (
     <span className={className ? `dp-hide ${className}` : 'dp-hide'}>
       <span className="dp-sr sr-only">Amount hidden</span>
       <span className="dp-amt money" aria-hidden="true">
-        ₦{HIDDEN_DIGITS}
+        {sign}
+        {HIDDEN_DIGITS}
       </span>
     </span>
   );
@@ -165,9 +172,10 @@ export function Hideable({ children }: { children: ReactNode }) {
 export function hideAmountsIn(text: string): ReactNode {
   const parts = text.split(AMOUNT);
   if (parts.length === 1) return text;
+  const amounts = text.match(AMOUNT) ?? [];
   return parts.map((part, i) => (
     <Fragment key={i}>
-      {i > 0 && <HiddenAmount />}
+      {i > 0 && <HiddenAmount sign={signOf(amounts[i - 1] ?? '')} />}
       {part}
     </Fragment>
   ));

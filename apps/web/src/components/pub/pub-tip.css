@@ -272,6 +272,16 @@
   display: none;
 }
 
+/* The way between naira and dollars (approved 28 Dec 2026). */
+.pub-abroad {
+  margin-top: 10px !important;
+  text-align: center;
+}
+.pub-abroad .pub-link {
+  color: var(--pub-quiet);
+  font-size: 15px;
+}
+
 /* ---------- Tip, and what must be seen beside it ---------- */
 .pub-bar {
   margin-top: 16px;

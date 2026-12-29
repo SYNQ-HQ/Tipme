@@ -5,6 +5,7 @@ import { returnHostOf } from '@/components/developer-return-link';
 import { firstNameOf } from '@tipme/contracts';
 import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { AvatarImage } from '@/components/avatar';
+import { refundOf, STATEMENT_WORDS, TipAmount } from '@/components/charged';
 import { Money } from '@/components/money';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import { FINAL, useTipReceipt } from '@/app/tip/[tipId]/use-tip-receipt';
@@ -173,7 +174,8 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
   const initial = Array.from(name.trim())[0]?.toUpperCase() ?? '';
   // Their photo when the API sends one (only while it is public), else their initial.
   const photo = tip.recipient.avatarPath;
-  const amount = <Money minor={tip.amountMinor} />;
+  const amount = <TipAmount tip={tip} />;
+  const refund = refundOf(tip);
   const profile = `/@${tip.recipient.handle}`;
   const paid = tip.state === 'paid';
   const retry = tip.state === 'declined' || tip.state === 'cancelled';
@@ -329,7 +331,7 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
                   <p>
                     {fromSite
                       ? `Your tip to ${name} wasn’t sent. To try again, go back to ${site} and start a new tip.`
-                      : `Your tip to ${name} wasn’t sent. You can try again with another card or bank.`}
+                      : `Your tip to ${name} wasn’t sent. You can try again with another card${tip.charge ? '' : ' or bank'}.`}
                   </p>
                 </>
               )}
@@ -392,6 +394,14 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
                   <dt>Your tip</dt>
                   <dd>{amount}</dd>
                 </div>
+                {tip.charge && (
+                  <div className="tpr-rc__paidtot">
+                    <dt>You paid</dt>
+                    <dd>
+                      <Money minor={tip.charge.totalMinor} currency="USD" />
+                    </dd>
+                  </div>
+                )}
                 {tip.appFee && (
                   <>
                     <div>
@@ -422,12 +432,13 @@ export function TipReceiptPoster({ pilotNotice }: { pilotNotice?: ReactNode }) {
               {/* You collect (spec §2.2, ruling P16): TipMe took this payment, so the card statement
                   says TipMe. Only when the API says so; older APIs send nothing. */}
               {tip.collectedByTipMe && (
-                <p className="tpr-rc__paid">{COLLECT_COPY.receipt(name)}</p>
+                <p className="tpr-rc__paid">
+                  {tip.charge ? STATEMENT_WORDS : COLLECT_COPY.receipt(name)}
+                </p>
               )}
-              {tip.refund && (
+              {refund && (
                 <p className="tpr-rc__refund" data-testid="receipt-refund">
-                  Refunded <Money minor={Number(tip.refund.refundedMinor)} />{' '}
-                  (TipMe’s fee is kept)
+                  Refunded {refund.amount} ({refund.kept})
                 </p>
               )}
               {pilotNotice}

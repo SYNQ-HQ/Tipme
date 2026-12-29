@@ -286,4 +286,8 @@ test('a refund event keeps its currency, or says it named none', () => {
   assert.equal('currency' in silent, false);
   // Read in naira as always; a dollar tip never books it (the event didn't say dollars).
   assert.equal(silent.refundedMinor, 950000n);
+  // Small letters are the same currency: an ordinary naira refund is never set aside for them.
+  const small = refundEvent({ currency: 'ngn', refunded_amount: '9500.00' });
+  assert.equal(small.currency, 'NGN');
+  assert.equal(small.refundedMinor, 950000n);
 });

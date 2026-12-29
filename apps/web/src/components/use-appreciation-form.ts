@@ -4,6 +4,7 @@ import type { FormEvent, PointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type {
   AmountChoice as AmountChoiceMade,
+  PublicDollarTips,
   StudioStyleId,
   TipAmounts,
   TipPurpose,
@@ -15,11 +16,18 @@ import type { TipWords } from '@tipme/contracts/tip-pill';
 import { track, visitChannel } from '@/lib/analytics';
 import { keepClearOfBar } from '@/lib/clear-of-bar';
 import { newUuid } from '@/lib/random-id';
-import { createTip, quoteTip, type ApiFailure } from '@/lib/api-client';
-import { amountOptions, keyLayout } from '@/lib/tip-amounts';
+import {
+  createTip,
+  quoteDollarTip,
+  quoteTip,
+  type ApiFailure,
+} from '@/lib/api-client';
+import { quotedInDollars, type TipCurrency } from '@/lib/dollars';
+import { amountOptions, dollarOptions, keyLayout } from '@/lib/tip-amounts';
 import {
   AMOUNT_MISMATCH,
   CHECK_UNREACHED,
+  DOLLARS_CLOSED,
   QUOTE_STALE,
   START_ENDED,
   START_UNKNOWN,
@@ -64,6 +72,7 @@ export const failureMessage = (
   // Business Free's limits: their tips at this place are paused. Why is the business's own matter.
   if (failure.code === 'TIPS_PAUSED_HERE')
     return 'This person isn’t taking tips here right now. Nothing was charged.';
+  if (failure.code === 'DOLLAR_TIPS_CLOSED') return DOLLARS_CLOSED;
   if (failure.code === 'RATE_LIMITED')
     return 'That was a lot of tries. Please wait a minute, then try again.';
   if (failure.code === 'VALIDATION_FAILED')
@@ -98,6 +107,8 @@ export type AppreciationFormOptions = {
   handle: string;
   /** This page's amounts (PR-012): the standard ones, or a Pro page's own. */
   tipAmounts?: TipAmounts;
+  /** What this page offers in dollars (ADR-0018), for a look that can switch to them. */
+  dollars?: PublicDollarTips;
   /** A moment the recipient shared (announced beside the card): supporters may add their tip. */
   celebration?: { momentId: string; label: string };
   /** A person's own page has its own heading and wording, and a Tip bar on phones. */
@@ -144,6 +155,7 @@ export function useAppreciationForm({
   handle,
   celebration,
   tipAmounts,
+  dollars,
   surface = 'home',
   recognition = false,
   business,
@@ -154,7 +166,14 @@ export function useAppreciationForm({
   const copy = paymentModeCopy(paymentMode);
   // The API refused as not open (switched off since this page loaded): close the form.
   const [closed, setClosed] = useState(false);
-  const options = amountOptions(tipAmounts);
+  // Naira until the supporter says their card is from another country: we don't guess (28 Dec 2026).
+  const [chosenCurrency, setCurrency] = useState<TipCurrency>('NGN');
+  const currency = dollars ? chosenCurrency : 'NGN';
+  const optionsIn = (which: TipCurrency) =>
+    which === 'USD' && dollars
+      ? dollarOptions(dollars)
+      : amountOptions(tipAmounts);
+  const options = optionsIn(currency);
   const presets = options.presets;
   const layout = keyLayout(presets.map((preset) => preset.label));
   const [joining, setJoining] = useState(false);
@@ -273,7 +292,9 @@ export function useAppreciationForm({
     setQuote({ kind: 'loading', amount: minor });
     // A read: a dropped connection is tried once more, quietly.
     const { result } = await sendWithOneRetry('tip-quote', () =>
-      quoteTip(handle, minor, business?.memberId),
+      currency === 'USD'
+        ? quoteDollarTip(handle, minor)
+        : quoteTip(handle, minor, business?.memberId),
     );
     if (request !== latestQuote.current) return null;
     draftKey.current = null;
@@ -306,7 +327,7 @@ export function useAppreciationForm({
     amount === null ||
     quote.kind === 'idle' ||
     (quote.kind === 'ready'
-      ? Number(quote.quote.tipMinor) !== amount
+      ? Number(quote.quote.charge?.tipMinor ?? quote.quote.tipMinor) !== amount
       : quote.amount !== amount)
       ? { kind: 'idle' }
       : quote;
@@ -385,8 +406,11 @@ export function useAppreciationForm({
     }
     // The button says exactly what is charged. If the server ever disagrees, charge nothing.
     if (
-      Number(current.tipMinor) !== amount ||
-      Number(current.payerTotalMinor) !== amount
+      currency === 'USD'
+        ? !quotedInDollars(current.charge, amount)
+        : current.charge ||
+          Number(current.tipMinor) !== amount ||
+          Number(current.payerTotalMinor) !== amount
     ) {
       latestQuote.current += 1;
       draftKey.current = null;
@@ -695,6 +719,25 @@ export function useAppreciationForm({
       customByPointer.current = false;
     },
   };
+  // The amount chosen in each currency, for coming back to it.
+  const left = useRef<
+    Partial<Record<TipCurrency, { selection: string; custom: string }>>
+  >({});
+  /** The same tip in the other currency: another amount, and every word already typed. */
+  const chooseCurrency = (next: TipCurrency) => {
+    if (next === currency) return;
+    left.current[currency] = { selection, custom };
+    const back = left.current[next];
+    setCurrency(next);
+    setSelection(back?.selection ?? String(optionsIn(next).defaultMinor ?? ''));
+    setCustom(back?.custom ?? '');
+    setError('');
+    setNotice('');
+    // An answer on its way is for the other currency.
+    latestQuote.current += 1;
+    setQuote({ kind: 'idle' });
+    newDraft();
+  };
   const typeAmount = (value: string) => {
     if (!customCounted.current && value) {
       customCounted.current = true;
@@ -812,6 +855,8 @@ export function useAppreciationForm({
     tapTyped,
     typedChoiceGroup,
     typeAmount,
+    currency,
+    chooseCurrency,
     choosePurpose,
     typeMessage,
     typeName,

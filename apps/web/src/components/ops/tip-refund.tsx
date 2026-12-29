@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { OpsTipRefund } from '@tipme/contracts';
 import { Button, Slip } from '@tipme/ui';
+import { formatDollars } from '@/lib/dollars';
 import { nairaCode as naira } from '@/lib/money';
 import { can, useOpsAccess } from '@/lib/ops-client';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
@@ -96,16 +97,29 @@ export function TipRefund({ tipId }: { tipId: string }) {
   const businessHeld = Boolean(
     facts.businessHeldMinor && facts.businessHeldMinor !== '0',
   );
+  // A tip from abroad (ADR-0018): its card is given back dollars, whatever the naira beside them.
+  const { dollars } = facts;
+  const unbooked = [facts.unbookedMinor, dollars?.unbookedMinor].some(
+    (minor) => minor && minor !== '0',
+  );
   return (
     <div className="tip-refund" data-testid="tip-refund">
-      <p>
-        The supporter gets back{' '}
-        <strong>
-          <Money code minor={facts.refundMinor} />
-        </strong>
-        : the <Money code minor={facts.grossMinor} /> tip minus TipMe’s{' '}
-        <Money code minor={facts.feeMinor} /> fee, which TipMe keeps.
-      </p>
+      {dollars ? (
+        <p>
+          The supporter gets back{' '}
+          <strong>{formatDollars(dollars.refundMinor)}</strong>. TipMe’s fee and
+          the card fee are kept.
+        </p>
+      ) : (
+        <p>
+          The supporter gets back{' '}
+          <strong>
+            <Money code minor={facts.refundMinor} />
+          </strong>
+          : the <Money code minor={facts.grossMinor} /> tip minus TipMe’s{' '}
+          <Money code minor={facts.feeMinor} /> fee, which TipMe keeps.
+        </p>
+      )}
       <p>
         {page} gives back <Money code minor={facts.personMinor} />
         {facts.businessName ? (
@@ -124,18 +138,22 @@ export function TipRefund({ tipId }: { tipId: string }) {
           {facts.lastFailure}
         </Slip>
       )}
-      {facts.unbookedMinor && facts.unbookedMinor !== '0' && (
+      {unbooked && (
         <Slip dense tone="error" title="A refund TipMe didn’t record">
           Our payment partner refunded{' '}
           <strong>
-            <Money code minor={facts.unbookedMinor} />
+            {dollars ? (
+              formatDollars(dollars.unbookedMinor)
+            ) : (
+              <Money code minor={facts.unbookedMinor ?? '0'} />
+            )}
           </strong>{' '}
           of this tip, but TipMe didn’t expect it and hasn’t recorded it. Settle
           the money issue first.
         </Slip>
       )}
       {/* You collect (Task 15, RI3): book it, from what TipMe holds for the tip; TipMe absorbs the rest. */}
-      {facts.unbookedMinor && facts.unbookedMinor !== '0' && manage && (
+      {unbooked && manage && (
         <CollectAct
           path={`/v1/ops/collect/refunds/${tipId}/record-paid`}
           open="Record this refund…"

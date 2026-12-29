@@ -481,7 +481,7 @@ function normalizeReversal(
   const refundState = REFUND_STATES[event.type] ?? null;
   // An event that names its currency is read in it, and says so: a refund is booked only in the
   // currency its payment was in (applyTipRefundEvent).
-  const stated = nullableString(event.data['currency']);
+  const stated = nullableString(event.data['currency'])?.toUpperCase();
   const currency = stated ?? 'NGN';
   const paid = refundState === 'paid';
   return {

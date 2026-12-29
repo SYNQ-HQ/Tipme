@@ -9,6 +9,8 @@ export const MOCK_FRAME_PARTS = [
   'cardNumber',
   'cardExpiry',
   'cardCvc',
+  // Dollars only: the partner's one box with all three in it (ADR-0018).
+  'card',
   'verification',
 ] as const;
 export type MockFramePart = (typeof MOCK_FRAME_PARTS)[number];
@@ -28,6 +30,14 @@ const FIELD: Partial<
   },
   cardCvc: { label: 'Security code', hint: 'CVC', autocomplete: 'cc-csc' },
 };
+
+/** The one box for dollars: number, expiry and code in a row, on two rows where it is narrow. */
+const ONE_BOX = `<div id="box"><input id="n" aria-label="Card number" inputmode="numeric" autocomplete="cc-number" placeholder="Card number"><input id="e" aria-label="Expiry date" inputmode="numeric" autocomplete="cc-exp" placeholder="MM / YY"><input id="c" aria-label="Security code" inputmode="numeric" autocomplete="cc-csc" placeholder="CVC"></div>`;
+const oneBoxCss = (fill: string, edge: string) => `
+#box{display:flex;flex-wrap:wrap;padding:0 6px;border:1.5px solid ${edge};border-radius:14px;background:${fill}}
+body{padding:2px 4px}#box input{flex:1 1 58px;width:0;min-width:58px;padding:0 5px;font-weight:500;border:0;border-radius:10px;background:transparent}#box #n{flex:4 1 150px}#box #e{min-width:72px}
+#box input:focus{outline-offset:-3px}#box[data-bad]{border-color:#e5484d}
+`;
 
 /**
  * One frame. `part` and `color` are checked by the controller, `webOrigin` is ours, so nothing here
@@ -55,20 +65,24 @@ export function mockFrameHtml({
     ? `<label for="v">${field.label}</label><input id="v" inputmode="numeric" autocomplete="${field.autocomplete}" placeholder="${field.hint}">`
     : part === 'verification'
       ? `<form id="f" hidden><label for="v" id="l"></label><input id="v" inputmode="numeric" autocomplete="one-time-code"><button>Continue</button></form>`
-      : '';
+      : part === 'card'
+        ? ONE_BOX
+        : '';
   const script =
     part === 'controller'
       ? CONTROLLER.replace('__WEB__', JSON.stringify(webOrigin))
       : part === 'verification'
         ? VERIFICATION
-        : '';
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${field?.label ?? 'Payment'}</title><style>
+        : part === 'card'
+          ? CARD.replace('__WEB__', JSON.stringify(webOrigin))
+          : '';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${field?.label ?? (part === 'card' ? 'Card' : 'Payment')}</title><style>
 *{box-sizing:border-box}html,body{margin:0;background:transparent}body{font:600 16px/1.3 system-ui,sans-serif;color:${text};padding:2px}
 label{display:block;margin-bottom:6px;font-weight:700;font-size:14px}
 input{width:100%;height:45px;padding:0 14px;border:1.5px solid ${edge};border-radius:14px;background:${fill ?? '#ffffff'};color:${text};font:inherit}
 input::placeholder{color:${edge};opacity:1}input:focus{outline:3px solid ${color};outline-offset:-1px}
 button{width:100%;height:48px;margin-top:12px;border:0;border-radius:14px;background:${text};color:${fill ?? '#ffffff'};font:inherit;font-weight:700}
-</style></head><body>${body}${script ? `<script>${script}</script>` : ''}</body></html>`;
+${part === 'card' ? oneBoxCss(fill ?? '#ffffff', edge) : ''}</style></head><body>${body}${script ? `<script>${script}</script>` : ''}</body></html>`;
 }
 
 const VERIFICATION = `
@@ -80,6 +94,13 @@ window.ask = function (type, done) {
   form.onsubmit = function (event) { event.preventDefault(); if (/^\\d{4,8}$/.test(input.value)) { form.hidden = true; done(input.value); } };
 };`;
 
+/** It tells the page how tall it is, as the partner's does; never what is typed in it. */
+const CARD = `
+var box = document.getElementById('box');
+window.bad = function (on) { if (on) box.setAttribute('data-bad', ''); else box.removeAttribute('data-bad'); };
+box.oninput = function () { bad(false); };
+new ResizeObserver(function () { parent.postMessage({ pretend: 'height', height: Math.ceil(box.getBoundingClientRect().height) + 4 }, __WEB__); }).observe(box);`;
+
 const CONTROLLER = `
 var WEB = __WEB__;
 function part(name) {
@@ -88,14 +109,17 @@ function part(name) {
   }
   return null;
 }
-function value(name) { var f = part(name); return f ? f.document.getElementById('v').value.replace(/\\D/g, '') : ''; }
+/* The one box for dollars, when the page has it. */
+function one() { return part('card&'); }
+var IN = { cardNumber: 'n', cardExpiry: 'e', cardCvc: 'c' };
+function value(name) { var o = one(); if (o) return o.document.getElementById(IN[name]).value.replace(/\\D/g, ''); var f = part(name); return f ? f.document.getElementById('v').value.replace(/\\D/g, '') : ''; }
 /* Only what the card does leaves this frame, never its number. */
 function card() {
   var n = value('cardNumber');
-  if (n.length < 12 || value('cardExpiry').length < 4 || value('cardCvc').length < 3) return null;
+  if (n.length < 12 || value('cardExpiry').length < 4 || value('cardCvc').length < 3) { var o = one(); if (o) o.bad(true); return null; }
   return { '0002': 'declined', '0101': 'pin', '3184': 'otp' }[n.slice(-4)] || 'ok';
 }
-function empty() { ['cardNumber', 'cardExpiry', 'cardCvc'].forEach(function (p) { var f = part(p); if (f) f.document.getElementById('v').value = ''; }); }
+function empty() { var o = one(); if (o) Object.keys(IN).forEach(function (p) { o.document.getElementById(IN[p]).value = ''; }); ['cardNumber', 'cardExpiry', 'cardCvc'].forEach(function (p) { var f = part(p); if (f) f.document.getElementById('v').value = ''; }); }
 function post(action, body) {
   return fetch('/v1/mock-provider/browser/' + action, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error('refused'); return j.data; }); });
@@ -133,14 +157,14 @@ export const mockPaymentScript = `(function () {
 var ORIGIN = new URL(document.currentScript.src).origin;
 var MISSING = 'Complete the payment details first';
 var DECLINED = 'Your bank or wallet provider declined this payment. Try again, contact them, or use another payment method.';
-var TITLES = { cardNumber: 'Card number', cardExpiry: 'Expiry date', cardCvc: 'Security code', verification: 'Your bank’s step', controller: 'Payment' };
+var TITLES = { card: 'Card', cardNumber: 'Card number', cardExpiry: 'Expiry date', cardCvc: 'Security code', verification: 'Your bank’s step', controller: 'Payment' };
 function frame(part, look) {
   var vars = look.variables || {}, fill = ((look.rules || {})['.Input'] || {}).backgroundColor;
   var f = document.createElement('iframe');
   f.src = ORIGIN + '/v1/mock-provider/browser/frame?part=' + part + '&color=' + encodeURIComponent(vars.colorPrimary || '#7a32f9');
   if (fill) f.src += '&fill=' + encodeURIComponent(fill) + '&text=' + encodeURIComponent(vars.colorText) + '&edge=' + encodeURIComponent(vars.colorTextPlaceholder);
   f.title = TITLES[part];
-  f.style.cssText = 'display:block;width:100%;border:0;height:' + (part === 'verification' ? 0 : 73) + 'px';
+  f.style.cssText = 'display:block;width:100%;border:0;height:' + (part === 'verification' ? 0 : part === 'card' ? 52 : 73) + 'px';
   return f;
 }
 function initCheckout(options) {
@@ -202,6 +226,9 @@ function initCheckout(options) {
       create: function (part, own) {
         var f = frame(part, look);
         if (part === 'verification') bankFrame = f;
+        if (part === 'card') addEventListener('message', function (event) {
+          if (event.origin === ORIGIN && event.source === f.contentWindow && event.data.pretend === 'height') f.style.height = Number(event.data.height) + 'px';
+        });
         return {
           mount: function (target) {
             return new Promise(function (resolve) {

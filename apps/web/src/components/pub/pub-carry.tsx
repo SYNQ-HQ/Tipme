@@ -1,7 +1,8 @@
 'use client';
 import type { ReactNode } from 'react';
 import { HeartButton } from '@/components/dashboard-redesign/heart-button';
-import { Money } from '@/components/money';
+import { TipAmount } from '@/components/charged';
+import type { DollarCharge } from '@tipme/contracts';
 import { PubFace } from './pub-face';
 
 /** The board's icons that the dashboard's set doesn't have, drawn as it draws them. Decoration. */
@@ -27,6 +28,7 @@ export function PubCarry({
   from,
   still = false,
   amountMinor,
+  charge,
   name,
   src,
   face,
@@ -35,12 +37,16 @@ export function PubCarry({
   from: string;
   still?: boolean;
   amountMinor: string;
+  /** A tip from abroad: its dollars are shown. */
+  charge?: DollarCharge | undefined;
   name: string;
   src?: string | null | undefined;
   /** Drawn in place of the person's picture: an organisation's logo. */
   face?: ReactNode;
 }) {
-  const amount = <Money minor={amountMinor} />;
+  const amount = (
+    <TipAmount tip={{ amountMinor, ...(charge ? { charge } : {}) }} />
+  );
   return (
     <div className="pub-carry" data-still={still || undefined}>
       <span className="pub-carry__from" aria-hidden="true">

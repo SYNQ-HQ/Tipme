@@ -1,10 +1,16 @@
-# Current handoff: tips from abroad, the server side (29 December 2026)
+# Current handoff: tips from abroad (29 December 2026)
 
 - **Kobo columns never hold cents.** Dollars live in `tip_dollar_charges`, `tip_dollar_payments`, `dollar_exchanges`, and the `dollar_*` columns of `tip_refunds` and `disputes`. On a dollar tip `tips`, `tip_quotes`, `tip_refunds.amount_minor` and `disputes.amount_minor` stay in naira.
 - **Dollar postings have their own types** (`dollar_payment`, `dollar_reversal`, `currency_exchange`), so a reader of `payment` or `reversal` sees naira only. Keep it so in any new ledger reader.
 - **Nothing calls the exchange yet:** `nextDollarExchange` and `recordDollarExchange` (`dollar-books.ts`) are built and tested, with no screen and no caller. Until there is one, `dollar_tips` can't go on where payments are real (`setFeatureSwitch`, `dollarTipsOpen`).
 - **For whoever builds the exchange:** a refund after a tip's exchange is paid from dollars that belong to other tips still waiting, while TipMe keeps that tip's naira. Its dollars have to be bought back, or kept as a float.
 - The rate is read from the partner when a tip is quoted (`dollar-rate.ts`, `apps/api/src/checkout/dollar-tips.ts`). That call has only been tested against a stand-in: the owner's sandbox check (`docs/runbooks/abroad-sandbox-check.md`) comes first.
+- Everything shows only when the server says so: `dollars` on a tip page, `charge` on an intent, a payment page or a receipt, `hasAbroad` in the tip totals. Without them each screen is as it was.
+- No price, fee or rate is worked out in the browser. `lib/dollars.ts` only writes and reads dollar amounts.
+- A supporter is charged in dollars; a creator sees naira only, and that the tip came from abroad. No screen shows a rate, except Dollar tips in Ops.
+- Dollar cards use one box for the number, date and code. The pretend partner's box is `apps/api/src/checkout/mock-payment-script.ts`; compare it with the real one on staging.
+- Ops has its own page, `/ops/plan-fees/dollar-tips` (`fees.manage`): card cost, smallest tip and what comes off the rate; two people for each change.
+- Page Studio tip pages don't offer dollars yet.
 
 # Earlier handoff: gifts on our own payment page, invites, and fewer words (28 December 2026)
 

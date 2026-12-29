@@ -1,4 +1,5 @@
-import type { TipAmounts } from '@tipme/contracts';
+import type { PublicDollarTips, TipAmounts } from '@tipme/contracts';
+import { centsToDollars, dollarsToCents, formatDollars } from './dollars.ts';
 
 // The amounts a tipping page offers (PR-012): the standard Free ones, or a Pro page's own. The
 // server enforces them on every quote; this only shows them and stops obvious mistakes early.
@@ -93,6 +94,7 @@ export function amountOptions(amounts: TipAmounts | undefined) {
       ? Number(startMinor)
       : null;
   return {
+    symbol: '₦',
     presets: presetsMinor.map((value) => ({
       label: naira(Number(value)),
       minor: Number(value),
@@ -141,6 +143,51 @@ export function amountOptions(amounts: TipAmounts | undefined) {
     /** A well-formed amount that is only too small, as opposed to one that is mistyped. */
     belowMinimum(value: string): boolean {
       const minor = typedMinor(value);
+      return minor !== null && minor < min;
+    },
+  };
+}
+
+/**
+ * The same for a tip in dollars (ADR-0018), in cents: the server's amounts and smallest. It starts on
+ * the second amount, as the approved page does (28 Dec 2026).
+ */
+export function dollarOptions({
+  minMinor,
+  amountsMinor,
+}: PublicDollarTips): ReturnType<typeof amountOptions> {
+  const min = Number(minMinor);
+  const plain = (minor: string) => formatDollars(minor).slice(1);
+  const typed = (value: string) => {
+    const cents = dollarsToCents(value);
+    return cents === null ? null : Number(cents);
+  };
+  const rangeText = `${formatDollars(minMinor)} or more`;
+  return {
+    symbol: '$',
+    presets: amountsMinor.map((value) => ({
+      label: plain(value),
+      minor: Number(value),
+    })),
+    minMinor: min,
+    defaultMinor: Number(amountsMinor[1] ?? amountsMinor[0] ?? 0) || null,
+    rangeText,
+    minimumRule: `${rangeText}.`,
+    example: centsToDollars(minMinor),
+    minLabel: plain(minMinor),
+    suggestedMinor:
+      amountsMinor
+        .map(Number)
+        .filter((minor) => minor >= min)
+        .sort((a, b) => a - b)[0] ?? null,
+    parse(value) {
+      const minor = typed(value);
+      return minor !== null && minor >= min && minor <= LARGEST_INPUT_MINOR
+        ? minor
+        : null;
+    },
+    belowMinimum(value) {
+      const minor = typed(value);
       return minor !== null && minor < min;
     },
   };

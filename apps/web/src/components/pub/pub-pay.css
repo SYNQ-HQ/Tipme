@@ -96,6 +96,30 @@
   transform: none;
 }
 
+/* ---------- in dollars: why the card is charged more than the tip, and the one card box ---------- */
+.pub-pay__plus {
+  margin-top: 4px !important;
+  color: var(--pub-quiet);
+  font-weight: 600;
+}
+.pub-pay__card {
+  margin-top: 16px;
+}
+.pub-pay__card[hidden] {
+  display: none;
+}
+.pub-pay__card > b {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14.5px;
+}
+.pub-pay__card > .pub-pay__boxes {
+  margin-top: 0;
+}
+.pub-pay__boxes[data-one] > div {
+  min-height: 52px;
+}
+
 /* ---------- how to pay ---------- */
 .pub-ways {
   min-width: 0;

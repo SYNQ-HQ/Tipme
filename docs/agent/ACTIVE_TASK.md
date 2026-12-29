@@ -1,6 +1,7 @@
-# Current task: tips from abroad, the server side (29 December 2026)
+# Current task: tips from abroad (29 December 2026)
 
-- Branch `feat/tips-from-abroad` from `dev`; not pushed or merged. The owner asked for it. A supporter pays by card in dollars; the creator is always owed naira. Design: `docs/superpowers/specs/2026-12-28-tips-from-abroad-design.md`; ADR-0018. Migration 0192. Switch `dollar_tips`, off, and refused wherever payments are real. The screens are on `feat/tips-from-abroad-web`.
+- Branch `feat/tips-from-abroad` from `dev`, with the screens (`feat/tips-from-abroad-web`) joined in; not pushed or merged. The owner asked for it and approved the board. A supporter pays by card in dollars; the creator is always owed naira. Design: `docs/superpowers/specs/2026-12-28-tips-from-abroad-design.md`; ADR-0018. Migration 0192. Switch `dollar_tips`, off, and refused wherever payments are real.
+- Built: the tip page, payment page and receipt in dollars, From abroad in Tips and One tip, Dollar tips in Ops, and the books, refunds and disputes behind them. Not built: exchanging the dollars.
 
 # Earlier task: gifts on our own payment page, invites, and fewer words (28 December 2026)
 

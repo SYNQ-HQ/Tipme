@@ -59,6 +59,8 @@ export function sheetRows(
     /** Public API step 9 (F7); older APIs send none. */
     app?: MyTipDetail['app'];
     supporterLabel?: string | null;
+    /** Older APIs, and naira tips, send none. */
+    fromAbroad?: true;
     proof: Pick<MyTipDetail['proof'], 'referenceTail'>;
   },
   fee: FeeLine,
@@ -96,7 +98,10 @@ export function sheetRows(
           : 'None on your tips',
     });
   } else
-    rows.push({ label: 'Came from', value: tip.campaignName ?? 'Your page' });
+    rows.push({
+      label: 'Came from',
+      value: `${tip.campaignName ?? 'Your page'}${tip.fromAbroad ? ', abroad' : ''}`,
+    });
   // The tip link's source tag (public API step 7): the owner's own, never a supporter's.
   if (tip.linkTag) rows.push({ label: 'From link', value: tip.linkTag });
   if (tip.purpose)
