@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { PRO } from '@/lib/dashboard-nav';
 import { CARD_COLOURS, CODE_COLOURS, type CardColour } from '@/lib/qr-look';
+import { paperCard } from '@/lib/qr-paper';
 import type { QrModel } from '~/swaps/app/dashboard/qr/use-qr';
 import { ListRow, ListSwitch, Section } from '~/ui/list';
 import { Chips, Slip } from '~/ui/parts';
@@ -58,7 +59,13 @@ export function DesignSheet({
       <Chips fill label="Design" options={TABS} value={tab} onChange={setTab} />
       {tab === 'designs' ? (
         <>
-          <Styles model={model} onPick={(style) => trying.on({ style })} />
+          <Styles
+            model={model}
+            card={paperCard(cardColour)}
+            onPick={(style, card) =>
+              trying.on(card ? { style, cardColour: card } : { style })
+            }
+          />
           {model.designsFailed && (
             <View style={styles.failed}>
               <Slip>

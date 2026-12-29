@@ -19,6 +19,17 @@ export function subscribeOnline(listener: () => void): () => void {
   return () => void listeners.delete(listener);
 }
 export function watchNetwork(): void {
-  void Network.getNetworkStateAsync().then(hear, () => undefined);
-  Network.addNetworkStateListener(hear);
+  // The one answer asked for can come late, and iOS says "none" when it couldn't find out in five seconds: it
+  // counts only until the phone has said something by itself.
+  let told = false;
+  Network.addNetworkStateListener((state) => {
+    told = true;
+    hear(state);
+  });
+  void Network.getNetworkStateAsync().then(
+    (state) => {
+      if (!told) hear(state);
+    },
+    () => undefined,
+  );
 }

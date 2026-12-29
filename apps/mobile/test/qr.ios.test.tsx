@@ -154,6 +154,29 @@ describe('Design', () => {
     });
     await waitFor(() => expect(wordsOn(screen)).toMatch(/Design\s+Night/));
   });
+  test('a free design brings the card it is drawn with; a card chosen after it is kept', async () => {
+    const screen = await qr();
+    await design(screen);
+    await pick(screen, 'Night');
+    await press(screen, 'Done');
+    await waitFor(() => expect(saved()).toHaveLength(1));
+    expect(saved()[0]?.body).toEqual({
+      qrStyle: 'night',
+      qrCardColour: 'black',
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('radio', { name: 'Night' })).toBeNull(),
+    );
+    // The one already chosen, touched again: its own card.
+    await design(screen);
+    await colours(screen);
+    await pick(screen, 'White card');
+    await pick(screen, 'Designs');
+    await pick(screen, 'Night');
+    await press(screen, 'Done');
+    await waitFor(() => expect(wordsOn(screen)).toMatch(/Design\s+Night/));
+    expect(saved()).toHaveLength(1);
+  });
   test('the cross leaves it as it was', async () => {
     const screen = await qr();
     await design(screen);
