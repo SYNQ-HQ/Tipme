@@ -197,7 +197,8 @@ function Body({
             <IconButton
               icon="check"
               label={done.label}
-              onPress={busy || done.disabled ? undefined : done.onPress}
+              onPress={done.onPress}
+              disabled={busy || done.disabled}
               main={!done.disabled}
             />
           )}

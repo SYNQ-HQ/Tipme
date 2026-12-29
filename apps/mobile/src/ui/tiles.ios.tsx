@@ -5,7 +5,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Icon } from './icon';
+import { Icon, type IconName } from './icon';
 import { buzz, Press } from './press';
 import { BRAND, useTheme } from './theme';
 import { Txt } from './type';
@@ -153,8 +153,84 @@ export function Tile({
   );
 }
 
+/** A colour and its ring. */
+const DOT = 46;
+/** A row of colours that slides, each with its name for a screen reader. */
+export function Dots({
+  name,
+  children,
+}: {
+  name: string;
+  children: ReactNode;
+}) {
+  const t = useTheme();
+  return (
+    <View style={styles.part}>
+      <Txt
+        kind="small"
+        weight={600}
+        color={t.cardQuiet}
+        accessibilityRole="header"
+      >
+        {name}
+      </Txt>
+      <SlideRow label={name} size={DOT}>
+        {children}
+      </SlideRow>
+    </View>
+  );
+}
+export function Dot({
+  name,
+  fill,
+  icon,
+  ink,
+  picked,
+  onPress,
+}: {
+  name: string;
+  /** None to show: an icon stands for it. */
+  fill: string | null;
+  icon?: IconName;
+  ink?: string;
+  picked: boolean;
+  onPress: () => void;
+}) {
+  const t = useTheme();
+  return (
+    <Press
+      accessibilityRole="radio"
+      accessibilityLabel={name}
+      accessibilityState={{ checked: picked }}
+      onPress={() => {
+        if (!picked) buzz.step();
+        onPress();
+      }}
+      style={[styles.dotRing, { borderColor: picked ? t.link : 'transparent' }]}
+    >
+      <View style={[styles.dot, { backgroundColor: fill ?? t.tile }]}>
+        {icon ? (
+          <Icon name={icon} color={t.ink} size={16} />
+        ) : (
+          picked && ink && <Icon name="check" color={ink} size={15} width={3} />
+        )}
+      </View>
+    </Press>
+  );
+}
+
 const styles = StyleSheet.create({
   part: { gap: 4, marginTop: 14 },
+  dotRing: { padding: 2.5, borderWidth: 2.5, borderRadius: 24 },
+  dot: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#88888866',
+  },
   row: { marginHorizontal: -16, flexGrow: 0 },
   tiles: { gap: GAP, paddingHorizontal: EDGE, paddingVertical: 2 },
   tile: { width: SIDE + 10, alignItems: 'center', gap: 2 },

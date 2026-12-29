@@ -1,8 +1,10 @@
 import { MenuView } from '@expo/ui/community/menu';
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { View } from 'react-native';
-import { symbol } from './icon';
+import { StyleSheet, View } from 'react-native';
+import { Icon, symbol } from './icon';
+import { ListRow } from './list';
 import type { MenuItem } from './menu';
+import { useTheme } from './theme';
 
 type Choice = ComponentProps<typeof MenuView>['actions'][number];
 
@@ -46,3 +48,39 @@ export function Pull({
     </View>
   );
 }
+
+/** One of a few words, in the phone's own menu. */
+export function PullRow({
+  title,
+  options,
+}: {
+  title: string;
+  options: readonly { label: string; on: boolean; onPress: () => void }[];
+}) {
+  const t = useTheme();
+  return (
+    <Pull
+      groups={[
+        options.map((one) => ({
+          ...one,
+          onPress: () => {
+            if (!one.on) one.onPress();
+          },
+        })),
+      ]}
+    >
+      <ListRow
+        title={title}
+        value={options.find((one) => one.on)?.label}
+        role="button"
+        end={
+          <View style={styles.updown}>
+            <Icon name="updown" color={t.cardQuiet} size={12} width={3} />
+          </View>
+        }
+      />
+    </Pull>
+  );
+}
+
+const styles = StyleSheet.create({ updown: { marginLeft: -4 } });

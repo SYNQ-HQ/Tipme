@@ -1,32 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
-import type { PublicProfile } from '@tipme/contracts';
-import {
-  embedDefaultLabel,
-  EMBED_LABEL_MAX,
-  type EmbedColour,
-  type EmbedStyle,
-} from '@tipme/contracts/tip-link';
+import { EMBED_LABEL_MAX } from '@tipme/contracts/tip-link';
 import { useRecipient } from '@/components/account/recipient-context';
 import { nairaLabel } from '@/components/embed/embed-pieces';
-import { usePaymentMode } from '@/components/payment-mode-context';
-import { checkoutApiUrl } from '@/lib/api-client';
-import { API_ORIGIN, avatarSource } from '@/lib/avatar-source';
-import {
-  builderErrors,
-  builderTag,
-  iframeSnippet,
-  scriptSnippet,
-  tipLink,
-  typedNaira,
-} from '@/lib/developers/embed-snippet';
-import { profileTippingClosed } from '@/lib/payment-mode';
 import { paperCode, paperCodeSvg } from '@/lib/qr-paper';
-import type { SessionResult } from '@/lib/session-client';
-import { amountOptions } from '@/lib/tip-amounts';
 import { Words } from '~/settings/parts';
-import { useRelease } from '~/shell/release';
 import { Field } from '~/ui/field';
 import { Icon } from '~/ui/icon';
 import { Card, Chips, Empty, Panel } from '~/ui/parts';
@@ -34,18 +13,15 @@ import { buzz, Button, Press } from '~/ui/press';
 import { BRAND, RADIUS, TAP, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
 import { PreviewBadge, PreviewButton, PreviewCard } from './button-preview';
+import { Checks, Copyable, Failed, Legend, Soft, Told, Wait } from './parts';
 import {
-  Checks,
-  Copyable,
-  Failed,
-  Legend,
-  Soft,
-  Told,
-  useRead,
-  Wait,
-} from './parts';
+  COLOURS,
+  STYLES,
+  useOpenPage,
+  useTipButton,
+  type How,
+} from './use-tip-button';
 
-export type How = 'script' | 'iframe' | 'link' | 'qr';
 const HOWS: { id: How; label: string }[] = [
   { id: 'script', label: 'Script' },
   { id: 'iframe', label: 'Iframe' },
@@ -54,16 +30,6 @@ const HOWS: { id: How; label: string }[] = [
 ];
 export const howOf = (asked: string | undefined): How =>
   HOWS.find(({ id }) => id === asked)?.id ?? 'script';
-const STYLES: { id: EmbedStyle; label: string }[] = [
-  { id: 'button', label: 'Button' },
-  { id: 'badge', label: 'Badge' },
-  { id: 'card', label: 'Card' },
-];
-const COLOURS: { id: EmbedColour; label: string }[] = [
-  { id: 'purple', label: 'Purple' },
-  { id: 'black', label: 'Black' },
-  { id: 'white', label: 'White' },
-];
 const NOTES: Record<How, string> = {
   script: 'Paste it into your site’s HTML, where the button should go.',
   iframe: 'For sites that don’t allow scripts.',
@@ -88,33 +54,11 @@ export function TipButton({ start }: { start: How }) {
   return <Ready start={start} handle={profile.handle} />;
 }
 
-/** The page as a supporter reads it: whether it takes tips now. */
-async function readPage(handle: string): Promise<SessionResult<PublicProfile>> {
-  try {
-    const response = await fetch(
-      checkoutApiUrl(`/v1/profiles/${encodeURIComponent(handle)}`),
-      { cache: 'no-store' },
-    );
-    if (!response.ok)
-      return { ok: false, status: response.status, code: 'FAILED' };
-    const { data } = (await response.json()) as { data: PublicProfile };
-    return { ok: true, status: response.status, data };
-  } catch {
-    return { ok: false, status: 0, code: 'NETWORK' };
-  }
-}
-
 function Ready({ start, handle }: { start: How; handle: string }) {
-  const payments = usePaymentMode();
-  const { value, reload } = useRead(
-    useCallback(() => readPage(handle), [handle]),
-  );
-  if (value.kind === 'loading') return <Wait words="Loading your tip button" />;
-  if (value.kind === 'failed')
+  const { kind, closed, reload } = useOpenPage(handle);
+  if (kind === 'loading') return <Wait words="Loading your tip button" />;
+  if (kind === 'failed')
     return <Failed what="Your tip button" onRetry={reload} />;
-  const closed =
-    profileTippingClosed(payments, value.data) ||
-    value.data.acceptingTips === false;
   return (
     <>
       {closed && (
@@ -138,53 +82,9 @@ function Ready({ start, handle }: { start: How; handle: string }) {
 }
 
 function Make({ start }: { start: How }) {
-  const { profile } = useRecipient();
-  const release = useRelease();
-  const options = amountOptions(profile.tipAmounts);
-  const presets = options.presets.map((preset) => preset.minor);
-  const usual = embedDefaultLabel(profile.displayName);
-  const [style, setStyle] = useState<EmbedStyle>('button');
-  const [colour, setColour] = useState<EmbedColour>('purple');
-  const [label, setLabel] = useState(usual);
-  const [amounts, setAmounts] = useState<number[]>(presets);
-  const [startAt, setStartAt] = useState('');
-  const [place, setPlace] = useState('');
+  const of = useTipButton(start);
+  const { how, style, colour, errors, linked, text } = of;
   const [night, setNight] = useState(false);
-  const [how, setHow] = useState<How>(start);
-  const origin = window.location.origin;
-
-  const errors = builderErrors(
-    { style, label, amountText: startAt, tag: place, amountsMinor: amounts },
-    { minMinor: options.minMinor },
-  );
-  const chosen = presets.filter((minor) => amounts.includes(minor));
-  const choices = {
-    origin,
-    handle: profile.handle,
-    displayName: profile.displayName,
-    style,
-    colour,
-    label,
-    amountsMinor: chosen,
-  };
-  const amountNaira = errors.amount ? null : typedNaira(startAt);
-  const tag = errors.tag ? null : builderTag(place);
-  const linkWith = (tagged: string | null) =>
-    tipLink({ origin, handle: profile.handle, amountNaira, tag: tagged });
-  // A code counts as a QR scan, as My QR's does, unless the place has a name of its own.
-  const qrLink = linkWith(tag ?? 'qr');
-  const linked = how === 'link' || how === 'qr';
-  // Copying waits only for the fields this one carries.
-  const blocked = Boolean(
-    linked ? errors.amount || errors.tag : errors.label || errors.amounts,
-  );
-  const text =
-    how === 'script'
-      ? scriptSnippet(choices)
-      : how === 'iframe'
-        ? iframeSnippet(choices)
-        : linkWith(tag);
-  const shown = chosen.length ? chosen : presets;
   return (
     <>
       <View
@@ -220,42 +120,15 @@ function Make({ start }: { start: How }) {
         <View
           accessible
           accessibilityRole="image"
-          accessibilityLabel={`Preview: ${
-            style === 'card'
-              ? `a card with ${shown.map(nairaLabel).join(', ')}`
-              : style === 'badge'
-                ? 'a badge, Tip on tipme'
-                : `a button, ${label.trim() || usual}`
-          }`}
+          accessibilityLabel={of.said}
           style={styles.sample}
         >
           {style === 'card' ? (
-            <PreviewCard
-              name={profile.displayName}
-              handle={profile.handle}
-              photo={
-                profile.avatarPath
-                  ? (avatarSource(
-                      profile.avatarPath,
-                      profile.displayName,
-                      API_ORIGIN,
-                    )?.src ?? null)
-                  : null
-              }
-              amountsMinor={shown}
-              startMinor={
-                options.defaultMinor !== null &&
-                chosen.includes(options.defaultMinor)
-                  ? options.defaultMinor
-                  : (shown[0] ?? options.minMinor)
-              }
-              night={night}
-              fresh={release?.publicRedesign === true}
-            />
+            <PreviewCard {...of.card} night={night} />
           ) : style === 'badge' ? (
             <PreviewBadge colour={colour} />
           ) : (
-            <PreviewButton label={label.trim() || usual} colour={colour} />
+            <PreviewButton label={of.words} colour={colour} />
           )}
         </View>
       </View>
@@ -264,10 +137,10 @@ function Make({ start }: { start: How }) {
           label="How to add it"
           options={HOWS}
           value={how}
-          onChange={setHow}
+          onChange={of.setHow}
         />
         {how === 'qr' ? (
-          <Code link={qrLink} amountNaira={amountNaira} />
+          <Code link={of.qrLink} amountNaira={of.amountNaira} />
         ) : (
           <>
             <Copyable
@@ -277,7 +150,7 @@ function Make({ start }: { start: How }) {
               text={text}
               label={how === 'link' ? 'Copy the link' : 'Copy'}
               share="Share"
-              disabled={blocked}
+              disabled={of.blocked}
             />
             <Soft on="card" kind="small">
               {NOTES[how]}
@@ -293,7 +166,7 @@ function Make({ start }: { start: How }) {
           label="Style"
           options={STYLES}
           value={style}
-          onChange={setStyle}
+          onChange={of.setStyle}
         />
         {style !== 'card' && (
           <>
@@ -304,7 +177,7 @@ function Make({ start }: { start: How }) {
               label="Colour"
               options={COLOURS}
               value={colour}
-              onChange={setColour}
+              onChange={of.setColour}
             />
           </>
         )}
@@ -314,27 +187,21 @@ function Make({ start }: { start: How }) {
             maxLength={EMBED_LABEL_MAX}
             autoComplete="off"
             problem={errors.label}
-            value={label}
-            onChangeText={setLabel}
+            value={of.label}
+            onChangeText={of.setLabel}
           />
         )}
         {style === 'card' && (
           <Checks
             legend="Amounts on it"
-            options={presets.map((minor) => ({
+            options={of.presets.map((minor) => ({
               id: String(minor),
               name: nairaLabel(minor),
             }))}
             coded={false}
-            chosen={amounts.map(String)}
+            chosen={of.amounts.map(String)}
             problem={errors.amounts}
-            onChange={(id, on) =>
-              setAmounts(
-                presets.filter((minor) =>
-                  String(minor) === id ? on : amounts.includes(minor),
-                ),
-              )
-            }
+            onChange={(id, on) => of.setAmount(Number(id), on)}
           />
         )}
         {linked && (
@@ -345,8 +212,8 @@ function Make({ start }: { start: How }) {
               autoComplete="off"
               hint="People can still change it."
               problem={errors.amount}
-              value={startAt}
-              onChangeText={setStartAt}
+              value={of.startAt}
+              onChangeText={of.setStartAt}
             />
             <Field
               label="Name for this place, if you like"
@@ -358,8 +225,8 @@ function Make({ start }: { start: How }) {
               placeholder="website"
               hint="So you know where a tip came from. Letters, numbers and dashes."
               problem={errors.tag}
-              value={place}
-              onChangeText={setPlace}
+              value={of.place}
+              onChangeText={of.setPlace}
             />
           </>
         )}

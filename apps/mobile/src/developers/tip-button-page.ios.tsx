@@ -1,0 +1,269 @@
+import { Share, StyleSheet, View } from 'react-native';
+import { EMBED_LABEL_MAX } from '@tipme/contracts/tip-link';
+import { useRecipient } from '@/components/account/recipient-context';
+import { nairaLabel } from '@/components/embed/embed-pieces';
+import { Words } from '~/settings/parts';
+import { ListField, ListRow, Section } from '~/ui/list';
+import { Icon } from '~/ui/icon';
+import { Alone, Chips, LoadFailed, Notice, RowBones } from '~/ui/parts';
+import { buzz, Button, TextButton } from '~/ui/press';
+import { PullRow } from '~/ui/pull';
+import { Screen } from '~/ui/screen';
+import { BRAND, useTheme } from '~/ui/theme';
+import { Dot } from '~/ui/tiles';
+import { copyLink } from '~/ui/toast';
+import { Txt } from '~/ui/type';
+import { PreviewBadge, PreviewButton, PreviewCard } from './button-preview';
+import {
+  COLOURS,
+  STYLES,
+  useOpenPage,
+  useTipButton,
+  type How,
+} from './use-tip-button';
+
+const TITLE = 'Tip button';
+/** The kinds of code by where they go: their own names mean little to most people. */
+const PLACES: { id: How; label: string; foot: string }[] = [
+  {
+    id: 'script',
+    label: 'Most websites',
+    foot: 'Paste it where the button should go.',
+  },
+  {
+    id: 'iframe',
+    label: 'Sites without scripts',
+    foot: 'For sites that don’t allow scripts.',
+  },
+  {
+    id: 'link',
+    label: 'Just a link',
+    foot: 'Works anywhere you can paste a link: a bio, an email, a menu.',
+  },
+];
+const FILLS = {
+  purple: BRAND.purple,
+  black: BRAND.black,
+  white: BRAND.white,
+} as const;
+
+/** A tip button for any website: how it looks, and its code to copy. */
+export function TipButtonPage({ start }: { start?: string }) {
+  const { profile } = useRecipient();
+  if (profile.pageState !== 'live' || profile.suspended)
+    return (
+      <Screen title={TITLE} small middle>
+        <Alone
+          icon="web"
+          title="Your page isn’t open yet"
+          body="The button works when people can open your page."
+        >
+          <Button
+            kind="purple"
+            label="Go to your page"
+            href="/dashboard/page"
+          />
+        </Alone>
+      </Screen>
+    );
+  return (
+    <Make
+      start={PLACES.find((one) => one.id === start)?.id ?? 'script'}
+      handle={profile.handle}
+    />
+  );
+}
+
+function Make({ start, handle }: { start: How; handle: string }) {
+  const t = useTheme();
+  const page = useOpenPage(handle);
+  const of = useTipButton(start);
+  const { style, errors } = of;
+  const place = PLACES.find((one) => one.id === of.how) ?? PLACES[0]!;
+  const copy = of.linked ? 'Copy link' : 'Copy code';
+  if (page.kind !== 'ok')
+    return (
+      <Screen title={TITLE} small middle={page.kind === 'failed'}>
+        {page.kind === 'failed' ? (
+          <LoadFailed onRetry={page.reload} />
+        ) : (
+          <RowBones rows={3} label="Loading your tip button" />
+        )}
+      </Screen>
+    );
+  const where = (
+    <Section foot={place.foot}>
+      <PullRow
+        title="For"
+        options={PLACES.map((one) => ({
+          label: one.label,
+          on: one.id === of.how,
+          onPress: () => of.setHow(one.id),
+        }))}
+      />
+    </Section>
+  );
+  return (
+    <Screen title={TITLE} small testID="tip-button">
+      {page.closed && (
+        <Notice
+          title="Your page isn’t taking tips right now"
+          body="Buttons you’ve added say so, and work again when your page does."
+        />
+      )}
+      <View style={[styles.view, { backgroundColor: BRAND.white }]}>
+        {of.linked ? (
+          <Txt color={BRAND.black} center selectable>
+            {of.text}
+          </Txt>
+        ) : (
+          <View
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={of.said}
+            style={styles.sample}
+          >
+            {style === 'card' ? (
+              <PreviewCard {...of.card} night={false} />
+            ) : style === 'badge' ? (
+              <PreviewBadge colour={of.colour} />
+            ) : (
+              <PreviewButton label={of.words} colour={of.colour} />
+            )}
+          </View>
+        )}
+      </View>
+      {!of.linked && (
+        <Chips
+          fill
+          label="Kind"
+          options={STYLES}
+          value={style}
+          onChange={of.setStyle}
+        />
+      )}
+      {of.linked ? (
+        <Section
+          foot={
+            errors.amount || errors.tag ? (
+              <Words of={errors.amount ?? errors.tag ?? ''} />
+            ) : (
+              'People can still change the amount. The name tells you where a tip came from.'
+            )
+          }
+          bad={Boolean(errors.amount ?? errors.tag)}
+        >
+          <ListField
+            label="Start at"
+            lead="₦"
+            keyboardType="number-pad"
+            autoComplete="off"
+            placeholder="Any amount"
+            value={of.startAt}
+            onChangeText={of.setStartAt}
+          />
+          <ListField
+            label="Name for this place"
+            maxLength={32}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="website"
+            value={of.place}
+            onChangeText={of.setPlace}
+          />
+        </Section>
+      ) : style === 'card' ? (
+        <Section
+          name="Amounts on it"
+          foot={errors.amounts}
+          bad={Boolean(errors.amounts)}
+        >
+          {of.presets.map((minor) => {
+            const on = of.amounts.includes(minor);
+            return (
+              <ListRow
+                key={minor}
+                title={nairaLabel(minor)}
+                role="checkbox"
+                selected={on}
+                end={on ? <Icon name="check" color={t.link} size={16} /> : null}
+                onPress={() => {
+                  buzz.step();
+                  of.setAmount(minor, !on);
+                }}
+              />
+            );
+          })}
+        </Section>
+      ) : (
+        <Section foot={errors.label} bad={Boolean(errors.label)}>
+          <ListRow
+            title="Colour"
+            end={
+              <View
+                accessibilityRole="radiogroup"
+                accessibilityLabel="Colour"
+                style={styles.dots}
+              >
+                {COLOURS.map((one) => (
+                  <Dot
+                    key={one.id}
+                    name={one.label}
+                    fill={FILLS[one.id]}
+                    picked={of.colour === one.id}
+                    onPress={() => of.setColour(one.id)}
+                  />
+                ))}
+              </View>
+            }
+          />
+          {style === 'button' && (
+            <ListField
+              label="Words"
+              maxLength={EMBED_LABEL_MAX}
+              autoComplete="off"
+              clearButtonMode="while-editing"
+              value={of.label}
+              onChangeText={of.setLabel}
+            />
+          )}
+        </Section>
+      )}
+      {where}
+      <View style={styles.acts}>
+        <Button
+          full
+          kind="purple"
+          label={copy}
+          disabled={of.blocked}
+          onPress={() =>
+            void copyLink(of.text, of.linked ? 'Link copied' : 'Code copied')
+          }
+        />
+        <TextButton
+          label="Send it to someone"
+          disabled={of.blocked}
+          onPress={() =>
+            void Share.share({ message: of.text }).catch(() => undefined)
+          }
+        />
+      </View>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  view: {
+    minHeight: 150,
+    justifyContent: 'center',
+    padding: 20,
+    marginBottom: 12,
+    borderRadius: 26,
+    borderCurve: 'continuous',
+  },
+  sample: { alignItems: 'center' },
+  dots: { flexDirection: 'row', marginVertical: -4, marginRight: -5 },
+  acts: { gap: 4, marginTop: 22, alignItems: 'center' },
+});

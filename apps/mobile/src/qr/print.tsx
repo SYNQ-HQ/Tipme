@@ -1,25 +1,17 @@
-import * as Printer from 'expo-print';
-import { useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { QR_FORMATS, QR_TENT_FORMAT } from '@/app/dashboard/qr/formats/formats';
-import { useQr } from '@/app/dashboard/qr/use-qr';
 import { PRO } from '@/lib/dashboard-nav';
-import { cutWords, FREE_SHAPES, paperSize } from '@/lib/redesign-qr';
+import { cutWords, paperSize } from '@/lib/redesign-qr';
 import { Card, Chips, Columns, Pair, Panel } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
-import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
-import { Stage, useCodeWait } from './card';
+import { Stage } from './card';
 import { NotFound } from './options';
-import { measuresOf, sheetHtml, type Shape, type SheetInput } from './sheet';
+import { usePrint } from './use-print';
 
 const TITLE = 'Print your code';
-/** A page's own pixels in a millimetre: iOS draws the page in points, Android in CSS pixels. */
-const PER_MM = (Platform.OS === 'ios' ? 72 : 96) / 25.4;
-const points = (mm: number) => Math.round((mm * 72) / 25.4);
 
 /** Print: a shape, a preview, print. `start` and `size` are what My QR and Campaigns link with. */
 export const PrintCode = ({ start, size }: { start: string; size: string }) => (
@@ -28,19 +20,9 @@ export const PrintCode = ({ start, size }: { start: string; size: string }) => (
 
 function Whole({ start, size }: { start: string; size: string }) {
   const t = useTheme();
-  // Print is sharper than the screen's 1024.
-  const model = useQr({ start, artSize: 1400 });
-  const { profile, design, art, paper, label, target, previewing } = model;
-  const wait = useCodeWait(model);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const shapes: readonly { id: Shape; name: string }[] = design
-    ? [...QR_FORMATS, QR_TENT_FORMAT]
-    : FREE_SHAPES;
-  const asked = picked ?? size;
-  const shape = (shapes.find((one) => one.id === asked) ?? shapes[0]!).id;
-  const name = shapes.find((one) => one.id === shape)!.name;
-  const styleHref = `/dashboard/qr${target ? `?c=${target}` : ''}`;
+  const of = usePrint(start, size);
+  const { model, wait, busy, shapes, shape, name, page, styleHref } = of;
+  const { label, previewing } = model;
 
   if (previewing && !wait)
     return (
@@ -66,34 +48,6 @@ function Whole({ start, size }: { start: string; size: string }) {
       </Screen>
     );
 
-  const { page } = measuresOf(shape);
-  const sheet: SheetInput = {
-    shape,
-    code: design ? { picture: art.url ?? '' } : { svg: paper.svg },
-    // Paper is white until a card colour is picked, in the dark look too.
-    card: paper.card,
-    handle: profile.handle,
-    name: profile.displayName,
-    role: profile.role ?? null,
-    label,
-    lettered: model.lettered,
-  };
-  const print = async () => {
-    if (busy || wait) return;
-    setBusy(true);
-    try {
-      await Printer.printAsync({
-        html: sheetHtml(sheet, PER_MM),
-        width: points(page[0]),
-        height: points(page[1]),
-      });
-    } catch (error) {
-      // iOS says this when the person closes the printer without printing.
-      if ((error as { code?: string }).code !== 'ERR_PRINT_INCOMPLETE')
-        say('We couldn’t open the printer. Please try again.');
-    }
-    setBusy(false);
-  };
   return (
     <Screen title={TITLE}>
       <Columns>
@@ -105,7 +59,7 @@ function Whole({ start, size }: { start: string; size: string }) {
               bleed={24}
               options={shapes.map((one) => ({ id: one.id, label: one.name }))}
               value={shape}
-              onChange={setPicked}
+              onChange={of.setShape}
             />
           </View>
           <Pair first label="Prints on">
@@ -124,7 +78,7 @@ function Whole({ start, size }: { start: string; size: string }) {
               label="Print"
               busy={busy}
               disabled={wait !== null}
-              onPress={() => void print()}
+              onPress={() => void of.print()}
             />
             <Button
               full
@@ -147,7 +101,7 @@ function Whole({ start, size }: { start: string; size: string }) {
                   style={{ width: page[0] * scale, height: page[1] * scale }}
                 >
                   <WebView
-                    source={{ html: sheetHtml(sheet, scale) }}
+                    source={{ html: of.html(scale) }}
                     originWhitelist={['*']}
                     javaScriptEnabled={false}
                     scrollEnabled={false}

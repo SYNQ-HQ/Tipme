@@ -2,6 +2,7 @@ import '~/native/boot';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
 import { screen } from 'expo-router/testing-library';
+import { Platform } from 'react-native';
 import { firstCall } from '@/lib/redesign-developers';
 import {
   answer,
@@ -15,6 +16,8 @@ import {
 } from './developers-help';
 import { open, wordsOn } from './open';
 
+// The iPhone's own tip button is tested in tip-button.ios.test.tsx.
+const onAndroid = Platform.OS === 'ios' ? test.skip : test;
 beforeEach(() => localStorage.removeItem('tipme-developer-mode'));
 afterEach(forgetAnswers);
 
@@ -32,7 +35,12 @@ test.each([
   ['/webhooks', ['Bookings server', 'On', 'Turned off by TipMe']],
   ['/log', ['126', 'POST /v1/checkouts', '201', '184 ms', 'More filters']],
   ['/usage', ['Now, in Test', 'Calls a minute', '4  of 60', 'What each plan']],
-  ['/button', ['Tip Adaeze', 'How to add it', 'data-tipme', 'Style']],
+  [
+    '/button',
+    Platform.OS === 'ios'
+      ? ['Tip Adaeze', 'Most websites', 'Copy code']
+      : ['Tip Adaeze', 'How to add it', 'data-tipme', 'Style'],
+  ],
   ['/apps', ['Bridal Bookings', '42 people connected', 'Not reviewed']],
   ['/apps/new', ['Make an app', 'What kind?', 'Your fee on each tip']],
   [`/apps/${APP}`, ['Bridal Bookings', 'Reviewed', 'Delete this app']],
@@ -170,12 +178,15 @@ test('an app is deleted only once its exact name is typed', async () => {
   expect(asked).not.toHaveBeenCalled();
 });
 
-test('the tip button’s code follows what is chosen, and waits for a mistake to be put right', async () => {
-  await open('/dashboard/developers/button?tab=link');
-  await screen.findByText('https://www.usetipme.xyz/@adaeze');
-  await type('Name for this place, if you like', 'two words!');
-  expect(button('Copy the link')).toBeDisabled();
-  await type('Name for this place, if you like', 'website');
-  await screen.findByText(/src=website/);
-  expect(button('Copy the link')).toBeEnabled();
-});
+onAndroid(
+  'the tip button’s code follows what is chosen, and waits for a mistake to be put right',
+  async () => {
+    await open('/dashboard/developers/button?tab=link');
+    await screen.findByText('https://www.usetipme.xyz/@adaeze');
+    await type('Name for this place, if you like', 'two words!');
+    expect(button('Copy the link')).toBeDisabled();
+    await type('Name for this place, if you like', 'website');
+    await screen.findByText(/src=website/);
+    expect(button('Copy the link')).toBeEnabled();
+  },
+);

@@ -216,7 +216,7 @@ export function ListRow({
   /** The whole row in words, for a screen reader. */
   label?: string;
   selected?: boolean;
-  role?: 'button' | 'radio' | 'link' | 'menuitem';
+  role?: 'button' | 'radio' | 'checkbox' | 'link' | 'menuitem';
   disabled?: boolean;
   busy?: boolean;
   /** What a finger does to the row (dragging, swiping), for someone who can't see it. */
@@ -281,7 +281,7 @@ export function ListRow({
       accessibilityState={{
         disabled,
         busy,
-        ...(role === 'radio'
+        ...(role === 'radio' || role === 'checkbox'
           ? { checked: selected ?? false }
           : selected === undefined
             ? {}

@@ -73,8 +73,8 @@ export function useComeBack(then: () => void): void {
 }
 
 /**
- * What the phone's own bar says on this page: its name, large until the page scrolls unless `small`, and one
- * thing to do at the right. The first page of a sheet gets a cross at the left.
+ * What the phone's own bar says on this page: its name, large until the page scrolls unless `small`, and what
+ * there is to do at the right. The first page of a sheet gets a cross at the left.
  */
 export function Bar({
   title = '',
@@ -88,7 +88,7 @@ export function Bar({
   title?: string;
   small?: boolean;
   end?: ReactNode;
-  /** The one thing at the right is a menu. */
+  /** A menu at the right, after `act` if there is both. */
   menu?: BarMenu | null;
   act?: BarAct | null;
   /** A field to search with, where this phone keeps it. */
@@ -107,10 +107,12 @@ export function Bar({
         headerTitle: title,
         headerLargeTitleEnabled: Boolean(title) && !small,
         headerRight: end ? () => end : undefined,
-        unstable_headerRightItems: menu
-          ? () => [barMenuItem(menu, t.link)]
-          : act
-            ? () => [actItem(act, t.link)]
+        unstable_headerRightItems:
+          menu || act
+            ? () => [
+                ...(act ? [actItem(act, t.link)] : []),
+                ...(menu ? [barMenuItem(menu, t.link)] : []),
+              ]
             : undefined,
         headerSearchBarOptions: search && {
           placeholder: search.placeholder,

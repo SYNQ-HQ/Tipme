@@ -209,6 +209,7 @@ export function IconButton({
   plain = false,
   color,
   main = false,
+  disabled = false,
 }: {
   icon: IconName;
   label: string;
@@ -224,9 +225,11 @@ export function IconButton({
   color?: string;
   /** The tick that finishes a sheet: purple. */
   main?: boolean;
+  /** It can't be pressed yet, and says so. */
+  disabled?: boolean;
 }) {
   const t = useTheme();
-  const ink = main ? t.mainInk : (color ?? t.ink);
+  const ink = main ? t.mainInk : disabled ? t.cardQuiet : (color ?? t.ink);
   const round = [styles.round, { width: size, height: size }];
   const inside = (
     <>
@@ -239,7 +242,11 @@ export function IconButton({
       onPress={onPress}
       href={href}
       accessibilityLabel={label}
-      accessibilityState={selected === undefined ? undefined : { selected }}
+      disabled={disabled}
+      accessibilityState={{
+        disabled,
+        ...(selected === undefined ? {} : { selected }),
+      }}
       hitSlop={6}
     >
       {plain || main ? (
@@ -268,12 +275,14 @@ export function TextButton({
   href,
   color,
   accessibilityLabel,
+  disabled = false,
 }: {
   label: ReactNode;
   onPress?: () => void;
   href?: string;
   color?: string;
   accessibilityLabel?: string;
+  disabled?: boolean;
 }) {
   const t = useTheme();
   return (
@@ -283,9 +292,11 @@ export function TextButton({
       accessibilityLabel={
         accessibilityLabel ?? (typeof label === 'string' ? label : undefined)
       }
+      disabled={disabled}
+      accessibilityState={{ disabled }}
       style={styles.text}
     >
-      <Txt color={color ?? t.link}>{label}</Txt>
+      <Txt color={disabled ? t.cardQuiet : (color ?? t.link)}>{label}</Txt>
     </Press>
   );
 }

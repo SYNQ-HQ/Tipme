@@ -34,13 +34,11 @@ import {
 } from '@/app/dashboard/studio/template-model';
 import type { StudioEditorModel } from '@/app/dashboard/studio/use-studio-editor';
 import { pageColourChoices } from '@/lib/poster-studio';
-import { Icon, type IconName } from '~/ui/icon';
 import { ListRow, Section } from '~/ui/list';
 import { Chips, Problem, Slip } from '~/ui/parts';
-import { buzz, Press } from '~/ui/press';
-import { Pull } from '~/ui/pull';
+import { PullRow } from '~/ui/pull';
 import { useTheme } from '~/ui/theme';
-import { SlideRow, Tile, TileRow } from '~/ui/tiles';
+import { Dot, Dots, Tile, TileRow } from '~/ui/tiles';
 import { say } from '~/ui/toast';
 import { FONT, MONEY_FONT, Txt } from '~/ui/type';
 
@@ -210,79 +208,13 @@ function Colour({ editor }: { editor: StudioEditorModel }) {
   );
 }
 
-/** A colour and its ring. */
-const DOT = 46;
-/** A row of colours that slides, each with its name for a screen reader. */
-export function Dots({
-  name,
-  children,
-}: {
-  name: string;
-  children: React.ReactNode;
-}) {
-  const t = useTheme();
-  return (
-    <View style={styles.colour}>
-      <Txt
-        kind="small"
-        weight={600}
-        color={t.cardQuiet}
-        accessibilityRole="header"
-      >
-        {name}
-      </Txt>
-      <SlideRow label={name} size={DOT}>
-        {children}
-      </SlideRow>
-    </View>
-  );
-}
-export function Dot({
-  name,
-  fill,
-  icon,
-  ink,
-  picked,
-  onPress,
-}: {
-  name: string;
-  /** None to show: an icon stands for it. */
-  fill: string | null;
-  icon?: IconName;
-  ink?: string;
-  picked: boolean;
-  onPress: () => void;
-}) {
-  const t = useTheme();
-  return (
-    <Press
-      accessibilityRole="radio"
-      accessibilityLabel={name}
-      accessibilityState={{ checked: picked }}
-      onPress={() => {
-        if (!picked) buzz.step();
-        onPress();
-      }}
-      style={[styles.dotRing, { borderColor: picked ? t.link : 'transparent' }]}
-    >
-      <View style={[styles.dot, { backgroundColor: fill ?? t.tile }]}>
-        {icon ? (
-          <Icon name={icon} color={t.ink} size={16} />
-        ) : (
-          picked && ink && <Icon name="check" color={ink} size={15} width={3} />
-        )}
-      </View>
-    </Press>
-  );
-}
-
 /** The words a template lets the page say: the Tip button, and each link. */
 function PageWords({ editor }: { editor: StudioEditorModel }) {
   const { draft, plan, studio, shownLinks } = editor;
   if (plan !== 'pro' || !shownTemplate(draft)) return null;
   return (
     <Section name="Words on your page">
-      <Choice
+      <PullRow
         title="Tip button"
         options={tipChoices(draft).map((one) => ({
           label: one.text,
@@ -291,7 +223,7 @@ function PageWords({ editor }: { editor: StudioEditorModel }) {
         }))}
       />
       {linkRowChoices(draft, shownLinks).map((row) => (
-        <Choice
+        <PullRow
           key={row.url}
           title={row.selectName}
           options={row.options.map((one) => ({
@@ -314,55 +246,9 @@ function PageWords({ editor }: { editor: StudioEditorModel }) {
   );
 }
 
-/** One of a few words, in the phone's own menu. */
-function Choice({
-  title,
-  options,
-}: {
-  title: string;
-  options: readonly { label: string; on: boolean; onPress: () => void }[];
-}) {
-  const t = useTheme();
-  return (
-    <Pull
-      groups={[
-        options.map((one) => ({
-          ...one,
-          onPress: () => {
-            if (!one.on) one.onPress();
-          },
-        })),
-      ]}
-    >
-      <ListRow
-        title={title}
-        value={options.find((one) => one.on)?.label}
-        role="button"
-        end={
-          <View style={styles.updown}>
-            <Icon name="updown" color={t.cardQuiet} size={12} width={3} />
-          </View>
-        }
-      />
-    </Pull>
-  );
-}
-
 const styles = StyleSheet.create({
   letters: { fontSize: 32, lineHeight: 42 },
   foot: { marginTop: 6 },
   starter: { marginTop: 16, marginBottom: -8 },
-  colour: { gap: 4, marginTop: 14 },
-  dotRing: { padding: 2.5, borderWidth: 2.5, borderRadius: 24 },
-  dot: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#88888866',
-  },
   mode: { marginTop: 18, marginBottom: 18 },
-  updown: { marginLeft: -4 },
 });

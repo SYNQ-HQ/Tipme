@@ -27,11 +27,10 @@ import { ListRow, Section } from '~/ui/list';
 import { Chips } from '~/ui/parts';
 import { Pull } from '~/ui/pull';
 import { useTheme } from '~/ui/theme';
-import { Tile, TileRow } from '~/ui/tiles';
+import { Dot, Dots, Tile, TileRow } from '~/ui/tiles';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
 import { MOTIONS, Simple } from './cover';
-import { Dot, Dots } from './style-part';
 import { useCoverPhoto } from './use-cover-photo';
 import { movingCover, type CoverPick } from './use-cover-pick';
 

@@ -2,10 +2,13 @@ import '~/native/boot';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import { QR_FORMATS, QR_TENT_FORMAT } from '@/app/dashboard/qr/formats/formats';
 import { measuresOf, sheetHtml, type SheetInput } from '~/qr/sheet';
 import { open, wordsOn } from './open';
 
+// The iPhone's own Print is tested in qr-print.ios.test.tsx.
+const onAndroid = Platform.OS === 'ios' ? test.skip : test;
 const mockPrint = jest.fn(async (_: unknown) => {});
 jest.mock('expo-print', () => ({
   printAsync: (job: unknown) => mockPrint(job),
@@ -88,7 +91,7 @@ test('a name is printed as words, never as a page’s own code', () => {
   expect(html).toContain('&lt;script&gt;');
 });
 
-test('Print prints the chosen shape once, at its real size', async () => {
+onAndroid('Print prints the chosen shape once, at its real size', async () => {
   let done = () => {};
   mockPrint.mockImplementationOnce(
     () => new Promise<void>((resolve) => (done = resolve)),
@@ -113,19 +116,24 @@ test('Print prints the chosen shape once, at its real size', async () => {
   await act(async () => done());
 });
 
-test('closing the printer says nothing; a printer that fails is said', async () => {
-  mockPrint.mockRejectedValueOnce({ code: 'ERR_PRINT_INCOMPLETE' });
-  const screen = await open('/dashboard/qr/print');
-  await screen.findByText('www.usetipme.xyz/@adaeze');
-  await fireEvent.press(screen.getByRole('button', { name: 'Print' }));
-  await waitFor(() =>
-    expect(
-      screen.getByRole('button', { name: 'Print' }).props.accessibilityState
-        ?.busy,
-    ).toBeFalsy(),
-  );
-  expect(wordsOn(screen)).not.toContain('We couldn’t open the printer');
-  mockPrint.mockRejectedValueOnce({ code: 'ERR_PRINTING_JOB_FAILED' });
-  await fireEvent.press(screen.getByRole('button', { name: 'Print' }));
-  await screen.findAllByText('We couldn’t open the printer. Please try again.');
-});
+onAndroid(
+  'closing the printer says nothing; a printer that fails is said',
+  async () => {
+    mockPrint.mockRejectedValueOnce({ code: 'ERR_PRINT_INCOMPLETE' });
+    const screen = await open('/dashboard/qr/print');
+    await screen.findByText('www.usetipme.xyz/@adaeze');
+    await fireEvent.press(screen.getByRole('button', { name: 'Print' }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Print' }).props.accessibilityState
+          ?.busy,
+      ).toBeFalsy(),
+    );
+    expect(wordsOn(screen)).not.toContain('We couldn’t open the printer');
+    mockPrint.mockRejectedValueOnce({ code: 'ERR_PRINTING_JOB_FAILED' });
+    await fireEvent.press(screen.getByRole('button', { name: 'Print' }));
+    await screen.findAllByText(
+      'We couldn’t open the printer. Please try again.',
+    );
+  },
+);
