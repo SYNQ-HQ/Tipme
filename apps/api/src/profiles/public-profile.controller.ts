@@ -30,6 +30,7 @@ import {
   featureOn,
 } from '@tipme/database';
 import { liveCheckoutOpenFor } from '@tipme/payments';
+import { dollarOffer } from '../checkout/dollar-tips.js';
 import { CheckoutService } from '../checkout/checkout.service.js';
 import { tipReadiness } from '../checkout/collection-mode.js';
 import { CodedHttpException } from '../http/coded.exception.js';
@@ -68,17 +69,23 @@ export class PublicProfileController {
       studio: await featureOn(this.database.db, 'page_studio'),
       ...tipReadiness(this.database.db, this.config.PAYMENT_PROVIDER),
       refundFeeBps: (profileId) => this.checkout.refundFeeBps(profileId),
+      dollars: (profileId) =>
+        dollarOffer(this.database.db, this.config, profileId),
     });
-    if (page)
+    if (page) {
+      const { dollars, ...rest } = page;
+      // Closed during the live payments hold (spec 2026-12-14), as checkout is, on every copy.
+      const tippingOpen =
+        liveCheckoutOpenFor(this.config, page.handle.toLowerCase()) &&
+        (await featureOn(this.database.db, 'live_payments'));
       return {
         data: {
-          ...page,
-          // Closed during the live payments hold (spec 2026-12-14), as checkout is, on every copy.
-          tippingOpen:
-            liveCheckoutOpenFor(this.config, page.handle.toLowerCase()) &&
-            (await featureOn(this.database.db, 'live_payments')),
+          ...rest,
+          tippingOpen,
+          ...(tippingOpen && dollars ? { dollars } : {}),
         },
       };
+    }
     const movedTo = await handleAliasTarget(this.database.db, handle);
     if (!movedTo) {
       // A page reset and not live again (spec 2026-11-27 §7.3): "isn't set up yet" by its current

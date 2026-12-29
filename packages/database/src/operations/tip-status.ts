@@ -222,8 +222,17 @@ export function tipStatusView(
             },
           }
         : {}),
-      // A tip from abroad: what the card is charged. The amounts above stay in naira.
-      ...(charge ? { charge: dollarChargeView(charge) } : {}),
+      // A tip from abroad: what the card is charged, and what went back. The amounts above stay in naira.
+      ...(charge
+        ? {
+            charge: {
+              ...dollarChargeView(charge),
+              ...(refund?.dollarMinor
+                ? { refundedMinor: refund.dollarMinor.toString() }
+                : {}),
+            },
+          }
+        : {}),
     };
   });
 }

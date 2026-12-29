@@ -10,7 +10,9 @@ import {
 } from '@tipme/database';
 import { isLiveProvider, type PaymentProvider } from '@tipme/payments';
 import type { Logger } from '@tipme/observability';
+import type { PublicDollarTips } from '@tipme/contracts';
 import type { ApiConfig } from '../config.js';
+import { effectiveCollectionMode } from './collection-mode.js';
 
 /** How long a supporter's quote waits for the partner's rate. */
 const RATE_LIMIT_MS = 5_000;
@@ -38,6 +40,30 @@ export async function dollarTipsOpen(
     DOLLAR_SWITCHES.map((key) => featureOn(db, key)),
   );
   return on.every(Boolean) ? dollarTipSettingsInForce(db, now) : null;
+}
+
+/**
+ * What a page offers in dollars (spec "Public tip page"): the smallest tip, and one, two and five times
+ * it as suggestions. Null unless a quote in dollars could be made for it, except that only the quote
+ * asks the partner for its rate.
+ */
+export async function dollarOffer(
+  db: Database,
+  config: Pick<ApiConfig, 'PAYMENT_PROVIDER' | 'PAYMENTS_LIVE_ENABLED'>,
+  profileId: string,
+): Promise<PublicDollarTips | null> {
+  const settings = await dollarTipsOpen(db, config);
+  if (!settings) return null;
+  const mode = await effectiveCollectionMode(
+    db,
+    profileId,
+    config.PAYMENT_PROVIDER,
+  );
+  if (mode !== 'collect') return null;
+  return {
+    minMinor: settings.minMinor.toString(),
+    amountsMinor: [1n, 2n, 5n].map((n) => (settings.minMinor * n).toString()),
+  };
 }
 
 type RateProvider = Pick<PaymentProvider, 'readExchangeRate'>;

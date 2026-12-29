@@ -67,7 +67,7 @@ export type OpsDollarTipsChangeRequest = z.infer<
   typeof opsDollarTipsChangeSchema
 >;
 
-/** The dollar side of one tip, for staff. Null on a naira tip. */
+/** `GET /v1/ops/tips/:tipId/dollars`: the dollar side of one tip, for staff. Null on a naira tip. */
 export interface OpsDollarTipView {
   charge: DollarCharge;
   /** The rate it was converted at, after the cushion, and the partner's own; kobo for one dollar. */

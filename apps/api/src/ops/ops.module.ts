@@ -33,6 +33,7 @@ import { OpsChangelogController } from './changelog.controller.js';
 import { OpsProPaymentsController } from './pro-payments.controller.js';
 import { OpsTipRefundsController } from './tip-refunds.controller.js';
 import { OpsProPriceController } from './pro-price.controller.js';
+import { OpsDollarTipsController } from './dollar-tips.controller.js';
 import { OpsPlanFeesController } from './plan-fees.controller.js';
 import { OpsFeeWaiversController } from './fee-waivers.controller.js';
 import { OpsCardCostsController } from './card-costs.controller.js';
@@ -83,6 +84,7 @@ import { seriousServicesProvider } from './serious-services.js';
     OpsChangelogController,
     OpsProPriceController,
     OpsPlanFeesController,
+    OpsDollarTipsController,
     OpsFeeWaiversController,
     OpsCardCostsController,
     OpsCollectSettingsController,
