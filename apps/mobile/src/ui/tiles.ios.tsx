@@ -229,7 +229,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#88888866',
+    // Black on a dark list and white on a light one still have an edge.
+    borderColor: '#8e8e93',
   },
   row: { marginHorizontal: -16, flexGrow: 0 },
   tiles: { gap: GAP, paddingHorizontal: EDGE, paddingVertical: 2 },

@@ -1,5 +1,6 @@
 import '~/native/boot';
-import { fireEvent } from '@testing-library/react-native';
+import { act, fireEvent } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { screen } from 'expo-router/testing-library';
 import { Share } from 'react-native';
 import { apiFetch } from '@/lib/session-client';
@@ -94,6 +95,13 @@ test('a site without scripts gets another code; just a link can start at an amou
   await fireEvent.changeText(screen.getByLabelText('Start at'), '2000');
   expect(await copied('Copy link')).toMatch(/@adaeze\?.*src=website/);
   expect(mockCopied.mock.lastCall?.[0]).toContain('2000');
+});
+
+test('a link to one way of adding it shows that way, though the page is already open', async () => {
+  await open(PATH);
+  await screen.findByLabelText('Preview: a button, Tip Adaeze');
+  await act(async () => router.navigate(`${PATH}?tab=link` as never));
+  expect(await screen.findByLabelText('Name for this place')).toBeTruthy();
 });
 
 test('it can be sent to whoever looks after the website', async () => {

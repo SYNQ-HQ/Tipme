@@ -179,7 +179,7 @@ function Place({
   href,
 }: {
   name: string;
-  /** Instead of its visits and tips. */
+  /** Stopped: said instead of what the last 30 days brought, which is nothing. Its page has all of it. */
   small?: string;
   of: CampaignResults | CampaignList['pageLink'];
   href: string;
@@ -194,7 +194,7 @@ function Place({
       title={name}
       small={small ?? said}
       value={
-        keptMinor !== null ? <Money minor={keptMinor} /> : small ? null : '—'
+        small ? null : keptMinor === null ? '—' : <Money minor={keptMinor} />
       }
       strong
       href={href}

@@ -38,7 +38,7 @@ function Whole({ start, size }: { start: string; size: string }) {
   return (
     <Screen title="Print" small testID="print">
       <View style={[styles.room, { backgroundColor: t.tile }]}>
-        <Stage wait={wait}>
+        <Stage wait={wait} tall={TALL}>
           {(side) => {
             const scale = Math.min(side / page[0], TALL / page[1]);
             return (
@@ -116,7 +116,6 @@ const TALL = 250;
 const styles = StyleSheet.create({
   room: {
     minHeight: TALL + 40,
-    alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 20,
     borderRadius: 26,

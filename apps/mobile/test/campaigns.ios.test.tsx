@@ -63,6 +63,8 @@ test('the list says what each place brought, and never a count that could name s
   expect(words()).toContain('Your page link');
   // Stopped ones stand under their own heading, without a button to show them.
   expect(words()).toContain('Stopped 8 Nov');
+  // The list counts the last 30 days: ₦0 there would read as all it ever brought.
+  expect(words()).not.toMatch(/₦0(?!\d)/);
   await fireEvent.press(
     screen.getByRole('link', { name: /^Salon mirror 64 visits, 5 tips/ }),
   );

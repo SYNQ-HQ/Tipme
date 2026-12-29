@@ -68,6 +68,7 @@ export function TipButtonPage({ start }: { start?: string }) {
     );
   return (
     <Make
+      key={start}
       start={PLACES.find((one) => one.id === start)?.id ?? 'script'}
       handle={profile.handle}
     />
@@ -242,13 +243,15 @@ function Make({ start, handle }: { start: How; handle: string }) {
             void copyLink(of.text, of.linked ? 'Link copied' : 'Code copied')
           }
         />
-        <TextButton
-          label="Send it to someone"
-          disabled={of.blocked}
-          onPress={() =>
-            void Share.share({ message: of.text }).catch(() => undefined)
-          }
-        />
+        <View style={styles.send}>
+          <TextButton
+            label="Send it to someone"
+            disabled={of.blocked}
+            onPress={() =>
+              void Share.share({ message: of.text }).catch(() => undefined)
+            }
+          />
+        </View>
       </View>
     </Screen>
   );
@@ -265,5 +268,6 @@ const styles = StyleSheet.create({
   },
   sample: { alignItems: 'center' },
   dots: { flexDirection: 'row', marginVertical: -4, marginRight: -5 },
-  acts: { gap: 4, marginTop: 22, alignItems: 'center' },
+  acts: { gap: 4, marginTop: 22 },
+  send: { alignSelf: 'center' },
 });

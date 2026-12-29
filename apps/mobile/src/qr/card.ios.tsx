@@ -54,9 +54,12 @@ export function useCodeWait(model: QrModel): ReactNode {
 /** Where a code stands: as wide as the page, and as tall while it is waited for. */
 export function Stage({
   wait,
+  tall,
   children,
 }: {
   wait: ReactNode;
+  /** How tall it is while waiting, when that isn't as tall as it is wide. */
+  tall?: number;
   children: (side: number) => ReactNode;
 }) {
   const t = useTheme();
@@ -75,7 +78,7 @@ export function Stage({
       style={
         waiting && [
           styles.waiting,
-          { minHeight: side, backgroundColor: t.tile },
+          { minHeight: tall ?? side, backgroundColor: t.tile },
         ]
       }
     >

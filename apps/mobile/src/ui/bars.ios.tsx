@@ -37,41 +37,42 @@ export function Bars({
       {bars.map((bar, i) => {
         const on = picked === null ? bar.best : picked === bar.key;
         return (
-          <Press
-            key={bar.key}
-            accessibilityLabel={bar.words}
-            accessibilityState={{ selected: picked === bar.key }}
-            onPress={() => {
-              buzz.step();
-              onPick(picked === bar.key ? null : bar.key);
-            }}
-            style={styles.column}
-          >
-            <View
-              style={[
-                styles.bar,
-                {
-                  height: Math.max(STUMP, bar.scale * TALL),
-                  backgroundColor: on
-                    ? BRAND.purple
-                    : t.dark
-                      ? '#5a4a86'
-                      : BRAND.lilac,
-                },
-              ]}
-            />
-            <Txt
-              kind="tiny"
-              weight={on ? 600 : undefined}
-              color={on ? t.cardInk : t.cardQuiet}
-              center
-              numberOfLines={1}
-              maxFontSizeMultiplier={1.2}
-              style={styles.name}
+          <View key={bar.key} style={styles.share}>
+            <Press
+              accessibilityLabel={bar.words}
+              accessibilityState={{ selected: picked === bar.key }}
+              onPress={() => {
+                buzz.step();
+                onPick(picked === bar.key ? null : bar.key);
+              }}
+              style={styles.column}
             >
-              {(bars.length - 1 - i) % every === 0 ? bar.label : ''}
-            </Txt>
-          </Press>
+              <View
+                style={[
+                  styles.bar,
+                  {
+                    height: Math.max(STUMP, bar.scale * TALL),
+                    backgroundColor: on
+                      ? BRAND.purple
+                      : t.dark
+                        ? '#5a4a86'
+                        : BRAND.lilac,
+                  },
+                ]}
+              />
+              <Txt
+                kind="tiny"
+                weight={on ? 600 : undefined}
+                color={on ? t.cardInk : t.cardQuiet}
+                center
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.2}
+                style={styles.name}
+              >
+                {(bars.length - 1 - i) % every === 0 ? bar.label : ''}
+              </Txt>
+            </Press>
+          </View>
         );
       })}
     </View>
@@ -80,8 +81,8 @@ export function Bars({
 
 const styles = StyleSheet.create({
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, marginTop: 14 },
+  share: { flex: 1, minWidth: 0 },
   column: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 6,
@@ -89,5 +90,5 @@ const styles = StyleSheet.create({
   },
   bar: { alignSelf: 'stretch', borderRadius: 6, borderCurve: 'continuous' },
   // Wider than its bar: a date runs under the bars beside it.
-  name: { width: 60 },
+  name: { width: 60, marginHorizontal: -30 },
 });
