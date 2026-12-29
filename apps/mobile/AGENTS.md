@@ -61,6 +61,10 @@ The website's redesigned dashboard, drawn by the phone. The board: `.claude/skil
   phone opens and closes itself.
 - Colours, letters and corners come from `theme.ios.ts` and `type.ios.tsx`; light or dark is the phone's.
 - The launch screen is written by `plugins/launch-screen.js` and kept up by `Waiting`: change both together.
+- The clock's colour, for a page inside the tabs, is an option of the screen that holds the tabs: the phone looks
+  no deeper (`useWhiteClock`). What stands behind a page shows through its bar's glass, so a coloured backdrop
+  goes once the page has scrolled over it (`HeroScreen`).
+- `style` on a `Button` styles the button, not the room it stands in: two of one width are a `Pair`.
 - `npm run typecheck` reads the app twice, once as each phone (`tsconfig.ios.json`). Tests run as both; one for
   a single phone is `x.ios.test.tsx` or `x.android.test.tsx`.
 - A `View` around a field whose style comes and goes (`busy ? styles.dim : null`) needs `collapsable={false}`: without it the phone takes the field out and puts it back, and the keyboard closes.

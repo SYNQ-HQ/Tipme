@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { Children, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -14,7 +14,7 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { followHref } from '~/native/links';
 import { Glass } from './glass';
 import { Icon, type IconName } from './icon';
-import { BRAND, RADIUS, TAP, useTheme } from './theme';
+import { BRAND, RADIUS, TAP, useBigWords, useTheme } from './theme';
 import { Txt } from './type';
 
 /** A button gives a little under the finger; something as wide as the page (`give` near 1) lights up instead. */
@@ -176,6 +176,26 @@ export function Button({
   );
 }
 
+/** Two buttons of one width, side by side; over each other when the phone's words are large. */
+export function Pair({
+  children,
+  style,
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const big = useBigWords();
+  return (
+    <View style={[styles.pair, big ? styles.over : null, style]}>
+      {Children.toArray(children).map((one, at) => (
+        <View key={at} style={big ? null : styles.half}>
+          {one}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** A round button with only an icon: always named for screen readers. */
 export function IconButton({
   icon,
@@ -308,6 +328,9 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   full: { alignSelf: 'stretch' },
   fit: { alignSelf: 'flex-start' },
+  pair: { flexDirection: 'row', gap: 10 },
+  over: { flexDirection: 'column' },
+  half: { flex: 1 },
   round: { alignItems: 'center', justifyContent: 'center' },
   dot: {
     position: 'absolute',

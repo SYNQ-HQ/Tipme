@@ -383,9 +383,12 @@ export function Bone({
   height,
   width = '100%',
   on,
+  round = false,
 }: {
   height: number;
   width?: ViewStyle['width'];
+  /** A button or a face, not a block. */
+  round?: boolean;
   /** `purple`: on the top of Home. */
   on?: On | 'ground' | 'purple';
 }) {
@@ -397,7 +400,7 @@ export function Bone({
         {
           height,
           width,
-          borderRadius: Math.min(10, height / 2),
+          borderRadius: round ? height / 2 : Math.min(10, height / 2),
           backgroundColor: on === 'purple' ? '#ffffff38' : t.tile,
         },
         !still &&
@@ -430,6 +433,36 @@ export const Bones = ({
   >
     {heights.map((height, i) => (
       <Bone key={i} height={height} on={on} />
+    ))}
+  </View>
+);
+
+/** The rows of a list still loading; it goes inside the list's own card. */
+export const RowBones = ({
+  rows,
+  label,
+  faces = false,
+}: {
+  rows: number;
+  label: string;
+  /** Each row starts with somebody's round picture. */
+  faces?: boolean;
+}) => (
+  <View
+    accessible
+    accessibilityLabel={label}
+    accessibilityState={{ busy: true }}
+    style={styles.boneRows}
+  >
+    {Array.from({ length: rows }, (_, i) => (
+      <View key={i} style={styles.boneRow}>
+        {faces && <Bone height={40} width={40} round />}
+        <View style={styles.boneWords}>
+          <Bone height={14} width={i % 2 ? 90 : 110} round />
+          <Bone height={10} width={70} round />
+        </View>
+        <Bone height={14} width={60} round />
+      </View>
     ))}
   </View>
 );
@@ -887,6 +920,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   bones: { gap: 12 },
+  boneRows: { paddingHorizontal: 16 },
+  boneRow: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  boneWords: { flex: 1, gap: 8 },
   alone: {
     alignItems: 'center',
     justifyContent: 'center',

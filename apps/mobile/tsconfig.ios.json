@@ -4,6 +4,7 @@
   "exclude": [
     "src/app/**",
     "src/settings/device.tsx",
+    "src/home/home.tsx",
     "test/**/*.android.test.ts",
     "test/**/*.android.test.tsx"
   ]

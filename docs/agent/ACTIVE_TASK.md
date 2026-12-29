@@ -2,7 +2,7 @@
 
 - The owner approved every iPhone screen on the review board (batches 20 to 26) and asked for them to be built, iPhone only, no iPad. Branch `feat/iphone-look` on top of `feat/app-links`, with `dev` merged in. On this Mac only: not pushed, merged or released.
 - Each screen gets its own iPhone file (`*.ios.tsx`). Android keeps today's look and the website doesn't change. The rules underneath (fees, limits, PINs, withdrawals) are the website's own, as before.
-- Built so far: the shared parts; the opening, sign-up, signing in, claiming and getting back in.
+- Built so far: the shared parts; the opening, sign-up, signing in, claiming and getting back in; Home with its withdrawals.
 - Order: shared parts; opening and sign-up; Home, Tips and Withdraw; QR, Page and campaigns; Earnings and Account; Business, Giving, Developers.
 - Not in it, each needs its own yes: Face ID for withdrawals, widgets, quick actions, Lock Screen look.
 - The merge renumbered this branch's migrations: 0195 (Pro through the stores) and 0196 (phone notifications).

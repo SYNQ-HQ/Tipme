@@ -62,7 +62,7 @@ export function HomeSub({
   );
 }
 
-function said(
+export function said(
   line: Exclude<
     HomeLine,
     { kind: 'check-again' | 'way' | 'leaving' | 'review' }
