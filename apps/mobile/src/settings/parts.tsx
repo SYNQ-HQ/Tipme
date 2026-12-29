@@ -4,7 +4,7 @@ import { formatNaira } from '@/lib/demo-amount';
 import { Row, useInk } from '~/ui/parts';
 import { Press, TextButton } from '~/ui/press';
 import { RADIUS, useTheme } from '~/ui/theme';
-import { MONEY_FONT, Txt, useAround } from '~/ui/type';
+import { moneyFace, Txt, useAround } from '~/ui/type';
 
 // The small pieces Settings is made of (settings-parts.tsx on the website).
 
@@ -50,7 +50,7 @@ export const Price = ({ minor }: { minor: string }) => (
 );
 function Figure({ children }: { children: string }) {
   const { weight } = useAround();
-  return <Text style={{ fontFamily: MONEY_FONT[weight] }}>{children}</Text>;
+  return <Text style={moneyFace(weight)}>{children}</Text>;
 }
 const AMOUNT = /(₦\d[\d,]*)/;
 /** Words with prices or tip amounts in them: never hidden, as <Price>. */

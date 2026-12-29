@@ -8,7 +8,7 @@ import {
   PreviewPassword,
   tryPreviewPassword,
 } from '~/account/preview-password';
-import { open, wordsOn } from './open';
+import { open, wordsOn, ROUTES } from './open';
 
 // The phone's web view (the robot check) has no native half here.
 
@@ -63,7 +63,7 @@ const bodies = (asked: ReturnType<typeof server>, to: string) =>
 
 test('the first screen offers a page and signing in, and keeps where someone was going', async () => {
   server({ 'GET /v1/me/profile': SIGNED_OUT });
-  await renderRouter('./src/app', { initialUrl: '/start?next=/dashboard/qr' });
+  await renderRouter(ROUTES, { initialUrl: '/start?next=/dashboard/qr' });
   for (const name of ['Create your page', 'Sign in'])
     expect(await screen.findByRole('button', { name })).toBeTruthy();
   await press('Sign in');
@@ -95,7 +95,7 @@ test('a code is asked for once, a wrong one is said and can be typed again, and 
             body: { error: { code: 'CODE_INVALID', message: 'x' } },
           },
   });
-  await renderRouter('./src/app', { initialUrl: '/sign-in' });
+  await renderRouter(ROUTES, { initialUrl: '/sign-in' });
   await type('Email', 'adaeze@example.com');
   await press('Send my code');
   await type('6-digit code', '123 456');
@@ -121,7 +121,7 @@ test('a code is asked for once, a wrong one is said and can be typed again, and 
 
 test('someone who can’t get into their email can ask for a code at their recovery email', async () => {
   server({ 'GET /v1/me/profile': SIGNED_OUT });
-  await renderRouter('./src/app', { initialUrl: '/recover' });
+  await renderRouter(ROUTES, { initialUrl: '/recover' });
   await screen.findByLabelText('Your sign-in email');
   expect(wordsOn(screen)).toContain('Can’t get into your email?');
   expect(wordsOn(screen)).toContain('I have a code from support');

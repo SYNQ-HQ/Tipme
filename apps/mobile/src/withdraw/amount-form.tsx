@@ -11,7 +11,7 @@ import { AmountField, type InputHandle } from '~/ui/field';
 import { Money } from '~/ui/money';
 import { Chips } from '~/ui/parts';
 import { Button } from '~/ui/press';
-import { MONEY_FONT, Txt } from '~/ui/type';
+import { moneyFace, Txt } from '~/ui/type';
 import { useTheme } from '~/ui/theme';
 import { Pairs } from './parts';
 
@@ -155,11 +155,7 @@ export function AmountForm({
                   'Free'
                 ) : (
                   // The fee is the same for everyone, so it stays in sight while amounts are hidden.
-                  <Txt
-                    weight={700}
-                    color={t.sheetInk}
-                    style={{ fontFamily: MONEY_FONT[700] }}
-                  >
+                  <Txt weight={700} color={t.sheetInk} style={moneyFace(700)}>
                     {formatNaira(fee.feeMinor)}
                   </Txt>
                 ),

@@ -27,5 +27,12 @@
     "src/**/*.tsx",
     "test/**/*.ts",
     "test/**/*.tsx"
+  ],
+  "exclude": [
+    "src/app-ios/**",
+    "src/**/*.ios.ts",
+    "src/**/*.ios.tsx",
+    "test/**/*.ios.test.ts",
+    "test/**/*.ios.test.tsx"
   ]
 }

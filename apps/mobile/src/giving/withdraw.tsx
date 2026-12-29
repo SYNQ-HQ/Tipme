@@ -18,7 +18,7 @@ import { Bones, Chips, Pair } from '~/ui/parts';
 import { Button, buzz } from '~/ui/press';
 import { Sheet } from '~/ui/sheet';
 import { useTheme } from '~/ui/theme';
-import { MONEY_FONT, Txt } from '~/ui/type';
+import { moneyFace, Txt } from '~/ui/type';
 import { DigitsField } from '~/withdraw/digits-field';
 import type { Asking } from './money';
 import { Big, Pairbtns, PRESSED, SheetActs, Soft } from './parts';
@@ -314,11 +314,7 @@ function Amount({
             'TipMe pays it'
           ) : (
             // The same for everyone, so it stays in sight while amounts are hidden.
-            <Txt
-              weight={700}
-              color={t.sheetInk}
-              style={{ fontFamily: MONEY_FONT[700] }}
-            >
+            <Txt weight={700} color={t.sheetInk} style={moneyFace(700)}>
               {formatNaira(summary?.feeMinor ?? quote.feeMinor)}
             </Txt>
           )}

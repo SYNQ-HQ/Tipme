@@ -3,7 +3,8 @@ import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { screen } from 'expo-router/testing-library';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
-import { open, wordsOn } from './open';
+import { Platform } from 'react-native';
+import { flip, open, wordsOn } from './open';
 
 // The phone's web view (the robot check) has no native half here.
 
@@ -65,7 +66,10 @@ test.each([
   ['notifications', 'Each tip'],
   ['security', 'Chrome on Windows'],
   ['plan', 'Side by side'],
-  ['device', 'Dashboard colour'],
+  [
+    'device',
+    Platform.OS === 'ios' ? 'follows your iPhone' : 'Dashboard colour',
+  ],
   ['data', 'Close your account'],
   // Ids other screens and emails use: a part, and the sheet they meant.
   ['links', 'Links'],
@@ -100,15 +104,13 @@ test('a page turned off says so only once the server has saved it', async () => 
     'PUT /v1/me/page/state': () =>
       reply(500, { error: { code: 'INTERNAL_ERROR', message: 'x' } }),
   });
-  await fireEvent.press(live);
+  await flip(live);
   await said(/couldn’t|didn’t/i);
   expect(
     screen.getByRole('switch', { name: /People can open my page/ }),
   ).toBeChecked();
   globalThis.fetch = answerMadeUp;
-  await fireEvent.press(
-    screen.getByRole('switch', { name: /People can open my page/ }),
-  );
+  await flip(screen.getByRole('switch', { name: /People can open my page/ }));
   await said('It’s off. Nobody can see it or tip you.');
 });
 
@@ -119,7 +121,7 @@ test('an email choice that isn’t saved goes back, with words', async () => {
     'PUT /v1/me/notification-preferences': () =>
       reply(500, { error: { code: 'INTERNAL_ERROR', message: 'x' } }),
   });
-  await fireEvent.press(tip);
+  await flip(tip);
   await said('We couldn’t save that. Please try again.');
   expect(screen.getByRole('switch', { name: 'Each tip' })).toBeChecked();
 });

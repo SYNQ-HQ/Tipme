@@ -1,7 +1,7 @@
 import '~/native/boot';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
-import { open, wordsOn } from './open';
+import { flip, open, wordsOn } from './open';
 
 const answerMadeUp = globalThis.fetch;
 afterEach(() => {
@@ -52,11 +52,11 @@ test('showing the business a tip total is put back when it isn’t saved', async
     screen.getByRole('switch', { name: /Show them my tip total/ });
   await screen.findByRole('switch', { name: /Show them my tip total/ });
   refuse(/share-amounts/, 500, 'INTERNAL_ERROR');
-  await fireEvent.press(total());
+  await flip(total());
   await screen.findByText('We couldn’t save that. Please try again.');
   expect(total()).not.toBeChecked();
   globalThis.fetch = answerMadeUp;
-  await fireEvent.press(total());
+  await flip(total());
   await waitFor(() => expect(total()).toBeChecked());
 });
 

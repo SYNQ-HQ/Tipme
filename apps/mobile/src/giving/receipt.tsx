@@ -16,7 +16,7 @@ import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { BRAND } from '~/ui/theme';
 import { say } from '~/ui/toast';
-import { MONEY_FONT, Txt } from '~/ui/type';
+import { moneyFace, Txt } from '~/ui/type';
 import { Lost } from './page';
 import { Acts, Soft } from './parts';
 
@@ -184,7 +184,7 @@ function Paper({ receipt }: { receipt: GiftReceipt }) {
             </Txt>
             <Txt kind="small" weight={700} color={ink} style={styles.value}>
               {label === COPY.amountLabel ? (
-                <Text style={{ fontFamily: MONEY_FONT[700] }}>{value}</Text>
+                <Text style={moneyFace(700)}>{value}</Text>
               ) : (
                 value
               )}
@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
   big: {
     flexShrink: 1,
     marginRight: 12,
-    fontFamily: MONEY_FONT[800],
+    ...moneyFace(800),
     fontSize: 48,
     lineHeight: 56,
     letterSpacing: -1.5,

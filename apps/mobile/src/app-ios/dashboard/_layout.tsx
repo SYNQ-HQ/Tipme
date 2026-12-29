@@ -1,0 +1,42 @@
+import { Stack, useSegments } from 'expo-router';
+import { useEffect } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import { standAt } from '~/native/go';
+import { Arrivals } from '~/shell/arrivals';
+import { useBar } from '~/shell/bars';
+import { Session, useShell } from '~/shell/session';
+import { UnreadProvider } from '~/shell/unread';
+
+/** Opened by a link, a page still has the tabs under it: without them there is no way out. */
+export const unstable_settings = { anchor: '(tabs)' };
+
+export default function Dashboard() {
+  return (
+    <Session>
+      <UnreadProvider>
+        <Screens />
+      </UnreadProvider>
+    </Session>
+  );
+}
+
+/** The tabs; what covers them from below (your account, a withdrawal); and the other places you run. */
+function Screens() {
+  const { profile } = useShell();
+  const segments = useSegments() as string[];
+  const tabs = segments.includes('(tabs)');
+  useEffect(() => standAt(tabs), [tabs]);
+  const stack = (
+    <>
+      <StatusBar style="auto" />
+      <Stack screenOptions={useBar()}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(account)" options={RISES} />
+        <Stack.Screen name="withdraw" options={RISES} />
+      </Stack>
+    </>
+  );
+  // A login with no page has no tips to tell of.
+  return profile ? <Arrivals>{stack}</Arrivals> : stack;
+}
+const RISES = { presentation: 'modal', headerShown: false } as const;

@@ -1,8 +1,7 @@
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { WEB_ORIGIN } from './config';
-
-type Router = { push: (href: never) => void; replace: (href: never) => void };
+import { go, type Goes } from '~/native/go';
 
 /** Where a link leads: a screen of the app, the website in a sheet, or another app (mail, phone). */
 export function whereTo(
@@ -32,12 +31,12 @@ export function whereTo(
 }
 
 export function followHref(
-  router: Router,
+  router: Goes,
   href: string,
   how: 'push' | 'replace' = 'push',
 ): void {
   const { kind, to } = whereTo(href);
-  if (kind === 'screen') router[how](to as never);
+  if (kind === 'screen') go(router, to, how);
   else if (kind === 'web')
     void WebBrowser.openBrowserAsync(to, { controlsColor: '#7a32f9' });
   else void Linking.openURL(to).catch(() => undefined);

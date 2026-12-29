@@ -1,0 +1,85 @@
+import { StatusBar } from 'expo-status-bar';
+import { useState, type ReactElement, type ReactNode } from 'react';
+import {
+  FlatList,
+  RefreshControl,
+  StyleSheet,
+  View,
+  type ListRenderItem,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Bar } from '~/ui/bar';
+import { Offline, sides } from '~/ui/screen';
+import { useTheme } from '~/ui/theme';
+import { Toasts } from '~/ui/toast';
+
+/** ui/screen.ios.tsx's page for a long list, drawing only the rows in sight. */
+export function ListScreen<T>({
+  title,
+  end,
+  testID,
+  data,
+  keyOf,
+  renderItem,
+  header,
+  footer,
+  sticky,
+  onPull,
+}: {
+  root?: boolean;
+  title?: string;
+  /** One button, at the right of the bar. */
+  end?: ReactNode;
+  testID: string;
+  data: readonly T[];
+  keyOf: (item: T) => string;
+  renderItem: ListRenderItem<T>;
+  /** Everything above the rows, the notices too: it is given them. */
+  header: (notices: ReactElement) => ReactElement;
+  footer: ReactElement | null;
+  /** The rows that stay at the top while what is under them scrolls: the names of the groups. */
+  sticky?: number[];
+  onPull: () => Promise<unknown>;
+}) {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const [pulling, setPulling] = useState(false);
+  return (
+    <View
+      testID="page"
+      style={[styles.fill, sides(insets), { backgroundColor: t.ground }]}
+    >
+      <StatusBar style="auto" />
+      <Bar title={title} end={end} />
+      <FlatList
+        testID={testID}
+        style={styles.fill}
+        data={data}
+        keyExtractor={keyOf}
+        renderItem={renderItem}
+        ListHeaderComponent={header(<Offline />)}
+        ListFooterComponent={footer ?? undefined}
+        stickyHeaderIndices={sticky}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        refreshControl={
+          <RefreshControl
+            refreshing={pulling}
+            onRefresh={() => {
+              setPulling(true);
+              void onPull().finally(() => setPulling(false));
+            }}
+          />
+        }
+        contentContainerStyle={styles.page}
+      />
+      <Toasts />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  page: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 32 },
+});

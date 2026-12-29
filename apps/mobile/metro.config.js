@@ -36,8 +36,13 @@ const file = (filePath) => ({ type: 'sourceFile', filePath });
 
 config.resolver.resolveRequest = (context, name, platform) => {
   if (STAND_INS[name]) return file(STAND_INS[name]);
+  // The iPhone has its own map of pages, at the same addresses (src/app-ios).
+  if (platform === 'ios' && name === 'expo-router/_ctx')
+    return file(path.join(__dirname, 'src/native/routes.ios.ts'));
+  // One of the app's own files: `x.ios.tsx` is the iPhone's version of `x.tsx`.
   if (name.startsWith('~/')) {
-    const found = find(path.join(__dirname, 'src', name.slice(2)));
+    const base = path.join(__dirname, 'src', name.slice(2));
+    const found = find(`${base}.${platform}`) ?? find(base);
     if (found) return file(found);
   }
   if (name.startsWith('@web/')) {

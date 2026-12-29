@@ -11,7 +11,7 @@ import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount'
 import { apiFetch } from '@/lib/session-client';
 import recorded from './made-up/data/me.json';
 import { startOver } from './made-up';
-import { open, wordsOn } from './open';
+import { open, wordsOn, ROUTES } from './open';
 
 const mockTaken = jest.fn<Promise<string>, []>();
 jest.mock('react-native-view-shot', () => ({
@@ -74,7 +74,7 @@ test('a month is Pro’s: it says what was kept, and Free sees the way to Pro', 
   await screen.unmount();
   startOver();
   await apiFetch('/v1/me/profile', { method: 'PATCH', body: { plan: 'free' } });
-  await renderRouter('./src/app', {
+  await renderRouter(ROUTES, {
     initialUrl: '/dashboard/reports/month/2026-11',
   });
   await screen.findByText('The monthly recap comes with Pro');

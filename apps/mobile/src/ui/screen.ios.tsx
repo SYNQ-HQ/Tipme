@@ -1,0 +1,172 @@
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useState, type ReactNode, type Ref } from 'react';
+import {
+  RefreshControl,
+  StyleSheet,
+  View,
+  type ScrollView,
+} from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import {
+  useSafeAreaInsets,
+  type EdgeInsets,
+} from 'react-native-safe-area-context';
+import { useOnline } from '@/components/use-online';
+import { Bar } from './bar';
+import { Icon } from './icon';
+import { useTheme } from './theme';
+import { Toasts } from './toast';
+import { Txt } from './type';
+
+/** Something a screen reads: pulling the page down reads it again. */
+export type Reads = readonly (
+  { reload: () => Promise<unknown> } | null | undefined
+)[];
+
+/** A phone with its clock down one side: the page keeps clear of it. */
+export const sides = ({ left, right }: EdgeInsets) => ({
+  paddingLeft: left,
+  paddingRight: right,
+});
+
+/**
+ * One page on an iPhone. Its name is in the phone's own bar, large until the page scrolls; everything else is
+ * in one scroll under it. Pull it down to read it all again.
+ */
+export function Screen({
+  title,
+  lead,
+  end,
+  top,
+  children,
+  reads,
+  foot,
+  testID,
+  scrollRef,
+  root = false,
+  small = false,
+  held = false,
+}: {
+  title?: string;
+  /** A line under the name. */
+  lead?: ReactNode;
+  /** One button, at the right of the bar. */
+  end?: ReactNode;
+  /** Above everything. */
+  top?: ReactNode;
+  children?: ReactNode;
+  reads?: Reads;
+  /** Stays in sight at the bottom while the page scrolls. */
+  foot?: ReactNode;
+  testID?: string;
+  scrollRef?: Ref<ScrollView>;
+  /** `alone`: outside the dashboard, with no bar above it. */
+  root?: boolean | 'alone';
+  /** A page one step in: its name stays small, in the middle of the bar. */
+  small?: boolean;
+  /** Something is on its way that this page must stay for. */
+  held?: boolean;
+}) {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const [pulling, setPulling] = useState(false);
+  const pull = useCallback(() => {
+    setPulling(true);
+    void Promise.all((reads ?? []).map((read) => read?.reload())).finally(() =>
+      setPulling(false),
+    );
+  }, [reads]);
+  const alone = root === 'alone';
+  return (
+    <View
+      testID="page"
+      style={[styles.fill, sides(insets), { backgroundColor: t.ground }]}
+    >
+      <StatusBar style="auto" />
+      {!alone && <Bar title={title} end={end} small={small} held={held} />}
+      <KeyboardAwareScrollView
+        ref={scrollRef as never}
+        testID={testID}
+        style={styles.fill}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        // Room for the button that follows what is being typed.
+        bottomOffset={100}
+        refreshControl={
+          reads ? (
+            <RefreshControl refreshing={pulling} onRefresh={pull} />
+          ) : undefined
+        }
+        contentContainerStyle={styles.page}
+      >
+        {top}
+        {alone && title && (
+          <Txt kind="title" color={t.ink} accessibilityRole="header">
+            {title}
+          </Txt>
+        )}
+        {lead ? (
+          <Txt kind="small" color={t.cardQuiet} style={styles.lead}>
+            {lead}
+          </Txt>
+        ) : null}
+        <Offline />
+        {children}
+      </KeyboardAwareScrollView>
+      {foot && (
+        <View
+          style={[
+            styles.foot,
+            {
+              paddingBottom: insets.bottom + 10,
+              experimental_backgroundImage: `linear-gradient(to bottom, ${t.ground}00, ${t.ground} 24px)`,
+            },
+          ]}
+        >
+          {foot}
+        </View>
+      )}
+      <Toasts />
+    </View>
+  );
+}
+
+/** Said once, at the top of whatever was read before the connection went. */
+export function Offline() {
+  const t = useTheme();
+  const online = useOnline();
+  if (online) return null;
+  return (
+    <View style={styles.offline} accessible accessibilityLiveRegion="polite">
+      <Icon name="offline" color={t.cardQuiet} size={17} />
+      <Txt kind="small" color={t.cardQuiet} style={styles.shrink}>
+        Offline. This is what we last had.
+      </Txt>
+    </View>
+  );
+}
+
+/** The phone fades the page under its own bars itself. */
+export const Edges = (_: { bar: boolean; clock: boolean }) => null;
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  page: {
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 32,
+    gap: 10,
+    flexGrow: 1,
+  },
+  lead: { marginHorizontal: 4, marginBottom: 6 },
+  offline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginHorizontal: 4,
+    marginBottom: 8,
+  },
+  shrink: { flexShrink: 1 },
+  foot: { paddingHorizontal: 16, paddingTop: 24, marginTop: -24 },
+});

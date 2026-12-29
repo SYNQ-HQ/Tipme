@@ -27,6 +27,10 @@ export const MONEY_FONT = {
   800: 'Inter_700Bold',
 } as const;
 export type Weight = keyof typeof FONT;
+/** The letters money is written in on this phone. */
+export const moneyFace = (weight: Weight): TextStyle => ({
+  fontFamily: MONEY_FONT[weight],
+});
 
 /** size, line height (a multiple), letter spacing (in ems) and weight, from the approved board. */
 const KINDS = {

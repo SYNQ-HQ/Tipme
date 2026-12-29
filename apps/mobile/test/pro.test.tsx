@@ -1,4 +1,5 @@
 import '~/native/boot';
+import { Platform } from 'react-native';
 import { refused, stubServer } from './growing-server';
 import { open, wordsOn } from './open';
 
@@ -9,7 +10,7 @@ test('Pro says that it renews at the store, and what is in it', async () => {
   await screen.findByText('You’re on Pro');
   const said = wordsOn(screen);
   for (const words of [
-    'through the App Store',
+    Platform.OS === 'ios' ? 'through the App Store' : 'through Google Play',
     'Use what you’re paying for',
     'What’s in Pro',
   ])

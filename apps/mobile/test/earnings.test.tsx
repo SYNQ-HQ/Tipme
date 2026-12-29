@@ -4,7 +4,7 @@ import { renderRouter, screen } from 'expo-router/testing-library';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { apiFetch } from '@/lib/session-client';
 import { startOver } from './made-up';
-import { open, wordsOn } from './open';
+import { open, wordsOn, ROUTES } from './open';
 
 const answerMadeUp = globalThis.fetch;
 afterEach(() => {
@@ -52,7 +52,7 @@ test('hidden amounts leave neither a figure nor the height of a bar', async () =
 test('a Free account sees its totals and an example, never Pro’s chart', async () => {
   startOver();
   await apiFetch('/v1/me/profile', { method: 'PATCH', body: { plan: 'free' } });
-  await renderRouter('./src/app', { initialUrl: '/dashboard/earnings' });
+  await renderRouter(ROUTES, { initialUrl: '/dashboard/earnings' });
   await screen.findByText('See how your tips grow');
   expect(screen.getByTestId('earnings-total')).toHaveTextContent('₦72,400');
   await screen.findByTestId('earnings-plan');

@@ -8,7 +8,7 @@ import { Quiet } from '~/withdraw/parts';
 import { Bones, Card, Panel, useInk, words, type On } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { useTheme } from '~/ui/theme';
-import { MONEY_FONT, Txt, useAround } from '~/ui/type';
+import { moneyFace, Txt, useAround } from '~/ui/type';
 import { Step } from './sheets';
 
 /** A part of the business as its own screen: `/dashboard/business?business=…&part=team`. */
@@ -34,7 +34,7 @@ export function Priced({ of }: { of: string }) {
     i % 2 === 0 ? (
       part
     ) : (
-      <Text key={i} style={{ fontFamily: MONEY_FONT[weight] }}>
+      <Text key={i} style={moneyFace(weight)}>
         {part}
       </Text>
     ),

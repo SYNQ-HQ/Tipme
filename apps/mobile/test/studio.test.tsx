@@ -399,7 +399,9 @@ test('a fix that needs words opens the block at them, after the publish sheet ha
   await press('Publish');
   await press('Add a description');
   await screen.findByTestId('studio-block-sheet');
-  expect(screen.queryByTestId('studio-publish')).toBeNull();
+  await waitFor(() =>
+    expect(screen.queryByTestId('studio-publish')).toBeNull(),
+  );
   expect(screen.getByLabelText('Description')).toBeTruthy();
   expect(radio(/^Blocks/)).toBeChecked();
 });

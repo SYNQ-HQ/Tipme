@@ -54,7 +54,7 @@ Steps and accounts: `docs/runbooks/store-pro.md`. Off, nothing new is sold, and 
 
 ## Validation evidence
 
-- `packages/domain/test/store-pro.test.mjs`, `packages/payments/test/stores.test.mjs` (answers made up from each store's published format), `packages/database/test/integration/store-pro.test.mjs`, `tests/integration/store-pro-api.test.mjs`, `apps/worker/test/pro-handlers.test.mjs`, `apps/web/test/pro-store.test.mjs`, `apps/mobile/test/store.test.tsx` and `store-android.test.ts`.
+- `packages/domain/test/store-pro.test.mjs`, `packages/payments/test/stores.test.mjs` (answers made up from each store's published format), `packages/database/test/integration/store-pro.test.mjs`, `tests/integration/store-pro-api.test.mjs`, `apps/worker/test/pro-handlers.test.mjs`, `apps/web/test/pro-store.test.mjs`, `apps/mobile/test/store.ios.test.tsx` and `store.android.test.ts`.
 - **Not done:** a purchase, renewal, cancellation or refund with a real store's test account, on either phone.
 
 ## Linked PRD requirements

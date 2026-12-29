@@ -7,7 +7,7 @@ import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount'
 import { apiFetch } from '@/lib/session-client';
 import { startOver } from './made-up';
 import type { InputHandle } from '~/ui/field';
-import { open, wordsOn } from './open';
+import { open, wordsOn, ROUTES } from './open';
 
 const PIN = '4829';
 const AMOUNT = 'Amount to withdraw, in naira';
@@ -45,7 +45,7 @@ async function openWithPin(path = '/dashboard/withdraw') {
     body: { emailCode: '123456', pin: PIN },
   });
   expect(set.ok).toBe(true);
-  await renderRouter('./src/app', { initialUrl: path });
+  await renderRouter(ROUTES, { initialUrl: path });
 }
 async function toConfirm(pin = PIN) {
   await screen.findByLabelText(AMOUNT);

@@ -1,6 +1,6 @@
 import '~/native/boot';
 import { fireEvent, waitFor } from '@testing-library/react-native';
-import { Share } from 'react-native';
+import { Platform, Share } from 'react-native';
 import { apiFetch } from '@/lib/session-client';
 import { paperCode, paperCodeSvg } from '@/lib/qr-paper';
 import { open, wordsOn } from './open';
@@ -8,6 +8,10 @@ import { open, wordsOn } from './open';
 const mockTaken = jest.fn(async () => 'file:///tmp/taken.png');
 jest.mock('react-native-view-shot', () => ({
   captureRef: () => mockTaken(),
+}));
+const mockShared = jest.fn(async (..._: unknown[]) => undefined);
+jest.mock('expo-sharing', () => ({
+  shareAsync: (...what: unknown[]) => mockShared(...what),
 }));
 jest.mock('expo-file-system', () => {
   class File {
@@ -114,11 +118,19 @@ test('what is shared is a picture named for the page, with its link; closing the
   const screen = await open('/dashboard/qr?c=mirror');
   await screen.findByText('www.usetipme.xyz/@adaeze/mirror');
   await fireEvent.press(screen.getByRole('button', { name: 'Share' }));
-  await waitFor(() => expect(share).toHaveBeenCalled());
-  expect(share.mock.calls[0]?.[0]).toEqual({
-    url: 'file:///cache/tipme-adaeze-mirror-qr.png',
-    message: 'https://www.usetipme.xyz/@adaeze/mirror',
-  });
+  const url = 'file:///cache/tipme-adaeze-mirror-qr.png';
+  // Android's sheet takes a file alone.
+  if (Platform.OS === 'ios') {
+    await waitFor(() => expect(share).toHaveBeenCalled());
+    expect(share.mock.calls[0]?.[0]).toEqual({
+      url,
+      message: 'https://www.usetipme.xyz/@adaeze/mirror',
+    });
+  } else {
+    await waitFor(() =>
+      expect(mockShared).toHaveBeenCalledWith(url, { mimeType: 'image/png' }),
+    );
+  }
   expect(wordsOn(screen)).not.toContain('Picture saved');
   mockTaken.mockRejectedValueOnce(new Error('no picture'));
   await waitFor(() =>

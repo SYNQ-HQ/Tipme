@@ -24,7 +24,7 @@ function block(selector) {
 function look(name) {
   const start =
     name === 'purple'
-      ? theme.indexOf('const purple = {')
+      ? theme.indexOf('const purple: Colors = {')
       : theme.indexOf(`  ${name}: {`);
   const body = theme.slice(start, theme.indexOf('}', start));
   return Object.fromEntries(

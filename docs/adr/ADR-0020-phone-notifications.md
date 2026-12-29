@@ -46,7 +46,7 @@ The app has everything a person does on the dashboard, but it only speaks while 
 
 ## Validation evidence
 
-- `packages/domain/test/phone-alerts.test.mjs`, `packages/database/test/integration/phone-alerts.test.mjs`, `tests/integration/phone-alerts-api.test.mjs`, `apps/worker/test/push.test.mjs` (against a pretend Apple and Google), `apps/worker/test/phone-alerts-loop.test.mjs`, `apps/mobile/test/phone-alerts.test.tsx` and `phone-alerts-android.test.ts`.
+- `packages/domain/test/phone-alerts.test.mjs`, `packages/database/test/integration/phone-alerts.test.mjs`, `tests/integration/phone-alerts-api.test.mjs`, `apps/worker/test/push.test.mjs` (against a pretend Apple and Google), `apps/worker/test/phone-alerts-loop.test.mjs`, `apps/mobile/test/phone-alerts.test.tsx` and `phone-alerts.android.test.ts`.
 - **Not done:** a notification on a real phone, from either company.
 
 ## Linked PRD requirements

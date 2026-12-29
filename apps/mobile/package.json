@@ -13,7 +13,7 @@
     "ios": "expo run:ios",
     "android": "expo run:android",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.ios.json",
     "test": "node --test test/*.test.mjs && jest"
   },
   "dependencies": {

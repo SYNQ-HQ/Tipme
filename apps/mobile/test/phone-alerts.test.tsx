@@ -2,11 +2,11 @@ import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
 import { screen } from 'expo-router/testing-library';
-import { AppState, Linking } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import type { PhoneAlertChoices } from '@tipme/contracts';
 import { apiFetch } from '@/lib/session-client';
 import { json, refused, stubServer } from './growing-server';
-import { open, wordsOn } from './open';
+import { flip, open, wordsOn } from './open';
 
 // The made-up phone (setup.ts) gives way to the real one, with Apple's half of it acted out here.
 jest.mock('~/alerts/phone', () => jest.requireActual('~/alerts/phone'));
@@ -58,7 +58,7 @@ const tapped = (data: unknown) =>
     notification: { request: { identifier: 'one', content: { data } } },
   } as never);
 const toggle = async (name: RegExp) =>
-  fireEvent.press(await screen.findByRole('switch', { name }));
+  flip(await screen.findByRole('switch', { name }));
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -67,7 +67,7 @@ beforeEach(() => {
   native.getPermissionsAsync.mockResolvedValue(allowed(false));
   native.requestPermissionsAsync.mockResolvedValue(allowed(true));
   native.getDevicePushTokenAsync.mockResolvedValue({
-    type: 'ios',
+    type: Platform.OS,
     data: TOKEN,
   } as never);
   native.useLastNotificationResponse.mockReturnValue(null);
@@ -85,7 +85,7 @@ test('Home offers it once tips have come, and Turn on asks the phone and tells o
   await fireEvent.press(screen.getByRole('button', { name: 'Turn on' }));
   await waitFor(() =>
     expect(sent()).toEqual([
-      { url: URL, body: { platform: 'ios', token: TOKEN } },
+      { url: URL, body: { platform: Platform.OS, token: TOKEN } },
     ]),
   );
   await waitFor(() => expect(screen.queryByText(OFFER)).toBeNull());
@@ -125,7 +125,7 @@ test('while TipMe sends none, nothing is asked, shown or read from the phone', a
   expect(screen.queryByText(OFFER)).toBeNull();
   await screen.unmount();
   await open('/dashboard/settings/notifications');
-  await screen.findByText('Each tip');
+  await screen.findByRole('switch', { name: 'Each tip' });
   expect(screen.queryByText('On this phone')).toBeNull();
   expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
   expect(native.getDevicePushTokenAsync).not.toHaveBeenCalled();
@@ -162,7 +162,7 @@ test('Settings turns it on, changes each kind, and turns it off', async () => {
   await toggle(/^Withdrawals/);
   await waitFor(() =>
     expect(sent().at(-1)!.body).toEqual({
-      platform: 'ios',
+      platform: Platform.OS,
       token: TOKEN,
       withdrawals: false,
     }),
@@ -224,19 +224,22 @@ test('each opening tells our server the phone’s address, without asking anyone
   await open('/dashboard');
   await waitFor(() =>
     expect(sent()).toEqual([
-      { url: URL, body: { platform: 'ios', token: TOKEN } },
+      { url: URL, body: { platform: Platform.OS, token: TOKEN } },
     ]),
   );
   expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
   // Apple gave the phone a new one while the app was open.
-  await act(async () => rolled?.({ type: 'ios', data: `${TOKEN}-2` }));
+  await act(async () => rolled?.({ type: Platform.OS, data: `${TOKEN}-2` }));
   await waitFor(() => expect(sent()).toHaveLength(2));
-  expect(sent()[1]!.body).toEqual({ platform: 'ios', token: `${TOKEN}-2` });
+  expect(sent()[1]!.body).toEqual({
+    platform: Platform.OS,
+    token: `${TOKEN}-2`,
+  });
 });
 test('a new address is kept to the phone while it is off here', async () => {
   await open('/dashboard');
   await screen.findAllByText(/Femi/);
-  await act(async () => rolled?.({ type: 'ios', data: `${TOKEN}-2` }));
+  await act(async () => rolled?.({ type: Platform.OS, data: `${TOKEN}-2` }));
   expect(sent()).toEqual([]);
 });
 

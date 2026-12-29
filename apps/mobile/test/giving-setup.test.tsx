@@ -4,7 +4,7 @@ import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { giving } from './made-up/parts/giving';
 import { answer, churchAs, forgetAnswers, MINE, ORG } from './giving-help';
-import { open, wordsOn } from './open';
+import { flip, open, wordsOn } from './open';
 
 jest.mock('expo-print', () => ({ printAsync: jest.fn(async () => undefined) }));
 const printed = jest.mocked(printAsync);
@@ -156,7 +156,7 @@ test('a switch the server refused goes back, and says why', async () => {
     name: /Ask people their name/,
   });
   const before = toggle.props.accessibilityState.checked as boolean;
-  await fireEvent.press(toggle);
+  await flip(toggle);
   await screen.findByText(/We couldn’t save that\./);
   expect(
     screen.getByRole('switch', { name: /Ask people their name/ }).props

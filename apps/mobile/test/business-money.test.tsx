@@ -5,7 +5,7 @@ import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount'
 import { apiFetch } from '@/lib/session-client';
 import { startOver } from './made-up';
 import { BUSINESS } from './made-up/parts/business';
-import { open, wordsOn } from './open';
+import { open, wordsOn, ROUTES } from './open';
 
 const AT = `/dashboard/business?business=${BUSINESS.id}&part=money`;
 const AMOUNT = 'Amount to withdraw, in naira';
@@ -41,7 +41,7 @@ async function openWithPin(before?: () => void) {
   });
   expect(set.ok).toBe(true);
   before?.();
-  await renderRouter('./src/app', { initialUrl: AT });
+  await renderRouter(ROUTES, { initialUrl: AT });
 }
 async function toPin() {
   await screen.findByText('Ready to withdraw');

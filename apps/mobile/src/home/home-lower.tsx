@@ -29,7 +29,7 @@ import { Card, Dot, Row, SwitchRow } from '~/ui/parts';
 import { Button, Press } from '~/ui/press';
 import { BRAND, useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
-import { MONEY_FONT, Txt } from '~/ui/type';
+import { moneyFace, Txt } from '~/ui/type';
 import { noticeWords } from './home-words';
 import { LookBackRows } from './look-back-rows';
 
@@ -264,18 +264,14 @@ export function AccountCard({
                         color={t.cardQuiet}
                         style={{
                           textDecorationLine: 'line-through',
-                          fontFamily: MONEY_FONT[500],
+                          ...moneyFace(500),
                         }}
                       >
                         {formatNaira(was)}
                       </Txt>{' '}
                     </>
                   )}
-                  <Txt
-                    kind="tiny"
-                    color={t.cardQuiet}
-                    style={{ fontFamily: MONEY_FONT[500] }}
-                  >
+                  <Txt kind="tiny" color={t.cardQuiet} style={moneyFace(500)}>
                     {formatNaira(business.priceMinor)}
                   </Txt>{' '}
                   a month.

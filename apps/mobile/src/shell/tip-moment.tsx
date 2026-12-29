@@ -25,7 +25,7 @@ import { PILL_MS, type ArrivalWords } from '@/lib/tip-arrival';
 import { Money } from '~/ui/money';
 import { Button, buzz, IconButton } from '~/ui/press';
 import { BRAND } from '~/ui/theme';
-import { MONEY_FONT, readFrom, Txt, type TextHandle } from '~/ui/type';
+import { moneyFace, readFrom, Txt, type TextHandle } from '~/ui/type';
 
 // The website's beats (dashboard-redesign/tip-moment.tsx): the heart lands and the amount counts, then
 // who, then the note, then done.
@@ -260,7 +260,7 @@ export function TipMoment({
                 ...(minor === null
                   ? null
                   : {
-                      fontFamily: MONEY_FONT[700],
+                      ...moneyFace(700),
                       fontVariant: ['tabular-nums'],
                     }),
               }}

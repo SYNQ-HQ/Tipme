@@ -3,7 +3,7 @@ import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { Icon, type IconName } from './icon';
 import { Problem, words } from './parts';
 import { BRAND, RADIUS, useTheme } from './theme';
-import { FONT, MONEY_FONT, Txt } from './type';
+import { FONT, moneyFace, Txt } from './type';
 
 export type InputHandle = ComponentRef<typeof TextInput>;
 type FieldProps = Omit<
@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
   },
   many: { minHeight: 78, textAlignVertical: 'top' },
-  digits: { fontFamily: MONEY_FONT[600], fontSize: 24, letterSpacing: 9 },
+  digits: { ...moneyFace(600), fontSize: 24, letterSpacing: 9 },
   under: { flexDirection: 'row', gap: 12, justifyContent: 'space-between' },
   hint: { flex: 1 },
   search: {
@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   amountText: {
-    fontFamily: MONEY_FONT[700],
+    ...moneyFace(700),
     fontSize: 44,
     // The font's own line in both, or the sign sits off the figure's line.
     lineHeight: undefined,

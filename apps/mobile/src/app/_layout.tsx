@@ -1,15 +1,3 @@
-import {
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-} from '@expo-google-fonts/inter';
-import {
-  Manrope_500Medium,
-  Manrope_600SemiBold,
-  Manrope_700Bold,
-  Manrope_800ExtraBold,
-  useFonts,
-} from '@expo-google-fonts/manrope';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
@@ -19,23 +7,14 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { PreviewPassword } from '~/account/preview-password';
 import { Release } from '~/shell/release';
+import { useLetters } from '~/ui/fonts';
 import { useTheme } from '~/ui/theme';
 
 void SplashScreen.preventAutoHideAsync();
 
 export default function Root() {
   const t = useTheme();
-  const [loaded, failed] = useFonts({
-    Manrope_500Medium,
-    Manrope_600SemiBold,
-    Manrope_700Bold,
-    Manrope_800ExtraBold,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-  });
-  // A font that didn't load is no reason to keep someone from their money: the phone's own stands in.
-  const ready = loaded || failed !== null;
+  const ready = useLetters();
   useEffect(() => {
     if (ready) void SplashScreen.hideAsync();
   }, [ready]);

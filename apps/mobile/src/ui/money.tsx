@@ -2,7 +2,7 @@ import { StyleSheet } from 'react-native';
 import { Text } from 'react-native';
 import { useAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { formatNaira } from '@/lib/demo-amount';
-import { MONEY_FONT, useAround, type Weight } from './type';
+import { moneyFace, useAround, type Weight } from './type';
 
 /**
  * An amount in kobo as naira, or dots while the person hides amounts (the eye on Home): the real figure is
@@ -38,10 +38,7 @@ function Figure({
   return (
     <Text
       accessibilityLabel={label}
-      style={[
-        styles.money,
-        { fontFamily: MONEY_FONT[weight ?? around.weight] },
-      ]}
+      style={[styles.money, moneyFace(weight ?? around.weight)]}
     >
       {text}
     </Text>

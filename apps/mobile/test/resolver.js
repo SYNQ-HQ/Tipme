@@ -10,6 +10,16 @@ const ENDS = ['', '.ts', '.tsx', '/index.ts', '/index.tsx'];
 const isFile = (file) =>
   fs.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
 const find = (base) => ENDS.map((end) => base + end).find(isFile);
+// Which phone this run is: jest puts its endings (".ios.tsx") before the plain ones.
+const phoneOf = (options) =>
+  options.extensions?.some((end) => end.startsWith('.ios.'))
+    ? 'ios'
+    : 'android';
+/** One of the app's own files: that phone's version, else the one both share. */
+const findOwn = (base, options) => {
+  const own = `.${phoneOf(options)}`;
+  return find(base + own) ?? find(base);
+};
 const STAND_INS = {
   'next/navigation': 'src/native/next-navigation.ts',
   'next/link': 'src/native/next-link.tsx',
@@ -25,7 +35,7 @@ module.exports = (name, options) => {
   let rel = null;
   if (name.startsWith('~/'))
     return (
-      find(path.join(app, 'src', name.slice(2))) ??
+      findOwn(path.join(app, 'src', name.slice(2)), options) ??
       options.defaultResolver(name, options)
     );
   if (name.startsWith('@web/')) return find(path.join(web, name.slice(5)));

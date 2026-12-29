@@ -19,6 +19,26 @@ jest.mock('react-native-keyboard-controller', () =>
   require('react-native-keyboard-controller/jest'),
 );
 
+// A tab that isn't the one open is off the screen, for eyes and screen readers alike: the phone takes it away.
+jest.mock(
+  'react-native-screens/lib/commonjs/fabric/tabs/TabsScreenIOSNativeComponent',
+  () => {
+    const own = jest.requireActual<{ default: string }>(
+      'react-native-screens/lib/commonjs/fabric/tabs/TabsScreenIOSNativeComponent',
+    );
+    const { createElement } =
+      jest.requireActual<typeof import('react')>('react');
+    return {
+      __esModule: true,
+      default: (props: { pointerEvents?: string }) =>
+        createElement(own.default, {
+          ...props,
+          'aria-hidden': props.pointerEvents === 'none',
+        } as never),
+    };
+  },
+);
+
 jest.mock('react-native-webview', () => ({ WebView: () => null }));
 
 // The app is built for this address, where made-up people answer for TipMe (made-up/): under the app's own
@@ -37,7 +57,7 @@ jest.mock('expo/fetch', () => ({
   ).madeUpStream,
 }));
 
-// Nor is a phone or a store asked for anything, unless the test says so (phone-alerts.test.tsx, store.test.tsx).
+// Nor is a phone or a store asked for anything, unless the test says so (phone-alerts.test.tsx, store.ios.test.tsx).
 jest.mock('~/alerts/phone', () => ({
   ...jest.requireActual<object>('~/alerts/phone'),
   phone: (

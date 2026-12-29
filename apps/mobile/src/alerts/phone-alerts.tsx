@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import type { PhoneAlertData } from '@tipme/contracts';
+import { go, ownTab } from '~/native/go';
 import { whereTo } from '~/native/links';
 import { listen, look } from './alerts';
 
@@ -48,7 +49,7 @@ export function PhoneAlerts() {
     const { href } = sentWith(tapped.notification);
     if (typeof href !== 'string' || !href.startsWith('/dashboard')) return;
     const { kind, to } = whereTo(href);
-    if (kind === 'screen') router.push(to as never);
+    if (kind === 'screen') go(router, ownTab(to), 'push');
   }, [tapped, router]);
   return null;
 }

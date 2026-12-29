@@ -79,7 +79,7 @@ test('a list that can’t be read says so and offers another try', async () => {
   refuse(/\/v1\/me\/tips(\?|$)/);
   await open('/dashboard/tips');
   const tips = await list();
-  await tips.findByText('That didn’t load.');
+  await tips.findByText(/^That didn’t load/);
   globalThis.fetch = answerMadeUp;
   await fireEvent.press(tips.getByRole('button', { name: 'Try again' }));
   await tips.findByText('Femi');

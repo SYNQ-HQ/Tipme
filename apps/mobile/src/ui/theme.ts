@@ -1,11 +1,14 @@
 import { useWindowDimensions } from 'react-native';
 import { useLook } from '@/components/dashboard-redesign/use-look';
 import type { Look } from '@/lib/dashboard-redesign';
+import type { Colors } from './brand';
+
+export { BRAND, GAP, TAP } from './brand';
 
 // The redesigned dashboard's looks, value for value (dashboard-redesign.css, `.dr`). Black is for
 // reading, white is for changing, lilac is for what people wrote. test/theme.test.mjs reads that
 // stylesheet and fails if the two ever differ.
-const purple = {
+const purple: Colors = {
   ground: '#7a32f9',
   ink: '#ffffff',
   tile: '#ffffff1f',
@@ -26,7 +29,6 @@ const purple = {
   sheetTile: '#f1eff5',
   sheetLink: '#6a24e0',
 };
-export type Colors = typeof purple;
 export const LOOKS: Record<Look, Colors> = {
   purple,
   light: {
@@ -52,17 +54,7 @@ export const LOOKS: Record<Look, Colors> = {
     sheetLink: '#b58cff',
   },
 };
-export const BRAND = {
-  purple: '#7a32f9',
-  lilac: '#e7dbff',
-  moment: '#cdb4ff',
-  pale: '#b58cff',
-  black: '#0b0b0b',
-  white: '#ffffff',
-} as const;
-
-/** 10 between cards, 28 round cards, 30 round sheets, 16 round fields; buttons fully round. */
-export const GAP = 10;
+/** 28 round cards, 30 round sheets, 16 round fields; buttons fully round. */
 export const RADIUS = {
   card: 28,
   sheet: 30,
@@ -71,8 +63,6 @@ export const RADIUS = {
   notice: 22,
   full: 999,
 } as const;
-/** Nothing people press is smaller. */
-export const TAP = 44;
 
 export interface Theme extends Colors {
   look: Look;

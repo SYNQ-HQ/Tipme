@@ -48,13 +48,14 @@ const config: ExpoConfig = {
   slug: 'tipme',
   version: '0.1.0',
   scheme: 'tipme',
-  // Any way up on tablets and foldables; phones stay upright in the plist below.
+  // Any way up on Android's tablets and foldables; an iPhone stays upright in the plist below.
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
   backgroundColor: '#7a32f9',
   ios: {
-    supportsTablet: true,
+    // Drawn for the iPhone first (the board, batches 20 to 26); an iPad shows it at the iPhone's size.
+    supportsTablet: false,
     bundleIdentifier: 'xyz.usetipme.app',
     associatedDomains: [`applinks:${host}`],
     infoPlist: {

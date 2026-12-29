@@ -6,7 +6,7 @@ import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount'
 import { answerFrom } from './made-up/answer';
 import { PARTS } from './made-up/parts';
 import { BUSINESS } from './made-up/parts/business';
-import { open, wordsOn } from './open';
+import { flip, open, wordsOn } from './open';
 
 const ID = BUSINESS.id;
 const AT = `/dashboard/business?business=${ID}`;
@@ -90,11 +90,11 @@ test('someone starts a shift for a person, and a refusal puts the switch back', 
       ? say(409, { error: { code: 'TIPS_PAUSED_HERE' } })
       : null,
   );
-  await fireEvent.press(halima());
+  await flip(halima());
   await screen.findByText(/a shift can’t start/);
   expect(halima()).not.toBeChecked();
   globalThis.fetch = answerMadeUp;
-  await fireEvent.press(halima());
+  await flip(halima());
   await waitFor(() => expect(halima()).toBeChecked());
 });
 

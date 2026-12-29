@@ -1,6 +1,7 @@
 import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { Platform } from 'react-native';
 import { open, wordsOn } from './open';
 
 test('Home says what is ready to withdraw, and who tipped', async () => {
@@ -41,6 +42,8 @@ test('only the tab with something to fix is marked', async () => {
     ...(node?.props?.badgeValue ? [node.props.badgeValue] : []),
     ...(node?.children ?? []).flatMap((child) => marks(child as Drawn)),
   ];
-  // Adaeze has no recovery email yet: that is in Settings, under More.
-  expect(marks(screen.toJSON() as Drawn)).toEqual(['!']);
+  // Adaeze has no recovery email yet: that is in Settings, under More. The iPhone has no More: Home says it.
+  expect(marks(screen.toJSON() as Drawn)).toEqual(
+    Platform.OS === 'ios' ? [] : ['!'],
+  );
 });

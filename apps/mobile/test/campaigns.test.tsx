@@ -1,5 +1,5 @@
 import '~/native/boot';
-import { act, fireEvent } from '@testing-library/react-native';
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { apiFetch } from '@/lib/session-client';
 import { json, refused, stubServer } from './growing-server';
 import { open, wordsOn } from './open';
@@ -83,7 +83,7 @@ test('with every place used, the sheet says why instead of asking for a name', a
 
 test('one campaign shows its results, and stopping it asks first', async () => {
   const screen = await open(MIRROR);
-  await screen.findByText('Salon mirror');
+  await waitFor(() => expect(wordsOn(screen)).toContain('Salon mirror'));
   expect(wordsOn(screen)).toContain('142');
   expect(wordsOn(screen)).toContain('Tips each week');
   await fireEvent.press(
@@ -105,7 +105,7 @@ test('a rename that is refused keeps the sheet and the words typed', async () =>
       refused('INTERNAL_ERROR'),
   };
   const screen = await open(BRIDAL);
-  await screen.findByText('Bridal fair');
+  await waitFor(() => expect(wordsOn(screen)).toContain('Bridal fair'));
   await fireEvent.press(screen.getByRole('button', { name: /Rename/ }));
   await fireEvent.changeText(await screen.findByLabelText('New name'), 'Expo');
   await fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
