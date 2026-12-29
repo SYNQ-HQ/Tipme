@@ -1,28 +1,8 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import {
-  detectPlatform,
-  isAdultPlatform,
-  linkHandle,
-  PRO_LINK_LIMIT,
-  SOCIAL_PLATFORM_KEYS,
-  SOCIAL_PLATFORMS,
-  socialLinkProblem,
-  type SocialPlatform,
-} from '@tipme/contracts';
-import { useRecipient } from '@/components/account/recipient-context';
+import { PRO_LINK_LIMIT, SOCIAL_PLATFORM_KEYS } from '@tipme/contracts';
 import { PRO } from '@/lib/dashboard-nav';
-import {
-  addRow,
-  editorFrom,
-  hiddenStatus,
-  moveRow,
-  rowProblems,
-  toggleFeatured,
-  type LinkRow,
-} from '@/lib/link-editor';
-import { bareLink, wholeLink } from '@/lib/redesign-settings';
-import { saveLinks } from '@/lib/save-links';
+import { bareLink } from '@/lib/redesign-settings';
 import { Field, type InputHandle } from '~/ui/field';
 import { Icon } from '~/ui/icon';
 import { Problem, Slip, SwitchRow } from '~/ui/parts';
@@ -32,85 +12,18 @@ import { TAP, useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import type { Job } from './about-sheet';
 import { Acts, Line, Soft, Under } from './parts';
+import { siteOf as label, useLinks } from './use-links';
 
-const PRO_LINKS = `Up to ${PRO_LINK_LIMIT} links, more sites, a big one and your own order come with Pro.`;
-const label = ({ platform }: { platform: SocialPlatform }) =>
-  SOCIAL_PLATFORMS[platform].label;
-
-/** The page's links. Each change is saved as it is made; the server checks every one again. */
+/** The page's links. */
 export function Links({ open, onClose }: Job) {
-  const { profile, setProfile } = useRecipient();
-  const { rows, hidden, plan, legacy, limit, sites } = editorFrom(profile);
-  const pro = plan === 'pro';
+  const links = useLinks(say);
+  const { rows, limit, pro, over, busy, problem, kept } = links;
   const [typed, setTyped] = useState('');
-  const [problem, setProblem] = useState('');
-  const [busy, setBusy] = useState(false);
   const field = useRef<InputHandle>(null);
-  const over = rows.length > limit;
-
-  /** True when saved. A list that is too long can only get shorter, one link at a time. */
-  const save = async (
-    next: LinkRow[],
-    done: string,
-    also: { show?: boolean; kept?: typeof hidden } = {},
-  ) => {
-    if (busy) return false;
-    setBusy(true);
-    setProblem('');
-    const result = await saveLinks({
-      legacy,
-      plan,
-      rows: next,
-      show: also.show ?? profile.socialsPublic,
-      kept: also.kept ?? hidden,
-    });
-    setBusy(false);
-    if (result.ok) {
-      setProfile(result.data);
-      say(done);
-      return true;
-    }
-    setProblem(
-      result.code === 'SOCIAL_LINKS_PRO_REQUIRED'
-        ? PRO_LINKS
-        : result.code === 'SOCIAL_LINK_UNAVAILABLE'
-          ? 'OnlyFans and Fansly links can’t be added right now.'
-          : (result.fields?.length ?? 0) > 0
-            ? 'Check that link, then try again.'
-            : 'We couldn’t save that. Please try again.',
-    );
-    return false;
-  };
-  const refuse = (words: string) => {
-    setProblem(words);
-    field.current?.focus();
-  };
   const add = async () => {
-    if (!typed.trim()) return;
-    const url = wholeLink(typed);
-    const platform = detectPlatform(url);
-    if (!platform)
-      return refuse(
-        socialLinkProblem('website', url) === 'link_page'
-          ? 'Link pages and short links aren’t supported. Add each site on its own.'
-          : 'Paste the full link from the app or site.',
-      );
-    const site = SOCIAL_PLATFORMS[platform].label;
-    if (!sites.includes(platform))
-      return refuse(
-        legacy
-          ? 'For a moment only Facebook, Instagram and X links can be saved.'
-          : profile.adultLinks === false && isAdultPlatform(platform)
-            ? 'OnlyFans and Fansly links can’t be added right now.'
-            : platform === 'website'
-              ? 'Your own website comes with Pro.'
-              : `${site} links come with Pro.`,
-      );
-    const next = addRow(rows, platform, plan, url);
-    const added = next.find((row) => !rows.includes(row));
-    const wrong = added && rowProblems(next, plan)[added.id];
-    if (wrong) return refuse(wrong);
-    if (await save(next, `${site} added`)) setTyped('');
+    if (!typed.trim() || busy) return;
+    if (await links.add(typed)) setTyped('');
+    else field.current?.focus();
   };
   return (
     <Sheet
@@ -141,24 +54,12 @@ export function Links({ open, onClose }: Job) {
                   label={`Make ${label(row)} the big one`}
                   selected={row.featured}
                   {...(row.featured ? { color: '#7a32f9' } : {})}
-                  onPress={() =>
-                    void save(
-                      toggleFeatured(rows, index),
-                      row.featured
-                        ? `${label(row)} is no longer the big one`
-                        : `${label(row)} is the big one`,
-                    )
-                  }
+                  onPress={() => void links.feature(row)}
                 />
                 <Up
                   label={`Move ${label(row)} up`}
                   disabled={index === 0}
-                  onPress={() =>
-                    void save(
-                      moveRow(rows, index, -1),
-                      `${label(row)} moved up`,
-                    )
-                  }
+                  onPress={() => void links.move(row, -1)}
                 />
               </>
             )}
@@ -167,42 +68,31 @@ export function Links({ open, onClose }: Job) {
               on="sheet"
               icon="x"
               label={`Remove ${label(row)}`}
-              onPress={() =>
-                void save(
-                  rows.filter((_, i) => i !== index),
-                  `${label(row)} removed`,
-                )
-              }
+              onPress={() => void links.remove(row)}
             />
           </Line>
         ))}
       </View>
-      {hidden.length > 0 && (
+      {kept.length > 0 && (
         <>
           <Under>Kept from Pro</Under>
           <Soft>These come back with Pro.</Soft>
-          {hiddenStatus(profile.links ?? [], rows, hidden).map(
-            ({ link }, index) => (
-              <Line
-                key={link.url}
-                first={index === 0}
-                title={label(link)}
-                small={[`${linkHandle(link) ?? bareLink(link.url)}. Not shown`]}
-              >
-                <IconButton
-                  plain
-                  on="sheet"
-                  icon="x"
-                  label={`Remove ${label(link)}`}
-                  onPress={() =>
-                    void save(rows, `${label(link)} removed`, {
-                      kept: hidden.filter((other) => other !== link),
-                    })
-                  }
-                />
-              </Line>
-            ),
-          )}
+          {kept.map(({ link, name, remove }, index) => (
+            <Line
+              key={link.url}
+              first={index === 0}
+              title={label(link)}
+              small={[`${name}. Not shown`]}
+            >
+              <IconButton
+                plain
+                on="sheet"
+                icon="x"
+                label={`Remove ${label(link)}`}
+                onPress={() => void remove()}
+              />
+            </Line>
+          ))}
         </>
       )}
       {rows.length < limit ? (
@@ -221,7 +111,7 @@ export function Links({ open, onClose }: Job) {
             value={typed}
             onChangeText={(value) => {
               setTyped(value);
-              setProblem('');
+              links.clear();
             }}
             onSubmitEditing={() => void add()}
             hint={
@@ -260,14 +150,10 @@ export function Links({ open, onClose }: Job) {
         on="sheet"
         first
         label="Show my links on my page"
-        value={profile.socialsPublic}
+        value={links.show}
         busy={busy}
         disabled={over}
-        onChange={(show) =>
-          void save(rows, show ? 'Your links show' : 'Your links are hidden', {
-            show,
-          })
-        }
+        onChange={(show) => void links.setShow(show)}
       />
     </Sheet>
   );

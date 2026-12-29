@@ -44,6 +44,9 @@ export const Acts = ({ children }: { children: ReactNode }) => (
   <View style={styles.acts}>{children}</View>
 );
 
+/** Where an automatic start lands: the closest to this (lib/tip-amounts.ts says the same in words). */
+export const AROUND = formatNaira('200000');
+
 /** A price or a tip amount: never the person's own money, so the eye on Home does not hide it. */
 export const Price = ({ minor }: { minor: string }) => (
   <Figure>{formatNaira(minor)}</Figure>

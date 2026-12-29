@@ -49,7 +49,11 @@ export function barMenu(name: string | RegExp) {
   return null;
 }
 
-type Button = { accessibilityLabel?: string; buttonId?: string };
+type Button = {
+  accessibilityLabel?: string;
+  buttonId?: string;
+  disabled?: boolean;
+};
 /** The bar of a page that another is over. */
 function covered(one: ReturnType<typeof screen.container.queryAll>[number]) {
   for (let up = one.parent; up; up = up.parent)
@@ -71,6 +75,7 @@ export function barButton(name: string) {
     ].find((one) => one.accessibilityLabel === name);
     if (button)
       return {
+        off: button.disabled ?? false,
         press: () =>
           fireEvent(bar, 'pressHeaderBarButtonItem', {
             nativeEvent: { buttonId: button.buttonId },

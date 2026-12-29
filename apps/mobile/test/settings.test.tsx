@@ -59,9 +59,19 @@ test('the list says what is set now, and opens each part', async () => {
   await said('Usable');
 });
 
-test.each([
+// What people see of someone is in the iPhone's Page tab (page.ios.test.tsx).
+const onAndroid = Platform.OS === 'android' ? test : test.skip;
+onAndroid.each([
   ['page', 'People can open my page'],
   ['yours', 'What supporters see'],
+  ['links', 'Links'],
+  ['tip-amounts', 'Tip amounts'],
+  ['handle', 'Change your username'],
+])('/dashboard/settings/%s opens', async (part, words) => {
+  await open(`/dashboard/settings/${part}`);
+  await said(words);
+});
+test.each([
   ['paid', 'Change bank account'],
   ['notifications', 'Each tip'],
   ['security', 'Chrome on Windows'],
@@ -72,9 +82,6 @@ test.each([
   ],
   ['data', 'Close your account'],
   // Ids other screens and emails use: a part, and the sheet they meant.
-  ['links', 'Links'],
-  ['tip-amounts', 'Tip amounts'],
-  ['handle', 'Change your username'],
   ['recovery', 'A second way in, if you lose the first.'],
   ['get-paid', 'Change bank account'],
 ])('/dashboard/settings/%s opens', async (part, words) => {
@@ -82,7 +89,7 @@ test.each([
   await said(words);
 });
 
-test('what a part saves shows in the list on the way back', async () => {
+onAndroid('what a part saves shows in the list on the way back', async () => {
   await open('/dashboard/settings');
   await said('Not written yet');
   await fireEvent.press(screen.getByText('Your thank-you'));
@@ -94,25 +101,28 @@ test('what a part saves shows in the list on the way back', async () => {
   await said('You made my week.');
 });
 
-test('a page turned off says so only once the server has saved it', async () => {
-  await open('/dashboard/settings/page');
-  const live = await screen.findByRole('switch', {
-    name: /People can open my page/,
-  });
-  expect(live).toBeChecked();
-  watch({
-    'PUT /v1/me/page/state': () =>
-      reply(500, { error: { code: 'INTERNAL_ERROR', message: 'x' } }),
-  });
-  await flip(live);
-  await said(/couldn’t|didn’t/i);
-  expect(
-    screen.getByRole('switch', { name: /People can open my page/ }),
-  ).toBeChecked();
-  globalThis.fetch = answerMadeUp;
-  await flip(screen.getByRole('switch', { name: /People can open my page/ }));
-  await said('It’s off. Nobody can see it or tip you.');
-});
+onAndroid(
+  'a page turned off says so only once the server has saved it',
+  async () => {
+    await open('/dashboard/settings/page');
+    const live = await screen.findByRole('switch', {
+      name: /People can open my page/,
+    });
+    expect(live).toBeChecked();
+    watch({
+      'PUT /v1/me/page/state': () =>
+        reply(500, { error: { code: 'INTERNAL_ERROR', message: 'x' } }),
+    });
+    await flip(live);
+    await said(/couldn’t|didn’t/i);
+    expect(
+      screen.getByRole('switch', { name: /People can open my page/ }),
+    ).toBeChecked();
+    globalThis.fetch = answerMadeUp;
+    await flip(screen.getByRole('switch', { name: /People can open my page/ }));
+    await said('It’s off. Nobody can see it or tip you.');
+  },
+);
 
 test('an email choice that isn’t saved goes back, with words', async () => {
   await open('/dashboard/settings/notifications');

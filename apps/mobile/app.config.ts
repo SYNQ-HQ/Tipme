@@ -90,7 +90,9 @@ const config: ExpoConfig = {
     allowBackup: false,
     // Expo's template asks to draw over other apps, for its own menu; TipMe never does.
     // Nothing is planned ahead on the phone, so it needn't wake TipMe when it starts.
+    // Only the iPhone takes a photo from inside the app; Android chooses one.
     blockedPermissions: [
+      'android.permission.CAMERA',
       'android.permission.SYSTEM_ALERT_WINDOW',
       'android.permission.RECEIVE_BOOT_COMPLETED',
     ],
@@ -136,7 +138,7 @@ const config: ExpoConfig = {
       'expo-image-picker',
       {
         photosPermission: 'TipMe uses the photo you choose for your page.',
-        cameraPermission: false,
+        cameraPermission: 'TipMe takes the photo for your page.',
         microphonePermission: false,
       },
     ],

@@ -7,10 +7,7 @@ import type {
   RecoveryEmailStatus,
 } from '@tipme/contracts';
 import { useProPlan } from '@/app/dashboard/settings/sections/plan';
-import {
-  useNumberMove,
-  useRecoveryEmail,
-} from '@/app/dashboard/settings/sections/use-security';
+import { useRecoveryEmail } from '@/app/dashboard/settings/sections/use-security';
 import { useThanks } from '@/app/dashboard/settings/sections/use-thanks';
 import {
   RecipientContext,
@@ -31,7 +28,6 @@ import {
   type SettingsId,
   type SettingsSheet,
 } from '@/lib/redesign-settings';
-import { whenAt } from '@/lib/redesign-withdraw';
 import { apiFetch } from '@/lib/session-client';
 import { useShell } from '~/shell/session';
 import { Notice, Panel } from '~/ui/parts';
@@ -42,6 +38,7 @@ import { EmailsPanel, SettingsAlerts } from './alerts';
 import { SettingsBank } from './bank';
 import { SettingsData } from './data';
 import { SettingsDevice } from './device';
+import { Moves } from './moves';
 import { NeedDot } from './need-dot';
 import { OwnPageSheet } from './own-page-sheet';
 import { Me, SettingsPage } from './page';
@@ -288,23 +285,6 @@ function useBankLine() {
     line: bank ? `${bank.bankName} ••${bank.last4}` : 'Not added yet',
     reload,
   };
-}
-
-/** Someone asked to move this account to a new number: said above every part, until it is stopped. */
-function Moves() {
-  const number = useNumberMove();
-  const other = number.pending[0];
-  return (
-    <>
-      {other && (
-        <Notice
-          title="Your number is about to change"
-          body={`Someone asked to move this account to a number ending ${other.newPhoneHint} on ${whenAt(other.effectiveAt)}. If this wasn’t you, stop it now.`}
-          action={{ label: 'Stop it', onPress: () => void number.cancel() }}
-        />
-      )}
-    </>
-  );
 }
 
 const styles = StyleSheet.create({ list: { paddingVertical: 8 } });

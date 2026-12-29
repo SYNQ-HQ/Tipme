@@ -9,7 +9,14 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Linking,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -128,6 +135,22 @@ function wholePixels(rect: ReturnType<typeof cropRect>, size: Size) {
   };
 }
 
+/** Asks for the camera the first time; after a no, the phone only lets its own Settings change that. */
+async function mayUseCamera(): Promise<boolean> {
+  const { granted, canAskAgain } =
+    await ImagePickerModule.requestCameraPermissionsAsync();
+  if (!granted && !canAskAgain)
+    Alert.alert(
+      'TipMe can’t use your camera',
+      'You can allow it in Settings, or choose a photo you already have.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+      ],
+    );
+  return granted;
+}
+
 /** The chosen part of the picture at the size sent. */
 async function renderCrop(
   chosen: Chosen,
@@ -176,6 +199,7 @@ export function ImagePicker({
   frame: framed = true,
   phoneFrame = false,
   badge = false,
+  around,
   handleRef,
   onActiveChange,
 }: {
@@ -193,6 +217,11 @@ export function ImagePicker({
   phoneFrame?: boolean;
   /** The app's own: the picture in the middle is the button, with a pen on its edge. */
   badge?: boolean;
+  /** The app's own too: the picture is a menu's, or whatever else opens these. */
+  around?: (
+    picture: ReactNode,
+    can: { choose: () => void; take: () => void; saving: boolean },
+  ) => ReactNode;
   buttonRef?: RefObject<unknown>;
   handleRef?: RefObject<ImagePickerHandle | null>;
   onActiveChange?(active: boolean): void;
@@ -230,15 +259,17 @@ export function ImagePicker({
     if (outcome.retry) setAgain({ blob, ...(framing ? { framing } : {}) });
   };
 
-  const choose = async (start: CoverShape = 'wide') => {
+  const choose = async (start: CoverShape = 'wide', camera = false) => {
     if (disabled || saving || open) return;
     setError('');
     setAgain(null);
     try {
-      const picked = await ImagePickerModule.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        exif: false,
-      });
+      if (camera && !(await mayUseCamera())) return;
+      const picked = await (
+        camera
+          ? ImagePickerModule.launchCameraAsync
+          : ImagePickerModule.launchImageLibraryAsync
+      )({ mediaTypes: ['images'], exif: false });
       const asset = picked.canceled ? null : picked.assets[0];
       if (!asset) return;
       const next = await prepare(
@@ -252,7 +283,11 @@ export function ImagePicker({
       setChosen(next);
       setOpen(true);
     } catch {
-      setError(photoErrors['INVALID_IMAGE']!);
+      setError(
+        camera
+          ? 'The camera didn’t open. Choose a photo instead.'
+          : photoErrors['INVALID_IMAGE']!,
+      );
     }
   };
   useImperativeHandle(handleRef, () => ({
@@ -298,7 +333,13 @@ export function ImagePicker({
   const shownError = error || outsideError;
   return (
     <View style={styles.picker}>
-      {badge ? (
+      {around ? (
+        around(tile, {
+          choose: () => void choose(),
+          take: () => void choose('wide', true),
+          saving,
+        })
+      ) : badge ? (
         <Press
           accessibilityLabel={hasImage ? says.change : says.choose}
           accessibilityHint={limits}

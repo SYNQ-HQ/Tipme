@@ -12,10 +12,7 @@ import { RADIUS, useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
 import type { Job } from './about-sheet';
-import { Acts, Elsewhere, Pick, Price, Soft, Words } from './parts';
-
-/** Where an automatic start lands: the closest to this (lib/tip-amounts.ts says the same in words). */
-const AROUND = formatNaira('200000');
+import { Acts, AROUND, Elsewhere, Pick, Price, Soft, Words } from './parts';
 
 export function Amounts({ open, onClose }: Job) {
   const t = useTheme();

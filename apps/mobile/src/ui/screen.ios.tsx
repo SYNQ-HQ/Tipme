@@ -23,7 +23,7 @@ import {
   type EdgeInsets,
 } from 'react-native-safe-area-context';
 import { useOnline } from '@/components/use-online';
-import { Bar, InFlow, type SearchField } from './bar';
+import { Bar, InFlow, type BarAct, type SearchField } from './bar';
 import { useWhiteClock } from './clock';
 import { Icon } from './icon';
 import type { BarMenu } from './menu';
@@ -57,6 +57,7 @@ export function Screen({
   lead,
   end,
   menu,
+  act,
   search,
   top,
   children,
@@ -77,6 +78,8 @@ export function Screen({
   end?: ReactNode;
   /** Or a menu. */
   menu?: BarMenu | null;
+  /** Or a button of the phone's own. */
+  act?: BarAct | null;
   search?: SearchField;
   /** Above everything. */
   top?: ReactNode;
@@ -122,6 +125,7 @@ export function Screen({
           title={title}
           end={end}
           menu={menu}
+          act={act}
           search={search}
           small={small}
           held={held}

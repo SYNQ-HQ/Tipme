@@ -59,6 +59,7 @@ const SYMBOLS = {
   flag: 'flag',
   filter: 'line.3.horizontal.decrease',
   updown: 'chevron.up.chevron.down',
+  grip: 'line.3.horizontal',
   offline: 'wifi.slash',
   done: 'checkmark.circle.fill',
   box: 'arrow.down.doc.fill',

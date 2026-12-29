@@ -188,6 +188,7 @@ export function ListRow({
   role,
   disabled,
   busy,
+  acts,
   testID,
 }: {
   title: ReactNode;
@@ -218,6 +219,8 @@ export function ListRow({
   role?: 'button' | 'radio' | 'link' | 'menuitem';
   disabled?: boolean;
   busy?: boolean;
+  /** What a finger does to the row (dragging, swiping), for someone who can't see it. */
+  acts?: readonly { name: string; label: string; onPress: () => void }[];
   testID?: string;
 }) {
   const t = useTheme();
@@ -285,6 +288,10 @@ export function ListRow({
             : { selected }),
       }}
       disabled={disabled}
+      accessibilityActions={acts?.map(({ name, label }) => ({ name, label }))}
+      onAccessibilityAction={({ nativeEvent }) =>
+        acts?.find(({ name }) => name === nativeEvent.actionName)?.onPress()
+      }
       testID={testID}
     >
       {inside}
@@ -410,6 +417,7 @@ export function ListField({
   lead,
   hideLabel = false,
   digits = false,
+  right = false,
   ref,
   onFocus,
   onBlur,
@@ -423,6 +431,8 @@ export function ListField({
   lead?: string;
   hideLabel?: boolean;
   digits?: boolean;
+  /** What is typed stands at the right, as an amount does. */
+  right?: boolean;
   /** How many characters are left, once it's worth knowing. */
   room?: number;
   end?: ReactNode;
@@ -473,6 +483,7 @@ export function ListField({
             styles.input,
             { color: t.cardInk },
             digits ? styles.digits : null,
+            right && !big ? styles.right : null,
             multiline ? styles.many : null,
           ]}
         />
@@ -553,6 +564,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
   },
   digits: { fontVariant: ['tabular-nums'], letterSpacing: 4 },
+  right: { textAlign: 'right', fontVariant: ['tabular-nums'] },
   many: { minHeight: 76, textAlignVertical: 'top', lineHeight: 22 },
   room: { alignSelf: 'flex-end' },
 });

@@ -1,10 +1,6 @@
 import type { Ref } from 'react';
 import { StyleSheet, View } from 'react-native';
-import {
-  THANKS_LINE_LIMIT,
-  THANKS_STYLES,
-  type ThanksStyle,
-} from '@tipme/contracts';
+import { THANKS_LINE_LIMIT, THANKS_STYLES } from '@tipme/contracts';
 import {
   lengthOf,
   type useThanks,
@@ -14,22 +10,11 @@ import { PRESSED } from '~/account/form';
 import { Field, type InputHandle } from '~/ui/field';
 import { Chips, Columns, Panel, Problem, SwitchRow } from '~/ui/parts';
 import { Button, TextButton } from '~/ui/press';
-import { BRAND, RADIUS, useTheme } from '~/ui/theme';
+import { RADIUS, useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
 import { Acts, Soft } from './parts';
-
-const STYLES = [
-  { id: 'paper', label: 'Paper' },
-  { id: 'violet', label: 'Violet' },
-  { id: 'night', label: 'Night' },
-] as const satisfies readonly { id: ThanksStyle; label: string }[];
-/** The card a supporter gets: its own colours, whatever the app's look is. */
-const CARD: Record<ThanksStyle, { ground: string; ink: string }> = {
-  paper: { ground: '#f7f4ee', ink: BRAND.black },
-  violet: { ground: BRAND.purple, ink: BRAND.white },
-  night: { ground: BRAND.black, ink: BRAND.white },
-};
+import { CARD, STYLES } from './thanks-card';
 
 /** What everyone reads right after they tip, and how it will look. */
 export function SettingsThanks({

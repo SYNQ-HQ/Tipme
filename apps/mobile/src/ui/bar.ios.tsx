@@ -8,13 +8,38 @@ import {
   useRef,
   type ReactNode,
 } from 'react';
-import { barMenuItem, type BarMenu } from './menu';
-import { useTheme } from './theme';
+import { GLASS } from '~/shell/bars';
+import { symbol, type IconName } from './icon';
+import { barMenuItem, type BarItem, type BarMenu } from './menu';
+import { BRAND, useTheme } from './theme';
 
 export interface SearchField {
   placeholder: string;
   onChange: (words: string) => void;
 }
+
+/** One button at the right of the bar. `main`: the tick that keeps what was changed, purple once it can. */
+export interface BarAct {
+  label: string;
+  icon?: IconName;
+  onPress: () => void;
+  disabled?: boolean;
+  main?: boolean;
+}
+const actItem = (act: BarAct, tint: string): BarItem => ({
+  type: 'button',
+  label: act.label,
+  accessibilityLabel: act.label,
+  icon: { type: 'sfSymbol', name: symbol(act.icon ?? 'check') },
+  disabled: act.disabled,
+  onPress: act.onPress,
+  ...(act.main && !act.disabled
+    ? {
+        variant: GLASS ? 'prominent' : 'done',
+        tintColor: GLASS ? BRAND.purple : tint,
+      }
+    : {}),
+});
 
 /** Inside a sheet made of pages (shell/bars.ios.tsx): how its first page is closed. */
 export const Rises = createContext(false);
@@ -49,6 +74,7 @@ export function Bar({
   small = false,
   end,
   menu,
+  act,
   search,
   held = false,
 }: {
@@ -57,6 +83,7 @@ export function Bar({
   end?: ReactNode;
   /** The one thing at the right is a menu. */
   menu?: BarMenu | null;
+  act?: BarAct | null;
   /** A field to search with, where this phone keeps it. */
   search?: SearchField;
   /** Something is on its way that this page must stay for: no cross, and no pulling down. */
@@ -75,7 +102,9 @@ export function Bar({
         headerRight: end ? () => end : undefined,
         unstable_headerRightItems: menu
           ? () => [barMenuItem(menu, t.link)]
-          : undefined,
+          : act
+            ? () => [actItem(act, t.link)]
+            : undefined,
         headerSearchBarOptions: search && {
           placeholder: search.placeholder,
           autoCapitalize: 'none',
