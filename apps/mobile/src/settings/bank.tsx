@@ -33,6 +33,7 @@ import { BRAND, RADIUS, useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
 import { BankForm } from '~/withdraw/bank-form';
+import { useBackFromPartner } from './back-from-partner';
 import { Acts, Pick, SetRow, Soft } from './parts';
 
 /**
@@ -251,25 +252,8 @@ function DirectBank({ onBank }: { onBank: (bank: DirectBankState) => void }) {
   );
 }
 
-/**
- * Our payment partner's page opens over the app. On coming back everything is read again the way the
- * website does on its return: the server asks the partner, and the address proves nothing.
- */
 function Direct({ linked }: { linked: boolean }) {
-  const [visit, setVisit] = useState(0);
-  useEffect(() => {
-    const back = () => {
-      location.search = '?payment-account=return';
-      setVisit((n) => n + 1);
-    };
-    window.addEventListener('pageshow', back);
-    return () => window.removeEventListener('pageshow', back);
-  }, []);
-  // The steps' own effect has read it by now: a child's effects run first.
-  useEffect(() => {
-    location.search = '';
-  }, [visit]);
-  return <DirectSteps key={visit} linked={linked} />;
+  return <DirectSteps key={useBackFromPartner()} linked={linked} />;
 }
 
 /** Before the account is read: nothing about it is said yet. */

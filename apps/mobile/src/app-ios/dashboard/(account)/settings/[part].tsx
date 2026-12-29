@@ -6,7 +6,7 @@ import { SettingsPart } from '~/settings/settings';
 
 const SETTINGS = '/dashboard/settings';
 /** The parts with an address of their own here; the website's other names for them lead there. */
-const PARTS = ['security'];
+const PARTS = ['paid', 'security'];
 
 /** An address in Settings that other pages and emails use: where that is on an iPhone. */
 export default function SettingsPartScreen() {
@@ -23,7 +23,13 @@ export default function SettingsPartScreen() {
     return (
       <Redirect
         href={
-          `${SETTINGS}/${place.part}${place.sheet ? `?open=${place.sheet}` : ''}` as never
+          `${SETTINGS}/${place.part}${
+            place.sheet
+              ? `?open=${place.sheet}`
+              : part === 'get-paid'
+                ? '?open=bank'
+                : ''
+          }` as never
         }
       />
     );
