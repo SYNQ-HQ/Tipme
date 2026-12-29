@@ -3,11 +3,11 @@
 // It is not part of the pull request checks: it needs each language installed. A language that isn't
 // here is named as SKIPPED, and the command fails, unless you leave it out of the list.
 //
-// PHP and C# can run in a container instead: SAMPLES_DOCKER=1 uses the two images below, if you have
-// already pulled them. Java and Kotlin need SAMPLES_JACKSON, a folder holding the jackson-core, -databind and
+// PHP, C# and Rust can run in a container instead: SAMPLES_DOCKER=1 uses the images below, if you have
+// already pulled them (Rust downloads its libraries inside its own). Java and Kotlin need SAMPLES_JACKSON, a folder holding the jackson-core, -databind and
 // -annotations jars. Python needs `requests`. SAMPLES_KOTLINC names the Kotlin compiler if it
-// isn't on the PATH. Rust runs with SAMPLES_CARGO=1: the first run downloads
-// its libraries.
+// isn't on the PATH. Rust on this computer runs with SAMPLES_CARGO=1: the first
+// run downloads its libraries.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
@@ -26,6 +26,8 @@ import { fileURLToPath } from 'node:url';
 
 const PHP_IMAGE = 'php:8.4-cli-alpine';
 const DOTNET_IMAGE = 'mcr.microsoft.com/dotnet/sdk:8.0-alpine';
+const RUST_IMAGE = 'rust:1-slim';
+const rustHere = () => has('cargo') && Boolean(process.env.SAMPLES_CARGO);
 const docs = join(
   dirname(fileURLToPath(import.meta.url)),
   '..',
@@ -405,19 +407,19 @@ ${bare(s.tips)}
 ${bare(s.retry)}
 ${fn('create', s.create, '$checkout')}
 ${fn('readIt', s.read, '$paid')}
-function key($name) { putenv("TIPME_SECRET_KEY=key_{$name}_php"); }
+function use_key($name) { putenv("TIPME_SECRET_KEY=key_{$name}_php"); }
 function say($name, $value) { echo $name, '=', is_bool($value) ? ($value ? 'true' : 'false') : $value, "\\n"; }
 function fails($run) { try { $run(); return 'none'; } catch (RuntimeException $e) { return explode(':', $e->getMessage())[0]; } }
 $order = ['id' => 1042, 'idempotency_key' => 'order-1042-1', 'checkout_id' => 'chk_1', 'amount_kobo' => '500000'];
-key('create'); say('create', create($order)['id']);
-key('refused'); say('refused', fails(fn() => create($order)));
-key('paid'); say('paid', readIt($order));
+use_key('create'); say('create', create($order)['id']);
+use_key('refused'); say('refused', fails(fn() => create($order)));
+use_key('paid'); say('paid', readIt($order));
 say('otheramount', readIt(['amount_kobo' => '1'] + $order));
-key('pending'); say('pending', readIt($order));
-key('missing'); say('missing', readIt($order));
-key('retry'); say('retry', makeCheckout(['id' => 1], ['amount' => '500000'])['status']);
-key('tips'); say('tips', count(allTips()));
-key('refused'); say('tipsrefused', fails(fn() => allTips()));
+use_key('pending'); say('pending', readIt($order));
+use_key('missing'); say('missing', readIt($order));
+use_key('retry'); say('retry', makeCheckout(['id' => 1], ['amount' => '500000'])['status']);
+use_key('tips'); say('tips', count(allTips()));
+use_key('refused'); say('tipsrefused', fails(fn() => allTips()));
 foreach (['limited', 'open', 'long'] as $name)
     say($name, callTipMe('https://open.usetipme.xyz/v1/tips', [CURLOPT_HTTPHEADER => ["Authorization: Bearer key_{$name}_php"]])['status']);
 $H = [${headers.map(quote).join(', ')}]; $S = [${secrets.map(quote).join(', ')}];
@@ -718,8 +720,9 @@ say('verify', 'nil passed') if verify_tipme_signature('x', nil, 's')
   },
   // Needs its libraries (reqwest, serde_json, uuid, hmac, sha2, hex) from crates.io, so ask for it.
   Rust: {
-    here: () => has('cargo') && Boolean(process.env.SAMPLES_CARGO),
-    async run(s, { put, dir, env }) {
+    here: () => rustHere() || hasImage(RUST_IMAGE),
+    docker: () => !rustHere(),
+    async run(s, { put, dir, env, docker }) {
       const helper = `
 fn key(name: &str) { std::env::set_var("TIPME_SECRET_KEY", format!("key_{name}_rust")); }
 fn say(name: &str, value: impl std::fmt::Display) { println!("{name}={value}"); }
@@ -727,6 +730,14 @@ fn why<T>(result: Result<T, Box<dyn std::error::Error>>) -> String {
     match result { Ok(_) => "none".into(), Err(e) => e.to_string().split(':').next().unwrap_or("").into() }
 }
 `;
+      // Only what the samples tell a reader to add: reqwest leaves most features off.
+      const features = new Set(
+        Object.values(s).flatMap(
+          (code) =>
+            /cargo add reqwest --features (\S+)/.exec(code)?.[1].split(',') ??
+            [],
+        ),
+      );
       put(
         'Cargo.toml',
         `[package]
@@ -734,7 +745,7 @@ name = "samples"
 version = "0.0.0"
 edition = "2021"
 [dependencies]
-reqwest = { version = "*", features = ["blocking", "json"] }
+reqwest = { version = "*", features = [${list([...features])}] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }
 hmac = "0.12"
@@ -806,7 +817,18 @@ fn main() {
 }`,
       );
       const bin = (name) =>
-        run('cargo', ['run', '--quiet', '--bin', name], { cwd: dir, env });
+        docker
+          ? inDocker(
+              RUST_IMAGE,
+              dir,
+              ['cargo', 'run', '--quiet', '--bin', name],
+              // Kept in the folder, so only the first program waits for the libraries.
+              {
+                TIPME_SECRET_KEY: env.TIPME_SECRET_KEY,
+                CARGO_HOME: '/w/.cargo',
+              },
+            )
+          : run('cargo', ['run', '--quiet', '--bin', name], { cwd: dir, env });
       const me = await bin('me');
       let out = me.includes('"object":"account"') ? 'me=account\n' : me;
       for (const name of ['checkouts', 'retry', 'tips', 'limit', 'verify'])
