@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {
   CLASSIC_PURPLE,
   STUDIO_FREE_STYLES,
@@ -40,7 +40,7 @@ import { Chips, Problem, Slip } from '~/ui/parts';
 import { buzz, Press } from '~/ui/press';
 import { Pull } from '~/ui/pull';
 import { useTheme } from '~/ui/theme';
-import { Tile, TileRow } from '~/ui/tiles';
+import { SlideRow, Tile, TileRow } from '~/ui/tiles';
 import { say } from '~/ui/toast';
 import { FONT, MONEY_FONT, Txt } from '~/ui/type';
 
@@ -190,7 +190,7 @@ function Colour({ editor }: { editor: StudioEditorModel }) {
                     ? CLASSIC_PURPLE.light.label
                     : fixedAccent(c.value).light.label
               }
-              on={c.value === chosen}
+              picked={c.value === chosen}
               onPress={() => {
                 if (c.disabled) {
                   if (note) say(note);
@@ -210,6 +210,8 @@ function Colour({ editor }: { editor: StudioEditorModel }) {
   );
 }
 
+/** A colour and its ring. */
+const DOT = 46;
 /** A row of colours that slides, each with its name for a screen reader. */
 export function Dots({
   name,
@@ -229,16 +231,9 @@ export function Dots({
       >
         {name}
       </Txt>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        accessibilityRole="radiogroup"
-        accessibilityLabel={name}
-        style={styles.dotRow}
-        contentContainerStyle={styles.dots}
-      >
+      <SlideRow label={name} size={DOT}>
         {children}
-      </ScrollView>
+      </SlideRow>
     </View>
   );
 }
@@ -247,7 +242,7 @@ export function Dot({
   fill,
   icon,
   ink,
-  on,
+  picked,
   onPress,
 }: {
   name: string;
@@ -255,7 +250,7 @@ export function Dot({
   fill: string | null;
   icon?: IconName;
   ink?: string;
-  on: boolean;
+  picked: boolean;
   onPress: () => void;
 }) {
   const t = useTheme();
@@ -263,18 +258,18 @@ export function Dot({
     <Press
       accessibilityRole="radio"
       accessibilityLabel={name}
-      accessibilityState={{ checked: on }}
+      accessibilityState={{ checked: picked }}
       onPress={() => {
-        if (!on) buzz.step();
+        if (!picked) buzz.step();
         onPress();
       }}
-      style={[styles.dotRing, { borderColor: on ? t.link : 'transparent' }]}
+      style={[styles.dotRing, { borderColor: picked ? t.link : 'transparent' }]}
     >
       <View style={[styles.dot, { backgroundColor: fill ?? t.tile }]}>
         {icon ? (
           <Icon name={icon} color={t.ink} size={16} />
         ) : (
-          on && ink && <Icon name="check" color={ink} size={15} width={3} />
+          picked && ink && <Icon name="check" color={ink} size={15} width={3} />
         )}
       </View>
     </Press>
@@ -358,8 +353,6 @@ const styles = StyleSheet.create({
   foot: { marginTop: 6 },
   starter: { marginTop: 16, marginBottom: -8 },
   colour: { gap: 4, marginTop: 14 },
-  dotRow: { marginHorizontal: -16, flexGrow: 0 },
-  dots: { gap: 2, paddingHorizontal: 11 },
   dotRing: { padding: 2.5, borderWidth: 2.5, borderRadius: 24 },
   dot: {
     width: 36,

@@ -613,3 +613,11 @@ test('with the studio switched off, the page stays as it is and says so', async 
   expect(barButton('Publish')).toBeNull();
   expect(barButton('Close')).toBeTruthy();
 });
+
+test('a price already on the page is written as the page writes it', async () => {
+  await opened();
+  await block(/^Services/);
+  const prices = on().getAllByLabelText('Price');
+  expect(prices[0]!.props.value).toBe('35,000');
+  expect(barButton('Done')?.off).toBe(true);
+});

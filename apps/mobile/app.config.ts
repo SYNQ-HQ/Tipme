@@ -134,6 +134,7 @@ const config: ExpoConfig = {
     ],
     // The iPhone's own, in place of the one above.
     './plugins/launch-screen.js',
+    './plugins/accent.js',
     [
       'expo-image-picker',
       {

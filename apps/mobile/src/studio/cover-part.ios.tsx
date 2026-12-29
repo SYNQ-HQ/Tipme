@@ -85,7 +85,7 @@ export function CoverPart({
           name="Its own"
           fill={null}
           icon="undo"
-          on={value === null}
+          picked={value === null}
           onPress={own}
         />
       )}
@@ -94,7 +94,7 @@ export function CoverPart({
           key={colour.id}
           name={colour.name}
           fill={colour.base}
-          on={value === colour.id}
+          picked={value === colour.id}
           onPress={() => onChange(colour.id)}
         />
       ))}

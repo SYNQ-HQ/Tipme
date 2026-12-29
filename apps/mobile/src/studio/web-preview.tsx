@@ -13,6 +13,7 @@ import {
 import { Bone } from '~/ui/parts';
 import {
   LISTEN,
+  LOW,
   PREVIEW_URL,
   heardFrom,
   staysOnPreview,
@@ -27,10 +28,13 @@ const READY_WITHIN_MS = 15_000;
 export function WebPreview({
   editor,
   size,
+  low = false,
   onFail,
 }: {
   editor: StudioEditorModel;
   size: { w: number; h: number };
+  /** A strip of the page, not a phone of it: smaller, and without the check's numbered marks. */
+  low?: boolean;
   /** It can't be had: offline, switched off, or no answer. */
   onFail: () => void;
 }) {
@@ -55,8 +59,8 @@ export function WebPreview({
     if (ready) tell(show);
   }, [ready, show]);
   useEffect(() => {
-    if (ready) tell(marks);
-  }, [ready, marks]);
+    if (ready && !low) tell(marks);
+  }, [ready, marks, low]);
   // "Show me": only a press made while this is on screen, and again if the page wasn't ready for it.
   const asked = useRef(go?.round ?? 0);
   const waiting = useRef<PreviewSpot | null>(null);
@@ -86,7 +90,7 @@ export function WebPreview({
         source={{ uri: PREVIEW_URL }}
         originWhitelist={['*']}
         onShouldStartLoadWithRequest={({ url }) => staysOnPreview(url)}
-        injectedJavaScriptBeforeContentLoaded={LISTEN}
+        injectedJavaScriptBeforeContentLoaded={low ? LISTEN + LOW : LISTEN}
         // The owner's own photos answer only them.
         sharedCookiesEnabled
         onMessage={({ nativeEvent }) => {
@@ -96,7 +100,7 @@ export function WebPreview({
             // A page that loaded again starts with nothing: tell it all once more.
             if (ready) {
               tell(show);
-              tell(marks);
+              if (!low) tell(marks);
             } else setReady(true);
             return;
           }

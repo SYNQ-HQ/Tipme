@@ -35,6 +35,7 @@ export function LivePreview({ editor }: { editor: StudioEditorModel }) {
           <WebPreview
             editor={editor}
             size={size}
+            low
             onFail={() => setFailed(true)}
           />
         )}

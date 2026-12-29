@@ -28,6 +28,20 @@ export const LISTEN = `(function () {
 })();
 true;`;
 
+/**
+ * For a preview that is a strip of the page: drawn smaller, so the name and the amounts are in sight under
+ * the cover, and without the Tip bar a page pins to the foot of the phone, which would cover them (nothing is
+ * pressed here). A sheet of its own, which the page's rules on written styles allow.
+ */
+export const LOW = `(function () {
+  if (!(${HERE})) return;
+  var sheet = new CSSStyleSheet();
+  sheet.insertRule('html { zoom: 0.65; }');
+  sheet.insertRule('.tip-bar, .studio-barname { display: none !important; }');
+  document.adoptedStyleSheets = [].concat(document.adoptedStyleSheets, sheet);
+})();
+true;`;
+
 /** The script that has the page post `message` to itself. */
 export function telling(message: PreviewMessage): string {
   // Two characters JSON allows and a script's own line does not.

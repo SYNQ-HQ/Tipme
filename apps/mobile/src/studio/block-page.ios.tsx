@@ -75,7 +75,10 @@ const draftOf = (block: StudioBlock): Draft => ({
   block,
   services:
     block.kind === 'services'
-      ? block.items.map((one, id) => ({ ...serviceDraft(one), id }))
+      ? block.items.map((one, id) => {
+          const draft = serviceDraft(one);
+          return { ...draft, price: grouped(draft.price), id };
+        })
       : [],
   events:
     block.kind === 'events'

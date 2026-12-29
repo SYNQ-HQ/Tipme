@@ -1,5 +1,8 @@
 import '~/native/boot';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
+  LOW,
   PREVIEW_URL,
   heardFrom,
   staysOnPreview,
@@ -20,6 +23,39 @@ test('the preview hears only its own page', () => {
   expect(heardFrom(PREVIEW_URL, SHOWN)).toBeNull();
   expect(staysOnPreview('https://example.com/')).toBe(false);
   expect(staysOnPreview(PREVIEW_URL)).toBe(true);
+});
+
+test('a low preview leaves out the page’s pinned bar, on that page only', () => {
+  const run = (url: string) => {
+    const rules: string[] = [];
+    const page = { adoptedStyleSheets: [] as unknown[] };
+    class CSSStyleSheet {
+      insertRule(rule: string) {
+        rules.push(rule);
+      }
+    }
+    // The script as the page runs it.
+    new Function('location', 'document', 'CSSStyleSheet', LOW)(
+      new URL(url),
+      page,
+      CSSStyleSheet,
+    );
+    return page.adoptedStyleSheets.length ? rules.join() : '';
+  };
+  expect(run('https://example.com/studio-preview')).toBe('');
+  const rule = run(PREVIEW_URL);
+  // Smaller, so the name and the amounts are in sight under the cover.
+  expect(rule).toMatch(/html \{ zoom: 0?\.\d+/);
+  // Still what the website calls them.
+  const web = (file: string) =>
+    readFileSync(join(__dirname, '../../web/src/components', file), 'utf8');
+  for (const [name, file] of [
+    ['tip-bar', 'appreciation-form.tsx'],
+    ['studio-barname', 'studio-styles/parts.tsx'],
+  ] as const) {
+    expect(rule).toContain(`.${name}`);
+    expect(web(file)).toContain(`className="${name}"`);
+  }
 });
 
 test('a date is typed as numbers and must be a day there is', () => {
