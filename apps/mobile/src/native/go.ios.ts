@@ -7,7 +7,7 @@ export interface Goes {
 
 /** What rises over the tabs, or stands beside them: every other page of the dashboard is in a tab. */
 const OVER =
-  /^\/dashboard\/(settings|help|referrals|whats-new|pro|work|welcome|more|withdraw|studio|business|giving)([/?#]|$)/;
+  /^\/dashboard\/(settings|help|referrals|whats-new|pro|work|welcome|more|withdraw|report-note|studio|business|giving)([/?#]|$)/;
 let onTabs = true;
 /** Whether the tabs are what is on screen (app-ios/dashboard/_layout.tsx says). */
 export const standAt = (tabs: boolean): void => {

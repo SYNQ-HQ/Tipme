@@ -8,7 +8,8 @@ import {
   type ListRenderItem,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Bar } from '~/ui/bar';
+import { Bar, type SearchField } from '~/ui/bar';
+import type { BarMenu } from '~/ui/menu';
 import { Offline, sides } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
 import { Toasts } from '~/ui/toast';
@@ -17,6 +18,8 @@ import { Toasts } from '~/ui/toast';
 export function ListScreen<T>({
   title,
   end,
+  menu,
+  search,
   testID,
   data,
   keyOf,
@@ -25,11 +28,15 @@ export function ListScreen<T>({
   footer,
   sticky,
   onPull,
+  onEnd,
 }: {
   root?: boolean;
   title?: string;
   /** One button, at the right of the bar. */
   end?: ReactNode;
+  /** Or a menu. */
+  menu?: BarMenu | null;
+  search?: SearchField;
   testID: string;
   data: readonly T[];
   keyOf: (item: T) => string;
@@ -40,6 +47,8 @@ export function ListScreen<T>({
   /** The rows that stay at the top while what is under them scrolls: the names of the groups. */
   sticky?: number[];
   onPull: () => Promise<unknown>;
+  /** The end of what is loaded is near. */
+  onEnd?: () => void;
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -50,7 +59,7 @@ export function ListScreen<T>({
       style={[styles.fill, sides(insets), { backgroundColor: t.ground }]}
     >
       <StatusBar style="auto" />
-      <Bar title={title} end={end} />
+      <Bar title={title} end={end} menu={menu} search={search} />
       <FlatList
         testID={testID}
         style={styles.fill}
@@ -60,6 +69,8 @@ export function ListScreen<T>({
         ListHeaderComponent={header(<Offline />)}
         ListFooterComponent={footer ?? undefined}
         stickyHeaderIndices={sticky}
+        onEndReached={onEnd}
+        onEndReachedThreshold={0.6}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -81,5 +92,10 @@ export function ListScreen<T>({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  page: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 32 },
+  page: {
+    flexGrow: 1,
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 32,
+  },
 });

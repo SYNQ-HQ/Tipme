@@ -1,11 +1,12 @@
 import { memo } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import type { MyTipRow } from '@tipme/contracts';
 import { noteWhen } from '@/lib/poster-home';
 import { tipTag } from '@/lib/redesign-tips';
 import { ListRow } from './list';
 import { Money } from './money';
 import { Face, Tag } from './parts';
+import { useTheme } from './theme';
 import { Txt } from './type';
 
 /**
@@ -16,19 +17,28 @@ export const TipRow = memo(function TipRow({
   tip,
   now,
   onOpen,
+  look,
 }: {
   tip: MyTipRow;
   now: number;
   first?: boolean;
   onOpen: (tipId: string) => void;
+  /** Words looked for: marked where they stand. */
+  look?: string;
 }) {
   const tag = tipTag(tip.state);
   const never = tip.state === 'failed' || tip.state === 'cancelled';
   return (
     <ListRow
       before={<Face name={tip.supporterLabel} />}
-      title={tip.supporterLabel ?? 'Anonymous'}
-      small={tip.note ?? noteWhen(tip.at, new Date(now))}
+      title={<Found text={tip.supporterLabel ?? 'Anonymous'} look={look} />}
+      small={
+        tip.note ? (
+          <Found text={tip.note} look={look} />
+        ) : (
+          noteWhen(tip.at, new Date(now))
+        )
+      }
       lines={2}
       onPress={() => onOpen(tip.tipId)}
       strong={!never}
@@ -46,6 +56,25 @@ export const TipRow = memo(function TipRow({
     />
   );
 });
+
+/** The words, with the part that was looked for marked. */
+function Found({ text, look }: { text: string; look?: string }) {
+  const t = useTheme();
+  const at = look ? text.toLowerCase().indexOf(look.toLowerCase()) : -1;
+  if (!look || at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <Text
+        testID="match"
+        style={{ backgroundColor: t.dark ? '#6b5a00' : '#ffd60a66' }}
+      >
+        {text.slice(at, at + look.length)}
+      </Text>
+      {text.slice(at + look.length)}
+    </>
+  );
+}
 
 const styles = StyleSheet.create({
   never: { textDecorationLine: 'line-through' },

@@ -65,6 +65,10 @@ The website's redesigned dashboard, drawn by the phone. The board: `.claude/skil
   no deeper (`useWhiteClock`). What stands behind a page shows through its bar's glass, so a coloured backdrop
   goes once the page has scrolled over it (`HeroScreen`).
 - `style` on a `Button` styles the button, not the room it stands in: two of one width are a `Pair`.
+- A page's name is given from its first draw (`<Bar title>` outside `WhenSeen`): given late, the phone never draws
+  it large. What stands on an empty search goes at the top, clear of the keyboard.
+- A menu in the bar is `menu` on `Screen`; the one a held row opens is `Hold`; a question is `Alert.alert`. All are
+  the phone's own. Tests stand in for the held menu and the swipe (`test/setup.ts`), so try both on a phone too.
 - `npm run typecheck` reads the app twice, once as each phone (`tsconfig.ios.json`). Tests run as both; one for
   a single phone is `x.ios.test.tsx` or `x.android.test.tsx`.
 - A `View` around a field whose style comes and goes (`busy ? styles.dim : null`) needs `collapsable={false}`: without it the phone takes the field out and puts it back, and the keyboard closes.

@@ -1,1 +1,1 @@
-export { Tips as default } from '~/tips/tips';
+export { Find as default } from '~/tips/find';

@@ -21,8 +21,9 @@ import {
   type EdgeInsets,
 } from 'react-native-safe-area-context';
 import { useOnline } from '@/components/use-online';
-import { Bar, InFlow } from './bar';
+import { Bar, InFlow, type SearchField } from './bar';
 import { Icon } from './icon';
+import type { BarMenu } from './menu';
 import { useTheme } from './theme';
 import { Toasts } from './toast';
 import { Txt } from './type';
@@ -46,6 +47,8 @@ export function Screen({
   title,
   lead,
   end,
+  menu,
+  search,
   top,
   children,
   reads,
@@ -62,6 +65,9 @@ export function Screen({
   lead?: ReactNode;
   /** One button, at the right of the bar. */
   end?: ReactNode;
+  /** Or a menu. */
+  menu?: BarMenu | null;
+  search?: SearchField;
   /** Above everything. */
   top?: ReactNode;
   children?: ReactNode;
@@ -99,7 +105,14 @@ export function Screen({
     >
       <StatusBar style="auto" />
       {!alone && !step && (
-        <Bar title={title} end={end} small={small} held={held} />
+        <Bar
+          title={title}
+          end={end}
+          menu={menu}
+          search={search}
+          small={small}
+          held={held}
+        />
       )}
       <KeyboardAwareScrollView
         ref={scrollRef as never}

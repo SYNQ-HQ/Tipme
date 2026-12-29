@@ -38,6 +38,7 @@ function Screens() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="(account)" options={RISES} />
         <Stack.Screen name="withdraw" options={RISES} />
+        <Stack.Screen name="report-note" options={RISES} />
         <Stack.Screen name="welcome" options={ALONE} />
       </Stack>
     </>

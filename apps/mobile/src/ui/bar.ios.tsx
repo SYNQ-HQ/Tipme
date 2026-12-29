@@ -1,6 +1,13 @@
 import { Stack, useNavigation } from 'expo-router';
 import { useNavigationState } from 'expo-router/react-navigation';
 import { createContext, useContext, type ReactNode } from 'react';
+import { barMenuItem, type BarMenu } from './menu';
+import { useTheme } from './theme';
+
+export interface SearchField {
+  placeholder: string;
+  onChange: (words: string) => void;
+}
 
 /** Inside a sheet made of pages (shell/bars.ios.tsx): how its first page is closed. */
 export const Rises = createContext(false);
@@ -21,14 +28,21 @@ export function Bar({
   title = '',
   small = false,
   end,
+  menu,
+  search,
   held = false,
 }: {
   title?: string;
   small?: boolean;
   end?: ReactNode;
+  /** The one thing at the right is a menu. */
+  menu?: BarMenu | null;
+  /** A field to search with, where this phone keeps it. */
+  search?: SearchField;
   /** Something is on its way that this page must stay for: no cross, and no pulling down. */
   held?: boolean;
 }) {
+  const t = useTheme();
   const rises = useContext(Rises);
   const navigation = useNavigation();
   const first = useNavigationState((state) => state.index === 0);
@@ -39,6 +53,16 @@ export function Bar({
         headerTitle: title,
         headerLargeTitleEnabled: Boolean(title) && !small,
         headerRight: end ? () => end : undefined,
+        unstable_headerRightItems: menu
+          ? () => [barMenuItem(menu, t.link)]
+          : undefined,
+        headerSearchBarOptions: search && {
+          placeholder: search.placeholder,
+          autoCapitalize: 'none',
+          hideWhenScrolling: false,
+          onChangeText: ({ nativeEvent }) => search.onChange(nativeEvent.text),
+          onCancelButtonPress: () => search.onChange(''),
+        },
         gestureEnabled: !held,
         headerBackVisible: !held,
         unstable_headerLeftItems:

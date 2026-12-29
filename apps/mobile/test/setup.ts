@@ -39,6 +39,44 @@ jest.mock(
   },
 );
 
+// Held down, a row shows what can be done with it: here its choices are always there to be pressed.
+jest.mock('expo-router/build/link/preview/native', () => {
+  const own = jest.requireActual<object>(
+    'expo-router/build/link/preview/native',
+  );
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  return {
+    ...own,
+    NativeLinkPreview: (props: object) =>
+      createElement('HeldRow', {
+        children: (props as { children: object }).children,
+      } as never),
+    NativeLinkPreviewAction: (props: object) =>
+      createElement('HeldChoice', props as never),
+  };
+});
+
+// Nor can one be swiped here: what is behind it stands beside it.
+jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  return {
+    __esModule: true,
+    default: ({
+      children,
+      renderRightActions,
+    }: {
+      children: unknown;
+      renderRightActions?: (...given: unknown[]) => unknown;
+    }) =>
+      createElement(
+        'SwipedRow',
+        null,
+        children as never,
+        renderRightActions?.(null, null, { close() {} }) as never,
+      ),
+  };
+});
+
 jest.mock('react-native-webview', () => ({ WebView: () => null }));
 
 // The app is built for this address, where made-up people answer for TipMe (made-up/): under the app's own

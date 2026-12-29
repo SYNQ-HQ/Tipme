@@ -1,1 +1,1 @@
-export { default } from '../../../../../app/dashboard/(tabs)/tips';
+export { Tips as default } from '~/tips/tips';
