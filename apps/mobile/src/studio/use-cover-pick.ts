@@ -13,6 +13,19 @@ import {
 import { coverKey } from '@/lib/redesign-studio';
 import { say } from '~/ui/toast';
 
+/** One of the moving covers, as this plan can have it: Free plays each once, in its own colours. */
+export const movingCover = (
+  id: string,
+  chosen: CoverDraft,
+  pro: boolean,
+): CoverDraft => ({
+  design: null,
+  colour: chosen.colour,
+  animation: id,
+  motion: pro ? (chosen.motion ?? 'once') : 'once',
+  animationColour: pro ? (chosen.animationColour ?? null) : null,
+});
+
 /** A few quick changes (a cover, then its colour) are saved once they rest. */
 const SETTLE_MS = 450;
 

@@ -25,20 +25,27 @@ export interface BarAct {
   onPress: () => void;
   disabled?: boolean;
   main?: boolean;
+  /** Said in words, not drawn. */
+  words?: boolean;
 }
+/** How a button of the bar stands out: the one that finishes, once it can. */
+export const mainLook = (act: BarAct, tint: string) =>
+  act.main && !act.disabled
+    ? {
+        variant: GLASS ? ('prominent' as const) : ('done' as const),
+        tintColor: GLASS ? BRAND.purple : tint,
+      }
+    : {};
 const actItem = (act: BarAct, tint: string): BarItem => ({
   type: 'button',
   label: act.label,
   accessibilityLabel: act.label,
-  icon: { type: 'sfSymbol', name: symbol(act.icon ?? 'check') },
+  icon: act.words
+    ? undefined
+    : { type: 'sfSymbol', name: symbol(act.icon ?? 'check') },
   disabled: act.disabled,
   onPress: act.onPress,
-  ...(act.main && !act.disabled
-    ? {
-        variant: GLASS ? 'prominent' : 'done',
-        tintColor: GLASS ? BRAND.purple : tint,
-      }
-    : {}),
+  ...mainLook(act, tint),
 });
 
 /** Inside a sheet made of pages (shell/bars.ios.tsx): how its first page is closed. */

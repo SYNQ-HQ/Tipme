@@ -86,6 +86,15 @@ jest.mock('@expo/ui/community/menu', () => {
   };
 });
 
+// The phone's own date and time.
+jest.mock('@expo/ui/community/datetime-picker', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  return {
+    __esModule: true,
+    default: (props: object) => createElement('DatePicked', props as never),
+  };
+});
+
 jest.mock('react-native-webview', () => ({ WebView: () => null }));
 
 // The app is built for this address, where made-up people answer for TipMe (made-up/): under the app's own

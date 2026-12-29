@@ -1,11 +1,11 @@
 import { usePreventRemove } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
 import type { StudioEditorModel } from '@/app/dashboard/studio/use-studio-editor';
 import { Acts } from '~/settings/parts';
 import { Button } from '~/ui/press';
 import { Sheet } from '~/ui/sheet';
 import { Hint } from './bits';
+import { useSavedWhenAway } from './use-away';
 
 /** A save this slow gets the question instead of a button that seems to do nothing. */
 const SLOW_MS = 3000;
@@ -53,18 +53,7 @@ export function Leave({ studio }: { studio: StudioEditorModel['studio'] }) {
     return () => clearTimeout(slow);
   }, [going]);
 
-  // Leaving the app itself: the phone may close it at any time after this.
-  const now = useRef({ kept, stale, retry });
-  useEffect(() => {
-    now.current = { kept, stale, retry };
-  });
-  useEffect(() => {
-    const listening = AppState.addEventListener('change', (state) => {
-      const { kept, stale, retry } = now.current;
-      if (state !== 'active' && !kept && !stale) retry();
-    });
-    return () => listening.remove();
-  }, []);
+  useSavedWhenAway(studio);
 
   const stay = () => {
     go.current = null;

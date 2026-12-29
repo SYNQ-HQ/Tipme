@@ -1,21 +1,16 @@
 import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
   COVER_WORDS,
   FRAMING_NUDGE,
-  coverHasPhoto,
-  coverNeedsFraming,
-  coverStatusLine,
-  keepLiveShown,
-  liveChangedAfter,
 } from '@/app/dashboard/studio/style-tab-model';
 import type { StudioEditorModel } from '@/app/dashboard/studio/use-studio-editor';
 import { ImagePicker } from '@/components/image-picker/image-picker';
 import { COVER_LIMITS } from '@/lib/cover-upload';
-import { usePrivatePhoto } from '@/lib/use-private-photo';
 import { Button } from '~/ui/press';
 import { useTheme } from '~/ui/theme';
+import { useCoverPhoto } from './use-cover-photo';
 import type { CoverPick } from './use-cover-pick';
 
 /**
@@ -35,10 +30,8 @@ export function CoverPhoto({
   onAsked: () => void;
 }) {
   const t = useTheme();
-  const { draft, readOnly, studio, profile, coverPickerRef } = editor;
-  const { draftCover, coverBusy } = studio;
-  const [error, setError] = useState('');
-  const off = coverBusy || readOnly;
+  const { draft, coverPickerRef } = editor;
+  const own = useCoverPhoto(editor, pick);
 
   useEffect(() => {
     if (!asked) return;
@@ -46,31 +39,15 @@ export function CoverPhoto({
     onAsked();
   }, [asked, onAsked, coverPickerRef]);
 
-  const live = Boolean(profile.coverChoice?.hasPhoto);
-  const liveKey = profile.cover?.kind === 'photo' ? profile.cover.path : 'live';
-  const replaced = draftCover?.action === 'replace' ? draftCover.version : null;
-  const shown = coverHasPhoto(draftCover, live);
-  const photo = usePrivatePhoto(
-    !shown ? null : replaced === null ? liveKey : `draft:${replaced}`,
-    replaced === null ? '/v1/me/cover' : `/v1/me/studio-cover/${replaced}/band`,
-  );
-
-  const act = async (write: () => Promise<boolean | null>, failed: string) => {
-    setError('');
-    // Null: refused while another write is on its way. Nothing happened, nothing to say.
-    if ((await write()) === false) setError(failed);
-  };
-  const keep = keepLiveShown(draftCover, live);
-  const nudge = coverNeedsFraming(draft, studio.coverFraming);
   return (
     <>
       <ImagePicker
         kind="cover"
         frame
         phoneFrame
-        hasImage={shown}
+        hasImage={own.has}
         tile={
-          shown ? (
+          own.has ? (
             <View
               style={[
                 styles.ring,
@@ -81,9 +58,9 @@ export function CoverPhoto({
               ]}
             >
               <View style={[styles.band, { backgroundColor: t.sheetTile }]}>
-                {photo.state === 'ready' && (
+                {own.url && (
                   <Image
-                    source={photo.url}
+                    source={own.url}
                     contentFit="cover"
                     style={StyleSheet.absoluteFill}
                   />
@@ -93,48 +70,30 @@ export function CoverPhoto({
           ) : null
         }
         limits={COVER_LIMITS}
-        onSave={async (picture, framing) => {
-          setError('');
-          const outcome = await studio.cover.upload(picture, framing);
-          // A photo sent from here is the cover, whatever was chosen before.
-          if (outcome.ok) pick.setType('yours');
-          return outcome;
-        }}
-        remove={{
-          label: COVER_WORDS.remove,
-          onRemove: () =>
-            void act(studio.cover.remove, COVER_WORDS.removeFailed),
-        }}
-        status={
-          coverStatusLine(
-            draftCover,
-            live,
-            liveChangedAfter(draftCover, studio.liveCoverChangedAt),
-          ) ?? ''
-        }
-        error={error}
-        disabled={off}
+        onSave={own.save}
+        remove={{ label: COVER_WORDS.remove, onRemove: own.remove }}
+        status={own.status}
+        error={own.error}
+        disabled={own.off}
         handleRef={coverPickerRef}
         onActiveChange={editor.setCoverPickerBusy}
       />
       <View style={styles.acts}>
-        {keep && (
+        {own.keeps && (
           <Button
             label={COVER_WORDS.keepLive}
             kind="quiet"
             small
-            disabled={off}
-            onPress={() =>
-              void act(studio.cover.keepLive, COVER_WORDS.keepFailed)
-            }
+            disabled={own.off}
+            onPress={own.keep}
           />
         )}
-        {nudge && (
+        {own.unplaced && (
           <Button
             label={FRAMING_NUDGE}
             kind="quiet"
             small
-            disabled={off}
+            disabled={own.off}
             onPress={() => coverPickerRef.current?.choose('phone')}
           />
         )}

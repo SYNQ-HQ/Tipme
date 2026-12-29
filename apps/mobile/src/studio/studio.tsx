@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import {
   useContext,
   useEffect,
@@ -8,14 +7,13 @@ import {
 } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
-import type { MyStudio, StudioIssue } from '@tipme/contracts';
+import type { MyStudio } from '@tipme/contracts';
 import {
   RELOAD_FAILED,
   staleBannerWords,
 } from '@/app/dashboard/studio/studio-editor-model';
 import { undoButtonName } from '@/app/dashboard/studio/undo-stack';
 import {
-  useStudioEditor,
   useStudioRead,
   type StudioEditorModel,
 } from '@/app/dashboard/studio/use-studio-editor';
@@ -28,7 +26,6 @@ import { Screen } from '~/ui/screen';
 import { BRAND, GAP, RADIUS, TAP, useTheme, useWide } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
-import { useReturn } from '~/withdraw/parts';
 import { Hint, IconAct } from './bits';
 import { Blocks } from './blocks';
 import { Check } from './check';
@@ -37,8 +34,7 @@ import { Leave } from './leave';
 import { Look } from './look';
 import { Preview } from './preview';
 import { StudioSheets } from './sheets';
-import { lendTemplate, takeTemplateBack } from './template-address';
-import { useCoverPick } from './use-cover-pick';
+import { useOpenedStudio, type Opened } from './use-opened';
 
 const TITLE = 'Design my page';
 const MY_PAGE = '/dashboard/settings#page';
@@ -73,8 +69,6 @@ const NotOpen = () => (
   </Screen>
 );
 
-type Opened = { template: string | null; again: () => void };
-
 function Reading(opened: Opened) {
   const { answer, read } = useStudioRead();
   if (answer.state === 'ready')
@@ -98,58 +92,19 @@ function Reading(opened: Opened) {
   );
 }
 
-function Editor({ initial, template, again }: Opened & { initial: MyStudio }) {
+function Editor({ initial, ...opened }: Opened & { initial: MyStudio }) {
   const t = useTheme();
   const wide = useWide();
-  const router = useRouter();
   const still = useReducedMotion();
-  // Around the editor's own first effect, which reads the address.
-  useEffect(() => {
-    if (template) lendTemplate(template);
-  }, [template]);
-  // Cover is its own part here; the editor keeps it with the styles.
-  const [cover, setCover] = useState(false);
-  const editor = useStudioEditor(initial, {
-    onShowCover: () => setCover(true),
-  });
-  useEffect(() => {
-    if (!template) return;
-    takeTemplateBack();
-    router.setParams({ template: undefined });
-  }, [template, router]);
-
+  const { editor, pick, part, show, input, discardOff, publishOff } =
+    useOpenedStudio(initial, opened);
   const { studio, readOnly, canUndo, published, profile, lapse, canDiscard } =
     editor;
-  const pick = useCoverPick(editor);
   const [asked, setAsked] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const toTop = () => scroll.current?.scrollTo({ y: 0, animated: !still });
 
-  useReturn(() => {
-    // Something here isn't saved: keep it on the screen rather than read over it.
-    if (studio.save === 'saved' && !studio.coverBusy && !pick.resting) again();
-  });
-
-  const part: Part =
-    editor.tab === 'style' ? (cover ? 'cover' : 'look') : editor.tab;
-  const show = (next: Part) => {
-    setCover(next === 'cover');
-    editor.setTab(next === 'look' || next === 'cover' ? 'style' : next);
-  };
-  /** A fix that needs the person: the styles, or a block's form. */
-  const input = (issue: StudioIssue, fixId: string) => {
-    if (fixId === 'choose-free-style') show('look');
-    else {
-      setCover(false);
-      editor.input(issue, fixId);
-    }
-  };
-
   const settling = useSettling(editor.starter !== null);
-  const discardOff = editor.bar.discardOff || pick.resting;
-  // Nothing new to put on the page: Publish waits, as Discard does.
-  const publishOff =
-    readOnly || studio.coverBusy || pick.resting || !canDiscard;
 
   const seen = (
     <View style={styles.seen}>

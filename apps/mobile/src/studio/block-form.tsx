@@ -278,20 +278,23 @@ function GalleryForm({
   );
 }
 
+export const videoFits = (typed: string): boolean =>
+  typed.trim().length <= L.videoUrl && parseVideoLink(typed.trim()) !== null;
+/** Why this isn't a video the page can show; null when it is. */
+export function videoProblem(typed: string): string | null {
+  const url = typed.trim();
+  if (videoFits(url)) return null;
+  if (url === '') return 'Paste a link to a video.';
+  return /youtu|tiktok|audiomack/i.test(url)
+    ? 'That link isn’t one video. Copy the link from the video’s Share button.'
+    : 'We can’t show videos from that site yet. Use a YouTube, TikTok or Audiomack link.';
+}
+
 /** A video's link: put in the block once it is one the page can show. */
 function VideoForm({ block, onChange, at }: FormProps<Of<'video'>>) {
   const [typed, setTyped] = useState(block.url);
   const [left, setLeft] = useState(false);
-  const url = typed.trim();
-  const fits = url.length <= L.videoUrl && parseVideoLink(url) !== null;
-  const problem =
-    !left || fits
-      ? null
-      : url === ''
-        ? 'Paste a link to a video.'
-        : /youtu|tiktok|audiomack/i.test(url)
-          ? 'That link isn’t one video. Copy the link from the video’s Share button.'
-          : 'We can’t show videos from that site yet. Use a YouTube, TikTok or Audiomack link.';
+  const problem = left ? videoProblem(typed) : null;
   return (
     <>
       <Field

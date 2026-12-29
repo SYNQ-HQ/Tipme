@@ -8,7 +8,8 @@ import {
   SearchBar,
 } from 'react-native-screens';
 import { useReducedMotion } from 'react-native-reanimated';
-import { InFlow, type SearchField } from '~/ui/bar';
+import { InFlow, mainLook, type BarAct, type SearchField } from '~/ui/bar';
+import { symbol } from '~/ui/icon';
 import { BRAND, useTheme } from '~/ui/theme';
 import { GLASS } from './bars';
 
@@ -20,6 +21,12 @@ export interface FlowPage {
   small?: boolean;
   /** Nothing more to do here: a tick at the right that says so. */
   done?: () => void;
+  /** What can be done, at the right of the bar, the last nearest the edge. */
+  acts?: readonly BarAct[];
+  /** Something on it isn't kept yet: a finger from the edge can't throw it away unasked. */
+  asks?: boolean;
+  /** What is on it stands under the bar, never behind it. */
+  solid?: boolean;
   /** A field to search with, where this phone keeps it. */
   search?: SearchField;
   /** In the middle of the bar: how far along they are. */
@@ -84,7 +91,7 @@ export function Flow({
             stackAnimation={still ? 'fade' : 'default'}
             // One that takes the place of the last comes in as any next step does.
             replaceAnimation="push"
-            gestureEnabled={i > 0 && !page.held}
+            gestureEnabled={i > 0 && !page.held && !page.asks}
             // The button is answered here, a finger from the edge by the phone, which then says so.
             nativeBackButtonDismissalEnabled={false}
             onHeaderBackButtonClicked={onBack}
@@ -97,8 +104,8 @@ export function Flow({
             headerConfig={{
               hidden: page.own ?? false,
               title: page.small || (last && gone) ? page.title : '',
-              translucent: true,
-              backgroundColor: 'transparent',
+              translucent: !page.solid,
+              backgroundColor: page.solid ? t.ground : 'transparent',
               blurEffect: GLASS ? undefined : 'systemChromeMaterial',
               hideShadow: true,
               color: t.ink,
@@ -129,7 +136,20 @@ export function Flow({
                       onPress: done,
                     },
                   ]
-                : undefined,
+                : page.acts?.map((act) => ({
+                    type: 'button' as const,
+                    title: act.words ? act.label : '',
+                    accessibilityLabel: act.label,
+                    icon: act.words
+                      ? undefined
+                      : {
+                          type: 'sfSymbol' as const,
+                          name: symbol(act.icon ?? 'check'),
+                        },
+                    disabled: act.disabled,
+                    onPress: act.onPress,
+                    ...mainLook(act, t.link),
+                  })),
               children: page.middle ? (
                 <ScreenStackHeaderCenterView>
                   {page.middle}

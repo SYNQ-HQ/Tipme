@@ -1,16 +1,12 @@
 import '~/native/boot';
 import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
-import {
-  checkDesign,
-  type MyStudio,
-  type StudioDocument,
-} from '@tipme/contracts';
+import { checkDesign, type StudioDocument } from '@tipme/contracts';
 import { router } from 'expo-router';
 import { screen } from 'expo-router/testing-library';
-import { AccessibilityInfo, AppState } from 'react-native';
+import { AccessibilityInfo, AppState, Platform } from 'react-native';
 import { PICTURE_COVERS } from '@/lib/redesign-studio';
-import { startOver } from './made-up';
 import { open, wordsOn } from './open';
+import { putBack, refusal, serve, watch } from './studio-server';
 
 // There is no website in a test for the preview to show, so the app draws its own (preview.tsx).
 jest.mock('react-native-webview', () => {
@@ -25,50 +21,9 @@ jest.mock('react-native-webview', () => {
 const PATH = '/dashboard/studio';
 const COVER = PICTURE_COVERS[0]!;
 const answerMadeUp = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = answerMadeUp;
-  startOver();
-});
-
-const refusal = (status: number, code: string) =>
-  new Response(JSON.stringify({ error: { code, message: 'No' } }), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
-type Asked = {
-  path: string;
-  body: { draft?: StudioDocument; design?: string };
-};
-/** Every change the studio sends; `answer` may stand in for the server. */
-function watch(
-  answer: (call: string) => Promise<Response> | null = () => null,
-): Asked[] {
-  const asked: Asked[] = [];
-  globalThis.fetch = (async (input: string, init?: RequestInit) => {
-    const path = new URL(input).pathname;
-    const method = init?.method ?? 'GET';
-    if (method !== 'GET' && path.startsWith('/v1/me/studio'))
-      asked.push({
-        path: `${method} ${path}`,
-        body: JSON.parse((init?.body as string | undefined) ?? '{}') as object,
-      });
-    return answer(`${method} ${path}`) ?? answerMadeUp(input, init);
-  }) as typeof fetch;
-  return asked;
-}
-/** Adaeze's studio, changed before the app reads it. */
-function serve(change: (studio: MyStudio) => MyStudio) {
-  globalThis.fetch = (async (input: string, init?: RequestInit) => {
-    const response = await answerMadeUp(input, init);
-    if (init?.method && init.method !== 'GET') return response;
-    if (new URL(input).pathname !== '/v1/me/studio') return response;
-    const { data } = (await response.json()) as { data: MyStudio };
-    return new Response(JSON.stringify({ data: change(data) }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    });
-  }) as typeof fetch;
-}
+afterEach(putBack);
+// The iPhone's Design is drawn its own way (studio.ios.test.tsx).
+const test = Platform.OS === 'ios' ? globalThis.test.skip : globalThis.test;
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const press = (name: string | RegExp) => fireEvent.press(button(name));
@@ -110,15 +65,8 @@ test('a new style is saved as a draft and undone, and nothing is published', asy
 test('publishing asks first, holds the sheet until the server answers, then says it is live', async () => {
   let answer = () => undefined as void;
   const held = new Promise<void>((done) => (answer = done));
-  watch((call) =>
-    call === 'POST /v1/me/studio/publish'
-      ? held.then(() =>
-          answerMadeUp('https://api.test/v1/me/studio/publish', {
-            method: 'POST',
-            body: '{}',
-          }),
-        )
-      : null,
+  watch((call, pass) =>
+    call === 'POST /v1/me/studio/publish' ? held.then(pass) : null,
   );
   await opened();
   await press('Publish');
@@ -131,7 +79,7 @@ test('publishing asks first, holds the sheet until the server answers, then says
   expect(wordsOn(screen)).toContain('Putting it on your page…');
   expect(wordsOn(screen)).not.toContain('Your new look is live');
   await act(async () => answer());
-  await waitFor(() => expect(screen.queryByText('Publishing')).toBeNull());
+  await said('Your new look is live');
 });
 
 test('a publish the server refuses never says it worked', async () => {

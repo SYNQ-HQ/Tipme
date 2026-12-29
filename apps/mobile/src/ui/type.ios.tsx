@@ -12,6 +12,7 @@ import {
   type TextProps,
   type TextStyle,
 } from 'react-native';
+import { useTheme } from './theme';
 
 /** Manrope is for what people wrote and for hello. Everything read or tapped is in the phone's own letters. */
 export const FONT = {
@@ -61,10 +62,8 @@ const KINDS = {
 export type Kind = keyof typeof KINDS;
 
 /** The weight and size a piece of money inside a sentence takes on. */
-const Around = createContext<{ kind: Kind; weight: Weight }>({
-  kind: 'body',
-  weight: 500,
-});
+const ALONE: { kind: Kind; weight: Weight } = { kind: 'body', weight: 500 };
+const Around = createContext(ALONE);
 export const useAround = () => useContext(Around);
 /** Money beside ordinary words is as heavy as they are. */
 const near = (weight: string): Weight =>
@@ -100,7 +99,11 @@ export function Txt({
   children?: ReactNode;
   ref?: Ref<ComponentRef<typeof Text>>;
 }) {
+  const t = useTheme();
   const set = typeStyle(kind, weight);
+  // Unsaid, words are as dark as the page's own; inside other words they are what those are.
+  const alone = useAround() === ALONE;
+  const ink = color ?? (alone ? t.ink : undefined);
   const [size, , own, ramp] = KINDS[kind];
   return (
     <Around value={{ kind, weight: weight ?? near(own) }}>
@@ -110,7 +113,7 @@ export function Txt({
         {...rest}
         style={[
           set,
-          color ? { color } : null,
+          ink ? { color: ink } : null,
           center ? { textAlign: 'center' } : null,
           style,
         ]}

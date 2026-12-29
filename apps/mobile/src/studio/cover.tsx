@@ -36,9 +36,9 @@ import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
 import { Colours, Head, Hint, Sub, Swatch, Tile, Tiles } from './bits';
 import { CoverPhoto } from './cover-photo';
-import type { CoverPick } from './use-cover-pick';
+import { movingCover, type CoverPick } from './use-cover-pick';
 
-const MOTIONS: readonly { id: CoverMotion; label: string }[] = [
+export const MOTIONS: readonly { id: CoverMotion; label: string }[] = [
   { id: 'loop', label: 'Slow loop' },
   { id: 'once', label: 'Plays once' },
 ];
@@ -68,13 +68,6 @@ export function Cover({
   );
   const motion: CoverMotion = chosen.motion ?? 'once';
 
-  const moving = (id: string): CoverDraft => ({
-    design: null,
-    colour: chosen.colour,
-    animation: id,
-    motion: pro ? motion : 'once',
-    animationColour: pro ? (chosen.animationColour ?? null) : null,
-  });
   /** One of TipMe's covers as a tile, drawn as the page would show it. */
   const tile = (name: string, look: CoverDraft, locked = false) => {
     const own = coverKey('yours', look, false);
@@ -123,7 +116,9 @@ export function Cover({
       <Sub>From TipMe</Sub>
       <Sub small>Moving</Sub>
       <Tiles label="Moving">
-        {COVER_ANIMATIONS.map((a) => tile(a.name, moving(a.id), a.pro && !pro))}
+        {COVER_ANIMATIONS.map((a) =>
+          tile(a.name, movingCover(a.id, chosen, pro), a.pro && !pro),
+        )}
       </Tiles>
       {hint && <Hint>{hint}</Hint>}
       {pro && key.startsWith('moving:') && (
@@ -201,7 +196,7 @@ const Box = ({ title, children }: { title: string; children: ReactNode }) => (
 );
 
 /** The two that need no picture: the page's own colour fading, or nothing at all. */
-function Simple({ plain, colour }: { plain: boolean; colour: string }) {
+export function Simple({ plain, colour }: { plain: boolean; colour: string }) {
   const id = useId();
   return (
     <Svg width="100%" height="100%" style={{ backgroundColor: '#ffffff' }}>

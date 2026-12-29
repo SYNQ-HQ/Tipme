@@ -22,7 +22,10 @@ export function Pull({
     title: item.label,
     image: item.icon && (symbol(item.icon) as Choice['image']),
     state: item.on === undefined ? undefined : item.on ? 'on' : 'off',
-    attributes: item.bad ? { destructive: true } : undefined,
+    attributes:
+      item.bad || item.off
+        ? { destructive: item.bad, disabled: item.off }
+        : undefined,
   });
   return (
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>

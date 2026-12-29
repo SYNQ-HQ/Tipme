@@ -99,3 +99,17 @@ test('a switch is the phone’s own', async () => {
   await fireEvent(own, 'valueChange', true);
   expect(turned).toHaveBeenCalledWith(true);
 });
+
+test('words given no colour can be read in the dark, and words inside others keep theirs', async () => {
+  mockScheme = 'dark';
+  await render(
+    <>
+      <Txt>Adaeze Okon</Txt>
+      <Txt color="#ff0000">
+        <Txt>inside</Txt>
+      </Txt>
+    </>,
+  );
+  expect(styleOf(screen.getByText('Adaeze Okon')).color).toBe('#ffffff');
+  expect(styleOf(screen.getByText('inside')).color).toBeUndefined();
+});

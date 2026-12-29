@@ -19,6 +19,8 @@ export interface MenuItem {
   on?: boolean;
   /** Something that can't be undone: red, and last. */
   bad?: boolean;
+  /** Can't be chosen now. */
+  off?: boolean;
   onPress: () => void;
 }
 /** A button in the phone's bar that opens a menu; a line stands between its groups. */
