@@ -60,6 +60,105 @@ test('fix: a failing withdrawal email never stops staff seeing the failed withdr
     1,
     'the issue is open even though the email failed',
   );
+
+  // Tried again once the email can go, and once more: one issue and one email.
+  await q(
+    `UPDATE users SET email = 'ada@example.test'
+      WHERE id = (SELECT user_id FROM profiles WHERE id = $1)`,
+    [ADA_PROFILE],
+  );
+  for (let time = 0; time < 2; time += 1)
+    await handleDomainEvent(
+      'payout.failed',
+      { payoutId, profileId: ADA_PROFILE },
+      {
+        db: database.db,
+        logger,
+        dedupeKey: `payout.failed.${payoutId}`,
+        sealing: mailSealing(Buffer.alloc(32, 7)),
+        pretendPayment: true,
+      },
+    );
+  const { rows: after } = await q(
+    `SELECT (SELECT count(*)::int FROM issues WHERE kind = 'payout_failed') AS issues,
+            (SELECT count(*)::int FROM mail_messages WHERE type = 'withdrawal_failed') AS mails`,
+  );
+  assert.deepEqual(after, [{ issues: 1, mails: 1 }]);
+});
+
+test('a tip whose handling failed half way is finished by the next try, and nothing is sent twice', async () => {
+  await database.reset();
+  await seedDemoProfiles(database.db);
+  const { db, pool } = database;
+  await pool.query(
+    `UPDATE users SET email = 'ada@example.test', email_verified_at = now()
+      WHERE id = (SELECT user_id FROM profiles WHERE id = $1)`,
+    [ADA_PROFILE],
+  );
+  const quote = await createQuote(db, {
+    handle: 'ada',
+    tipMinor: 200000n,
+    currency: 'NGN',
+  });
+  const intent = await createPaymentIntent(db, {
+    quoteId: quote.quoteId,
+    idempotencyKey: randomUUID(),
+    message: 'Thank you',
+  });
+  await recordProviderEvent(db, {
+    provider: 'mock',
+    providerEventId: `evt_${randomUUID()}`,
+    eventType: 'payment.succeeded',
+    attemptId: intent.attemptId,
+    providerReference: `mock_pay_${randomUUID()}`,
+    amountMinor: 200000n,
+    currency: 'NGN',
+    providerFeeMinor: quote.breakdown.providerFeeMinor,
+    signatureVerified: true,
+    payload: {},
+  });
+  const handle = () =>
+    handleDomainEvent(
+      'tip.succeeded',
+      { tipId: intent.tipId, profileId: ADA_PROFILE },
+      {
+        db,
+        logger,
+        dedupeKey: `tip.succeeded.${intent.tipId}`,
+        sealing: mailSealing(Buffer.alloc(32, 7)),
+        pretendPayment: true,
+        analyticsEnabled: true,
+      },
+    );
+  // The last step can't run: the notice, the email and the counts are already saved.
+  await pool.query('ALTER TABLE moments RENAME TO moments_away');
+  try {
+    await assert.rejects(handle());
+  } finally {
+    await pool.query('ALTER TABLE moments_away RENAME TO moments');
+  }
+  await handle();
+  await handle();
+  const { rows } = await pool.query(
+    `SELECT (SELECT count(*)::int FROM notifications WHERE kind = 'tip') AS notices,
+            (SELECT count(*)::int FROM notifications WHERE kind = 'moment') AS moment_notices,
+            (SELECT count(*)::int FROM moments) AS moments,
+            (SELECT count(*)::int FROM mail_messages WHERE type = 'tip_received') AS tip_mails,
+            (SELECT count(*)::int FROM mail_messages WHERE type = 'milestone') AS moment_mails,
+            (SELECT count(*)::int FROM analytics_events
+              WHERE name IN ('tip_completed', 'recipient_first_tip')) AS counts`,
+  );
+  // First tip and first lovely note.
+  assert.deepEqual(rows, [
+    {
+      notices: 1,
+      moment_notices: 2,
+      moments: 2,
+      tip_mails: 1,
+      moment_mails: 1,
+      counts: 2,
+    },
+  ]);
 });
 
 test('after notifyTipSucceeded commits, notifications.changed is published for the profile', async (t) => {

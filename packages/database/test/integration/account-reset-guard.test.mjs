@@ -6,6 +6,8 @@ import {
   BANK_CHANGE_WINDOW_MS,
   createPaymentIntent,
   createQuote,
+  deleteAccount,
+  mailSealing,
   refuseWhileResetBlocked,
 } from '../../dist/index.js';
 import { ADA, TOBI, useDatabase } from './helpers.mjs';
@@ -14,6 +16,7 @@ import { ADA, TOBI, useDatabase } from './helpers.mjs';
 // first, then each row of the table with its own code; anything final, or another page's, doesn't.
 
 const ADA_EMAIL = 'ada@example.com';
+const SEALING = mailSealing(Buffer.alloc(32, 7));
 const NOW = new Date();
 const minutesAgo = (minutes) => new Date(NOW.getTime() - minutes * 60_000);
 
@@ -50,6 +53,25 @@ async function refusal(database, { email = ADA_EMAIL, now = NOW } = {}) {
         sql`SELECT id FROM profiles WHERE id = ${ADA} FOR UPDATE`,
       );
       await refuseWhileResetBlocked(tx, { profileId: ADA, email, now });
+    });
+    return null;
+  } catch (error) {
+    return error.code ?? String(error);
+  }
+}
+
+/** What closing Ada's account answers: null when it closed (only the refusals are looked at here). */
+async function closing(database) {
+  const {
+    rows: [ada],
+  } = await database.pool.query('SELECT user_id FROM profiles WHERE id = $1', [
+    ADA,
+  ]);
+  try {
+    await deleteAccount(database.db, {
+      userId: ada.user_id,
+      sealing: SEALING,
+      now: NOW,
     });
     return null;
   } catch (error) {
@@ -214,44 +236,47 @@ async function post(q, code, side, amountMinor) {
   );
 }
 
+// Money still moving through the page, each with the code a reset and a closing answer.
+const MOVING = [
+  ...['CREATED', 'STARTING', 'INITIATED', 'UNKNOWN'].map((status) => ({
+    name: `a payment attempt ${status}`,
+    seed: (database) => attempt(database, status),
+    code: 'PAYMENT_IN_PROGRESS',
+  })),
+  ...['REQUESTED', 'PROCESSING'].map((status) => ({
+    name: `a payout ${status}`,
+    seed: ({ pool }) => payout(pool, status),
+    code: 'PAYOUT_IN_PROGRESS',
+  })),
+  ...['waiting', 'out_sent', 'out_paid', 'in_sent', 'review'].map((status) => ({
+    name: `a share transfer ${status}`,
+    seed: ({ pool }) => shareTransfer(pool, status),
+    code: 'SHARE_IN_PROGRESS',
+  })),
+  ...['PENDING', 'COLLECTING', 'UNKNOWN', 'REVIEW'].map((status) => ({
+    name: `a Pro purchase ${status}`,
+    seed: ({ pool }) => proPurchase(pool, status),
+    code: 'PRO_PAYMENT_IN_PROGRESS',
+  })),
+  ...['sent', 'unknown', 'review'].map((status) => ({
+    name: `a collect transfer ${status}`,
+    seed: ({ pool }) => collectTransfer(pool, status),
+    code: 'HAS_BALANCE',
+  })),
+  ...['REQUESTED', 'PROCESSING', 'UNKNOWN'].map((status) => ({
+    name: `a tip refund ${status}`,
+    seed: (database) => tipRefund(database, status),
+    code: 'HAS_BALANCE',
+  })),
+];
+
 test('BANK_CHANGE_WINDOW_MS is 30 minutes (R10)', () => {
   assert.equal(BANK_CHANGE_WINDOW_MS, 30 * 60 * 1000);
 });
 
 test('refuseWhileResetBlocked: each row of §5.3 refuses with its code', async (t) => {
   const blocking = [
-    ...['CREATED', 'STARTING', 'INITIATED', 'UNKNOWN'].map((status) => ({
-      name: `a payment attempt ${status}`,
-      seed: (database) => attempt(database, status),
-      code: 'PAYMENT_IN_PROGRESS',
-    })),
-    ...['REQUESTED', 'PROCESSING'].map((status) => ({
-      name: `a payout ${status}`,
-      seed: ({ pool }) => payout(pool, status),
-      code: 'PAYOUT_IN_PROGRESS',
-    })),
-    ...['waiting', 'out_sent', 'out_paid', 'in_sent', 'review'].map(
-      (status) => ({
-        name: `a share transfer ${status}`,
-        seed: ({ pool }) => shareTransfer(pool, status),
-        code: 'SHARE_IN_PROGRESS',
-      }),
-    ),
-    ...['PENDING', 'COLLECTING', 'UNKNOWN', 'REVIEW'].map((status) => ({
-      name: `a Pro purchase ${status}`,
-      seed: ({ pool }) => proPurchase(pool, status),
-      code: 'PRO_PAYMENT_IN_PROGRESS',
-    })),
-    ...['sent', 'unknown', 'review'].map((status) => ({
-      name: `a collect transfer ${status}`,
-      seed: ({ pool }) => collectTransfer(pool, status),
-      code: 'HAS_BALANCE',
-    })),
-    ...['REQUESTED', 'PROCESSING', 'UNKNOWN'].map((status) => ({
-      name: `a tip refund ${status}`,
-      seed: (database) => tipRefund(database, status),
-      code: 'HAS_BALANCE',
-    })),
+    ...MOVING,
     {
       name: 'an active withdrawal hold',
       seed: ({ pool }) => withdrawalHold(pool),
@@ -488,4 +513,32 @@ test('refuseWhileResetBlocked: the bank-change window is measured from `now`', a
     await refusal(database, { now: new Date(NOW.getTime() + 2 * 60_000) }),
     null,
   );
+});
+
+test('closing an account waits for the same money still moving', async (t) => {
+  for (const each of MOVING)
+    await t.test(`${each.name}: ${each.code}`, async (t) => {
+      const database = await fresh(t);
+      await each.seed(database);
+      assert.equal(await closing(database), each.code);
+      const { rows } = await database.pool.query(
+        'SELECT page_state FROM profiles WHERE id = $1',
+        [ADA],
+      );
+      assert.notEqual(rows[0].page_state, 'deleted');
+    });
+  await t.test('money moving on another page: closes', async (t) => {
+    const database = await fresh(t);
+    await attempt(database, 'INITIATED', 'tobi');
+    await payout(database.pool, 'REQUESTED', TOBI);
+    await proPurchase(database.pool, 'PENDING', TOBI);
+    assert.equal(await closing(database), null);
+  });
+  await t.test('everything finished: closes', async (t) => {
+    const database = await fresh(t);
+    await attempt(database, 'EXPIRED');
+    await payout(database.pool, 'FAILED');
+    await proPurchase(database.pool, 'EXPIRED');
+    assert.equal(await closing(database), null);
+  });
 });

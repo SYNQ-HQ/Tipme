@@ -48,12 +48,14 @@ import { Ask } from './business-parts';
 import {
   Choices,
   Copyable,
+  EmailCodeSheet,
   Failed,
   focusFirstMistake,
   Mark,
   None,
   OnceSheet,
   OpenRow,
+  useEmailCode,
   useRead,
   Wait,
   type Once,
@@ -83,7 +85,7 @@ export function DevHooks() {
 }
 
 const State = ({ of }: { of: WebhookEndpointView }) =>
-  of.disabledReason === 'failing' ? (
+  of.disabledReason ? (
     <Tag tone="bad">Turned off by TipMe</Tag>
   ) : of.enabled ? (
     <Tag tone="good">On</Tag>
@@ -190,10 +192,11 @@ function Hooks({ dev }: { dev: Dev }) {
           held={list.length}
           usage={usage.value.kind === 'ok' ? usage.value.data : null}
           onClose={() => setSheet(null)}
-          send={async (form) => {
+          send={async (form, emailCode) => {
             const result = await developerApi.addEndpoint({
               mode,
               ...endpointBody(form),
+              ...(emailCode ? { emailCode } : {}),
             });
             if (result.ok) {
               setSheet(newSecret(result.data.secret));
@@ -224,7 +227,11 @@ function HookForm({
   of?: WebhookEndpointView;
   held?: number;
   usage?: DeveloperUsage | null;
-  send: (form: EndpointForm) => Promise<SessionResult<unknown>>;
+  /** `emailCode`: what a live one's address needs. */
+  send: (
+    form: EndpointForm,
+    emailCode?: string,
+  ) => Promise<SessionResult<unknown>>;
   onClose: () => void;
 }) {
   const [form, setForm] = useState<EndpointForm>(() =>
@@ -233,6 +240,8 @@ function HookForm({
   const [errors, setErrors] = useState<EndpointErrors>({});
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  const code = useEmailCode();
+  const [coding, setCoding] = useState(false);
   const box = useRef<HTMLFormElement>(null);
   const cap =
     usage &&
@@ -253,15 +262,39 @@ function HookForm({
       setErrors({ events: 'Choose at least one.' });
       return focusFirstMistake(box.current);
     }
+    if (mode === 'live' && form.url.trim() !== of?.url) {
+      setBusy(true);
+      const failed = await code.ask();
+      setBusy(false);
+      setErrors({});
+      if (failed) setProblem(failed);
+      else setCoding(true);
+      return;
+    }
+    await finish();
+  };
+  const finish = async (emailCode?: string) => {
     setBusy(true);
-    const result = await send(form);
+    const result = await send(form, emailCode);
     setBusy(false);
     if (result.ok) return;
+    if (emailCode && code.refused(result)) return;
+    setCoding(false);
     const found = endpointErrors(result);
     setErrors(found ?? {});
     if (found && Object.keys(found).length) focusFirstMistake(box.current);
     else setProblem(refusal(result));
   };
+  if (coding)
+    return (
+      <EmailCodeSheet
+        code={code}
+        yes={of ? 'Save' : 'Add it'}
+        busy={busy}
+        onSubmit={() => void finish(code.code)}
+        onClose={onClose}
+      />
+    );
   return (
     <SetSheet
       title={of ? 'Change this webhook' : `Add a ${mode} webhook`}
@@ -377,6 +410,8 @@ async function findHook(
 type HookSheet =
   | { at: 'edit' }
   | { at: 'secret' }
+  // A live one's new secret: the emailed code first.
+  | { at: 'code' }
   | { at: 'delete' }
   | { at: 'once'; once: Once }
   | { at: 'sent'; id: string };
@@ -389,6 +424,7 @@ function OneHook({ dev, id }: { dev: Dev; id: string }) {
   const found = useRead(useCallback(() => findHook(id, modes), [id, modes]));
   const sent = useRead(useCallback(() => developerApi.deliveries(id), [id]));
   const [sheet, setSheet] = useState<HookSheet | null>(null);
+  const code = useEmailCode();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   // Test or Live above says which this one is.
@@ -450,6 +486,15 @@ function OneHook({ dev, id }: { dev: Dev; id: string }) {
     say('Test event sent');
     void sent.reload();
   };
+  /** Null once the new secret shows; else what refused it. */
+  const roll = async (emailCode?: string) => {
+    const result = await developerApi.rollSecret(id, emailCode);
+    if (!result.ok) return result;
+    const { secret, ...now } = result.data;
+    found.set(now);
+    setSheet({ at: 'once', once: newSecret(secret, now.previousSecretUntil) });
+    return null;
+  };
   const off = offSince(hook);
   const deliveries = sent.value.kind === 'ok' ? sent.value.data : [];
   const shown =
@@ -466,6 +511,12 @@ function OneHook({ dev, id }: { dev: Dev; id: string }) {
           <b>TipMe turned this off after 3 days of failures.</b>
           Fix your server, then turn it on. What happened while it was off won’t
           be sent later.
+        </div>
+      )}
+      {hook.disabledReason === 'recovered' && (
+        <div className="dr-slip dr-dev__slip" role="alert">
+          <b>TipMe turned this off when your account was recovered.</b>
+          Check the address is yours before you turn it on again.
         </div>
       )}
       <Problem text={problem} />
@@ -542,11 +593,11 @@ function OneHook({ dev, id }: { dev: Dev; id: string }) {
           mode={hook.mode}
           of={hook}
           onClose={close}
-          send={async (form) => {
-            const result = await developerApi.updateEndpoint(
-              id,
-              endpointBody(form, { edit: true }),
-            );
+          send={async (form, emailCode) => {
+            const result = await developerApi.updateEndpoint(id, {
+              ...endpointBody(form, { edit: true }),
+              ...(emailCode ? { emailCode } : {}),
+            });
             if (result.ok) {
               found.set(result.data);
               close();
@@ -564,13 +615,30 @@ function OneHook({ dev, id }: { dev: Dev; id: string }) {
           no="Keep this one"
           onClose={close}
           run={async () => {
-            const result = await developerApi.rollSecret(id);
-            if (!result.ok) return refusal(result);
-            const { secret, ...now } = result.data;
-            found.set(now);
-            setSheet({
-              at: 'once',
-              once: newSecret(secret, now.previousSecretUntil),
+            if (hook.mode === 'live') {
+              const failed = await code.ask();
+              if (failed) return failed;
+              return setSheet({ at: 'code' });
+            }
+            const failed = await roll();
+            if (failed) return refusal(failed);
+          }}
+        />
+      )}
+      {sheet?.at === 'code' && (
+        <EmailCodeSheet
+          code={code}
+          yes="Make a new one"
+          busy={busy}
+          onClose={close}
+          onSubmit={() => {
+            setBusy(true);
+            setProblem('');
+            void roll(code.code).then((failed) => {
+              setBusy(false);
+              if (!failed || code.refused(failed)) return;
+              setProblem(refusal(failed));
+              close();
             });
           }}
         />

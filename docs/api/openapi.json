@@ -1688,6 +1688,109 @@
         "x-tipme-rate-limit": "gift_start"
       }
     },
+    "/v1/gifts/{giftId}/payment": {
+      "get": {
+        "operationId": "GiftPayment.view",
+        "tags": [
+          "GiftPayment"
+        ],
+        "parameters": [
+          {
+            "name": "giftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "status-token"
+      },
+      "post": {
+        "operationId": "GiftPayment.open",
+        "tags": [
+          "GiftPayment"
+        ],
+        "parameters": [
+          {
+            "name": "giftId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ui": {
+                    "type": "string",
+                    "enum": [
+                      "embedded",
+                      "hosted"
+                    ]
+                  }
+                },
+                "required": [
+                  "ui"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "status-token"
+      }
+    },
     "/v1/gifts/{giftId}/receipt": {
       "get": {
         "operationId": "GiftReceipt.receipt",
@@ -2123,6 +2226,31 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bankCode": {
+                    "type": "string",
+                    "pattern": "^[\\w-]{1,20}$"
+                  },
+                  "accountNumber": {
+                    "type": "string",
+                    "pattern": "^\\d{10}$"
+                  }
+                },
+                "required": [
+                  "bankCode",
+                  "accountNumber"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "Success.",
@@ -2490,6 +2618,26 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amountMinor": {
+                    "type": "string",
+                    "pattern": "^\\d{1,12}$"
+                  }
+                },
+                "required": [
+                  "amountMinor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "Success.",
@@ -2801,6 +2949,10 @@
                   "confirm": {
                     "type": "string",
                     "const": "DELETE"
+                  },
+                  "emailCode": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
                   }
                 },
                 "required": [
@@ -2828,6 +2980,7 @@
         },
         "x-tipme-access": "recipient",
         "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "auth_verify",
         "security": [
           {
             "session": []
@@ -3036,6 +3189,44 @@
         "x-tipme-access": "recipient",
         "x-tipme-csrf": true,
         "x-tipme-rate-limit": "auth_verify",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/me/account/close-code": {
+      "post": {
+        "operationId": "MeProfile.closeCode",
+        "tags": [
+          "MeProfile"
+        ],
+        "responses": {
+          "202": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "auth_code",
         "security": [
           {
             "session": []
@@ -3533,6 +3724,31 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bankCode": {
+                    "type": "string",
+                    "pattern": "^[\\w-]{1,20}$"
+                  },
+                  "accountNumber": {
+                    "type": "string",
+                    "pattern": "^\\d{10}$"
+                  }
+                },
+                "required": [
+                  "bankCode",
+                  "accountNumber"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "Success.",
@@ -9035,6 +9251,10 @@
                   "description": {
                     "type": "string",
                     "maxLength": 100
+                  },
+                  "emailCode": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
                   }
                 },
                 "required": [
@@ -9155,6 +9375,10 @@
                   },
                   "enabled": {
                     "type": "boolean"
+                  },
+                  "emailCode": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
                   }
                 },
                 "additionalProperties": false
@@ -9311,6 +9535,30 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "emailCode": {
+                        "type": "string",
+                        "pattern": "^\\d{6}$"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Success.",
@@ -9764,6 +10012,10 @@
                     "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                   },
                   "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  },
+                  "signInCode": {
                     "type": "string",
                     "pattern": "^\\d{6}$"
                   }
@@ -11620,6 +11872,7 @@
           }
         },
         "x-tipme-access": "recipient",
+        "x-tipme-rate-limit": "giving_reports",
         "security": [
           {
             "session": []
@@ -12532,6 +12785,7 @@
           }
         },
         "x-tipme-access": "recipient",
+        "x-tipme-rate-limit": "giving_reports",
         "security": [
           {
             "session": []
@@ -13868,6 +14122,31 @@
         "tags": [
           "PayoutDestination"
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bankCode": {
+                    "type": "string",
+                    "pattern": "^[\\w-]{1,20}$"
+                  },
+                  "accountNumber": {
+                    "type": "string",
+                    "pattern": "^\\d{10}$"
+                  }
+                },
+                "required": [
+                  "bankCode",
+                  "accountNumber"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "Success.",
@@ -18215,6 +18494,7 @@
         },
         "x-tipme-access": "recipient",
         "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "business_report",
         "security": [
           {
             "session": []
@@ -20842,6 +21122,146 @@
         "x-tipme-permission": "search.view"
       }
     },
+    "/v1/ops/businesses/bank-name-reviews/{reviewId}/approve": {
+      "post": {
+        "operationId": "OpsBusinesses.approveBankName",
+        "tags": [
+          "OpsBusinesses"
+        ],
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "bank_names.review"
+      }
+    },
+    "/v1/ops/businesses/bank-name-reviews/{reviewId}/refuse": {
+      "post": {
+        "operationId": "OpsBusinesses.refuseBankName",
+        "tags": [
+          "OpsBusinesses"
+        ],
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "bank_names.review"
+      }
+    },
     "/v1/ops/businesses/{id}": {
       "get": {
         "operationId": "OpsBusinesses.detail",
@@ -20887,6 +21307,88 @@
           }
         ],
         "x-tipme-permission": "search.view"
+      }
+    },
+    "/v1/ops/businesses/{id}/daily-limit": {
+      "post": {
+        "operationId": "OpsBusinesses.dailyLimit",
+        "tags": [
+          "OpsBusinesses"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  },
+                  "dailyLimitMinor": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]{0,11}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "reason",
+                  "dailyLimitMinor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "businesses.manage"
       }
     },
     "/v1/ops/businesses/{id}/logo": {
@@ -27435,6 +27937,7 @@
                 "pending_recovery",
                 "message_reported",
                 "profile_reported",
+                "invite_reported",
                 "account_takeover_reported",
                 "reserve_empty",
                 "provider_key_refused",
@@ -27445,6 +27948,7 @@
                 "username_take_back_overdue",
                 "business_waiting",
                 "business_note_reported",
+                "business_bank_name",
                 "share_report",
                 "balance_below_zero",
                 "pro_amount_mismatch",
@@ -34815,6 +35319,120 @@
         "x-tipme-permission": "private.view"
       }
     },
+    "/v1/ops/users/{id}/withdrawal-freeze": {
+      "get": {
+        "operationId": "OpsPeople.freezeState",
+        "tags": [
+          "OpsPeople"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "payouts.resolve"
+      },
+      "post": {
+        "operationId": "OpsPeople.freeze",
+        "tags": [
+          "OpsPeople"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "payouts.resolve"
+      }
+    },
     "/v1/ops/users/{userId}/cancel-recovery": {
       "post": {
         "operationId": "OpsActions.cancelRecovery",
@@ -35404,6 +36022,109 @@
         },
         "x-tipme-access": "public",
         "x-tipme-rate-limit": "referral_config"
+      }
+    },
+    "/v1/referrals/forget": {
+      "post": {
+        "operationId": "Referrals.forget",
+        "tags": [
+          "Referrals"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "signals": {
+                    "type": "object",
+                    "properties": {
+                      "userAgent": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "platform": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "screen": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "pixelRatio": {
+                        "type": "number"
+                      },
+                      "colorDepth": {
+                        "type": "number"
+                      },
+                      "timezone": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "languages": {
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 512
+                        }
+                      },
+                      "hardwareConcurrency": {
+                        "type": "number"
+                      },
+                      "deviceMemory": {
+                        "type": "number"
+                      },
+                      "touchPoints": {
+                        "type": "number"
+                      },
+                      "canvasHash": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "webglHash": {
+                        "type": "string",
+                        "maxLength": 512
+                      },
+                      "audioHash": {
+                        "type": "string",
+                        "maxLength": 512
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "referral_pending"
       }
     },
     "/v1/referrals/me": {
@@ -36074,6 +36795,360 @@
         "x-tipme-rate-limit": "intents"
       }
     },
+    "/v1/tip-invites": {
+      "get": {
+        "operationId": "TipInvites.mine",
+        "tags": [
+          "TipInvites"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-rate-limit": "tip_invites_read"
+      },
+      "post": {
+        "operationId": "TipInvites.make",
+        "tags": [
+          "TipInvites"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipientName": {
+                    "type": "string",
+                    "maxLength": 480
+                  },
+                  "amountMinor": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d{2,10}$"
+                  },
+                  "supporterName": {
+                    "type": "string",
+                    "maxLength": 480
+                  }
+                },
+                "required": [
+                  "recipientName",
+                  "amountMinor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "tip_invites_make"
+      }
+    },
+    "/v1/tip-invites/join": {
+      "post": {
+        "operationId": "TipInvites.join",
+        "tags": [
+          "TipInvites"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "tip_invites_act"
+      }
+    },
+    "/v1/tip-invites/open": {
+      "post": {
+        "operationId": "TipInvites.open",
+        "tags": [
+          "TipInvites"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "tip_invites_read"
+      }
+    },
+    "/v1/tip-invites/report": {
+      "post": {
+        "operationId": "TipInvites.report",
+        "tags": [
+          "TipInvites"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "tip_invites_act"
+      }
+    },
+    "/v1/tip-invites/{id}/cancel": {
+      "post": {
+        "operationId": "TipInvites.cancel",
+        "tags": [
+          "TipInvites"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "tip_invites_act"
+      }
+    },
+    "/v1/tip-invites/{id}/email": {
+      "post": {
+        "operationId": "TipInvites.email",
+        "tags": [
+          "TipInvites"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254
+                  }
+                },
+                "required": [
+                  "email"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "public",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "tip_invites_act"
+      }
+    },
     "/v1/tip-quotes": {
       "post": {
         "operationId": "Checkout.quote",
@@ -36731,6 +37806,12 @@
                   "SIGN_IN_CHECK_NOT_SET_UP",
                   "SIGN_IN_CHECK_KEYS_REFUSED",
                   "SIGN_IN_CHECK_UNREACHABLE",
+                  "TIP_INVITE_NOT_FOUND",
+                  "TIP_INVITE_CLOSED",
+                  "TIP_INVITE_OWN",
+                  "TIP_INVITES_FULL",
+                  "TIP_INVITE_NAME_NEEDED",
+                  "TIP_INVITES_NOT_ALLOWED",
                   "HANDLE_TAKEN",
                   "HANDLE_CHANGE_PRO_REQUIRED",
                   "HANDLE_CHANGE_LIMIT",
@@ -36782,6 +37863,7 @@
                   "EMAIL_VERIFICATION_REQUIRED",
                   "OWNER_INVITE_CODE_NEEDED",
                   "OWNER_INVITE_HELD",
+                  "RECOVERY_EMAIL_HELD",
                   "OWNER_INVITE_OPEN",
                   "PAYMENT_ACCOUNT_REQUIRED",
                   "PROVIDER_OUTCOME_UNKNOWN",
@@ -36791,6 +37873,7 @@
                   "PAGE_PAUSED",
                   "WITHDRAWAL_FIRST_CAP",
                   "WITHDRAWAL_DAILY_LIMIT",
+                  "BUSINESS_DAILY_LIMIT",
                   "BANK_NAME_UNKNOWN",
                   "NAME_MISMATCH",
                   "NAME_LOCKED",
@@ -36900,6 +37983,7 @@
                   "BUSINESS_LAST_OWNER",
                   "OWNER_REMOVAL_NEEDS_TIPME",
                   "BUSINESS_NOT_VERIFIED",
+                  "BUSINESS_SUSPENDED",
                   "BUSINESS_STAFF_LIMIT",
                   "BUSINESS_LOCATION_LIMIT",
                   "TIPS_PAUSED_HERE",
@@ -36951,6 +38035,7 @@
                   "GIVING_PRO_NOT_FOR_SALE",
                   "GIVING_NOT_TAKING_GIFTS",
                   "GIVING_NOT_OPEN",
+                  "GIFT_NOT_PAYABLE",
                   "GIVING_AMOUNT_TOO_SMALL",
                   "GIVING_AMOUNT_TOO_LARGE",
                   "GIVING_COLLECTION_NOT_CHOSEN",
@@ -36988,6 +38073,7 @@
                   "OAUTH_APP_NOT_FOUND",
                   "OAUTH_APP_STATE",
                   "OAUTH_APP_HAS_EARNINGS",
+                  "GIVING_ORG_HAS_MONEY",
                   "LIVE_KEY_HELD",
                   "WEBHOOK_TEST_LIMIT",
                   "KEY_ALERT_NOT_FOUND",

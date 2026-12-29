@@ -51,6 +51,8 @@ export const RESERVED_HANDLES = [
   'icon',
   'icons',
   'illustrations',
+  // Inviting someone who isn't on TipMe to get a tip (28 Dec 2026).
+  'invite',
   'jobs',
   'legal',
   'login',

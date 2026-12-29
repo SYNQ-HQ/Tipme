@@ -5,28 +5,47 @@ import {
   completeDueRecoveries,
   confirmRecoveredEmail,
   confirmRecoveryEmail,
+  createApiKey,
+  createOAuthApp,
   createSession,
+  createWebhookEndpoint,
   deleteAccount,
+  findAppByClientId,
+  findOwnerApp,
   grantOwner,
   mailSealing,
   needsRecoveryEmail,
   pendingEmailRecoveries,
   proposeRecoveredEmail,
+  listUserGrants,
   removeRecoveryEmail,
   requestEmailSignInCode,
   requestRecoveryChangeCode,
   requestRecoveryEmailCode,
   resolveSession,
+  restoreApp,
+  updateWebhookEndpoint,
   startEmailRecovery,
+  startGrant,
   startStaffRecovery,
+  suspendApp,
   verifyEmailSignInCode,
 } from '../../dist/index.js';
 import { queuedMail } from '../../dist/test-support.js';
 import { useDatabase } from './helpers.mjs';
+import { appInput } from './oauth-helpers.mjs';
 
 const sealing = mailSealing(Buffer.alloc(32, 7));
 const secret = 'test-auth-code-secret-at-least-32-chars!';
 const STAFF = '00000000-0000-7000-8000-000000007b11';
+
+const NOTHING = {
+  keys: 0,
+  webhooks: 0,
+  connections: 0,
+  appSecrets: 0,
+  appWebhooks: 0,
+};
 
 async function fresh(t) {
   const database = await useDatabase(t);
@@ -55,10 +74,15 @@ async function fresh(t) {
       recoveryEmail,
       secret,
     });
-    return confirmRecoveryEmail(db, {
+    await requestRecoveryChangeCode(db, sealing, { userId, secret });
+    const [{ email }] = await rows('SELECT email FROM users WHERE id = $1', [
+      userId,
+    ]);
+    return confirmRecoveryEmail(db, sealing, {
       userId,
       recoveryEmail,
       code: await codeTo(recoveryEmail, 'recovery_email_code'),
+      signInCode: await codeTo(email, 'recovery_change_code'),
       secret,
     });
   };
@@ -115,10 +139,11 @@ test('someone else’s recovery email can’t be claimed, and adding one is prov
   const second = await account('two@example.com');
   assert.equal(await addRecovery(second, 'safe@example.com'), 'taken');
   assert.equal(
-    await confirmRecoveryEmail(db, {
+    await confirmRecoveryEmail(db, sealing, {
       userId: second,
       recoveryEmail: 'new@example.com',
       code: '000000',
+      signInCode: '000000',
       secret,
     }),
     'invalid',
@@ -129,8 +154,18 @@ test('changing or removing a confirmed recovery email needs a code to the sign-i
   const { db, account, addRecovery, codeTo, rows } = await fresh(t);
   const userId = await account('me@example.com');
   await addRecovery(userId, 'safe@example.com');
+  await requestRecoveryEmailCode(db, sealing, {
+    userId,
+    recoveryEmail: 'new@example.com',
+    secret,
+  });
   assert.equal(
-    await addRecovery(userId, 'new@example.com'),
+    await confirmRecoveryEmail(db, sealing, {
+      userId,
+      recoveryEmail: 'new@example.com',
+      code: await codeTo('new@example.com', 'recovery_email_code'),
+      secret,
+    }),
     'needs_sign_in_code',
   );
   assert.equal(
@@ -140,7 +175,7 @@ test('changing or removing a confirmed recovery email needs a code to the sign-i
   await requestRecoveryChangeCode(db, sealing, { userId, secret });
   const signInCode = await codeTo('me@example.com', 'recovery_change_code');
   assert.equal(
-    await confirmRecoveryEmail(db, {
+    await confirmRecoveryEmail(db, sealing, {
       userId,
       recoveryEmail: 'new@example.com',
       code: await codeTo('new@example.com', 'recovery_email_code'),
@@ -241,7 +276,302 @@ test('completion moves the sign-in email, notifies both addresses and ends sessi
     .map((m) => m.to)
     .sort();
   assert.deepEqual(notices, ['me@example.com', 'new@example.com']);
+  assert.deepEqual(
+    await rows(
+      `SELECT 1 FROM audit_events WHERE action = 'account.recovery_developer_off'`,
+    ),
+    [],
+    'nothing to switch off, nothing said',
+  );
   assert.equal(await completeDueRecoveries(db, sealing, later), 0, 'only once');
+});
+
+/** An account's keys and webhooks, live and test, and a live key that had already ended. */
+async function developer(database, userId) {
+  const { db, pool } = database;
+  const key = (mode, kind = 'secret') =>
+    createApiKey(db, {
+      userId,
+      name: `${mode} ${kind}`,
+      mode,
+      kind,
+      scopes: ['pages:read'],
+      ...(kind === 'publishable' ? { origins: ['https://shop.example'] } : {}),
+    }).then((made) => made.id);
+  const hook = (mode, host) =>
+    createWebhookEndpoint(db, sealing, {
+      userId,
+      mode,
+      url: `https://${host}/tips`,
+      events: ['*'],
+    }).then((made) => made.endpoint.id);
+  const ends = async (id, when) => {
+    await pool.query(
+      'UPDATE api_keys SET expires_at = $2 WHERE public_id = $1',
+      [id, new Date(when)],
+    );
+    return id;
+  };
+  const made = {
+    // One rolled out and long past its overlap, one still in it when the recovery finishes.
+    past: await ends(await key('live'), Date.now() - 3_600_000),
+    rolledOut: await ends(await key('live'), Date.now() + 40 * 3_600_000),
+    live: await key('live'),
+    page: await key('live', 'publishable'),
+    test: await key('test'),
+    liveHook: await hook('live', 'live.example.com'),
+    testHook: await hook('test', 'test.example.com'),
+  };
+  return made;
+}
+
+test('completion switches off live keys and webhooks, and tells the new address only', async (t) => {
+  const database = await fresh(t);
+  const { db, account, addRecovery, recover, mails, rows } = database;
+  const userId = await account('me@example.com');
+  const other = await account('other@example.com');
+  await addRecovery(userId, 'safe@example.com');
+  const mine = await developer(database, userId);
+  const theirs = await developer(database, other);
+  await rows(
+    `INSERT INTO webhook_deliveries (id, public_id, endpoint_id, mode, event_id, event_type, body, window_started_at, next_attempt_at)
+     SELECT gen_random_uuid(), 'del_waiting', id, mode, 'evt_1', 'tip.succeeded', '{}', now(), now()
+     FROM webhook_endpoints WHERE public_id = $1`,
+    [mine.liveHook],
+  );
+  await recover('me@example.com', 'safe@example.com', 'new@example.com');
+  const keysOff = () =>
+    rows(
+      `SELECT public_id, revoked_reason, revoked_by FROM api_keys
+       WHERE revoked_at IS NOT NULL ORDER BY public_id`,
+    );
+  assert.deepEqual(await keysOff(), [], 'nothing before it finishes');
+
+  const later = new Date(Date.now() + 25 * 3_600_000);
+  assert.equal(await completeDueRecoveries(db, sealing, later), 1);
+  assert.deepEqual(
+    await keysOff(),
+    [mine.live, mine.page, mine.rolledOut].sort().map((public_id) => ({
+      public_id,
+      revoked_reason: 'recovered',
+      revoked_by: null,
+    })),
+  );
+  const hooks = Object.fromEntries(
+    (
+      await rows(
+        'SELECT public_id, enabled, disabled_reason, disabled_at FROM webhook_endpoints',
+      )
+    ).map((h) => [h.public_id, h]),
+  );
+  assert.equal(hooks[mine.liveHook].enabled, false);
+  assert.equal(hooks[mine.liveHook].disabled_reason, 'recovered');
+  assert.equal(+hooks[mine.liveHook].disabled_at, +later);
+  for (const id of [mine.testHook, theirs.liveHook, theirs.testHook])
+    assert.equal(hooks[id].enabled, true);
+  const [waiting] = await rows(
+    `SELECT status, last_error FROM webhook_deliveries WHERE public_id = 'del_waiting'`,
+  );
+  assert.deepEqual(waiting, {
+    status: 'failed',
+    last_error: 'endpoint_disabled',
+  });
+
+  const told = Object.fromEntries(
+    (await mails())
+      .filter((m) => m.type === 'recovery_completed_notice')
+      .map((m) => [m.to, m.data]),
+  );
+  assert.deepEqual(told, {
+    'new@example.com': {
+      newEmailHint: 'n•••@example.com',
+      switchedOff: { ...NOTHING, keys: 3, webhooks: 1 },
+    },
+    'me@example.com': { newEmailHint: 'n•••@example.com' },
+  });
+  const [audit] = await rows(
+    `SELECT staff_user_id, subject_id, reason FROM audit_events
+     WHERE action = 'account.recovery_developer_off'`,
+  );
+  assert.equal(audit.staff_user_id, null);
+  assert.equal(audit.subject_id, userId);
+  assert.match(audit.reason, /"keys":3,"webhooks":1,"connections":0/);
+
+  // The owner turns it on again once they have checked it, and the mark goes.
+  const back = await updateWebhookEndpoint(db, userId, mine.liveHook, {
+    enabled: true,
+  });
+  assert.equal(back.disabledReason, null);
+});
+
+test('completion disconnects live apps, and stops the secrets of the ones they built', async (t) => {
+  const { db, account, addRecovery, recover, mails, rows } = await fresh(t);
+  const userId = await account('me@example.com');
+  const staff = await account('staff@example.com');
+  await addRecovery(userId, 'safe@example.com');
+  const build = async (email, extra) => {
+    const owner = await account(email);
+    const { app } = await createOAuthApp(db, sealing, {
+      ownerUserId: owner,
+      input: appInput(extra),
+    });
+    return { owner, clientId: app.clientId };
+  };
+  const connect = async (who, clientId, mode = 'live') =>
+    startGrant(db, {
+      app: await findAppByClientId(db, clientId),
+      userId: who,
+      mode,
+      scopes: ['pages:read'],
+    });
+  const shop = await build('shop@example.com');
+  const cut = await build('cut@example.com');
+  const mine = (
+    await createOAuthApp(db, sealing, {
+      ownerUserId: userId,
+      input: appInput({
+        webhookUrlLive: 'https://live.example.com/app',
+        webhookUrlTest: 'https://test.example.com/app',
+      }),
+    })
+  ).app.clientId;
+  await connect(userId, shop.clientId);
+  await connect(userId, shop.clientId, 'test');
+  await connect(userId, cut.clientId);
+  // Someone else's connections, to the shop's app and to theirs, are not theirs to lose.
+  await connect(cut.owner, shop.clientId);
+  await connect(cut.owner, mine);
+  await suspendApp(db, {
+    clientId: cut.clientId,
+    staffUserId: staff,
+    reason: 'Asked people for their passwords',
+  });
+
+  await recover('me@example.com', 'safe@example.com', 'new@example.com');
+  const later = new Date(Date.now() + 25 * 3_600_000);
+  assert.equal(await completeDueRecoveries(db, sealing, later), 1);
+
+  assert.deepEqual(
+    (await listUserGrants(db, userId)).map((g) => g.mode),
+    ['test'],
+  );
+  assert.equal((await listUserGrants(db, cut.owner)).length, 2);
+  const [ended] = await rows(
+    `SELECT g.revoked_reason FROM oauth_grants g JOIN oauth_apps a ON a.id = g.app_id
+     WHERE g.user_id = $1 AND a.client_id = $2 AND g.mode = 'live'`,
+    [userId, shop.clientId],
+  );
+  assert.equal(ended.revoked_reason, 'user', 'the app only hears it ended');
+
+  // A suspended app put back must not bring the old connection back with it.
+  await restoreApp(db, {
+    clientId: cut.clientId,
+    staffUserId: staff,
+    reason: 'They changed the page that asked',
+  });
+  assert.deepEqual(
+    (await listUserGrants(db, userId)).map((g) => g.mode),
+    ['test'],
+  );
+
+  const built = await findAppByClientId(db, mine);
+  assert.equal(built.clientSecretHash, null);
+  assert.equal(built.previousSecretHash, null);
+  const view = await findOwnerApp(db, userId, mine);
+  assert.equal(view.secretLast4, null);
+  assert.equal(view.secretMadeAt, null);
+  assert.equal(view.webhooks.live, null);
+  assert.equal(view.webhooks.test.url, 'https://test.example.com/app');
+  assert.ok((await findAppByClientId(db, shop.clientId)).clientSecretHash);
+
+  const told = (await mails()).find(
+    (m) => m.type === 'recovery_completed_notice' && m.to === 'new@example.com',
+  );
+  assert.deepEqual(told.data.switchedOff, {
+    ...NOTHING,
+    connections: 1,
+    appSecrets: 1,
+    appWebhooks: 1,
+  });
+});
+
+test('a live key or webhook being made as a recovery finishes: one waits for the other', async (t) => {
+  const { db, pool, account, addRecovery, recover } = await fresh(t);
+  const userId = await account('me@example.com');
+  await addRecovery(userId, 'safe@example.com');
+  await recover('me@example.com', 'safe@example.com', 'new@example.com');
+  const later = new Date(Date.now() + 25 * 3_600_000);
+  for (const lock of [
+    `api_keys:${userId}`,
+    `webhook_endpoints:${userId}:live`,
+  ]) {
+    await pool.query('UPDATE email_recoveries SET completed_at = NULL');
+    const making = await pool.connect();
+    try {
+      // As making one does: its account's lock, then a row that points at the account.
+      await making.query('BEGIN');
+      await making.query(
+        'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [lock],
+      );
+      const finishing = completeDueRecoveries(db, sealing, later);
+      finishing.catch(() => {});
+      for (let i = 0; i < 100; i++) {
+        const { rows } = await pool.query(
+          `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+        );
+        if (rows.length) break;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      await making.query('SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE', [
+        userId,
+      ]);
+      await making.query('COMMIT');
+      assert.equal(await finishing, 1, lock);
+    } finally {
+      making.release();
+    }
+  }
+});
+
+test('a recovery staff started switches them off too', async (t) => {
+  const database = await fresh(t);
+  const { db, account, codeTo, mails, rows } = database;
+  const userId = await account('lost@example.com');
+  const mine = await developer(database, userId);
+  await updateWebhookEndpoint(db, userId, mine.liveHook, { enabled: false });
+  await startStaffRecovery(db, sealing, {
+    staffUserId: STAFF,
+    userId,
+    newEmail: 'found@example.com',
+    secret,
+    checks: 'Matched their last three tips and government ID',
+    reason: 'Lost access to their email after a job change',
+  });
+  await confirmRecoveredEmail(db, sealing, {
+    signInEmail: 'lost@example.com',
+    newEmail: 'found@example.com',
+    code: await codeTo('found@example.com', 'recovery_new_email_code'),
+    secret,
+  });
+  const later = new Date(Date.now() + 25 * 3_600_000);
+  assert.equal(await completeDueRecoveries(db, sealing, later), 1);
+  const [key] = await rows(
+    'SELECT revoked_reason FROM api_keys WHERE public_id = $1',
+    [mine.live],
+  );
+  assert.equal(key.revoked_reason, 'recovered');
+  const [hook] = await rows(
+    'SELECT disabled_reason FROM webhook_endpoints WHERE public_id = $1',
+    [mine.liveHook],
+  );
+  assert.equal(hook.disabled_reason, null, 'its owner had turned it off');
+  const told = (await mails()).find(
+    (m) =>
+      m.type === 'recovery_completed_notice' && m.to === 'found@example.com',
+  );
+  assert.deepEqual(told.data.switchedOff, { ...NOTHING, keys: 3 });
 });
 
 test('a recovery code alone proves nothing about the new address', async (t) => {
@@ -388,7 +718,7 @@ test('fix: a mistyped code while replacing a recovery email leaves the other cod
   const code = await codeTo('new@example.com', 'recovery_email_code');
   const wrong = code === '000000' ? '000001' : '000000';
   const attempt = (typed) =>
-    confirmRecoveryEmail(db, {
+    confirmRecoveryEmail(db, sealing, {
       userId,
       recoveryEmail: 'new@example.com',
       code: typed,
@@ -416,7 +746,7 @@ test('fix: a code proving an address that is in use is not spent on it, and says
   await requestRecoveryChangeCode(db, sealing, { userId, secret });
   const signInCode = await codeTo('me@example.com', 'recovery_change_code');
   assert.equal(
-    await confirmRecoveryEmail(db, {
+    await confirmRecoveryEmail(db, sealing, {
       userId,
       recoveryEmail: 'taken@example.com',
       code: await codeTo('taken@example.com', 'recovery_email_code'),
@@ -431,7 +761,7 @@ test('fix: a code proving an address that is in use is not spent on it, and says
     secret,
   });
   assert.equal(
-    await confirmRecoveryEmail(db, {
+    await confirmRecoveryEmail(db, sealing, {
       userId,
       recoveryEmail: 'other@example.com',
       code: await codeTo('other@example.com', 'recovery_email_code'),
@@ -456,14 +786,14 @@ test('fix: wrong codes while replacing still count towards the lockout', async (
   const code = await codeTo('new@example.com', 'recovery_email_code');
   const wrong = code === '000000' ? '000001' : '000000';
   for (let i = 0; i < 5; i += 1)
-    await confirmRecoveryEmail(db, {
+    await confirmRecoveryEmail(db, sealing, {
       userId,
       recoveryEmail: 'new@example.com',
       code: wrong,
       signInCode,
       secret,
     });
-  const answer = await confirmRecoveryEmail(db, {
+  const answer = await confirmRecoveryEmail(db, sealing, {
     userId,
     recoveryEmail: 'new@example.com',
     code,
@@ -569,10 +899,11 @@ test('lockout fix: a recovery email code request says when a new one can be aske
   // Five wrong codes lock it; asking again says until when.
   const code = await codeTo('safe@example.com', 'recovery_email_code');
   const confirm = (c) =>
-    confirmRecoveryEmail(db, {
+    confirmRecoveryEmail(db, sealing, {
       userId,
       recoveryEmail: 'safe@example.com',
       code: c,
+      signInCode: '000000',
       secret,
       now: new Date(t0 + 3 * MIN),
     });
@@ -606,10 +937,11 @@ test('lockout fix: a right recovery code that ran out says expired, signed in an
     secret,
   });
   assert.equal(
-    await confirmRecoveryEmail(db, {
+    await confirmRecoveryEmail(db, sealing, {
       userId,
       recoveryEmail: 'safe@example.com',
       code: await codeTo('safe@example.com', 'recovery_email_code'),
+      signInCode: '000000',
       secret,
       now: late,
     }),

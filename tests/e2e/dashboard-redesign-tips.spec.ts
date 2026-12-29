@@ -21,7 +21,7 @@ async function withTips(
   return handle;
 }
 
-test('off, Tips is as it is today; on, only rebuilt screens change', async ({
+test('off, Tips is as it is today; on, the menu leads from one rebuilt screen to another', async ({
   page,
 }, testInfo) => {
   await signUpRecipient(page, testInfo);
@@ -35,7 +35,6 @@ test('off, Tips is as it is today; on, only rebuilt screens change', async ({
   await expect(page.locator('main.dr')).toBeVisible();
   await expect(page.getByText('No tips yet')).toBeVisible();
 
-  // Following the menu to a screen that isn't rebuilt leaves the new frame, without a reload.
   await page
     .getByRole('button', { name: 'Your account and more pages' })
     .click();
@@ -44,7 +43,11 @@ test('off, Tips is as it is today; on, only rebuilt screens change', async ({
     .getByRole('link', { name: 'Register an organisation' })
     .click();
   await expect(page).toHaveURL(/\/dashboard\/giving/);
-  await expect(page.locator('main.dr')).toHaveCount(0);
+  await expect(
+    page
+      .locator('main.dr')
+      .getByRole('heading', { level: 1, name: 'Add your organisation' }),
+  ).toBeVisible();
 });
 
 test('Tips: groups with what was kept, search, and a way back from no match @mobile', async ({
@@ -86,7 +89,9 @@ test('One tip: opens at its own address, Back closes it, and focus returns @mobi
   await expect(page).toHaveURL(/\/dashboard\/tips\/[^/]+$/);
   await expect(sheet).toContainText(NOTE);
   await expect(sheet).toContainText('You keep');
-  await expect(sheet).toContainText('Ready to withdraw');
+  // It arrived: "You keep" says so, and no steps repeat it (owner, 28 Dec 2026).
+  await expect(sheet).not.toContainText('Checked');
+  await expect(sheet).not.toContainText('Ready to withdraw');
   const link = page.url();
 
   await page.goBack();
@@ -100,6 +105,21 @@ test('One tip: opens at its own address, Back closes it, and focus returns @mobi
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
   await expect(page).toHaveURL(/\/dashboard\/tips$/);
+});
+
+test('One tip: a link in the sheet leads on, and the sheet left behind doesn’t go back', async ({
+  page,
+  browser,
+}, testInfo) => {
+  await withTips(page, browser, testInfo);
+  await page.locator('.dr-row').first().click();
+  await expect(page).toHaveURL(/\/dashboard\/tips\/.+/);
+  await page
+    .getByRole('link', { name: 'Something wrong with this tip?' })
+    .click();
+  await expect(page).toHaveURL(/\/dashboard\/help$/);
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/dashboard\/help$/);
 });
 
 test('One tip: hiding a note asks first, then the note is gone everywhere', async ({

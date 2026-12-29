@@ -12,6 +12,7 @@ import { PosterSheet } from '@/components/dashboard-poster/poster-sheet';
 import { DevelopersTabs } from '@/components/ops/developers-tabs';
 import {
   HoldPill,
+  HoldTip,
   OpsCard,
   OpsTable,
   PosterHead,
@@ -59,6 +60,7 @@ const REVOKED_WORDS: Record<string, string> = {
   abuse: 'Abuse',
   other: 'Other',
   github: 'Found in public by GitHub',
+  recovered: 'The account was recovered',
 };
 
 const nf = (n: number) => n.toLocaleString('en');
@@ -463,7 +465,6 @@ export function PosterKeys() {
                 <StateTag key="s" row={row} />,
               ],
               onOpen: () => setPicked(row.keyId),
-              openLabel: `${row.name}. Open`,
             }))}
           />
         </OpsCard>
@@ -582,11 +583,10 @@ export function PosterKeys() {
                 label="Hold to revoke"
                 name={`Hold to revoke ${revoking.name}`}
                 tone="bad"
+                busy={sending}
                 onDone={() => void doRevoke()}
               />
-              <span className="ops-holdtip">
-                Hold for a second, or press Enter
-              </span>
+              <HoldTip />
               <button
                 type="button"
                 className="dp-pill ops-pill-chip"

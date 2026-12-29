@@ -34,7 +34,11 @@ import {
 } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { LOGGER } from '../tokens.js';
-import { mockWebhookUrl, settleMockTip } from './mock-settlement.js';
+import {
+  mockWebhookUrl,
+  settleMockGift,
+  settleMockTip,
+} from './mock-settlement.js';
 import { PAYMENT_PROVIDER_TOKEN } from './payment-provider.provider.js';
 
 const REFERENCE = /^mock_pay_[0-9a-f-]{36}$/;
@@ -212,35 +216,15 @@ export class MockCheckoutController {
     const method = body.method ?? methods[0] ?? 'bank_transfer';
     if (!methods.includes(method))
       throw new ValidationFailedException(['method']);
-    const outcome = body.outcome === 'decline' ? 'decline' : 'succeed';
-    if (await this.provider.chooseScenario(reference, outcome)) {
-      await this.provider.markMethod(
-        reference,
-        method === 'card' ? 'NGN_CARD' : 'NGN_BANK_TRANSFER',
-      );
-      await this.provider.settle(reference);
-      await runScenario({
-        plan: [
-          {
-            body: {
-              id: `evt_${randomUUID()}`,
-              type:
-                outcome === 'decline' ? 'payment.failed' : 'payment.succeeded',
-              data: {
-                reference,
-                amountMinor: gift.amountMinor.toString(),
-                currency: gift.currency,
-                feeMinor: mockProviderFee(gift.amountMinor).toString(),
-              },
-            },
-            signed: true,
-            delayMs: 0,
-          },
-        ],
-        webhookUrl: mockWebhookUrl(request),
-        secret: this.config.MOCK_PROVIDER_WEBHOOK_SECRET ?? '',
-      });
-    }
+    await settleMockGift({
+      provider: this.provider,
+      reference,
+      gift,
+      method,
+      outcome: body.outcome === 'decline' ? 'decline' : 'succeed',
+      webhookUrl: mockWebhookUrl(request),
+      secret: this.config.MOCK_PROVIDER_WEBHOOK_SECRET ?? '',
+    });
     // No receipt token here: the tab that started the gift keeps it (as for tips).
     return { data: { returnUrl } };
   }

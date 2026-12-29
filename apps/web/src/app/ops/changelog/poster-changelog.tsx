@@ -132,7 +132,6 @@ export function PosterChangelog() {
                         cells.merged,
                       ],
                       onOpen: () => setOpened(row),
-                      openLabel: `#${row.number} ${cells.change}. Open`,
                     };
                   })}
                 />

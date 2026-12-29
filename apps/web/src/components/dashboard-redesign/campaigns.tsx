@@ -271,7 +271,7 @@ function Place({
       <td className="dr-places__acts">
         <button
           type="button"
-          aria-label={`Copy the link for ${of}`}
+          aria-label={`Copy link for ${of}`}
           onClick={() => onCopy(url)}
         >
           Copy link

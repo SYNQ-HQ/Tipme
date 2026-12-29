@@ -75,6 +75,38 @@ test('a closed role is not described as open to applications', () => {
   assert.match(roleDescription(role, false), /closed/);
 });
 
+test('a filled role is closed whatever its closing date, and says the interviews are done', () => {
+  const filled = { ...withClose('2031-01-01'), filled: true };
+  const now = new Date('2026-12-27T12:00:00Z');
+  assert.equal(isOpen(filled, now), false);
+  assert.deepEqual(openRoles(now, [filled]), []);
+  assert.match(roleDescription(filled, false), /This role is filled\./);
+  const html = page(filled, false);
+  assert.match(
+    html,
+    /<p class="role-closed">This role is filled\. The interviews are done and our new team members have joined\.<\/p>/,
+  );
+  assert.match(html, /<dt>Interviews<\/dt><dd>Done<\/dd>/);
+  assert.doesNotMatch(
+    html,
+    /Interviews begin|7 December|mailto:|Applications for this role/,
+  );
+});
+
+test('the list keeps a filled role, says so, and never counts it as open', () => {
+  const html = renderToStaticMarkup(
+    createElement(CareersList, {
+      roles: [],
+      filled: [{ ...role, filled: true }],
+    }),
+  );
+  assert.match(html, /There are no open roles right now/);
+  assert.match(html, /<ul[^>]*aria-label="Filled roles"/);
+  assert.doesNotMatch(html, /aria-label="Open roles"|Interviews begin/);
+  assert.match(html, /This role is filled\. The interviews are done/);
+  assert.match(html, /href="\/careers\/business-relationship-manager"/);
+});
+
 test('the owner words with the briefed edits only', () => {
   assert.equal(role.employmentType, 'Contract, renewable every 3 months');
   assert.equal(role.applyEmail, 'hr@usetipme.xyz');

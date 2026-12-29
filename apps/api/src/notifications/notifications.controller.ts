@@ -14,6 +14,7 @@ import type {
   ApiDataResponse,
   MyProfile,
   EmailChangeCodeRequest,
+  EmailChangeCodesSent,
   EmailChangeConfirmRequest,
   NotificationView,
 } from '@tipme/contracts';
@@ -130,8 +131,9 @@ export class NotificationsController {
   }
 
   /**
-   * A code to the new address: 202, saying nothing about whether it is in use. 429 SIGN_IN_LOCKED or
-   * TOO_MANY_CODES with the wait when none was sent (per address, in use or not).
+   * A code to the new address, and one to the current address when it is proven (`signInCode`): 202,
+   * saying nothing about whether the new one is in use. 429 SIGN_IN_LOCKED or TOO_MANY_CODES with the
+   * wait when neither was sent (per address, in use or not).
    */
   @Post('me/email/code')
   @HttpCode(202)
@@ -141,7 +143,7 @@ export class NotificationsController {
     @CurrentUser() auth: AuthContext,
     @Body(new ZodValidationPipe(emailChangeCodeSchema))
     body: EmailChangeCodeRequest,
-  ): Promise<ApiDataResponse<{ sent: true }>> {
+  ): Promise<ApiDataResponse<EmailChangeCodesSent>> {
     const answer = await requestEmailChangeCode(
       this.database.db,
       this.sealing,
@@ -155,9 +157,15 @@ export class NotificationsController {
       throw new CodedHttpException(409, 'STAFF_EMAIL_LOCKED');
     const refused = codeRefused(answer);
     if (refused) throw refused;
-    return { data: { sent: true } };
+    return {
+      data: {
+        sent: true,
+        signInCode: 'signInCode' in answer && answer.signInCode,
+      },
+    };
   }
 
+  /** 409 SIGN_IN_CODE_REQUIRED when the current address's code is needed and wasn't sent along. */
   @Post('me/email/confirm')
   @HttpCode(200)
   @UseGuards(SessionGuard)
@@ -171,9 +179,12 @@ export class NotificationsController {
       userId: auth.userId,
       email: body.email,
       code: body.code,
+      ...(body.signInCode ? { signInCode: body.signInCode } : {}),
       secret: this.config.AUTH_CODE_SECRET,
       keepSessionId: auth.sessionId,
     });
+    if (result.status === 'needs_sign_in_code')
+      throw new CodedHttpException(409, 'SIGN_IN_CODE_REQUIRED');
     if (result.status === 'staff_account')
       throw new CodedHttpException(409, 'STAFF_EMAIL_LOCKED');
     // With when the lock ends, as the 429 on a code request (review of #550, m2).
@@ -298,6 +309,7 @@ export class NotificationsController {
     return { data: await pendingRecoveries(this.database.db, auth.userId) };
   }
 
+  /** Stops the recoveries the person could have started; one that staff started is not among them. */
   @Post('me/recovery/cancel')
   @UseGuards(SessionGuard)
   async cancelRecovery(

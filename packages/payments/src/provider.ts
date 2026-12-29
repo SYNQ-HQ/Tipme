@@ -92,6 +92,8 @@ export type NormalizedProviderEvent =
        * event. Only a paid refund can be reversed.
        */
       refundState: 'pending' | 'paid' | 'failed' | null;
+      /** A paid refund: the currency its event names; absent when it names none (read as naira). */
+      currency?: string;
       /** What a paid refund gave back (`refunded_amount`), in minor units; null until paid. */
       refundedMinor: bigint | null;
       /** A fee the refund itself carries (`refund_fee_amount`), in minor units. */
@@ -320,6 +322,8 @@ export interface PaymentProvider<
      * (fee bearer, platform fee) is not final yet: the payment must never be expired.
      */
     collected?: true;
+    /** Set with `failed` when the checkout ended (expired or cancelled) with nothing paid. */
+    ended?: true;
     /** Set when the provider settled the money in another currency than it was paid in. */
     settlementCurrency?: string;
     /** How it was paid, when the provider says (TipMe's own checkouts: card or bank transfer). */

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { expectAccessible } from './helpers';
+import { contrastRatio } from '../../apps/web/src/lib/qr-render';
+import { allowClipboard, expectAccessible, readClipboard } from './helpers';
 import {
   account,
   at,
@@ -10,6 +11,7 @@ import {
   fillCard,
   ID,
   opened,
+  PARTNER_PAGE,
   pay,
   payByCard,
   payment,
@@ -45,7 +47,7 @@ const fits = (page: Page) =>
       document.documentElement.clientWidth,
   );
 /** Nothing sideways at any width, 44px to press, and no partner named. */
-async function sound(page: Page, name: string) {
+async function sound(page: Page, name: string, exclude?: string) {
   const words = (await page.locator('body').innerText()).toLowerCase();
   for (const partner of ['bachs', 'paystack', 'flutterwave', 'monnify'])
     expect(words, name).not.toContain(partner);
@@ -61,7 +63,7 @@ async function sound(page: Page, name: string) {
         .map((one) => one.textContent),
     );
   expect(small, name).toEqual([]);
-  await expectAccessible(page);
+  await expectAccessible(page, exclude);
 }
 
 test.beforeEach(async ({ context }) => redesignOn(context));
@@ -85,6 +87,9 @@ test('by card: the email, the boxes, then the heart carries the tip @mobile', as
     '/@ada',
   );
   await expect(pay(page)).toBeEnabled();
+  // The boxes and the button say it all: no line about the email or the card (owner, 28 Dec 2026).
+  await expect(emailField(page)).toHaveAccessibleDescription('');
+  await expect(page.locator('.pub')).not.toContainText('payment partner');
   await sound(page, 'form');
 
   await pay(page).click();
@@ -183,10 +188,9 @@ for (const [result, title, label] of [
 
 test('by bank transfer: the details, asking first, and the link to come back to @mobile', async ({
   page,
-  context,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  await allowClipboard(page);
+  const copied = () => readClipboard(page);
   await visit(page, {
     confirm: { result: 'transfer', instructions: account(29.6) },
     cancel: { cancelled: false },
@@ -316,6 +320,80 @@ for (const [name, world, title, words, face] of [
     await sound(page, name);
   });
 
+// Approved 27 Dec 2026 (board batch 16): said before paying by card, when TipMe takes a fee.
+test('a refund: what comes back is said above Pay, for a card only @mobile', async ({
+  page,
+}) => {
+  await visit(page, { view: tip({ refundFeeMinor: '25000' }) });
+  await at(page, 'form');
+  await expect(pay(page)).toBeEnabled();
+  const said = page.getByText(
+    'If this tip is refunded, you get back ₦4,750. TipMe keeps its ₦250 fee.',
+    { exact: true },
+  );
+  await expect(said).toBeVisible();
+  await expect(said).toHaveCSS('padding', '11px 14px');
+  const line = await said.boundingBox();
+  const button = await pay(page).boundingBox();
+  expect(line!.y + line!.height).toBeLessThanOrEqual(button!.y);
+  await sound(page, 'refund');
+  await page.getByRole('radio', { name: 'Bank transfer' }).check({
+    force: true,
+  });
+  await expect(page.getByText(/refund/i)).toHaveCount(0);
+});
+
+test('a refund: nothing is said when no fee is taken; an app’s fee stays with it, and kobo show', async ({
+  page,
+}) => {
+  await visit(page);
+  await at(page, 'form');
+  await expect(pay(page)).toBeEnabled();
+  await expect(page.getByText(/refund/i)).toHaveCount(0);
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await visit(page, {
+    view: tip({
+      amountMinor: '123456700',
+      totalMinor: '123481700',
+      refundFeeMinor: '6172835',
+      appFee: { appName: 'Lagos Creators', feeMinor: '25000' },
+    }),
+    read: payment({ amount: '1234817.000000000000000000' }),
+  });
+  await at(page, 'form');
+  await expect(
+    page.getByText(
+      'If this tip is refunded, you get back ₦1,172,838.65. TipMe keeps its ₦61,728.35 fee, and Lagos Creators keep theirs.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await sound(page, 'refund, with an app’s fee');
+});
+
+test('a refund: before the partner’s own page, it is said and the person goes when they press @mobile', async ({
+  page,
+}) => {
+  await visit(page, {
+    view: tip({ scriptUrl: null, refundFeeMinor: '25000' }),
+    open: { ui: 'hosted', checkoutUrl: PARTNER_PAGE },
+  });
+  await expect(h1(page, 'Pay on our payment partner’s page')).toBeVisible();
+  await expect(
+    page.getByText(
+      'If this tip is refunded, you get back ₦4,750. TipMe keeps its ₦250 fee.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(page.getByText('₦5,000 to Ada')).toBeVisible();
+  const go = button(page, 'Go there and pay');
+  await expect(go).toBeEnabled();
+  await sound(page, 'refund, before leaving');
+  expect(page.url()).toContain(`/pay/${ID}`);
+  await go.click();
+  await page.waitForURL(PARTNER_PAGE);
+});
+
 test('a long name, a big amount and an app’s fee fit, dark too', async ({
   page,
 }) => {
@@ -397,7 +475,17 @@ test('a style the creator fixed to dark holds on a light phone; a transfer in it
   });
   await at(page, 'form');
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
-  await sound(page, 'stage');
+  // The boxes are clear, so axe takes the partner's white words to sit on white: read them on what is
+  // really behind them.
+  const frame = page.locator('iframe[title="Card number"]');
+  expect(contrastRatio('#ffffff', await cornerOf(page, frame))).toBeGreaterThan(
+    7,
+  );
+  await expect(box(page, 'Card number').locator('label').first()).toHaveCSS(
+    'color',
+    /^rgb\((2[2-5]\d)(, 2[2-5]\d){2}\)$/,
+  );
+  await sound(page, 'stage', 'iframe');
   await showAccount(page);
   await at(page, 'transfer');
   await sound(page, 'stage, transfer');

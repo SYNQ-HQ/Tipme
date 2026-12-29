@@ -251,9 +251,6 @@ export function PosterIssues() {
                 setOutcome(null);
                 setOpened(issue);
               },
-              openLabel: `${SEVERITY_LABELS[issue.severity]}: ${
-                ISSUE_KIND_LABELS[issue.kind] ?? issue.kind
-              }. Open`,
             }))}
           />
         )}

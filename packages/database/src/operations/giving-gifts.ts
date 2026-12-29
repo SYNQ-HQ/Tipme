@@ -77,13 +77,34 @@ export const GIFT_PENDING_GRACE_MS = 2 * 60_000;
  * How long after a gift was made a repeat start waits for the first start's checkout before asking
  * the partner itself (with the same idempotency key, so the same checkout).
  */
-const REPLAY_WAIT_MS = 5_000;
-const REPLAY_POLL_MS = 50;
+export const REPLAY_WAIT_MS = 5_000;
+export const REPLAY_POLL_MS = 50;
 
 /** The partner's idempotency key: one checkout per gift, however often it is asked. */
 export const giftIdempotencyKey = (giftId: string) => `tipme-gift-${giftId}`;
 
-type GiftRow = typeof givingGifts.$inferSelect;
+export type GiftRow = typeof givingGifts.$inferSelect;
+
+/**
+ * TipMe's own payment page for a gift (`own_checkout_gifts`, 28 Dec 2026), kept in `checkout_url`
+ * instead of a partner's address, so a gift made for it stays on it whatever the switch says later.
+ * `?ui=…&at=…` is added just before the partner is asked: the page the one payment is for, which never
+ * changes again, and when it was last asked for. The gift's half hour then runs from there.
+ */
+export const ownGiftPage = (giftId: string) => `/give/pay/${giftId}`;
+export function giftPageClaim(
+  row: Pick<GiftRow, 'id' | 'checkoutUrl'>,
+): { ui: 'embedded' | 'hosted'; askedAt: Date } | 'unopened' | null {
+  if (!row.checkoutUrl) return null;
+  const [path, query] = row.checkoutUrl.split('?', 2);
+  if (path !== ownGiftPage(row.id)) return null;
+  const claim = new URLSearchParams(query);
+  const ui = claim.get('ui');
+  const at = Number(claim.get('at'));
+  return (ui === 'embedded' || ui === 'hosted') && at > 0
+    ? { ui, askedAt: new Date(at) }
+    : 'unopened';
+}
 
 /** How many references a start draws before giving up (a collision is about 1 in 10^12). */
 const REFERENCE_DRAWS = 3;
@@ -138,6 +159,8 @@ export async function startGift(
      * with LIVE_PAYMENTS_HELD before anything is stored.
      */
     held?: boolean;
+    /** `own_checkout_gifts` is on: a gift TipMe collects is paid on TipMe's own page. */
+    ownPage?: boolean;
   },
 ): Promise<GiftStarted> {
   const now = input.now ?? new Date();
@@ -279,6 +302,12 @@ export async function startGift(
     feeMinor: quoted.feeMinor,
     organisationMinor: quoted.organisationMinor,
     createdAt: now,
+    // Nothing is asked of the partner until that page does (openGiftPayment).
+    ...(input.ownPage &&
+    resolved.route === 'collect' &&
+    collections.collect.ownPage
+      ? { checkoutUrl: ownGiftPage(id) }
+      : {}),
   };
   const draw = input.newReference ?? newGiftReference;
   let inserted: GiftRow[] = [];
@@ -350,6 +379,7 @@ export async function startGift(
   // closed, so the answer is its receipt, which says what happened (and offers to give again), as the
   // pretend checkout does for a decided gift. Never the closed checkout.
   if (row.status !== 'pending') return started(`/gift/${row.id}`);
+  if (giftPageClaim(row)) return started(ownGiftPage(row.id));
   if (row.checkoutUrl) return started(row.checkoutUrl);
   // A gift with no checkout yet would ask the partner again: held, that waits too.
   if (input.held) throw new OperationError('LIVE_PAYMENTS_HELD');
@@ -422,7 +452,7 @@ async function waitForCheckout(db: Database, row: GiftRow): Promise<GiftRow> {
   return current;
 }
 
-async function lockGift(tx: Tx, giftId: string): Promise<GiftRow> {
+export async function lockGift(tx: Tx, giftId: string): Promise<GiftRow> {
   const [row] = await tx
     .select()
     .from(givingGifts)
@@ -688,7 +718,11 @@ export function confirmGift(
           .where(eq(givingGifts.id, row.id));
         return done('failed');
       };
-      const ageMs = now.getTime() - row.createdAt.getTime();
+      // The checkout's life runs from when it was opened: for TipMe's own page that is later.
+      const claim = giftPageClaim(row);
+      const opened =
+        claim && claim !== 'unopened' ? claim.askedAt : row.createdAt;
+      const ageMs = now.getTime() - opened.getTime();
       const over = ageMs > GIFT_CHECKOUT_LIFE_MS;
       // Still pending well after its checkout's life: nobody paid it (an abandoned checkout). A late
       // payment is still recorded by the `late` path above. The partner saying the money is taken

@@ -11,6 +11,13 @@ import { recordTransition } from './transitions.js';
 
 const EXPIRABLE = ['CREATED', 'INITIATED'] as const;
 
+/**
+ * How long after its quote ended an opened tip the provider still calls unpaid may yet be paid. A
+ * page can open up to 15 minutes after the quote (until this job cancels the tip) and takes payment
+ * for 30 (the adapter's limit); the rest is for the provider's own clock and a slow transfer.
+ */
+export const PAGE_MAY_BE_OPEN_MS = 60 * 60_000;
+
 /** Most address keys one expiry run clears. */
 export const ADDRESS_KEY_SWEEP_LIMIT = 500;
 
@@ -25,8 +32,11 @@ export interface PaymentLookup extends TransactionVerifier {
 /**
  * Cancels tips that were never paid: attempts still CREATED/INITIATED whose quote expired more
  * than `graceMs` ago. The provider is always asked first, so a tip that was in fact paid is
- * recorded as paid (verified evidence), never cancelled. An attempt with no provider reference
- * (its start timed out or failed) is looked up by its own id: the provider may have started it.
+ * recorded as paid (verified evidence), never cancelled. One it says ended unpaid is cancelled at
+ * once; one it still calls pending is left until its page can't be open any more
+ * (PAGE_MAY_BE_OPEN_MS), since cancelling a tip closes nothing at the provider. An attempt with no
+ * provider reference (its start timed out or failed) is looked up by its own id: the provider may
+ * have started it.
  * One the provider can't look up by id is cancelled unasked only while it is CREATED with no
  * provider: every start at such a provider is claimed first (claimAttemptStart), so none was asked.
  */
@@ -55,6 +65,7 @@ export async function expireStaleTips(input: {
         platformFeeMinor: tipQuotes.platformFeeMinor,
         providerFeeMinor: tipQuotes.providerFeeMinor,
         collectionMode: tipQuotes.collectionMode,
+        quoteExpiresAt: tipQuotes.expiresAt,
       })
       .from(paymentAttempts)
       .innerJoin(
@@ -128,7 +139,16 @@ export async function expireStaleTips(input: {
           });
           continue;
         }
-        if (answer.status === 'succeeded' || answer.status === 'failed') {
+        if (
+          answer.status === 'pending' &&
+          now.getTime() - candidate.quoteExpiresAt.getTime() <=
+            PAGE_MAY_BE_OPEN_MS
+        )
+          continue;
+        if (
+          answer.status === 'succeeded' ||
+          (answer.status === 'failed' && !answer.ended)
+        ) {
           // Same deterministic ID as reconciliation, so the two can never both apply it.
           const result = await recordProviderEvent(db, {
             provider: candidate.provider,

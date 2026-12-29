@@ -162,6 +162,7 @@ export async function creditDisputeHolds(
       .select({
         amountMinor: collectTransfers.amountMinor,
         profileId: collectTransfers.profileId,
+        currency: collectTransfers.currency,
       })
       .from(collectTransfers)
       .where(
@@ -195,7 +196,11 @@ export async function creditDisputeHolds(
     const paid = BigInt(parts?.paid ?? '0');
     const reserved = BigInt(parts?.reserved ?? '0');
     const covered = paid + reserved;
-    const cap = min(share.amountMinor, target.amountMinor);
+    // In another currency than the share its number means nothing here: the whole share.
+    const cap =
+      target.currency === share.currency
+        ? min(share.amountMinor, target.amountMinor)
+        : share.amountMinor;
     // What protected the tip before the cover was released, and what should protect it now.
     const before = max(held, covered + released);
     const extra = min(returning, max(cap - before, 0n));

@@ -71,6 +71,11 @@ export function redesignPreview(
 
 type PathTest = (pathname: string) => boolean;
 
+const isGiving: PathTest = (pathname) =>
+  /^\/dashboard\/giving(\/(register|settlement|transactions|reports|audit|codes\/print|gifts\/[^/]+(\/receipt)?))?$/.test(
+    pathname,
+  );
+
 /**
  * The screens rebuilt so far. A screen joins this list in the pull request that builds it, and only
  * once the owner has approved it on the review board. Every other screen keeps today's look.
@@ -107,6 +112,9 @@ const REBUILT: readonly PathTest[] = [
   (pathname) => pathname === '/dashboard/business',
   // Create your business, and Print your codes (batch 4, approved 24 Dec 2026).
   (pathname) => /^\/dashboard\/business\/(apply|codes\/print)$/.test(pathname),
+  // Giving, for the people who run an organisation, its money, its gifts' own links and their
+  // receipts (batch 9), and adding one (batch 10, both approved 27 Dec 2026).
+  isGiving,
   // The welcome, in sign up's own frame (batch 5, approved 25 Dec 2026).
   (pathname) => pathname === '/dashboard/welcome',
   // Developers (batch 4, approved 24 Dec 2026).
@@ -116,10 +124,11 @@ const REBUILT: readonly PathTest[] = [
     ),
 ];
 
-/** The rebuilt screens a login with no page of its own (only a business, or a workplace) can use. */
+/** The rebuilt screens a login with no page of its own (a business, workplace or organisation) can use. */
 const PAGELESS: readonly PathTest[] = [
   (pathname) =>
     /^\/dashboard\/(work|business(\/(apply|codes\/print))?)$/.test(pathname),
+  isGiving,
   // Its own Settings (the board's "Business only, no page", approved 25 Dec 2026).
   (pathname) => pathname === '/dashboard/settings',
 ];

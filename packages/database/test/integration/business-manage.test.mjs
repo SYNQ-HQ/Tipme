@@ -332,7 +332,10 @@ test('business setup', async (t) => {
         role: 'location_manager',
         locationId: locations[1].id,
       });
+      // TipMe's contact there is the owners' own.
+      assert.deepEqual(seen.contact, { name: '', email: '' });
       const owner = await businessDetail(database.db, ADA.userId, businessId);
+      assert.equal(owner.contact.email, 'funke@example.com');
       assert.deepEqual(owner.locations.map((l) => l.slug).sort(), [
         'ikoyi',
         'vi',

@@ -146,6 +146,10 @@ test('recovery email (signed in): asking for a code says the wait', () => {
     recoveryCodeRequestWords({ code: 'EMAIL_INVALID' }),
     'Check the address and try again.',
   );
+  assert.match(
+    recoveryCodeRequestWords({ code: 'RECOVERY_EMAIL_HELD' }),
+    /stays as it is for 72 hours/,
+  );
   assert.equal(
     recoveryCodeRequestWords({ code: 'NETWORK' }),
     'We couldn’t send a code. Try again in a while.',
@@ -214,4 +218,8 @@ test('sign-in: the bot check said no, or never ran, and no code was sent', () =>
     signInCodeWords({ code: 'RATE_LIMITED' }, 'clock'),
     signInCodeWords({ code: 'RATE_LIMITED' }),
   );
+});
+
+test('an account the bank gives no name for asks to check the number, not to try the partner again', () => {
+  assert.match(bankFormMessage('BANK_NAME_UNKNOWN'), /account number/);
 });

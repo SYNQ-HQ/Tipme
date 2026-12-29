@@ -508,6 +508,8 @@ test('no sample value reaches a subject or preheader', () => {
     member_update: ['subject', 'preheader'],
     // The username offered to them (owner-approved, 26 Dec 2026): nobody's yet, and public once taken.
     start_finish_page: ['username'],
+    // The name the supporter typed on their own invite, so they know whose page is ready (28 Dec 2026).
+    tip_invite_ready: ['name'],
     // Public API step 8: the developer's own app's name, so they know which app staff decided on.
     developer_app_review: ['appName'],
   };
@@ -549,10 +551,12 @@ const inside = (html, marker) =>
 const CODE_TYPES = [
   'sign_in_code',
   'email_change_code',
+  'email_change_approval_code',
   'payout_destination_code',
   'giving_withdrawal_code',
   'developer_live_key_code',
   'withdrawal_pin_code',
+  'account_close_code',
   'business_owner_invite_code',
   'recovery_email_code',
   'recovery_change_code',
@@ -595,6 +599,32 @@ test('the sign-in code email reads as the board', () => {
       'Enter this code to move your TipMe account to a new sign-in email.',
     ),
   );
+});
+
+test('the code for changing the sign-in email names the new address, partly hidden', () => {
+  const out = renderMail(
+    'email_change_approval_code',
+    { code: '482913', newEmailHint: 'n•••@example.com' },
+    ctx,
+  );
+  assert.ok(
+    out.text.includes(
+      'Enter this code to change your TipMe sign-in email to n•••@example.com.',
+    ),
+  );
+  assert.ok(!out.subject.includes('example.com'));
+});
+
+test('the notice about a recovery staff started says who to write to, and has no cancel button', () => {
+  const notice = (byStaff) =>
+    renderMail(
+      'recovery_started_notice',
+      { newEmailHint: 'n•••@example.com', ...(byStaff ? { byStaff } : {}) },
+      ctx,
+    );
+  assert.ok(notice(false).text.includes('cancel it in Settings'));
+  assert.ok(!notice(true).text.includes('cancel'));
+  assert.ok(notice(true).text.includes('contact support@usetipme.xyz'));
 });
 
 test('the code for inviting an owner names the business and who is invited', () => {
@@ -704,6 +734,54 @@ test('confirm and recovery links say how long they work, in a quiet line', () =>
     recover.text.includes(
       'You get this email because someone asked to recover the TipMe account at this address.',
     ),
+  );
+});
+
+test('a finished recovery says what it switched off and what that breaks, only when it did', () => {
+  const none = {
+    keys: 0,
+    webhooks: 0,
+    connections: 0,
+    appSecrets: 0,
+    appWebhooks: 0,
+  };
+  const notice = (off) =>
+    renderMail(
+      'recovery_completed_notice',
+      {
+        newEmailHint: 'n•••@example.com',
+        ...(off && { switchedOff: { ...none, ...off } }),
+      },
+      ctx,
+    ).text;
+  assert.doesNotMatch(notice(), /switched off|72 hours/);
+  const keys = notice({ keys: 2 });
+  assert.match(
+    keys,
+    /- 2 live keys\. A website or shop that uses one won’t work with TipMe until you put a new key in it\./,
+  );
+  assert.match(
+    keys,
+    /For your safety, new live keys wait until 72 hours after the move\./,
+  );
+  assert.doesNotMatch(keys, /webhook/);
+  const back = notice({ webhooks: 1, connections: 2 });
+  assert.match(back, /- 1 live webhook\. Check the address is yours/);
+  assert.match(back, /- 2 connected apps\. Connect again only what you know/);
+  assert.doesNotMatch(back, /72 hours|live key/);
+  const built = notice({ appSecrets: 1, appWebhooks: 1 });
+  assert.match(built, /- The secret of 1 app you built\. The app won’t work/);
+  assert.match(
+    built,
+    /- The live webhook of 1 app you built\. Add its address/,
+  );
+  assert.match(
+    built,
+    /new app secrets and app webhooks wait until 72 hours after the move/,
+  );
+  assert.match(
+    notice({ keys: 1, appSecrets: 1, appWebhooks: 1 }),
+    /new live keys, app secrets and app webhooks wait until 72 hours/,
   );
 });
 
@@ -902,6 +980,20 @@ test('the bank change email strikes through the old account', () => {
   assert.match(out.html, /line-through[^>]*>Providus Bank ••6789</);
   assert.doesNotMatch(out.html, /line-through[^>]*>Guaranty/);
   assert.doesNotMatch(preheaderOf(out.html), /Bank|\d{4}/);
+});
+
+test('the bank change email tells a business’s owners about the 24 hour wait', () => {
+  const out = renderMail(
+    'payout_destination_changed',
+    {
+      ...MAIL_TYPES.payout_destination_changed.sample,
+      businessName: 'The Yellow Chilli',
+    },
+    ctx,
+  );
+  assert.equal(out.subject, 'Your business’s TipMe bank account changed');
+  assert.match(out.text, /Business: The Yellow Chilli\n/);
+  assert.match(out.text, /24 hour wait/);
 });
 
 test('the bank change email names the organisation when it is an organisation’s bank', () => {
@@ -1570,6 +1662,46 @@ test('the paused-page email says the to-do’s words, links to Withdraw and name
   );
 });
 
+test('a bank code names the bank it saves, and whose', () => {
+  const about = { code: '482913', bankName: 'Access Bank', last4: '6789' };
+  const own = renderMail('payout_destination_code', about, ctx);
+  assert.match(
+    own.text,
+    /to have your TipMe withdrawals paid to Access Bank, account ending 6789\./,
+  );
+  const business = renderMail(
+    'payout_destination_code',
+    { ...about, whose: 'The Yellow Chilli' },
+    ctx,
+  );
+  assert.match(
+    business.text,
+    /to have The Yellow Chilli’s TipMe withdrawals paid to Access Bank/,
+  );
+  for (const out of [own, business])
+    assert.doesNotMatch(out.subject, /482913|6789|Access/);
+});
+
+test('a withdrawal code names the amount and the organisation', () => {
+  const out = renderMail(
+    'giving_withdrawal_code',
+    { code: '482913', amountMinor: '5000050', organisation: 'Grace Assembly' },
+    ctx,
+  );
+  assert.match(
+    out.text,
+    /a withdrawal of ₦50,000\.50 from Grace Assembly’s TipMe balance\./,
+  );
+  assert.doesNotMatch(out.subject, /482913|50,000/);
+});
+
+test('the closing code says what it does and that it can’t be undone', () => {
+  const out = renderMail('account_close_code', { code: '482913' }, ctx);
+  assert.match(out.text, /can’t be undone/);
+  assert.match(out.text, /contact support@usetipme\.xyz straight away/);
+  assert.doesNotMatch(out.subject, /482913/);
+});
+
 test('the organisation withdrawal code mail names no partner and implies no approval', () => {
   const out = renderMail('giving_withdrawal_code', { code: '482913' }, ctx);
   assert.equal(out.subject, 'Confirm your organisation’s withdrawal');
@@ -1767,7 +1899,7 @@ test('the withdrawal PIN emails say what happened and what to do, and never hold
 
 test('the live API key code and the browser-use mail name no partner, imply no approval, hold no key', () => {
   const code = renderMail('developer_live_key_code', { code: '482913' }, ctx);
-  assert.equal(code.subject, 'Confirm your new live API key');
+  assert.equal(code.subject, 'Confirm your live key or webhook');
   assert.ok(code.text.includes('482913'));
   assert.ok(!code.subject.includes('482913'));
   const used = renderMail(
@@ -1798,7 +1930,7 @@ test('the live API key code and the browser-use mail name no partner, imply no a
 test('the live key code covers making and rolling; the new-key notice names the key, never the key', () => {
   const code = renderMail('developer_live_key_code', { code: '482913' }, ctx);
   assert.match(code.text, /make or roll a live API key/);
-  assert.match(code.text, /make or roll a live API key on your TipMe account/);
+  assert.match(code.text, /make or roll a live API key, change a live webhook/);
   for (const how of ['made', 'rolled']) {
     const notice = renderMail(
       'developer_live_key_made',
@@ -1879,6 +2011,30 @@ test('an app review email names the app, carries staff’s reason word for word,
       `${out.subject} ${out.text} ${out.html}`,
       /tm_cs_|app_[0-9A-Za-z]{24}|bachs|licen[cs]ed|regulat|approved|insured|protected/i,
     );
+  }
+});
+
+test('a live webhook added, moved or given a new secret sends the notice, naming only its host', () => {
+  const words = {
+    webhook_made: /A live webhook to hooks\.example\.com was added/,
+    webhook_moved: /was changed to hooks\.example\.com/,
+    webhook_rolled:
+      /signing secret of your live webhook to hooks\.example\.com was rolled.+ends uvwx/,
+  };
+  for (const [how, expected] of Object.entries(words)) {
+    const notice = renderMail(
+      'developer_live_key_made',
+      {
+        name: 'hooks.example.com',
+        last4: 'uvwx',
+        how,
+        host: 'hooks.example.com',
+      },
+      ctx,
+    );
+    assert.equal(notice.subject, 'A live webhook changed on your account');
+    assert.match(notice.text, expected);
+    assert.match(notice.text, /delete it now under Developers, Webhooks/);
   }
 });
 

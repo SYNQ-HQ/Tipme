@@ -10,6 +10,8 @@ import dynamic from 'next/dynamic';
  */
 const SHEETS = {
   home: dynamic(() => import('./sheets/home')),
+  // Pro, For creators, For businesses, Careers, Privacy and Terms in Home's look (components/site).
+  site: dynamic(() => import('./sheets/site')),
 };
 
 export type MarketingSheetName = keyof typeof SHEETS;

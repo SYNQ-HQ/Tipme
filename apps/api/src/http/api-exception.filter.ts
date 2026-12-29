@@ -78,6 +78,7 @@ const messages: Record<ApiErrorCode, string> = {
   GIVING_NOT_TAKING_GIFTS: GIVING_COPY.errors.notTakingGifts,
   // The live payments hold: the general "opens soon" words, never the organisation's state.
   GIVING_NOT_OPEN: `${GIVING_COPY.page.giveNotOpen} Nothing was charged.`,
+  GIFT_NOT_PAYABLE: 'This gift can no longer be paid.',
   GIVING_AMOUNT_TOO_SMALL: GIVING_COPY.errors.amountTooSmall(
     wholeNgn(CURRENT_FEE_POLICY.minTipMinor),
   ),
@@ -120,6 +121,8 @@ const messages: Record<ApiErrorCode, string> = {
   // "We couldn't send that. Please try again."
   OWNER_INVITE_CODE_NEEDED:
     'Inviting an owner now needs a code we email you. Refresh this page, then invite them again.',
+  RECOVERY_EMAIL_HELD:
+    'Your sign-in email changed recently. For your safety, your recovery email stays as it is for 72 hours after a change.',
   OWNER_INVITE_HELD:
     'Your sign-in email changed recently, so you can’t invite an owner yet.',
   OWNER_INVITE_OPEN:
@@ -138,6 +141,8 @@ const messages: Record<ApiErrorCode, string> = {
   OWNER_REMOVAL_NEEDS_TIPME:
     'To remove an owner, contact TipMe support. We check it with both owners first.',
   BUSINESS_NOT_VERIFIED: 'This business isn’t verified yet.',
+  BUSINESS_SUSPENDED:
+    'TipMe has paused this business, so its bank account can’t be changed for now. Questions: support@usetipme.xyz',
   BUSINESS_STAFF_LIMIT: 'Your business is at its staff limit.',
   BUSINESS_LOCATION_LIMIT: 'Your business is at its location limit.',
   // Said to supporters, staff and managers alike, so never why.
@@ -406,6 +411,8 @@ const messages: Record<ApiErrorCode, string> = {
   WITHDRAWAL_FIRST_CAP: 'New accounts have a limit on their first withdrawal.',
   WITHDRAWAL_DAILY_LIMIT:
     'New accounts have a limit on what they can withdraw each day.',
+  BUSINESS_DAILY_LIMIT:
+    'A business has a limit on what it can withdraw each day.',
   // You collect (Task 13, spec §10).
   BANK_NAME_UNKNOWN:
     'We couldn’t find this account. Check the bank and account number.',
@@ -475,7 +482,7 @@ const messages: Record<ApiErrorCode, string> = {
   API_KEY_ROLL_RUNNING:
     'Another key like this one is still in its last 24 hours. Wait for it to stop, revoke it, or roll this key and stop it now.',
   LIVE_KEY_HELD:
-    'Your sign-in email changed recently. For your safety, live keys can’t be made or rolled for 72 hours after a change.',
+    'Your sign-in email changed recently. For your safety, live keys and webhooks can’t be set up or changed for 72 hours after a change.',
   WEBHOOK_TEST_LIMIT:
     'You’ve sent as many test events as you can today. Try again tomorrow.',
   // OAuth apps (public API step 8).
@@ -485,6 +492,15 @@ const messages: Record<ApiErrorCode, string> = {
   OAUTH_APP_STATE: 'That can’t be done while the app is in this state.',
   OAUTH_APP_HAS_EARNINGS:
     'You can’t delete this app while it has App earnings. Withdraw what’s ready and wait for fees on their way. Once App earnings read ₦0, you can delete it.',
+  TIP_INVITE_NOT_FOUND: 'We couldn’t find that invite.',
+  TIP_INVITE_CLOSED: 'This invite can’t be used any more.',
+  TIP_INVITE_OWN: 'This is the invite you made. Send it to them.',
+  TIP_INVITES_FULL:
+    'You have as many invites waiting as you can have at one time.',
+  TIP_INVITE_NAME_NEEDED: 'Add your name, so they know who it’s from.',
+  TIP_INVITES_NOT_ALLOWED: 'Your page can’t use invites right now.',
+  GIVING_ORG_HAS_MONEY:
+    'Your Giving organisation still has money in it, or on its way. Withdraw it first.',
   // Ops → Developers (public API step 10).
   KEY_ALERT_NOT_FOUND: 'We couldn’t find that alert.',
   DEVELOPER_LIMITS_CONFIRM_REQUIRED:
@@ -557,6 +573,7 @@ const operationErrors: Partial<
   PAGE_PAUSED: { status: 409, code: 'PAGE_PAUSED' },
   WITHDRAWAL_FIRST_CAP: { status: 409, code: 'WITHDRAWAL_FIRST_CAP' },
   WITHDRAWAL_DAILY_LIMIT: { status: 409, code: 'WITHDRAWAL_DAILY_LIMIT' },
+  BUSINESS_DAILY_LIMIT: { status: 409, code: 'BUSINESS_DAILY_LIMIT' },
   NAME_LOCKED: { status: 409, code: 'NAME_LOCKED' },
   NAME_NOT_LOCKED: { status: 409, code: 'NAME_NOT_LOCKED' },
   BANK_RECHECK_LATER: { status: 409, code: 'BANK_RECHECK_LATER' },
@@ -604,6 +621,7 @@ const operationErrors: Partial<
   CODE_INVALID: { status: 400, code: 'CODE_INVALID' },
   CODE_EXPIRED: { status: 400, code: 'CODE_EXPIRED' },
   OWNER_INVITE_CODE_NEEDED: { status: 409, code: 'OWNER_INVITE_CODE_NEEDED' },
+  RECOVERY_EMAIL_HELD: { status: 409, code: 'RECOVERY_EMAIL_HELD' },
   OWNER_INVITE_HELD: { status: 409, code: 'OWNER_INVITE_HELD' },
   OWNER_INVITE_OPEN: { status: 409, code: 'OWNER_INVITE_OPEN' },
   ENROLMENT_INVALID: { status: 400, code: 'ENROLMENT_INVALID' },
@@ -843,6 +861,7 @@ const operationErrors: Partial<
     fields: ['totalMinor'],
   },
   GIFT_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
+  GIFT_NOT_PAYABLE: { status: 409, code: 'GIFT_NOT_PAYABLE' },
   ALREADY_A_MEMBER: { status: 409, code: 'ALREADY_A_MEMBER' },
   BUSINESS_LAST_OWNER: { status: 409, code: 'BUSINESS_LAST_OWNER' },
   INVITATIONS_BLOCKED: { status: 409, code: 'INVITATIONS_BLOCKED' },
@@ -850,6 +869,7 @@ const operationErrors: Partial<
   MEMBER_NOT_TIPPABLE: { status: 409, code: 'MEMBER_NOT_TIPPABLE' },
   OWNER_REQUIRED: { status: 403, code: 'OWNER_REQUIRED' },
   BUSINESS_NOT_VERIFIED: { status: 403, code: 'BUSINESS_NOT_VERIFIED' },
+  BUSINESS_SUSPENDED: { status: 409, code: 'BUSINESS_SUSPENDED' },
   OWNER_REMOVAL_NEEDS_TIPME: { status: 403, code: 'OWNER_REMOVAL_NEEDS_TIPME' },
   // Business Pro (plan Task A4): a state to change (a plan, a seat), not bad input.
   BUSINESS_STAFF_LIMIT: { status: 409, code: 'BUSINESS_STAFF_LIMIT' },
@@ -963,6 +983,14 @@ const operationErrors: Partial<
   OAUTH_APP_NOT_FOUND: { status: 404, code: 'OAUTH_APP_NOT_FOUND' },
   OAUTH_APP_STATE: { status: 409, code: 'OAUTH_APP_STATE' },
   OAUTH_APP_HAS_EARNINGS: { status: 409, code: 'OAUTH_APP_HAS_EARNINGS' },
+  GIVING_ORG_HAS_MONEY: { status: 409, code: 'GIVING_ORG_HAS_MONEY' },
+  // Invites to get a tip (28 Dec 2026).
+  TIP_INVITE_NOT_FOUND: { status: 404, code: 'TIP_INVITE_NOT_FOUND' },
+  TIP_INVITE_CLOSED: { status: 409, code: 'TIP_INVITE_CLOSED' },
+  TIP_INVITE_OWN: { status: 409, code: 'TIP_INVITE_OWN' },
+  TIP_INVITES_FULL: { status: 409, code: 'TIP_INVITES_FULL' },
+  TIP_INVITE_NAME_NEEDED: { status: 400, code: 'TIP_INVITE_NAME_NEEDED' },
+  TIP_INVITES_NOT_ALLOWED: { status: 403, code: 'TIP_INVITES_NOT_ALLOWED' },
   // Ops → Developers (public API step 10).
   DEVELOPER_LIMITS_CONFIRM_REQUIRED: {
     status: 400,
@@ -1079,6 +1107,8 @@ function withdrawalLimitMessage(exception: unknown): string | undefined {
     return `New accounts can withdraw up to ${amount} the first time.`;
   if (exception.code === 'WITHDRAWAL_DAILY_LIMIT')
     return `New accounts can withdraw up to ${amount} a day.`;
+  if (exception.code === 'BUSINESS_DAILY_LIMIT')
+    return `This business can withdraw up to ${amount} a day.`;
   return undefined;
 }
 
@@ -1101,6 +1131,7 @@ function refusalDetails(
   if (
     (code === 'WITHDRAWAL_PIN_WAIT' ||
       code === 'FREE_CHOICE_WAIT' ||
+      code === 'RECOVERY_EMAIL_HELD' ||
       code === 'OWNER_INVITE_HELD' ||
       code === 'OWNER_INVITE_OPEN') &&
     /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(detail)

@@ -450,6 +450,133 @@ test('the business’s money is withdrawn with the owner’s PIN; a wrong one is
   expect(keys.size).toBe(1);
 });
 
+// Owner, 27 Dec 2026: a changed bank waits a day, and its own row says until when.
+test('over the daily limit the owner takes today’s part, and once it’s used the page says when more can go @mobile', async ({
+  page,
+}, testInfo) => {
+  const { businessId } = await running(page, testInfo);
+  const base = `**/v1/me/businesses/${businessId}`;
+  let leftMinor = '200000000';
+  await page.route(`${base}/balance`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          currency: 'NGN',
+          balanceMinor: '350000000',
+          onTheWayMinor: '0',
+          heldBackMinor: '0',
+          payoutAccount: 'ready',
+        },
+      },
+    }),
+  );
+  await page.route(`${base}/withdrawal-quote`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          state: 'ready',
+          ledgerMinor: '350000000',
+          providerMinor: '350000000',
+          withdrawableMinor: leftMinor,
+          feeMinor: '5000',
+          feePaidBy: 'user',
+          dailyLimit: { limitMinor: '200000000', leftMinor },
+          destination: { bankName: 'Pretend Bank', last4: '0932' },
+          inReview: false,
+        },
+      },
+    }),
+  );
+  await page.goto('/dashboard/business#money');
+  const balance = main(page).getByRole('region', { name: 'Balance' });
+  await expect(balance).toContainText('Ready to withdraw');
+  await expect(balance).toContainText('₦2,000,000');
+  await expect(balance).toContainText(
+    'The business can withdraw up to ₦2,000,000 a day.',
+  );
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+  await balance.getByRole('button', { name: 'Withdraw', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Withdraw', exact: true });
+  await sheet.getByLabel('Amount to withdraw, in naira').fill('3000000');
+  await expect(
+    sheet.getByText(
+      'That’s over today’s limit. You can withdraw up to ₦2,000,000 now.',
+    ),
+  ).toBeVisible();
+  await expectAccessible(page);
+
+  leftMinor = '0';
+  await page.reload();
+  await expect(balance).toContainText('₦3,500,000');
+  await expect(balance).toContainText(
+    'The business has reached its limit of ₦2,000,000 for today.',
+  );
+  await expect(balance.getByRole('button', { name: 'Withdraw' })).toHaveCount(
+    0,
+  );
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+});
+
+test('a changed bank says when withdrawals to it start @mobile', async ({
+  page,
+}, testInfo) => {
+  const { businessId } = await running(page, testInfo);
+  const base = `**/v1/me/businesses/${businessId}`;
+  await page.route(`${base}/balance`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          currency: 'NGN',
+          balanceMinor: '3420000',
+          onTheWayMinor: '0',
+          heldBackMinor: '0',
+          payoutAccount: 'ready',
+        },
+      },
+    }),
+  );
+  await page.route(`${base}/withdrawal-quote`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          state: 'destination_pending',
+          reason: 'new_bank',
+          until: '2026-12-28T13:05:00.000Z',
+          inReview: false,
+        },
+      },
+    }),
+  );
+  await page.route(`${base}/payout-destination`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          destination: {
+            status: 'usable',
+            bankName: 'Pretend Bank',
+            last4: '0932',
+          },
+          bankChangesFrom: null,
+        },
+      },
+    }),
+  );
+  await page.goto('/dashboard/business#business-bank');
+  const at = main(page);
+  await expect(at.getByRole('region', { name: 'Balance' })).toContainText(
+    'You can withdraw from 28 Dec, 14:05.',
+  );
+  await expect(
+    at.getByRole('button', { name: 'Withdraw', exact: true }),
+  ).toHaveCount(0);
+  const saved = at.getByRole('status').filter({ hasText: '••0932' });
+  await expect(saved).toContainText('From 28 Dec, 14:05');
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+});
+
 const DAY = 86_400_000;
 const inDays = (n: number) => new Date(Date.now() + n * DAY).toISOString();
 

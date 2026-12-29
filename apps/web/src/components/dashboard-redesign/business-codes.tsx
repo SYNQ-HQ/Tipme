@@ -66,10 +66,9 @@ function Codes({
   const [ink, setInk] = useState<SignInk>(SIGN_INKS[0]);
   const [font, setFont] = useState('');
   const read = () =>
-    (businessId
-      ? loadBusinessCodes(businessId)
-      : Promise.resolve<CodesAnswer>({ state: 'failed' })
-    ).then(setAnswer);
+    businessId
+      ? loadBusinessCodes(businessId).then(setAnswer)
+      : Promise.resolve();
   useEffect(() => {
     void read();
     void posterCardFont().then(setFont);
@@ -92,6 +91,17 @@ function Codes({
       </div>
     </>
   );
+  // No business in the address: nothing to load, so nothing to try again.
+  if (!businessId)
+    return (
+      <>
+        {top}
+        {none(
+          'Open your business first',
+          'Its codes are under Places and codes, ready to print.',
+        )}
+      </>
+    );
   if (!answer || !origin)
     return (
       <>

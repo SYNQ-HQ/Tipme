@@ -314,14 +314,13 @@ export function FieldError({
   );
 }
 
-export function Trust({ bank = false }: { bank?: boolean }) {
+export function Trust() {
   return (
     <p className="tpr-trust">
       <Icon d={LOCK} />
       <span>
-        {bank
-          ? 'The account details come from our payment partner. Your tip is confirmed once they receive the money.'
-          : 'Your card details go straight to our payment partner. TipMe never sees them.'}
+        The account details come from our payment partner. Your tip is confirmed
+        once they receive the money.
       </span>
     </p>
   );
@@ -440,32 +439,29 @@ export function AccountDetails({ details }: { details: TransferDetails }) {
   const [copied, copy] = useCopied();
   return (
     <dl className="pay-acc">
+      {/* Only names and values may sit in a list's row, so the button is in a value of its own. */}
       <div className="pay-acc__num">
-        <div>
-          <dt>Account number</dt>
-          <dd>{grouped(details.accountNumber)}</dd>
-        </div>
-        <button
-          type="button"
-          className={`pay-copy${copied ? ' pay-copy--ok' : ''}`}
-          onClick={() => copy(details.accountNumber)}
-        >
-          <Icon d={copied ? TICK : COPY} />
-          <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
-          <span className="tpr-sr"> account number</span>
-        </button>
+        <dt>Account number</dt>
+        <dd>{grouped(details.accountNumber)}</dd>
+        <dd className="pay-acc__copy">
+          <button
+            type="button"
+            className={`pay-copy${copied ? ' pay-copy--ok' : ''}`}
+            onClick={() => copy(details.accountNumber)}
+          >
+            <Icon d={copied ? TICK : COPY} />
+            <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
+            <span className="tpr-sr"> account number</span>
+          </button>
+        </dd>
       </div>
       <div>
-        <div>
-          <dt>Bank</dt>
-          <dd>{details.bank}</dd>
-        </div>
+        <dt>Bank</dt>
+        <dd>{details.bank}</dd>
       </div>
       <div>
-        <div>
-          <dt>Account name</dt>
-          <dd>{details.accountName}</dd>
-        </div>
+        <dt>Account name</dt>
+        <dd>{details.accountName}</dd>
       </div>
     </dl>
   );

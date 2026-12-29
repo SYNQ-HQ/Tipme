@@ -140,7 +140,10 @@ const urlSchema = z
   .trim()
   .refine((url) => webhookUrlShapeProblem(url) === null, { message: 'url' });
 
-/** `POST /v1/me/developer/webhook-endpoints`. */
+/** The live key code (`POST /v1/me/developer/keys/code`), for a live endpoint; test ones need none. */
+const emailCode = z.string().regex(/^\d{6}$/);
+
+/** `POST /v1/me/developer/webhook-endpoints`. A live one needs `emailCode`. */
 export const webhookEndpointCreateSchema = z
   .object({
     mode: z.enum(API_KEY_MODES),
@@ -148,13 +151,14 @@ export const webhookEndpointCreateSchema = z
     /** Event names, or `["*"]` for every event (the default). */
     events: eventsSchema.default([WEBHOOK_ALL_EVENTS]),
     description: z.string().trim().max(100).optional(),
+    emailCode: emailCode.optional(),
   })
   .strict();
 export type WebhookEndpointCreateRequest = z.input<
   typeof webhookEndpointCreateSchema
 >;
 
-/** `PATCH /v1/me/developer/webhook-endpoints/:id`: at least one field. */
+/** `PATCH /v1/me/developer/webhook-endpoints/:id`: at least one field. A live one's new address needs `emailCode`. */
 export const webhookEndpointUpdateSchema = z
   .object({
     url: urlSchema.optional(),
@@ -162,12 +166,21 @@ export const webhookEndpointUpdateSchema = z
     description: z.string().trim().max(100).optional(),
     /** `true` turns a turned-off endpoint back on (and starts its failure clock again). */
     enabled: z.boolean().optional(),
+    emailCode: emailCode.optional(),
   })
   .strict()
-  .refine((body) => Object.keys(body).length > 0, { message: 'empty' });
+  .refine((body) => Object.keys(body).some((key) => key !== 'emailCode'), {
+    message: 'empty',
+  });
 export type WebhookEndpointUpdateRequest = z.input<
   typeof webhookEndpointUpdateSchema
 >;
+
+/** `POST …/webhook-endpoints/:id/roll-secret`: a live one needs `emailCode`; a test one takes no body. */
+export const webhookSecretRollSchema = z
+  .object({ emailCode: emailCode.optional() })
+  .strict()
+  .nullish();
 
 /** `GET …/webhook-endpoints?mode=`. */
 export const webhookEndpointListQuerySchema = z
@@ -182,8 +195,11 @@ export interface WebhookEndpointView {
   events: string[];
   description: string | null;
   enabled: boolean;
-  /** `failing` when TipMe turned it off; `null` while on. */
-  disabledReason: 'failing' | null;
+  /**
+   * Why TipMe turned it off: `failing` after three days of failures, `recovered` when the account was
+   * recovered. `null` while on, and when its owner turned it off.
+   */
+  disabledReason: 'failing' | 'recovered' | null;
   /**
    * When it was turned off, by its owner or by TipMe; `null` while on, and for an endpoint turned
    * off before this was recorded (19 Dec 2026).

@@ -197,9 +197,11 @@ function controllerFor(database, provider, logs = []) {
   );
 }
 
-async function freshCode(database, controller) {
+const BANK = { bankCode: '058', accountNumber: NUMBER };
+
+async function freshCode(database, controller, bank = {}) {
   await database.pool.query(`DELETE FROM email_codes`);
-  await controller.requestCode(auth);
+  await controller.requestCode(auth, { ...BANK, ...bank });
   const mails = await queuedMail(database.db, sealing, { limit: 50 });
   return mails.find((mail) => mail.type === 'payout_destination_code').data
     .code;
@@ -210,7 +212,16 @@ async function addBank(database, controller, overrides = {}) {
     bankCode: '058',
     accountNumber: NUMBER,
     accountName: 'TOBI ADEYEMI',
-    emailCode: await freshCode(database, controller),
+    emailCode: await freshCode(
+      database,
+      controller,
+      'accountNumber' in overrides || 'bankCode' in overrides
+        ? {
+            bankCode: overrides.bankCode ?? '058',
+            accountNumber: overrides.accountNumber ?? NUMBER,
+          }
+        : {},
+    ),
     ...overrides,
   });
 }
@@ -438,6 +449,32 @@ test('adding a bank account without a fresh email code is refused', async (t) =>
   assert.equal(provider.named('addPayoutDestination').length, 1);
 });
 
+test('a code saves only the account its email names', async (t) => {
+  const database = await setUp(t);
+  const provider = fakeBachs();
+  const controller = controllerFor(database, provider);
+  const code = await freshCode(database, controller);
+  const { data } = (await queuedMail(database.db, sealing, { limit: 50 })).find(
+    (mail) => mail.type === 'payout_destination_code',
+  );
+  assert.equal(data.last4, NUMBER.slice(-4));
+  assert.ok(data.bankName);
+  assert.equal(data.whose, undefined);
+  const body = { ...BANK, accountName: 'TOBI ADEYEMI', emailCode: code };
+  for (const other of [{ accountNumber: '9999999999' }, { bankCode: '101' }])
+    await assert.rejects(controller.update(auth, { ...body, ...other }), {
+      code: 'CODE_INVALID',
+    });
+  assert.equal(provider.named('addPayoutDestination').length, 0);
+  // A bank not on our list gets no code: the email could not name it.
+  await assert.rejects(
+    controller.requestCode(auth, { ...BANK, bankCode: '999999' }),
+    { code: 'PAYOUT_DESTINATION_REFUSED' },
+  );
+  await controller.update(auth, body);
+  assert.equal(provider.named('addPayoutDestination').length, 1);
+});
+
 test('a late bank code is CODE_EXPIRED; once locked, asking for a code says how long to wait', async (t) => {
   const database = await setUp(t);
   const provider = fakeBachs();
@@ -467,7 +504,7 @@ test('a late bank code is CODE_EXPIRED; once locked, asking for a code says how 
     status: 429,
     code: 'SIGN_IN_LOCKED',
   });
-  const refused = await controller.requestCode(auth).then(
+  const refused = await controller.requestCode(auth, BANK).then(
     () => assert.fail('a code was sent while locked'),
     (error) => error,
   );
@@ -487,7 +524,7 @@ test('a recipient with no confirmed email cannot ask for a code or add a bank', 
     [TOBI_USER],
   );
   const controller = controllerFor(database, fakeBachs());
-  await assert.rejects(controller.requestCode(auth), { status: 409 });
+  await assert.rejects(controller.requestCode(auth, BANK), { status: 409 });
   await assert.rejects(
     controller.update(auth, {
       bankCode: '058',
@@ -985,7 +1022,7 @@ test("a business's bank under review is left to its own path, and never tells a 
   const database = await setUp(t);
   const owner = ops.DEMO_PROFILES[0].userId;
   const { businessId } = await seedBusiness(database.db, { owner });
-  await setPayoutDestination(database.db, {
+  await ops.setBusinessBank(database.db, {
     sealing,
     businessId,
     userId: owner,
@@ -995,6 +1032,7 @@ test("a business's bank under review is left to its own path, and never tells a 
     bankName: 'Guaranty Trust Bank',
     last4: '0001',
     status: 'pending_review',
+    bankAccountName: 'THE YELLOW CHILLI',
   });
   const provider = fakeBachs({
     payoutDestinationStatus: async () => 'rejected',
@@ -1180,8 +1218,14 @@ test('through HTTP: signed-in and CSRF only, and the request log holds no accoun
   assert.equal((await resolved.json()).data.resolved, true);
 
   assert.equal(
-    (await send('POST', '/v1/me/payout-destination/code', undefined, cookie))
-      .status,
+    (
+      await send(
+        'POST',
+        '/v1/me/payout-destination/code',
+        { bankCode: bank.code, accountNumber: NUMBER },
+        cookie,
+      )
+    ).status,
     202,
   );
   const put = await send(
@@ -1270,13 +1314,13 @@ async function moveEmailByChange(database) {
     email: ATTACKER,
     secret: SECRET,
   });
-  const code = (await queuedMail(database.db, sealing, { limit: 50 })).find(
-    (mail) => mail.type === 'email_change_code',
-  ).data.code;
+  const queued = await queuedMail(database.db, sealing, { limit: 50 });
+  const codeOf = (type) => queued.find((mail) => mail.type === type)?.data.code;
   const moved = await ops.changeEmail(database.db, sealing, {
     userId: TOBI_USER,
     email: ATTACKER,
-    code,
+    code: codeOf('email_change_code'),
+    signInCode: codeOf('email_change_approval_code'),
     secret: SECRET,
     keepSessionId: randomUUID(),
   });
@@ -1304,7 +1348,7 @@ test('a stolen session: after an email change no code, no bank, and the old bank
   await database.pool.query(`DELETE FROM email_codes`);
   await moveEmailByChange(database);
 
-  await assertHeld(controller.requestCode(auth));
+  await assertHeld(controller.requestCode(auth, BANK));
   assert.equal(
     (await queuedMail(database.db, sealing, { limit: 50 })).filter(
       (mail) => mail.type === 'payout_destination_code' && mail.to === ATTACKER,

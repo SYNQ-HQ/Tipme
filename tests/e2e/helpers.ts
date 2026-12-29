@@ -54,11 +54,16 @@ export type AxeViolation = Awaited<
   ReturnType<AxeBuilder['analyze']>
 >['violations'][number];
 
+// The footer's giant sliding wordmark: a logo, for show only and hidden from screen readers.
+const WORDMARK = '.mega';
+
 /** axe's WCAG 2.x A/AA violations on the page as it is now (shared with the release check). */
-export async function axeViolations(page: Page): Promise<AxeViolation[]> {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(wcag)
-    .analyze();
+export async function axeViolations(
+  page: Page,
+  exclude?: string,
+): Promise<AxeViolation[]> {
+  const axe = new AxeBuilder({ page }).withTags(wcag).exclude(WORDMARK);
+  const { violations } = await (exclude ? axe.exclude(exclude) : axe).analyze();
   return violations;
 }
 
@@ -70,11 +75,39 @@ export const violationLines = (violations: AxeViolation[]) =>
   );
 
 /** No axe violations, when TIPME_UI_CHECKS=enforce (./ui-checks.ts); otherwise skipped with a note. */
-export async function expectAccessible(page: Page) {
+export async function expectAccessible(page: Page, exclude?: string) {
   if (UI_CHECKS !== 'enforce') return noteSkipped('axe');
-  expect(violationLines(await axeViolations(page))).toEqual([]);
+  // Next sends a page's title a moment after the page when someone follows a link to it.
+  await expect(page).toHaveTitle(/\S/);
+  expect(violationLines(await axeViolations(page, exclude))).toEqual([]);
 }
+
+/**
+ * Opens an address while the page may still be on its way somewhere else. The app moves on by itself
+ * after a press (to Home, or to the chosen business), and WebKit reports that late move as an
+ * interruption of ours. It is let finish, then the address is opened again.
+ */
+export async function gotoSettled(page: Page, path: string) {
+  try {
+    await page.goto(path);
+  } catch (error) {
+    if (!/interrupted by another navigation/.test(String(error))) throw error;
+    await page.waitForLoadState();
+    await page.goto(path);
+  }
+}
+
 const engine = (page: Page) => page.context().browser()?.browserType().name();
+
+/**
+ * The key that moves the focus to the next control of any kind. On a Mac, Safari's Tab stops only
+ * at text fields and lists unless a setting is on; Option+Tab stops at links, buttons and boxes too.
+ */
+export const tabKey = (page: Page) =>
+  process.platform === 'darwin' &&
+  page.context().browser()?.browserType().name() === 'webkit'
+    ? 'Alt+Tab'
+    : 'Tab';
 
 /**
  * Lets the page write the clipboard and the test read it. Chromium needs both permissions; WebKit
@@ -327,3 +360,33 @@ export async function signOutOfDashboard(page: Page) {
     .getByRole('menuitem', { name: 'Sign out' })
     .click();
 }
+
+/** How well the words of one element stand out from what is painted behind them. */
+export const contrast = (locator: Locator) =>
+  locator.evaluate((node) => {
+    const paint = document.createElement('canvas').getContext('2d', {
+      willReadFrequently: true,
+    })!;
+    const rgba = (colour: string) => {
+      paint.clearRect(0, 0, 1, 1);
+      paint.fillStyle = colour;
+      paint.fillRect(0, 0, 1, 1);
+      return [...paint.getImageData(0, 0, 1, 1).data];
+    };
+    const light = ([r, g, b]: number[]) => {
+      const part = (value: number) => {
+        const s = value / 255;
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * part(r!) + 0.7152 * part(g!) + 0.0722 * part(b!);
+    };
+    let behind = [255, 255, 255];
+    for (let up: Element | null = node; up; up = up.parentElement) {
+      const under = rgba(getComputedStyle(up).backgroundColor);
+      if (under[3]! < 255) continue;
+      behind = under;
+      break;
+    }
+    const [a, b] = [light(rgba(getComputedStyle(node).color)), light(behind)];
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  });

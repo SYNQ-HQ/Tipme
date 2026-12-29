@@ -75,6 +75,13 @@ export const payoutBankResolveSchema = z
   .strict();
 export type PayoutBankResolveRequest = z.infer<typeof payoutBankResolveSchema>;
 
+/**
+ * `POST .../payout-destination/code` and Giving's `POST .../bank/code`: the account the code is for.
+ * The email names its bank and last four digits, and the code saves that account only.
+ */
+export const payoutDestinationCodeSchema = payoutBankResolveSchema;
+export type PayoutDestinationCodeRequest = PayoutBankResolveRequest;
+
 export const payoutDestinationUpdateSchema = z
   .object({
     bankCode: bankCodeSchema,

@@ -59,7 +59,14 @@ export const pageStateSchema = z
   .object({ state: z.enum(['live', 'not_live']) })
   .strict();
 export const deleteAccountSchema = z
-  .object({ confirm: z.literal('DELETE') })
+  .object({
+    confirm: z.literal('DELETE'),
+    /** From `POST /v1/me/account/close-code`; an account with no proven email closes without one. */
+    emailCode: z
+      .string()
+      .regex(/^\d{6}$/)
+      .optional(),
+  })
   .strict();
 
 export type PageState = 'live' | 'not_live' | 'deleted';
@@ -209,6 +216,12 @@ export interface PublicProfile {
    * limited to named pages). Checkout enforces the same rule. Older APIs send nothing.
    */
   tippingOpen?: boolean;
+  /**
+   * TipMe's fee on a tip here in basis points, which it keeps if the tip is refunded. Sent only when
+   * the tip would be paid away from TipMe's own payment page, which says it in naira instead, and
+   * only when a fee is taken.
+   */
+  refundFeeBps?: number;
   /**
    * Present (true) only when this page is Pro and supporter recognition is switched on: the tip form
    * may then offer "Let {name} recognise me next time". Older APIs send nothing (no tick box).

@@ -447,6 +447,121 @@ test('a lost answer leaves the purchase UNKNOWN; reconciling finds the same chec
   assert.equal(await planOf(db), 'pro');
 });
 
+/** The checkout call that never comes back: the process stops after the purchase was written. */
+async function halfMade(db, now = NOW) {
+  const never = {
+    ...partner(),
+    initializePlatformCheckout: () => new Promise(() => {}),
+  };
+  void buy(db, never, { now });
+  for (;;) {
+    const [row] = await q(
+      db,
+      `SELECT id FROM pro_purchases WHERE profile_id = $1 AND status = 'PENDING'`,
+      [ADA],
+    );
+    if (row) return row.id;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+const reconcilePro = (db, provider, now) =>
+  reconcileProPurchases(db.db, {
+    provider,
+    providerName: 'bachs',
+    now,
+    sealing,
+  });
+
+test('a purchase left half made is asked about like any other, and ends when its checkout does', async (t) => {
+  const db = await setup(t);
+  const purchaseId = await halfMade(db);
+  const fake = partner();
+  assert.equal((await reconcilePro(db, fake, later(1 * MIN))).checked, 0);
+  // Asked again with its own key, so it has a checkout to pay or to end.
+  assert.equal((await reconcilePro(db, fake, later(3 * MIN))).checked, 1);
+  assert.equal(fake.calls[0].idempotencyKey, `tipme-pro-${purchaseId}`);
+  const row = await purchaseRow(db, purchaseId);
+  assert.equal(row.status, 'PENDING');
+  assert.equal(row.provider, 'bachs');
+  assert.equal(row.provider_reference, `platform:cs_${purchaseId}`);
+  fake.reads.set(`platform:cs_${purchaseId}`, {
+    status: 'failed',
+    amountMinor: 250000n,
+    currency: 'NGN',
+    feeMinor: 0n,
+  });
+  await reconcilePro(db, fake, later(40 * MIN));
+  assert.equal((await purchaseRow(db, purchaseId)).status, 'EXPIRED');
+  assert.equal(
+    (await buy(db, fake, { now: later(41 * MIN) })).status,
+    'PENDING',
+  );
+});
+
+test('a half-made purchase whose checkout can’t be made ends after an hour; a payment found later still counts', async (t) => {
+  for (const start of [
+    'never answered',
+    'from before it kept its provider',
+    'lost',
+  ]) {
+    const db = await setup(t);
+    let purchaseId;
+    if (start === 'lost') {
+      const lost = partner();
+      lost.failNext = 'lost';
+      purchaseId = (await buy(db, lost)).purchaseId;
+    } else purchaseId = await halfMade(db);
+    if (start.startsWith('from before'))
+      await q(db, `UPDATE pro_purchases SET provider = NULL WHERE id = $1`, [
+        purchaseId,
+      ]);
+    const refusing = {
+      ...partner(),
+      initializePlatformCheckout: async () => {
+        throw new Error('no answer');
+      },
+    };
+    const before = (await purchaseRow(db, purchaseId)).status;
+    const early = await reconcilePro(db, refusing, later(59 * MIN));
+    assert.equal(early.failed, 1);
+    assert.equal((await purchaseRow(db, purchaseId)).status, before);
+    await assert.rejects(buy(db, partner(), { now: later(59 * MIN) }), {
+      code: 'PRO_PURCHASE_OPEN',
+    });
+    const late = await reconcilePro(db, refusing, later(61 * MIN));
+    assert.deepEqual(late.settled, [{ profileId: ADA }]);
+    assert.equal((await purchaseRow(db, purchaseId)).status, 'EXPIRED');
+    assert.equal(
+      (await buy(db, partner(), { now: later(62 * MIN) })).status,
+      'PENDING',
+    );
+    // The partner did take one after all: credited, as any late payment.
+    const outcome = await confirm(db, purchaseId, paid(), later(70 * MIN));
+    assert.equal(outcome.outcome, 'paid');
+  }
+});
+
+test('an unpaid checkout the partner never calls ended is over an hour after its end, unless money was taken', async (t) => {
+  for (const collected of [false, true]) {
+    const db = await setup(t);
+    const fake = partner();
+    const { purchaseId } = await buy(db, fake);
+    if (collected)
+      fake.reads.set(`platform:cs_${purchaseId}`, {
+        ...paid(),
+        status: 'pending',
+        collected: true,
+      });
+    await reconcilePro(db, fake, later(89 * MIN));
+    assert.equal((await purchaseRow(db, purchaseId)).status, 'PENDING');
+    await reconcilePro(db, fake, later(92 * MIN));
+    assert.equal(
+      (await purchaseRow(db, purchaseId)).status,
+      collected ? 'PENDING' : 'EXPIRED',
+    );
+  }
+});
+
 test('a stale PENDING the partner reports failed is EXPIRED, and a new purchase can start', async (t) => {
   const db = await setup(t);
   const fake = partner();

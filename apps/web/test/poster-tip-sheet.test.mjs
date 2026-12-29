@@ -10,12 +10,8 @@ import {
 // The poster Tips' tip sheet (plan 2026-12-13-dashboard-tips-fidelity, Task 7): its three steps
 // and its rows, as pure functions over the tip the API reads.
 
-test('tipSteps: a paid tip has three done steps', () => {
-  assert.deepEqual(tipSteps('paid'), [
-    { label: 'Tip sent', small: '', on: true },
-    { label: 'Checked', small: 'Payment confirmed', on: true },
-    { label: 'In your balance', small: 'Ready to withdraw', on: true },
-  ]);
+test('tipSteps: a paid tip has none, as its stamp already says it arrived', () => {
+  assert.deepEqual(tipSteps('paid'), []);
 });
 
 test('tipSteps: a tip being checked has the last two steps off', () => {
@@ -45,7 +41,7 @@ const tip = {
   purpose: null,
   proof: { referenceTail: null },
 };
-const fee = { label: 'TipMe fee (3%, includes processing)', minor: '15000' };
+const fee = { label: 'TipMe fee (3%)', minor: '15000' };
 const now = new Date('2026-12-13T10:00:00.000Z');
 const at = '11 Dec, 09:49';
 
@@ -53,7 +49,7 @@ test('sheetRows: You keep, the fee, When and Came from, in that order', () => {
   assert.deepEqual(sheetRows(tip, fee, now), [
     { label: 'You keep', value: '₦4,850', minor: '485000' },
     {
-      label: 'TipMe fee (3%, includes processing)',
+      label: 'TipMe fee (3%)',
       value: '−₦150',
       minor: '15000',
       minus: true,

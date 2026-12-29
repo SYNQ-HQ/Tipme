@@ -98,6 +98,7 @@ function setup(o = {}) {
   const flags = { value: o.flag ?? null };
   const flow = createPayFlow({
     tipId: 'tip-1',
+    waits: o.waits,
     readPayment: async () => {
       asked.push('view');
       return next('view');
@@ -355,6 +356,56 @@ test('the page the payment was opened for wins, both ways', async () => {
   });
   assert.equal(stuck.stage(), 'net');
   assert.deepEqual(stuck.went, []);
+});
+
+// The redesigned page says what a refund keeps back, so it stays until the person presses.
+test('with a fee kept on a refund, the page waits to be pressed before it leaves', async () => {
+  const hosted = (ui) =>
+    ui === 'hosted'
+      ? ok({ ui: 'hosted', checkoutUrl: 'https://partner.test/pay/1' })
+      : assert.fail('opened here');
+  const view = ok({ ...VIEW, scriptUrl: null, refundFeeMinor: '25000' });
+  const t = await ready({ waits: true, open: hosted, view });
+  assert.equal(t.stage(), 'fallback');
+  assert.equal(t.flow.get().away, 'ready');
+  await t.advance(60_000);
+  assert.deepEqual(t.went, []);
+  t.flow.leave();
+  t.flow.leave();
+  assert.deepEqual(t.went, ['replace:https://partner.test/pay/1']);
+  assert.equal(t.flow.get().away, 'going');
+
+  // Opened on the partner's page before (another tab, or a reload): it waits all the same.
+  const again = await ready({
+    waits: true,
+    open: ok({ ui: 'hosted', checkoutUrl: 'https://partner.test/pay/1' }),
+    view: ok({ ...VIEW, refundFeeMinor: '25000' }),
+  });
+  assert.equal(again.flow.get().away, 'ready');
+  assert.deepEqual(again.went, []);
+});
+
+test('nothing kept on a refund, or a page that doesn’t say it: it leaves by itself', async () => {
+  const open = ok({ ui: 'hosted', checkoutUrl: 'https://partner.test/pay/1' });
+  const none = await ready({ waits: true, open });
+  assert.deepEqual(none.went, ['replace:https://partner.test/pay/1']);
+  const today = await ready({
+    open,
+    view: ok({ ...VIEW, refundFeeMinor: '25000' }),
+  });
+  assert.deepEqual(today.went, ['replace:https://partner.test/pay/1']);
+});
+
+test('pressed before the partner’s page is ready, nothing happens', async () => {
+  const t = await ready({
+    waits: true,
+    open: () => new Promise(() => {}),
+    view: ok({ ...VIEW, scriptUrl: null, refundFeeMinor: '25000' }),
+  });
+  assert.equal(t.stage(), 'fallback');
+  assert.equal(t.flow.get().away, null);
+  t.flow.leave();
+  assert.deepEqual(t.went, []);
 });
 
 test('a bad email stops before the partner is asked', async () => {

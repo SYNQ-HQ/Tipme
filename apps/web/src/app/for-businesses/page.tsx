@@ -1,5 +1,6 @@
 import { Container } from '@tipme/ui';
-import { ReleaseFlagsSlot } from '@/components/release-flags-slot';
+import { getReleaseFlags } from '@/lib/business/available-api';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { marketingMetadata } from '@/lib/metadata';
 import { BusinessInterestForm } from './business-interest-form';
 import { CreateBusiness } from './create-business';
@@ -46,21 +47,40 @@ function Open({ signup }: { signup: boolean }) {
   );
 }
 
-/** Businesses, built to the PageBusinesses board. Which version shows is read per request. */
-export default function ForBusinesses() {
+// The page waits for the public_redesign and business switches (each kept 15 seconds per web instance),
+// so it is rendered for each visit rather than from a shell that would pick a look, or say "on its
+// way", before it knows. What it says is then in the first HTML, for a reader without JavaScript too.
+export const instant = false;
+
+/** Businesses, built to the PageBusinesses board. Which version shows is read per request, and so is
+ * the look: the public_redesign switch on draws the home page's (owner, 27 Dec 2026). */
+export default async function ForBusinesses() {
+  const flags = await getReleaseFlags();
+  if (await getPublicRedesignOn()) {
+    const [{ SiteFrame }, { SiteBusinessesOpen, SiteBusinessesSoon }] =
+      await Promise.all([
+        import('@/components/site/site-frame'),
+        import('@/components/site/site-businesses'),
+      ]);
+    return (
+      <SiteFrame>
+        {flags.business ? (
+          <SiteBusinessesOpen signup={flags.businessSignup} />
+        ) : (
+          <SiteBusinessesSoon />
+        )}
+      </SiteFrame>
+    );
+  }
   return (
     <main id="main" tabIndex={-1} className="marketing-page">
       <Container>
         <section className="business-hero" aria-labelledby="businesses-title">
-          <ReleaseFlagsSlot fallback={<ComingSoon />}>
-            {(flags) =>
-              flags.business ? (
-                <Open signup={flags.businessSignup} />
-              ) : (
-                <ComingSoon />
-              )
-            }
-          </ReleaseFlagsSlot>
+          {flags.business ? (
+            <Open signup={flags.businessSignup} />
+          ) : (
+            <ComingSoon />
+          )}
         </section>
       </Container>
     </main>

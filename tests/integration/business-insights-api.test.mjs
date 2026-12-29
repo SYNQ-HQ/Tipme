@@ -8,7 +8,10 @@ import {
   DEMO_PROFILES,
   seedDemoProfiles,
 } from '../../packages/database/dist/index.js';
-import { lagosWeekOf } from '../../packages/domain/dist/index.js';
+import {
+  lagosWeekOf,
+  lagosWeekRange,
+} from '../../packages/domain/dist/index.js';
 import {
   seedBusiness,
   seedManager,
@@ -274,14 +277,24 @@ test('sharing amounts: the person only, with CSRF; the business then sees their 
   const insights = await read('insights', ada.cookie);
   assert.equal(insights.body.data.people[0].amountMinor, net);
   // Everyone's amount shows, so the business's total (3 tips) shows too: it is only their sum.
-  assert.deepEqual((await readWeek(ada.cookie)).body.data.total, {
-    totalMinor: net,
-  });
+  // It is added up once a day, so it isn't there on the day the tips land...
+  const today = (await readWeek(ada.cookie)).body.data;
+  assert.deepEqual(today.total, { hidden: true });
+  assert.equal(today.countedTo, null);
+  // ...and is once that day is over.
+  await database.pool.query(
+    `UPDATE tips SET completed_at = completed_at - interval '7 days' WHERE business_member_id = $1`,
+    [tobiMember],
+  );
+  const w = lagosWeekOf(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
+  const last = (await readWeek(ada.cookie, { w })).body.data;
+  assert.deepEqual(last.total, { totalMinor: net });
+  assert.equal(last.countedTo, lagosWeekRange(w).to.toISOString());
   const off = await share(tobi.cookie, tobiMember, { share: false });
   assert.equal((await off.json()).data.shareAmounts, false);
-  const hidden = (await read('insights', ada.cookie)).body.data;
+  const hidden = (await read('insights', ada.cookie, { w })).body.data;
   assert.equal(hidden.people[0].amountMinor, undefined);
-  const week = (await readWeek(ada.cookie)).body;
+  const week = (await readWeek(ada.cookie, { w })).body;
   assert.deepEqual(week.data.total, { hidden: true });
   assert.doesNotMatch(JSON.stringify([hidden, week]), new RegExp(`"${net}"`));
 });

@@ -36,10 +36,8 @@ import {
   businesses,
   givingOrganisations,
   issues,
-  ledgerTransactions,
   paymentAccounts,
   paymentAttempts,
-  paymentIntents,
   payoutDestinations,
   payoutItems,
   payouts,
@@ -48,11 +46,11 @@ import {
   providerEvents,
   providerFeeCredits,
   shareTransfers,
-  tipQuotes,
   teamTipSplits,
   tipBusinessShares,
   tipRefunds,
   tips,
+  users,
   withdrawalHolds,
   type IssueSubject,
 } from '../schema.js';
@@ -65,7 +63,7 @@ import {
 } from './collect-guards.js';
 import { freeFeeCredit } from './fee-credits.js';
 import { feeWaiverFor } from './fee-waivers.js';
-import { managerOf } from './business-access.js';
+import { businessSuspended, managerOf } from './business-access.js';
 import { guarded, OperationError, safeError } from './errors.js';
 import { recordAudit } from './audit.js';
 import {
@@ -90,6 +88,8 @@ import {
   type PayoutRowOwner,
 } from './owner.js';
 import { recordGivingAudit } from './giving-audit.js';
+import { businessBankBlock, type BusinessBankBlock } from './business-bank.js';
+import { businessWithdrawalRoom } from './business-daily-limit.js';
 import {
   mayWithdrawUnderLock,
   organisationBalanceIn,
@@ -135,21 +135,29 @@ export function holdsOf(
   payoutId?: string,
 ): SQL {
   if ('profileId' in owner)
-    return sql`${withdrawalHolds.profileId} = ${owner.profileId}`;
+    return sql`(${withdrawalHolds.profileId} = ${owner.profileId} OR ${withdrawalHolds.userId} = (
+      SELECT p.user_id FROM profiles p WHERE p.id = ${owner.profileId}))`;
   if ('organisationId' in owner) {
     if (payoutId === undefined) return sql`FALSE`;
-    return sql`(${withdrawalHolds.reason} = 'account_takeover' AND ${withdrawalHolds.profileId} IN (
-      SELECT p.id FROM profiles p WHERE p.user_id IN (${organisationAskers(
-        sql`${payoutId}::uuid`,
-        sql`${owner.organisationId}`,
-      )})))`;
+    return takeoverHoldsOf(
+      organisationAskers(sql`${payoutId}::uuid`, sql`${owner.organisationId}`),
+    );
   }
   const removed = ownersSince
     ? sql`(m.removed_at IS NULL OR m.removed_at > ${ownersSince.toISOString()}::timestamptz)`
     : sql`m.removed_at IS NULL`;
-  return sql`(${withdrawalHolds.reason} = 'account_takeover' AND ${withdrawalHolds.profileId} IN (
-    SELECT p.id FROM profiles p JOIN business_managers m ON m.user_id = p.user_id
-     WHERE m.business_id = ${owner.businessId} AND m.role = 'owner' AND ${removed}))`;
+  return takeoverHoldsOf(sql`SELECT m.user_id FROM business_managers m
+     WHERE m.business_id = ${owner.businessId} AND m.role = 'owner' AND ${removed}`);
+}
+
+/**
+ * The takeover holds of these accounts (`users` selects their ids): on their page, or on the account
+ * itself when it had no page as it was reported.
+ */
+export function takeoverHoldsOf(users: SQL): SQL {
+  return sql`(${withdrawalHolds.reason} = 'account_takeover' AND (
+    ${withdrawalHolds.profileId} IN (SELECT p.id FROM profiles p WHERE p.user_id IN (${users}))
+    OR ${withdrawalHolds.userId} IN (${users})))`;
 }
 
 /**
@@ -167,6 +175,24 @@ function organisationAskers(payoutRef: SQL, organisationRef: SQL): SQL {
              OR part.withdrawal_group_id = (
                   SELECT asked.withdrawal_group_id FROM payouts asked
                    WHERE asked.id = ${payoutRef}))`;
+}
+
+/**
+ * Whether TipMe has suspended this owner, so its money waits until staff lift it: a business, or an
+ * organisation that isn't verified (call S12). A person's page has its own holds instead.
+ */
+export async function ownerSuspended(
+  db: Database | Tx,
+  owner: PayoutOwner,
+): Promise<boolean> {
+  switch (ownerKind(owner)) {
+    case 'organisation':
+      return !(await organisationMayPayOut(db, ownerId(owner)));
+    case 'business':
+      return businessSuspended(db, ownerId(owner));
+    case 'person':
+      return false;
+  }
 }
 
 /** Rows of `table` that belong to the owner. */
@@ -228,178 +254,30 @@ async function ownerBalance(
   };
 }
 
-export interface PayoutResult {
-  payoutId: string;
-  amountMinor: bigint;
-  currency: string;
-  replayed: boolean;
-}
-
-/**
- * Requests a payout of the recipient's net for succeeded tips. Each tip can be in only one active
- * payout (partial unique index); the idempotency key makes retries return the original payout.
- */
-export async function createPayout(
-  db: Database,
-  input: {
-    profileId: string;
-    tipIds: string[];
-    idempotencyKey: string;
-    traceId?: string | null;
-  },
-): Promise<PayoutResult> {
-  const traceId = input.traceId ?? activeTraceId();
-  const ids = [...new Set(input.tipIds)].sort();
-  // A reused key must describe the same request (same recipient, same tips) to replay.
-  const fingerprint = createHash('sha256')
-    .update(JSON.stringify([input.profileId, ids]))
-    .digest('hex');
-  return guarded(() =>
-    db.transaction(async (tx) => {
-      const replay = async (): Promise<PayoutResult | null> => {
-        const [existing] = await tx
-          .select()
-          .from(payouts)
-          .where(eq(payouts.idempotencyKey, input.idempotencyKey));
-        if (!existing) return null;
-        if (existing.requestFingerprint !== fingerprint)
-          throw new OperationError('IDEMPOTENCY_CONFLICT');
-        return {
-          payoutId: existing.id,
-          amountMinor: existing.amountMinor,
-          currency: existing.currency,
-          replayed: true,
-        };
-      };
-      const earlier = await replay();
-      if (earlier) return earlier;
-
-      if (ids.length === 0) throw new OperationError('TIP_NOT_PAYABLE');
-      const rows = await tx
-        .select({
-          id: tips.id,
-          profileId: tips.profileId,
-          status: tips.status,
-          currency: tips.currency,
-          net: tipQuotes.recipientNetMinor,
-          // Business release 2: the business's share of the net is never the person's to withdraw.
-          share: tipBusinessShares.shareMinor,
-          // ...and a tip a refund or chargeback took back (in part) is not paid out tip by tip.
-          reversed: sql<boolean>`EXISTS (SELECT 1 FROM ledger_transactions r
-            WHERE r.tip_id = ${tips.id} AND r.operation_type = 'reversal')`,
-          // You collect: read with the tips, so a direct recipient's payout asks nothing more.
-          collecting: sql<boolean>`${profiles.collectionMode} IS NOT DISTINCT FROM 'collect'`,
-        })
-        .from(tips)
-        .innerJoin(profiles, eq(profiles.id, tips.profileId))
-        .innerJoin(paymentIntents, eq(paymentIntents.id, tips.intentId))
-        .innerJoin(tipQuotes, eq(tipQuotes.id, paymentIntents.quoteId))
-        .leftJoin(tipBusinessShares, eq(tipBusinessShares.tipId, tips.id))
-        .where(inArray(tips.id, ids))
-        .for('update', { of: tips });
-      // The same request may have committed while this one waited for the tips' locks.
-      const afterLock = await replay();
-      if (afterLock) return afterLock;
-      // A reversal holds the tip's lock until it commits, and the locked read above saw the
-      // reversals as they were when it began: read them again now (R2-A review finding 4).
-      const reversedNow = await tx
-        .select({ tipId: ledgerTransactions.tipId })
-        .from(ledgerTransactions)
-        .where(
-          and(
-            inArray(ledgerTransactions.tipId, ids),
-            eq(ledgerTransactions.operationType, 'reversal'),
-          ),
-        )
-        .limit(1);
-      if (reversedNow.length > 0) throw new OperationError('TIP_NOT_PAYABLE');
-      const claimed = await tx
-        .select({ tipId: payoutItems.tipId })
-        .from(payoutItems)
-        .where(
-          and(inArray(payoutItems.tipId, ids), eq(payoutItems.active, true)),
-        );
-      if (
-        rows.length !== ids.length ||
-        claimed.length > 0 ||
-        rows.some(
-          (row) =>
-            row.profileId !== input.profileId ||
-            row.status !== 'SUCCEEDED' ||
-            row.reversed,
-        )
-      ) {
-        throw new OperationError('TIP_NOT_PAYABLE');
-      }
-      const currencies = new Set(rows.map((row) => row.currency));
-      const [currency] = currencies;
-      if (currencies.size !== 1 || !currency)
-        throw new OperationError('CURRENCY_MISMATCH');
-      const amountMinor = rows.reduce(
-        (sum, row) => sum + row.net - (row.share ?? 0n),
-        0n,
-      );
-      // You collect (Task 12, spec §8): the same new-account limits as a withdrawal request.
-      if (rows.some((row) => row.collecting))
-        refuseOverCollectLimits(
-          amountMinor,
-          await collectWithdrawalRoom(tx, input.profileId, new Date()),
-        );
-
-      const payoutId = newId();
-      const inserted = await tx
-        .insert(payouts)
-        .values({
-          id: payoutId,
-          profileId: input.profileId,
-          currency,
-          amountMinor,
-          status: 'REQUESTED',
-          idempotencyKey: input.idempotencyKey,
-          requestFingerprint: fingerprint,
-        })
-        .onConflictDoNothing({ target: payouts.idempotencyKey })
-        .returning({ id: payouts.id });
-      if (inserted.length === 0) {
-        const raced = await replay();
-        if (raced) return raced;
-        throw new OperationError('IDEMPOTENCY_CONFLICT');
-      }
-      await tx
-        .insert(payoutItems)
-        .values(ids.map((tipId) => ({ payoutId, tipId })));
-      await recordTransition(tx, {
-        entityType: 'payout',
-        entityId: payoutId,
-        fromStatus: null,
-        toStatus: 'REQUESTED',
-        cause: 'system',
-        traceId,
-      });
-      return { payoutId, amountMinor, currency, replayed: false };
-    }),
-  );
-}
-
 /** Why a payout failed, as allowlisted by the payments package. */
 export type PayoutFailure = 'in_debt' | 'destination' | 'other';
 
-/** Pauses a recipient's withdrawals, once per issue. Requests check this under the profile lock. */
+/**
+ * Pauses a recipient's withdrawals, once per issue. Requests check this under the profile lock. Only
+ * a reported takeover can name an account instead of a page.
+ */
 export async function holdWithdrawals(
   tx: Tx,
-  input: {
-    profileId: string;
-    reason:
-      | 'reversal'
-      | 'in_debt'
-      | 'unexpected_payout'
-      | 'account_takeover'
-      // Spec 2026-12-05 §4.5: a direct page that saved a bank account another page already uses.
-      | 'same_bank'
-      // Bank-name check (spec 2026-12-09): the bank's account name did not match the legal name.
-      | 'bank_name';
-    issueId: string;
-  },
+  input: { issueId: string } & (
+    | {
+        profileId: string;
+        reason:
+          | 'reversal'
+          | 'in_debt'
+          | 'unexpected_payout'
+          | 'account_takeover'
+          // Spec 2026-12-05 §4.5: a direct page that saved a bank account another page already uses.
+          | 'same_bank'
+          // Bank-name check (spec 2026-12-09): the bank's account name did not match the legal name.
+          | 'bank_name';
+      }
+    | { userId: string; reason: 'account_takeover' }
+  ),
 ): Promise<void> {
   // A redelivered cause finds its issue closed: staff already settled it, and nothing would ever
   // release a hold placed now.
@@ -422,6 +300,14 @@ export async function holdWithdrawals(
   // Each payout not yet started is a person's to decide from now on, and they need its issue to do
   // it: while withdrawals are switched off no job runs to raise it. The start job's own check is
   // what stops the money, including for a request that raced this.
+  const account =
+    'userId' in input
+      ? sql`${input.userId}::uuid`
+      : sql`(SELECT p.user_id FROM profiles p WHERE p.id = ${input.profileId})`;
+  const own =
+    'userId' in input
+      ? sql`FALSE`
+      : sql`${payouts.profileId} = ${input.profileId}`;
   const unstarted = await tx
     .select({ id: payouts.id })
     .from(payouts)
@@ -430,13 +316,12 @@ export async function holdWithdrawals(
         // A takeover also stops the businesses this person owns (R2-B, `holdsOf`), and the
         // organisation withdrawals they asked for (Task 18).
         input.reason === 'account_takeover'
-          ? sql`(${payouts.profileId} = ${input.profileId} OR ${payouts.businessId} IN (
-              SELECT m.business_id FROM business_managers m JOIN profiles p ON p.user_id = m.user_id
-               WHERE p.id = ${input.profileId} AND m.role = 'owner')
-              OR (${payouts.organisationId} IS NOT NULL AND (
-                SELECT p.user_id FROM profiles p WHERE p.id = ${input.profileId}
-              ) IN (${organisationAskers(sql`${payouts.id}`, sql`${payouts.organisationId}`)})))`
-          : eq(payouts.profileId, input.profileId),
+          ? sql`(${own} OR ${payouts.businessId} IN (
+              SELECT m.business_id FROM business_managers m
+               WHERE m.user_id = ${account} AND m.role = 'owner')
+              OR (${payouts.organisationId} IS NOT NULL AND ${account}
+                IN (${organisationAskers(sql`${payouts.id}`, sql`${payouts.organisationId}`)})))`
+          : own,
         eq(payouts.status, 'REQUESTED'),
         isNull(payouts.providerReference),
         isNull(payouts.startStep),
@@ -452,8 +337,57 @@ export async function holdWithdrawals(
     });
 }
 
+/** Who a freeze is about: a page, or an account (which its page stands for once it has one). */
+export type FreezeSubject = { profileId: string } | { userId: string };
+
+/** A page's own takeover holds, or an account's: its page's, and any placed before it had one. */
+const freezeHolds = (subject: FreezeSubject): SQL =>
+  'userId' in subject
+    ? takeoverHoldsOf(sql`${subject.userId}::uuid`)
+    : sql`(${withdrawalHolds.reason} = 'account_takeover' AND ${holdsOf(subject)})`;
+
 /**
- * Staff freeze a recipient's withdrawals after a reported account takeover, from the Pages screen.
+ * The page a freeze goes on, locked, or the account itself when it has none. An account with a page
+ * is always frozen by its page, so one takeover never has two holds.
+ */
+async function lockFreezeSubject(
+  tx: Tx,
+  subject: FreezeSubject,
+): Promise<FreezeSubject> {
+  let profileId = 'profileId' in subject ? subject.profileId : null;
+  if ('userId' in subject) {
+    const [page] = await tx
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(eq(profiles.userId, subject.userId));
+    profileId = page?.id ?? null;
+  }
+  let userId = 'userId' in subject ? subject.userId : null;
+  if (profileId !== null) {
+    const [page] = await tx
+      .select({ userId: profiles.userId })
+      .from(profiles)
+      .where(eq(profiles.id, profileId))
+      .for('update');
+    if (!page) throw new OperationError('PROFILE_NOT_FOUND');
+    userId = page.userId;
+  }
+  // The account too, after the page: a freeze placed before the page was made is released under it.
+  if (userId !== null) {
+    const [account] = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, userId))
+      .for('update');
+    if (!account) throw new OperationError('ACCOUNT_NOT_FOUND');
+    userId = account.id;
+  }
+  return profileId !== null ? { profileId } : { userId: userId! };
+}
+
+/**
+ * Staff freeze a recipient's withdrawals after a reported account takeover, from the Pages screen,
+ * or from People for an account with no page.
  * Audited with the written reason, which stays out of the issue's summary and the recipient's view.
  * It stops money leaving and moves none: a payout already with the provider isn't recalled. It ends
  * by its own issue closing as "the owner has the account back", once no other hold's cause is open. Under the profile
@@ -462,8 +396,7 @@ export async function holdWithdrawals(
  */
 export function freezeWithdrawals(
   db: Database,
-  input: {
-    profileId: string;
+  input: FreezeSubject & {
     staffUserId: string;
     reason: string;
     now?: Date;
@@ -472,12 +405,16 @@ export function freezeWithdrawals(
   const now = input.now ?? new Date();
   return guarded(() =>
     db.transaction(async (tx) => {
-      const [profile] = await tx
-        .select({ id: profiles.id })
-        .from(profiles)
-        .where(eq(profiles.id, input.profileId))
-        .for('update');
-      if (!profile) throw new OperationError('PROFILE_NOT_FOUND');
+      const subject = await lockFreezeSubject(
+        tx,
+        'userId' in input
+          ? { userId: input.userId }
+          : { profileId: input.profileId },
+      );
+      const [subjectType, subjectId] =
+        'userId' in subject
+          ? (['user', subject.userId] as const)
+          : (['profile', subject.profileId] as const);
       // Read under the profile lock, so a close that has committed is seen. One still in flight has
       // the issue row and waits for this lock; locking the issue here would deadlock against it.
       const held = await tx
@@ -488,13 +425,7 @@ export function freezeWithdrawals(
         })
         .from(withdrawalHolds)
         .innerJoin(issues, eq(issues.id, withdrawalHolds.issueId))
-        .where(
-          and(
-            eq(withdrawalHolds.profileId, input.profileId),
-            eq(withdrawalHolds.reason, 'account_takeover'),
-            isNull(withdrawalHolds.releasedAt),
-          ),
-        );
+        .where(and(freezeHolds(subject), isNull(withdrawalHolds.releasedAt)));
       const working = held.find(({ issueStatus }) => issueStatus === 'open');
       if (working) {
         // A second report: its written reason is evidence, though it changes nothing else.
@@ -502,8 +433,8 @@ export function freezeWithdrawals(
           staffUserId: input.staffUserId,
           action: 'withdrawals.freeze_reported_again',
           permission: 'payouts.resolve',
-          subjectType: 'profile',
-          subjectId: input.profileId,
+          subjectType,
+          subjectId,
           reason: input.reason,
           now,
         });
@@ -512,14 +443,14 @@ export function freezeWithdrawals(
       const earlier = held.map(({ issueId }) => issueId).join(', ');
       const issue = await openIssue(tx, {
         // A takeover can be reported again after the last one closed.
-        dedupeKey: `account_takeover.${input.profileId}.${newId()}`,
+        dedupeKey: `account_takeover.${subjectId}.${newId()}`,
         kind: 'account_takeover_reported',
-        subject: { profileId: input.profileId },
+        subject,
         now,
         note: earlier ? `Earlier report, now closed: ${earlier}.` : undefined,
       });
       await holdWithdrawals(tx, {
-        profileId: input.profileId,
+        ...subject,
         reason: 'account_takeover',
         issueId: issue.id,
       });
@@ -542,8 +473,8 @@ export function freezeWithdrawals(
         staffUserId: input.staffUserId,
         action: 'withdrawals.frozen',
         permission: 'payouts.resolve',
-        subjectType: 'profile',
-        subjectId: input.profileId,
+        subjectType,
+        subjectId,
         reason: input.reason,
         now,
       });
@@ -552,8 +483,8 @@ export function freezeWithdrawals(
           staffUserId: input.staffUserId,
           action: 'withdrawals.freeze_reopened',
           permission: 'payouts.resolve',
-          subjectType: 'profile',
-          subjectId: input.profileId,
+          subjectType,
+          subjectId,
           reason: `New report after ${earlier} closed. Issue ${issue.id} now holds withdrawals, frozen until it closes as account_secured.`,
           now,
         });
@@ -561,29 +492,27 @@ export function freezeWithdrawals(
       await enqueueOutbox(tx, {
         eventType: WITHDRAWAL_FREEZE_OPENED_EVENT,
         aggregateId: issue.id,
-        payload: { issueId: issue.id, profileId: input.profileId },
+        payload: {
+          issueId: issue.id,
+          // The page, so the relay can tell its open dashboards; an account with none has no signal.
+          ...('profileId' in subject ? { profileId: subject.profileId } : {}),
+        },
       });
       return { state: 'frozen' as const, issueId: issue.id };
     }),
   );
 }
 
-/** The issue holding this page's takeover freeze, or null when it isn't frozen. */
+/** The issue holding this page's (or account's) takeover freeze, or null when it isn't frozen. */
 export function withdrawalFreezeIssue(
   db: Database | Tx,
-  input: { profileId: string },
+  input: FreezeSubject,
 ): Promise<string | null> {
   return guarded(async () => {
     const [row] = await db
       .select({ issueId: withdrawalHolds.issueId })
       .from(withdrawalHolds)
-      .where(
-        and(
-          eq(withdrawalHolds.profileId, input.profileId),
-          eq(withdrawalHolds.reason, 'account_takeover'),
-          isNull(withdrawalHolds.releasedAt),
-        ),
-      );
+      .where(and(freezeHolds(input), isNull(withdrawalHolds.releasedAt)));
     return row?.issueId ?? null;
   });
 }
@@ -594,20 +523,14 @@ export function withdrawalFreezeIssue(
  */
 export function withdrawalFreezeState(
   db: Database | Tx,
-  input: { profileId: string },
+  input: FreezeSubject,
 ): Promise<{ issueId: string | null; issueOpen: boolean }> {
   return guarded(async () => {
     const rows = await db
       .select({ issueId: withdrawalHolds.issueId, status: issues.status })
       .from(withdrawalHolds)
       .innerJoin(issues, eq(issues.id, withdrawalHolds.issueId))
-      .where(
-        and(
-          eq(withdrawalHolds.profileId, input.profileId),
-          eq(withdrawalHolds.reason, 'account_takeover'),
-          isNull(withdrawalHolds.releasedAt),
-        ),
-      );
+      .where(and(freezeHolds(input), isNull(withdrawalHolds.releasedAt)));
     const row = rows.find(({ status }) => status === 'open') ?? rows[0];
     return {
       issueId: row?.issueId ?? null,
@@ -616,10 +539,10 @@ export function withdrawalFreezeState(
   });
 }
 
-/** Whether a reported takeover has this page's withdrawals, and so its bank, frozen. */
+/** Whether a reported takeover has this page's (or account's) withdrawals, and so its bank, frozen. */
 export async function withdrawalsFrozen(
   db: Database | Tx,
-  input: { profileId: string },
+  input: FreezeSubject,
 ): Promise<boolean> {
   return (await withdrawalFreezeIssue(db, input)) !== null;
 }
@@ -649,6 +572,11 @@ export function flagPaymentReversal(
     refundedMinor?: bigint | null;
     refundFeeMinor?: bigint | null;
     /**
+     * The currency a paid refund's event names; null when it names none: naira. These tips are all in
+     * naira, so an amount in any other is alerted and held, and never kept as one to reverse.
+     */
+    currency: string | null;
+    /**
      * The `refund_fee_return` switch (owner, 12 Nov 2026): a final refund is recorded in the ledger at once,
      * without two staff. That is all it gates (an open question for the owner). Since 14 Nov 2026 a
      * refund returns nothing of TipMe's fee, and a chargeback always returns it, with no switch.
@@ -673,6 +601,8 @@ export function flagPaymentReversal(
     ? (input.refundState ?? null)
     : null;
   const now = input.now ?? new Date();
+  const inNaira = !input.currency || input.currency === 'NGN';
+  const refundedMinor = inNaira ? (input.refundedMinor ?? null) : null;
   return guarded(() =>
     db.transaction(async (tx) => {
       await enqueueOutbox(tx, {
@@ -692,10 +622,10 @@ export function flagPaymentReversal(
         .leftJoin(tipBusinessShares, eq(tipBusinessShares.tipId, tips.id))
         .where(eq(paymentAttempts.id, input.attemptId));
       const stateFields = (): Partial<IssueSubject> =>
-        state === 'paid' && input.refundedMinor
+        state === 'paid' && refundedMinor
           ? {
               refundState: 'paid',
-              refundedMinor: input.refundedMinor.toString(),
+              refundedMinor: refundedMinor.toString(),
               refundFeeMinor: (input.refundFeeMinor ?? 0n).toString(),
             }
           : state === 'paid'
@@ -746,6 +676,11 @@ export function flagPaymentReversal(
           },
           now,
           ...(state === 'failed' ? { note: FAILED_NOTE } : {}),
+          ...(inNaira
+            ? {}
+            : {
+                note: `The partner reports it paid in ${input.currency}, not naira. Check it there: it can't be reversed from here.`,
+              }),
         });
         issueId = issue.id;
       }
@@ -758,7 +693,7 @@ export function flagPaymentReversal(
       if (
         input.feeReturnOn &&
         state === 'paid' &&
-        input.refundedMinor &&
+        refundedMinor &&
         partnerReversalId &&
         tip &&
         known?.subject.refundState !== 'failed'
@@ -768,7 +703,7 @@ export function flagPaymentReversal(
             reverseTip(savepoint, {
               tipId: tip.id,
               partnerReversalId,
-              refundedMinor: input.refundedMinor!,
+              refundedMinor,
               refundFeeMinor: input.refundFeeMinor ?? 0n,
               now,
             }),
@@ -1079,6 +1014,18 @@ async function recordPayoutOutcomeIn(
       });
       return finish('conflict', payout.status);
     }
+    if (to === 'FAILED' && payout.status === 'PAID') {
+      // The provider says it failed, or the bank sent it back, after TipMe booked it as paid. Staff
+      // check where the money is; one issue per payout, whoever's it is, and no balance changes.
+      await openIssue(tx, {
+        dedupeKey: `payout_conflict.failed_after_paid.${payout.id}`,
+        kind: 'payout_conflict',
+        subject: { payoutId: payout.id },
+        note: 'It says the withdrawal failed or was returned after TipMe recorded it as paid. No balance was changed: check at the provider where the money is.',
+        now: input.now ?? new Date(),
+      });
+      return finish('conflict', payout.status);
+    }
     return finish('ignored', payout.status);
   }
 
@@ -1312,10 +1259,13 @@ export type WithdrawalQuoteResult =
        * Null with no such limit. Never set for a business or an organisation.
        */
       limitRoomMinor?: bigint | null;
+      /** A business: its daily limit and what is left of it; `withdrawableMinor` is within it. */
+      dailyLimit?: { limitMinor: bigint; leftMinor: bigint };
     }
   | { state: 'setup_needed'; requirementsDue: string[]; onboardingUrl?: string }
   | { state: 'no_destination' }
-  | { state: 'destination_pending' }
+  // A business's also says why (`businessBankBlock`).
+  | BusinessBankBlock
   | {
       state: 'paused';
       reason:
@@ -1323,7 +1273,9 @@ export type WithdrawalQuoteResult =
         | 'in_debt'
         | 'unexpected_payout'
         | 'review'
-        | 'switched_off';
+        | 'switched_off'
+        // TipMe suspended the business itself: its page gives staff's reason.
+        | 'business_suspended';
     }
   | { state: 'provider_unavailable' };
 
@@ -1957,6 +1909,8 @@ async function quoteGate(
       return { block: { state: 'paused', reason: 'reversal' } };
     return guarded(() => organisationAnchor(db, organisationId, active, now));
   }
+  if (await guarded(() => ownerSuspended(db, owner)))
+    return { block: { state: 'paused', reason: 'business_suspended' } };
   const { hold, route } = await guarded(async () => ({
     hold: await activeHold(db, owner),
     route: await payoutRoute(db, { owner, provider: active, recheck: true }),
@@ -1969,6 +1923,18 @@ async function quoteGate(
   // provider's, so without it no other provider's part can be checked as the same bank.
   const block = routeBlock(route);
   if (block) return { block };
+  // A business's bank whose name is with staff, or that replaced another within 24 hours.
+  if ('businessId' in owner) {
+    const { businessId } = owner;
+    const waits = await guarded(() =>
+      businessBankBlock(db, {
+        businessId,
+        provider: recordedProviderName(active.name),
+        now,
+      }),
+    );
+    if (waits) return { block: waits };
+  }
   return { route };
 }
 
@@ -2312,9 +2278,11 @@ async function quoteFor(
   const feePaidBy = payers[parts.indexOf(carrier)] ?? 'user';
   // You collect (Task 12, spec §8): a collect recipient's new-account limits lower what the quote
   // offers, as the request would refuse more. An organisation's own limits always do (§7, call
-  // S10). Nothing for a direct recipient or a business.
+  // S10), and so does a business's daily limit (28 Dec 2026). Nothing for a direct recipient.
   let ordinalToday = 1;
   let room: Awaited<ReturnType<typeof collectWithdrawalRoom>> | null = null;
+  let dailyLimit: Awaited<ReturnType<typeof businessWithdrawalRoom>> | null =
+    null;
   switch (ownerKind(owner)) {
     case 'person':
       ordinalToday =
@@ -2331,6 +2299,9 @@ async function quoteFor(
       );
       break;
     case 'business':
+      dailyLimit = await guarded(() =>
+        businessWithdrawalRoom(db, ownerId(owner), now),
+      );
       break;
   }
   const withdrawable = parts.reduce((sum, part) => sum + part.takeMinor, 0n);
@@ -2342,7 +2313,10 @@ async function quoteFor(
     state: 'ready',
     withdrawableMinor: room
       ? notNegative(withinCollectLimits(withdrawable, room))
-      : withdrawable,
+      : dailyLimit
+        ? lower(withdrawable, dailyLimit.leftMinor)
+        : withdrawable,
+    ...(dailyLimit ? { dailyLimit } : {}),
     ...(ownerKind(owner) === 'person'
       ? { limitRoomMinor: room ? limitRoomOf(room) : null }
       : {}),
@@ -2755,6 +2729,9 @@ async function requestFor(
         await managerOf(reader, actingUserId, ownerId(owner), {
           owner: true,
         });
+        // As a suspended organisation's: the money waits until staff restore the business.
+        if (await ownerSuspended(reader, owner))
+          throw new OperationError('WITHDRAWALS_PAUSED');
         return;
       case 'organisation':
         if (!actingUserId)
@@ -2850,6 +2827,16 @@ async function requestFor(
         }))
       )
         throw new OperationError('PAYOUT_DESTINATION_NEEDED');
+      // A business's bank the same: its name with staff, or in its 24 hours after a change.
+      if (
+        kind === 'business' &&
+        (await businessBankBlock(tx, {
+          businessId: ownerId(owner),
+          provider: recordedProviderName(input.providers.active.name),
+          now,
+        }))
+      )
+        throw new OperationError('PAYOUT_DESTINATION_NEEDED');
       const { availableMinor, collecting } = await ownerBalance(tx, owner);
       // Q8: a reversal after the money left can take the balance below zero. Nothing more leaves
       // until it is back; nothing is collected automatically. Under the lock reverseTip also takes.
@@ -2885,7 +2872,8 @@ async function requestFor(
       // You collect (Task 12, spec §8): a collect recipient's first withdrawal is capped, and their
       // Lagos day limited until ID checks exist, on the request's total. An organisation's own
       // limits (§7, call S10) are held the same way. Under the owner lock, so two at once can't
-      // both use the same room. A direct recipient and a business have no such limits.
+      // both use the same room, as a business's daily limit is (28 Dec 2026). A direct recipient
+      // has none.
       switch (kind) {
         case 'person':
           if (collecting)
@@ -2900,8 +2888,15 @@ async function requestFor(
             await organisationWithdrawalRoom(tx, ownerId(owner), now),
           );
           break;
-        case 'business':
+        case 'business': {
+          const room = await businessWithdrawalRoom(tx, ownerId(owner), now);
+          if (input.amountMinor > room.leftMinor)
+            throw new OperationError(
+              'BUSINESS_DAILY_LIMIT',
+              String(room.limitMinor),
+            );
           break;
+        }
       }
       // The smallest tip is the smallest withdrawal (owner, 14 Nov 2026), for a person and a
       // business alike, except to take all that can be taken: nobody is left with money they

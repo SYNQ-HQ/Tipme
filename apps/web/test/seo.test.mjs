@@ -31,6 +31,7 @@ test('once indexing is on, marketing pages are listed and private areas are alwa
     '/tip/',
     '/pay/',
     '/gift/',
+    '/give/pay/',
     '/preview-login',
     '/api/',
     '/sign-in',

@@ -22,7 +22,9 @@ import {
 } from '@/components/dashboard-poster/hints';
 import { HINT_WORDS } from '@/lib/dashboard-hints';
 import type { StickerKind } from '@/components/landing/sticker';
+import { useOpsCalm } from '@/components/ops/ops-calm';
 import { readDashboardLite } from '@/lib/dashboard-lite';
+import { calmWords, chipNote } from '@/lib/ops-redesign';
 import {
   feeHead,
   giantNaira,
@@ -35,6 +37,8 @@ import {
 
 /** The sentence under the giant thing, with its one highlighted part. */
 export function Say({ text, highlight }: PosterSay) {
+  const calm = useOpsCalm();
+  if (calm) return <p className="opr-say">{calmWords(text)}</p>;
   const at = highlight ? text.indexOf(highlight) : -1;
   if (at === -1) return <p className="dp-say dp-rl">{text}</p>;
   return (
@@ -68,6 +72,23 @@ export function PosterHead({
   sticker: { kind: StickerKind; tilt: number; symbol?: string };
   children?: ReactNode;
 }) {
+  const calm = useOpsCalm();
+  if (calm) {
+    // The redesigned dashboard's: the page's name, then one black card with its answer.
+    const note = chipNote(chip, title);
+    return (
+      <section className="opr-head" aria-label={title}>
+        <h1 className="opr-h1">{title}</h1>
+        <div className="opr-answer">
+          <p className="opr-hi">{hi}</p>
+          {big}
+          {say && <Say text={say.text} highlight={say.highlight} />}
+          {note && <p className="opr-note">{note}</p>}
+          {children && <div className="opr-headacts">{children}</div>}
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="ops-lhd" aria-label={title}>
       <h1 className="dp-sr">{title}</h1>
@@ -98,7 +119,8 @@ export function PosterHead({
  * motion. A count that isn't a plain number ("51+") or isn't read yet ("—") shows as it is.
  */
 export function GiantCount({ value, label }: { value: string; label: string }) {
-  const plain = /^\d+$/.test(value) ? Number(value) : null;
+  const calm = useOpsCalm();
+  const plain = !calm && /^\d+$/.test(value) ? Number(value) : null;
   const shown = useCountUp(plain);
   return (
     <div className="ops-big dp-num dp-rl">
@@ -120,10 +142,11 @@ export function OpsCard({
   right?: ReactNode;
   children: ReactNode;
 }) {
+  const calm = useOpsCalm();
   return (
     <section className="ops-card dp-rv" aria-label={title}>
       <div className="ops-cardhead">
-        <h3>{title}</h3>
+        {calm ? <h2>{title}</h2> : <h3>{title}</h3>}
         {right}
       </div>
       {children}
@@ -136,15 +159,14 @@ export type OpsTableRow = {
   cells: ReactNode[];
   /** The row opens its sheet: the whole row is a target, its first cell the button. */
   onOpen?: () => void;
-  /** The button's name when the first cell's text doesn't say enough. */
-  openLabel?: string;
   /** Needs a look (reference tr.hot): a paused key, a failing endpoint, an open alert. */
   hot?: boolean;
 };
 
 /**
  * Dense data (reference .ot): 14px, the only calm part of the page. A row that opens a sheet is
- * clicked anywhere; for the keyboard and screen readers its first cell is a button.
+ * clicked anywhere; for the keyboard and screen readers its first cell is a button, named by its own
+ * words: what is read out is what is seen.
  */
 export function OpsTable({
   label,
@@ -158,8 +180,13 @@ export function OpsTable({
   /** A class per column, on its head and its cells (reference .gt th.op: dropped when narrow). */
   columns?: (string | undefined)[];
 }) {
+  const calm = useOpsCalm();
+  // A wide table scrolls sideways. With no row to open, the keyboard needs the box itself to scroll it.
+  const scrolls = rows.some((row) => row.onOpen)
+    ? {}
+    : { tabIndex: 0, role: 'group', 'aria-label': label };
   return (
-    <div className="ops-ot">
+    <div className="ops-ot" {...scrolls}>
       <table aria-label={label}>
         <thead>
           <tr>
@@ -182,12 +209,16 @@ export function OpsTable({
               onClick={row.onOpen}
             >
               {row.cells.map((cell, i) => (
-                <td key={i} className={columns?.[i]}>
+                <td
+                  key={i}
+                  className={columns?.[i]}
+                  // A phone draws each row as a small list: its cells need their column's name.
+                  data-label={calm && i > 0 ? head[i] || undefined : undefined}
+                >
                   {i === 0 && row.onOpen ? (
                     <button
                       type="button"
                       className="ops-rowbtn"
-                      aria-label={row.openLabel}
                       aria-haspopup="dialog"
                     >
                       {cell}
@@ -212,9 +243,16 @@ export function OpsTable({
  */
 export function useSlam(root: React.RefObject<HTMLDivElement | null>) {
   const [slam, setSlam] = useState<{ text: string; n: number } | null>(null);
+  const calm = useOpsCalm();
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  const fire = (text: string) => {
+  const [said, setSaid] = useState('');
+  /** `words`: the same in a sentence, for a page that says it nowhere else once nothing slams. */
+  const fire = (text: string, words = '') => {
+    if (calm) {
+      setSaid(words);
+      return;
+    }
     setSlam((was) => ({ text, n: (was?.n ?? 0) + 1 }));
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setSlam(null), 1200);
@@ -226,10 +264,16 @@ export function useSlam(root: React.RefObject<HTMLDivElement | null>) {
     if (motion.shake && root.current) shake(root.current);
     if (motion.sparks) sparks(window.innerWidth / 2, window.innerHeight * 0.42);
   };
-  const stamp = slam && (
-    <div key={slam.n} className="ops-slam" aria-hidden="true">
-      {slam.text}
-    </div>
+  const stamp = calm ? (
+    <p role="status" className="opr-said">
+      {said}
+    </p>
+  ) : (
+    slam && (
+      <div key={slam.n} className="ops-slam" aria-hidden="true">
+        {slam.text}
+      </div>
+    )
   );
   return { fire, stamp };
 }
@@ -238,19 +282,84 @@ export function useSlam(root: React.RefObject<HTMLDivElement | null>) {
  * Hold the pill for 0.9 s to do a serious thing (reference ohold, .pill.hold): it fills while held
  * and letting go early does nothing. Enter or Space opens the same next step at once.
  */
-export function HoldPill({
-  label,
-  name,
-  onDone,
-  tone = 'purple',
-}: {
+type HoldPillProps = {
   label: string;
   /** What holding does, in full ("Hold to approve: Change a page’s fee"). */
   name: string;
   onDone: () => void;
   /** 'bad' for a destructive hold (reference .pill.bad: #c0262d, white label); the fill is the same. */
   tone?: 'purple' | 'bad';
-}) {
+  /**
+   * What happens, when holding does it at once with no sheet to ask first. Pressed rather than held
+   * (the redesigned admin), it asks "Are you sure?" with these words.
+   */
+  atOnce?: string;
+  /** The word on that question's button. */
+  yes?: string;
+  /** It is being sent: pressed rather than held, it can't be sent twice. */
+  busy?: boolean;
+};
+
+export function HoldPill(props: HoldPillProps) {
+  return useOpsCalm() ? <PressPill {...props} /> : <HeldPill {...props} />;
+}
+
+/** How to hold, beside a held pill: nothing to say where it is pressed. */
+export function HoldTip() {
+  if (useOpsCalm()) return null;
+  return <span className="ops-holdtip">Hold for a second, or press Enter</span>;
+}
+
+/** The same step, pressed: what holding opened, or a question first when holding did it at once. */
+function PressPill({
+  label,
+  name,
+  onDone,
+  tone = 'purple',
+  atOnce,
+  yes = 'Yes',
+  busy = false,
+}: HoldPillProps) {
+  const [asking, setAsking] = useState(false);
+  const seen = calmWords(label);
+  const said = calmWords(name);
+  return (
+    <>
+      <button
+        type="button"
+        className={`dp-pill ${tone === 'bad' ? 'ops-pill-bad' : 'dp-pill-purple'} opr-press`}
+        data-tone={tone}
+        // Only when it says what is seen and more, so voice control can press what it reads.
+        aria-label={
+          said.toLowerCase().includes(seen.toLowerCase()) ? said : undefined
+        }
+        aria-haspopup={atOnce ? 'dialog' : undefined}
+        disabled={busy}
+        // Enter kept down presses a button over and over; a hold ignored that.
+        onKeyDown={(event) => event.repeat && event.preventDefault()}
+        onClick={() => (atOnce ? setAsking(true) : onDone())}
+      >
+        {seen}
+      </button>
+      {atOnce && (
+        <ConfirmSheet
+          open={asking}
+          what={atOnce}
+          yes={yes}
+          busy={false}
+          error=""
+          onYes={() => {
+            setAsking(false);
+            onDone();
+          }}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function HeldPill({ label, name, onDone, tone = 'purple' }: HoldPillProps) {
   const { attach, holding, handlers } = useHold(() => {
     hintDone('H15');
     onDone();
@@ -362,6 +471,16 @@ export function ConfirmSheet({
   onYes: () => void;
   onClose: () => void;
 }) {
+  const calm = useOpsCalm();
+  // Pressed rather than held, the question is up at once: a double press must not answer it too.
+  const opened = useRef(0);
+  useEffect(() => {
+    if (open) opened.current = performance.now();
+  }, [open]);
+  const agree = () => {
+    if (calm && performance.now() - opened.current < 400) return;
+    onYes();
+  };
   return (
     <PosterSheet
       open={open}
@@ -384,7 +503,7 @@ export function ConfirmSheet({
               className="dp-pill dp-pill-purple"
               disabled={busy}
               aria-busy={busy}
-              onClick={onYes}
+              onClick={agree}
             >
               {yes}
             </button>

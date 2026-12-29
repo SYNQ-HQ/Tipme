@@ -129,6 +129,10 @@ export const referralPendingSchema = z
   .strict();
 export type ReferralPendingRequest = z.infer<typeof referralPendingSchema>;
 
+/** `POST /v1/referrals/forget`: the signals find this device's own marks, when matching is on. */
+export const referralForgetSchema = referralPendingSchema;
+export type ReferralForgetRequest = ReferralPendingRequest;
+
 export const referralCheckSchema = z
   .object({ code: z.string().min(1).max(64) })
   .strict();
@@ -137,6 +141,8 @@ export type ReferralCheckRequest = z.infer<typeof referralCheckSchema>;
 /** What the web needs from `GET /v1/referrals/config` (404 while `referrals` is off). */
 export interface ReferralConfig {
   deviceMatch: boolean;
+  /** This browser already holds a valid referral cookie, which goes by itself then. */
+  savedUntil?: string;
 }
 
 /** Staff-settable qualifying rule (spec §6). Defaults 2 / 200000 / 90. */

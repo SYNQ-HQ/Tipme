@@ -333,6 +333,19 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'Says whether a page is frozen, so a freeze is never shown as absent; changes nothing.',
   },
+  // The same two for an account with no page (28 Dec 2026).
+  'OpsPeopleController.freeze': {
+    verb: 'POST',
+    permission: 'payouts.resolve',
+    reason:
+      'Stopping a takeover must work at once; releasing it goes through a fresh code.',
+  },
+  'OpsPeopleController.freezeState': {
+    verb: 'GET',
+    permission: 'payouts.resolve',
+    reason:
+      'Says whether an account is frozen, so a freeze is never shown as absent; changes nothing.',
+  },
   'OpsAccountRecoveryController.endSessions': {
     verb: 'POST',
     permission: 'recoveries.manage',
@@ -632,6 +645,8 @@ export const SERIOUS_ACTIONS = [
   'business.verify',
   // Owner-change lock (14 Nov 2026): only TipMe removes a business owner, with a second person.
   'business.owner_remove',
+  // Owner, 28 Dec 2026: one business's daily withdrawal limit raised, or put back.
+  'business.daily_limit',
   'tip.reverse',
   'changelog.publish',
   'pro_price.change',
@@ -678,6 +693,8 @@ export const SERIOUS_ACTIONS = [
   'referral.reassign',
   // You collect bank-name check (spec 2026-12-09): approving a bank name that did not match.
   'collect_bank_name.approve',
+  // The same check on a business's bank (27 Dec 2026).
+  'business_bank_name.approve',
   // Giving phase 2: each slice adds its actions in its own file, never in this list.
   ...GIVING_ROUTE_SERIOUS_ACTIONS,
   ...GIVING_SETTLEMENT_SERIOUS_ACTIONS,
@@ -703,6 +720,7 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'username.take_back': 'Take a username back from a page',
   'business.verify': 'Verify a business',
   'business.owner_remove': 'Remove a business owner',
+  'business.daily_limit': 'Change a business’s daily withdrawal limit',
   'tip.reverse': 'Reverse a refunded or charged-back tip',
   'changelog.publish': 'Show users a What’s new entry',
   'pro_price.change': 'Change the Pro price',
@@ -735,6 +753,8 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'referral.exclude': 'Exclude a referral from the counts',
   'referral.reassign': 'Change who a referral is credited to',
   'collect_bank_name.approve': 'Approve a bank name that didn’t match',
+  'business_bank_name.approve':
+    'Approve a business’s bank account for its bank-name check',
   ...GIVING_ROUTE_SERIOUS_ACTION_WORDS,
   ...GIVING_SETTLEMENT_SERIOUS_ACTION_WORDS,
   ...DEVELOPER_OPS_SERIOUS_ACTION_WORDS,
@@ -757,6 +777,7 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'username.take_back': 'usernames.manage',
     'business.verify': 'businesses.manage',
     'business.owner_remove': 'businesses.manage',
+    'business.daily_limit': 'businesses.manage',
     'tip.reverse': 'payments.repair',
     'changelog.publish': 'changelog.publish',
     'pro_price.change': 'pro.price',
@@ -785,6 +806,7 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'referral.exclude': 'referrals.manage',
     'referral.reassign': 'referrals.manage',
     'collect_bank_name.approve': 'bank_names.review',
+    'business_bank_name.approve': 'bank_names.review',
     ...GIVING_ROUTE_SERIOUS_ACTION_PERMISSIONS,
     ...GIVING_SETTLEMENT_SERIOUS_ACTION_PERMISSIONS,
     ...DEVELOPER_OPS_SERIOUS_ACTION_PERMISSIONS,

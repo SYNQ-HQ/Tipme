@@ -51,7 +51,9 @@ test('stages move whatever the switch; only notices follow it', () => {
 // `git show 2ed8c9c6:apps/worker/src/job-worker.ts | grep -c 'ensureSchedule('` (also 15 when this
 // task was written). Redis must not fill (21 Nov incident), so no schedule is added for referrals.
 // 16 since the automatic emails' hourly job (26 Dec 2026), whose finished runs are removed like the rest.
-const ENSURE_SCHEDULE_CALLS = 16;
+// 17 since the staff line about money issues (issues.alerts, 28 Dec 2026).
+// 18 since invites to get a tip (tip_invites.sweep, 28 Dec 2026).
+const ENSURE_SCHEDULE_CALLS = 18;
 
 test('still one daily schedule and no new one', () => {
   assert.equal(source.match(/id: ANALYTICS_DAILY_JOB/g)?.length, 1);

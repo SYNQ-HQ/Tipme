@@ -1,7 +1,10 @@
+import type { Metadata } from 'next';
 import { RedesignCampaign } from '@/components/dashboard-redesign/campaign';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 import { drawnPage } from '@/lib/drawn-page';
 import CampaignPage from './campaign-view';
+
+export const metadata: Metadata = { title: 'One campaign' };
 
 export const instant = false;
 

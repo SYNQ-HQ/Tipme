@@ -101,6 +101,10 @@
 .dr .dr-biz__big--sheet {
   font-size: 36px;
 }
+/* A sentence under the Withdraw button, such as the daily limit. */
+.dr .dr-biz__big + .dr-btn + .dr-quiet {
+  margin-top: 14px;
+}
 .dr .dr-biz__places {
   margin-top: 12px;
 }
@@ -233,8 +237,13 @@
   font-size: 15px;
   overflow-wrap: anywhere;
 }
+/* Never to be changed: a filled box, its words as easy to read as any other's. */
 .dr .dr-input--link[data-off='true'] {
-  opacity: 0.7;
+  border-color: transparent;
+  background: var(--dr-sheet-tile);
+}
+.dr .dr-input--link[data-off='true'] input {
+  opacity: 1;
 }
 
 /* ---------- plan ---------- */

@@ -1,0 +1,958 @@
+/*
+ * The redesigned Giving (batch 9, approved on the review board, 27 Dec 2026). Behind
+ * dashboard_redesign: every rule sits under .dr. The list beside the part is Settings', the top row
+ * is Work's, the notices are Business's and the numbered steps are Developers'.
+ */
+
+/* ---------- the top: whose it is ---------- */
+/* A long name keeps its words whole: the buttons go under it when there is no room beside it. Only a
+   word longer than the row is ever cut. */
+.dr .dr-give .dr-place__top {
+  flex-wrap: wrap;
+}
+.dr .dr-give .dr-give__name {
+  flex: 1 1 0;
+  min-width: auto;
+  max-width: 100%;
+}
+.dr .dr-give .dr-give__name h1 {
+  overflow-wrap: break-word;
+}
+.dr .dr-give .dr-give__top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.dr .dr-give .dr-give__top .dr-btn {
+  margin: 0;
+}
+
+/* ---------- what stands in the way ---------- */
+.dr .dr-give__good {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+  margin-bottom: 10px;
+}
+.dr .dr-give__good > i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #7a32f9;
+  color: #ffffff;
+}
+.dr .dr-give__good > i .dps-i {
+  width: 18px;
+  height: 18px;
+}
+.dr .dr-give__good > p {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dr .dr-give__good > p b {
+  display: block;
+}
+.dr .dr-give__good .dr-acts {
+  margin: 0;
+}
+.dr .dr-give__good .dr-acts .dr-btn {
+  margin: 0;
+}
+.dr .dr-give__note {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.dr .dr-give__send {
+  margin: 10px 0 0;
+}
+
+/* ---------- nobody's organisation, and an invitation ---------- */
+.dr .dr-give__none {
+  text-align: center;
+}
+.dr .dr-give__none .dr-heart {
+  margin-inline: auto;
+}
+.dr .dr-give__none h1 {
+  margin: 8px 0 6px;
+  color: inherit;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+}
+.dr .dr-give__join {
+  max-width: 520px;
+  margin: 0 auto 16px;
+}
+.dr .dr-give__join :is(h1, h2) {
+  margin: 0 0 8px;
+  color: inherit;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+}
+
+/* ---------- this month, on a phone ---------- */
+.dr .dr-give .dr-card + .dr-setlist {
+  margin-top: 10px;
+}
+.dr .dr-give .dr-give__gift {
+  margin-top: 14px;
+  border-top: 1px solid var(--dr-line);
+  color: inherit;
+  text-decoration: none;
+}
+.dr .dr-give__gift strong {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* ---------- your organisations ---------- */
+.dr .dr-hats button.dr-hat {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dr .dr-hats button.dr-hat[aria-current] {
+  background: var(--dr-sheet-tile);
+}
+
+/* ---------- what was given ---------- */
+.dr .dr-given .dr-seg {
+  margin: 0 0 10px;
+}
+.dr .dr-given__dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0 12px;
+  align-items: end;
+  margin: 0 0 10px;
+}
+.dr .dr-given__dates p {
+  min-width: 0;
+}
+.dr .dr-given__dates .dr-field {
+  margin-top: 0;
+}
+.dr .dr-given__dates .dr-btn {
+  min-height: 54px;
+  margin: 0;
+}
+.dr .dr-given__dates .dr-problem {
+  grid-column: 1 / -1;
+  margin-top: 12px;
+}
+.dr .dr-given__dates .dr-problem a {
+  color: inherit;
+  text-decoration: underline;
+}
+.dr .dr-given__bars {
+  margin-top: 6px;
+}
+/* A month of bars, and names wider than theirs: each name is centred under its own. */
+.dr .dr-given__bars[data-many] .dr-chart {
+  gap: 3px;
+}
+.dr .dr-given__bars[data-many] .dr-chart i {
+  border-radius: 4px;
+}
+.dr .dr-given__bars[data-many] .dr-chart span {
+  display: flex;
+  justify-content: center;
+  width: 0;
+  margin: auto;
+}
+.dr .dr-given__pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-block: 10px;
+}
+.dr .dr-given__pair > .dr-card {
+  margin: 0;
+}
+.dr .dr-given__shares small {
+  display: block;
+  margin-top: 6px;
+  color: var(--dr-card-quiet);
+  font-size: 14px;
+}
+/* Side by side, until an amount needs the whole line. */
+.dr .dr-given__how {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 20px;
+  margin: 4px 0 0;
+}
+.dr .dr-given__how > div {
+  flex: 1 1 130px;
+}
+.dr .dr-given__how :is(dt, small) {
+  display: block;
+  color: var(--dr-card-quiet);
+  font-weight: 600;
+  font-size: 14px;
+}
+.dr .dr-given__how dd {
+  margin: 0;
+}
+.dr .dr-given__how b {
+  display: block;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.035em;
+  line-height: 1.35;
+}
+.dr .dr-given__how + .dr-quiet {
+  margin-top: 12px;
+}
+@media (min-width: 1100px) {
+  .dr .dr-given__pair[data-two] {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 860px) {
+  .dr .dr-given .dr-seg {
+    margin-top: 8px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .dr .dr-given .dr-seg button {
+    justify-content: center;
+    min-width: 0;
+    padding: 0 4px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .dr .dr-given__dates {
+    grid-template-columns: 1fr 1fr;
+  }
+  .dr .dr-given__dates .dr-btn {
+    grid-column: 1 / -1;
+    margin-top: 14px;
+  }
+}
+@media (max-width: 359px) {
+  .dr .dr-given .dr-seg {
+    grid-template-columns: repeat(4, auto);
+    gap: 4px;
+  }
+  .dr .dr-given .dr-seg button {
+    padding: 0 8px;
+    font-size: 14px;
+  }
+  .dr .dr-given__dates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dr .dr-given__dates p + p {
+    margin-top: 12px;
+  }
+  .dr .dr-given__how {
+    gap: 16px 10px;
+  }
+  .dr .dr-given__how > div {
+    flex-basis: 100px;
+  }
+  .dr .dr-given__how b {
+    font-size: 18px;
+  }
+}
+
+/* Parts left open behind the one shown. */
+.dr .dr-give .dr-set[hidden],
+.dr .dr-give .dr-setpart > [hidden] {
+  display: none;
+}
+
+/* ---------- gifts ---------- */
+.dr .dr-gifts__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+/* Nothing to search yet. */
+.dr .dr-gifts:has(.dr-gifts__none) .dr-gifts__tools {
+  display: none;
+}
+.dr .dr-gifts__tools .dr-search {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: none;
+  background: var(--dr-tile);
+}
+.dr .dr-gifts__tools .dr-search:focus-within {
+  outline-color: currentcolor;
+}
+.dr .dr-gifts__tools .dr-search input::placeholder {
+  color: inherit;
+}
+.dr .dr-gifts__tools input::-webkit-search-cancel-button {
+  filter: brightness(0) invert(1);
+}
+.dr[data-look='light'] .dr-gifts__tools input::-webkit-search-cancel-button {
+  filter: brightness(0);
+}
+.dr .dr-gifts__tools .dr-btn {
+  min-height: 50px;
+  margin: 0;
+}
+.dr .dr-gifts__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.dr .dr-gifts__chips .dr-btn {
+  min-width: 0;
+  margin: 0;
+  padding-block: 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.dr .dr-gifts__chips .dps-i {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.dr .dr-gifts .dr-group:first-child .dr-group__top {
+  padding-top: 4px;
+}
+.dr .dr-gift .dr-tag {
+  margin-top: 4px;
+}
+.dr .dr-gift .dr-row__words small {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: none;
+}
+.dr .dr-gift strong {
+  flex: none;
+  white-space: nowrap;
+}
+.dr .dr-gift .dr-gift__not {
+  color: var(--dr-card-quiet);
+}
+.dr .dr-gifts__rest {
+  margin: 12px 10px 0;
+  font-weight: 600;
+  text-align: center;
+}
+.dr .dr-gifts > .dr-btn--full {
+  margin-top: 10px;
+}
+.dr .dr-gifts__dates {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.dr .dr-gifts__dates .dr-input {
+  min-width: 0;
+}
+.dr .dr-gifts__dates + .dr-btn {
+  margin-top: 18px;
+}
+
+/* ---------- one gift, in the sheet ---------- */
+.dr .dr-gift__much {
+  margin-top: 4px;
+  font-weight: 700;
+  font-size: min(44px, 11.4vw);
+  letter-spacing: -0.05em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+/* A long name gives way, never the amount beside it. */
+.dr .dr-giftsheet .dr-pair dt {
+  flex: 0 1 auto;
+}
+.dr .dr-giftsheet .dr-pair dd:has(.money) {
+  flex: none;
+}
+.dr .dr-giftsheet .dr-pair .money {
+  white-space: nowrap;
+}
+.dr .dr-gift__note {
+  font-size: 20px;
+}
+
+/* ---------- a gift's receipt ---------- */
+.dr .dr-receipt {
+  max-width: 32rem;
+  margin: 0 auto;
+}
+.dr .dr-receipt .gkp {
+  /* Room for its clip. */
+  margin-top: 40px;
+  animation: none;
+}
+.dr .dr-receipt .dr-btn {
+  margin-top: 16px;
+}
+@media (max-width: 860px) {
+  .dr .dr-gifts__tools {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 480px) {
+  .dr .dr-gifts__tools {
+    flex-wrap: wrap;
+  }
+  .dr .dr-gifts__tools .dr-search {
+    flex-basis: 100%;
+  }
+  .dr .dr-gifts__tools .dr-btn {
+    flex: 1;
+  }
+  .dr .dr-gifts__dates {
+    gap: 8px;
+  }
+}
+@media (max-width: 359px) {
+  .dr .dr-gifts__dates {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+/* ---------- money ---------- */
+.dr .dr-give__under {
+  padding: 0 6px;
+  font-size: 15px;
+}
+.dr .dr-give__went {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dr .dr-give__went .dr-row {
+  width: 100%;
+  min-height: 56px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dr .dr-give__went li + li .dr-row {
+  border-top: 1px solid var(--dr-card-line);
+}
+.dr :is(.dr-give__went, .dr-give__sums) .dr-row > b {
+  flex: none;
+}
+.dr .dr-give__sums .dr-row:first-child {
+  border-top: 0;
+}
+.dr .dr-setcol .dr-biz__places small {
+  -webkit-line-clamp: none;
+}
+/* "See withdrawals" goes to it: said, not outlined. */
+.dr .dr-setcol .dr-card__top h2:focus {
+  outline: 0;
+}
+/* The bank's own field, as the one under it. Its list keeps today's light paper and dark words. */
+.dr .dr-give__bank .bank-picker__field .tm-input {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+.dr[data-look='dark'] .dr-give__bank .bank-picker__field .tm-input {
+  background: #0b0b0b;
+  color: #ffffff;
+}
+.dr[data-look='dark']
+  .dr-give__bank
+  :is(.bank-picker__placeholder, .bank-picker__caret) {
+  color: #c3c2c6;
+}
+.dr .dr-give__bank :is(.bank-picker__popup, .bank-sheet) {
+  color: var(--text-primary);
+}
+.dr .dr-give__went .dr-tag {
+  margin-top: 4px;
+}
+/* A sheet's new face takes the focus: said, not outlined. */
+.dr .dr-give__step:focus {
+  outline: 0;
+}
+/* ---------- adding an organisation, and sending its details (batch 10) ---------- */
+/* A field to put right: said under it, and marked. */
+.dr .dr-give__form .dr-input:is([aria-invalid='true'], :has([aria-invalid])) {
+  border-color: #b3261e;
+}
+.dr[data-look='dark']
+  .dr-give__form
+  .dr-input:is([aria-invalid='true'], :has([aria-invalid])) {
+  border-color: #ff9b93;
+}
+.dr :is(.dr-give__said, .dr-file):focus {
+  outline: 0;
+}
+.dr .dr-give__said .dr-panel {
+  margin-bottom: 10px;
+  padding: 14px 16px;
+}
+.dr .dr-give__said .dr-slip {
+  margin: 0;
+}
+@media (min-width: 861px) {
+  .dr .dr-give__back {
+    display: none;
+  }
+}
+.dr .dr-row--told {
+  cursor: default;
+}
+.dr .dr-inside {
+  margin: 0 10px 10px;
+}
+.dr .dr-inside .dr-setback {
+  margin-top: 0;
+}
+.dr .dr-inside h2 {
+  margin: 2px 0 0;
+  color: inherit;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 26px;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+}
+.dr :is(.dr-inside, .dr-panel) h2[tabindex='-1']:focus {
+  outline: 0;
+}
+.dr .dr-sendform h3 {
+  margin: 26px 0 2px;
+  color: inherit;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: -0.03em;
+}
+.dr .dr-sendform__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.dr .dr-sendform__acts .dr-btn {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .dr .dr-sendform__acts .dr-btn {
+    flex: 1 1 auto;
+  }
+}
+.dr .dr-sendform [aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+.dr .dr-files {
+  margin-top: 8px;
+}
+.dr .dr-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+}
+.dr .dr-file + .dr-file {
+  border-top: 1px solid var(--dr-sheet-line);
+}
+/* On the narrowest phones the button goes under its paper, so no word is cut. */
+.dr .dr-file__open {
+  display: flex;
+  flex: 1 1 190px;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 52px;
+  color: inherit;
+  text-decoration: none;
+}
+.dr .dr-file__open > .dps-i {
+  flex: none;
+  width: 18px;
+  opacity: 0.6;
+}
+.dr .dr-file__face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 52px;
+  border-radius: 10px;
+  background: var(--dr-sheet-tile);
+  color: #5b1fc4;
+  object-fit: cover;
+}
+.dr[data-look='dark'] .dr-file__face {
+  color: #d9c6ff;
+}
+.dr .dr-file__face[data-empty='true'] {
+  color: var(--dr-sheet-quiet);
+}
+.dr .dr-file__face .dps-i {
+  width: 22px;
+  height: 22px;
+}
+.dr .dr-file__words {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.dr .dr-file__words :is(b, small) {
+  display: block;
+}
+.dr .dr-file__words b {
+  font-weight: 700;
+}
+.dr .dr-file__words small {
+  color: var(--dr-sheet-quiet);
+  font-size: 14px;
+}
+.dr .dr-panel .dr-file .dr-btn {
+  flex: none;
+  margin: 0;
+}
+.dr .dr-file > .dr-problem {
+  flex-basis: 100%;
+}
+.dr .dr-file > .dr-problem:not(:empty) {
+  margin: 0 0 0 58px;
+}
+.dr .dr-file__problem {
+  flex-basis: 100%;
+  margin: 0 0 0 58px;
+  font-size: 14.5px;
+}
+
+/* ---------- details: the page's pictures, words and contact ---------- */
+.dr .dr-setlist + .dr-profile {
+  margin-top: 10px;
+}
+.dr .dr-pics__cover {
+  height: 128px;
+  margin-bottom: -28px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--dr-sheet-tile);
+}
+.dr .dr-pics__cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dr .dr-pics__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  padding-left: 14px;
+}
+.dr .dr-pics__logo {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #0b0b0b;
+  box-shadow: 0 0 0 5px var(--dr-sheet);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 30px;
+}
+.dr .dr-pics__logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dr[data-look='dark'] .dr-pics__logo:not(.dr-pics__logo--image) {
+  background: #ffffff;
+  color: #0b0b0b;
+}
+.dr .dr-pics__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dr .dr-pics__acts .dr-btn {
+  margin: 0;
+}
+.dr .dr-pics .dr-hint {
+  margin-top: 12px;
+}
+.dr .dr-profile .dr-pairs {
+  margin-top: 14px;
+}
+.dr .dr-profile .dr-pair dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dr .dr-profile__said:focus {
+  outline: 0;
+}
+.dr .dr-pics__pick {
+  --surface-base: var(--dr-sheet);
+  --surface-recessed: var(--dr-sheet-tile);
+  --text-primary: var(--dr-sheet-ink);
+  --text-secondary: var(--dr-sheet-quiet);
+  --border-subtle: var(--dr-sheet-line);
+  --border-material: #8b8596;
+  --brand-primary: #7a32f9;
+  --brand-ink: var(--dr-sheet-link);
+}
+.dr[data-look='dark'] .dr-pics__pick {
+  --state-danger: #ff9b93;
+}
+
+/* ---------- the look of the giving page ---------- */
+.dr .dr-lookpage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 10px;
+  align-items: start;
+}
+.dr .dr-lookpage > .dr-panel {
+  min-width: 0;
+  margin: 0;
+}
+.dr .dr-lookpage .dr-stu__dot[data-own] {
+  background: conic-gradient(
+    #7a32f9,
+    #0a5bd3,
+    #0b7a4b,
+    #f2b12e,
+    #b8235f,
+    #7a32f9
+  );
+  color: #ffffff;
+}
+.dr .dr-lookpage .dr-slip,
+.dr .dr-lookpage .dr-panel > .dr-btn {
+  margin-top: 18px;
+}
+.dr .dr-lookpage .dr-slip .dr-setacts {
+  margin-top: 12px;
+}
+.dr .dr-lookpage__see {
+  position: sticky;
+  top: 16px;
+  min-width: 0;
+}
+/* The page itself, in a phone: as much of it as shows at the top. */
+.dr .dr-lookpage__see .giving-preview {
+  gap: 12px;
+  max-width: 300px;
+  margin-inline: auto;
+}
+.dr .dr-lookpage__see .giving-preview__page {
+  height: 540px;
+  border: 7px solid #0b0b0b;
+  border-radius: 38px;
+}
+/* Drawn as wide as a real phone, then shrunk to fit, so names wrap as they do for people. */
+.dr .dr-lookpage__see .giving-preview__page > * {
+  zoom: 0.76;
+}
+/* On a computer the page takes its computer spacing, which leaves its names less room. */
+@media (min-width: 861px) {
+  .dr .dr-lookpage__see .giving-preview__page > * {
+    zoom: 0.68;
+  }
+}
+.dr[data-look='dark'] .dr-lookpage__see .giving-preview__page {
+  border-color: #2f2e33;
+}
+.dr .dr-lookpage__see .giving-preview figcaption {
+  color: inherit;
+  font-weight: 600;
+  font-size: 14.5px;
+  text-align: center;
+}
+@media (max-width: 860px) {
+  .dr .dr-lookpage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The page first: every change is seen as it is made. */
+  .dr .dr-lookpage__see {
+    position: static;
+    order: -1;
+  }
+  .dr .dr-lookpage__see .giving-preview__page {
+    height: 340px;
+  }
+}
+
+/* ---------- what people are asked ---------- */
+.dr .dr-asks__three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 12px;
+}
+.dr .dr-asks .dr-row--told .dr-btn {
+  flex: none;
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .dr .dr-asks__three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* On paper: the receipt alone. */
+@media print {
+  .dr:has(.gkp) :not(:has(.gkp), .gkp, .gkp *) {
+    display: none !important;
+  }
+  .dr:has(.gkp),
+  .dr :is(.dr-in, .dr-page, .dr-receipt):has(.gkp) {
+    display: block;
+    width: auto;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    background: none;
+  }
+  .dr .dr-receipt .gkp {
+    margin: 0;
+  }
+  html:has(
+    .dr:not(
+        [style*='display: none'],
+        [style*='display:none'],
+        [style*='display: none'] *,
+        [style*='display:none'] *
+      )
+      .gkp
+  ) {
+    background: none !important;
+  }
+}
+
+/* ---------- reports, what changed, plan ---------- */
+.dr .dr-rep__files {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+.dr .dr-rep__files .dr-btn {
+  margin: 0;
+}
+.dr .dr-rep__files [aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: progress;
+}
+.dr .dr-rep .dr-setlist > h2 + .dr-soft {
+  margin-bottom: 4px;
+}
+.dr .dr-rep :is(.dr-rep__said, .dr-setlist > .dr-problem) {
+  margin: 0;
+}
+.dr .dr-rep :is(.dr-rep__said, .dr-setlist > .dr-problem):not(:empty) {
+  padding: 4px 0 12px;
+}
+.dr .dr-rep__under {
+  margin-top: 14px;
+}
+.dr .dr-rep__none {
+  max-width: 560px;
+}
+.dr .dr-glog .dr-group:first-child .dr-group__top {
+  padding-top: 4px;
+}
+.dr .dr-glog .dr-row:focus {
+  outline: 0;
+}
+.dr .dr-glog > .dr-btn {
+  display: flex;
+  margin: 14px auto 0;
+}
+.dr .dr-glog__rest {
+  margin: 14px 10px 0;
+  font-weight: 600;
+  text-align: center;
+}
+.dr .dr-gplan {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.dr .dr-gplan > * {
+  min-width: 0;
+  margin: 0;
+}
+.dr .dr-gplan .dr-lead:focus {
+  outline: 0;
+}
+.dr .dr-gplan__said:empty {
+  margin: 0;
+}
+.dr .dr-gplan .dr-bizperks {
+  margin: 14px 0 0;
+}
+.dr .dr-gplan .dr-hint + .dr-bizperks li:first-child {
+  border-top: 1px solid var(--dr-sheet-line);
+}
+.dr .dr-gplan__keep {
+  margin-top: 16px;
+}
+.dr .dr-gplan__keep label {
+  padding: 6px 0;
+}
+.dr .dr-setsheet .dr-gplan__keep label[data-off='true'] {
+  opacity: 0.8;
+}
+.dr .dr-gplan__keep label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dr .dr-gplan__keep small {
+  display: block;
+  color: var(--dr-sheet-quiet);
+  font-weight: 500;
+  font-size: 14px;
+}
+@media (max-width: 860px) {
+  .dr :is(.dr-glog, .dr-gplan, .dr-rep__none) {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 480px) {
+  .dr .dr-gplan .dr-acts .dr-btn {
+    flex: 1 1 100%;
+  }
+  .dr .dr-rep .dr-row--told {
+    flex-wrap: wrap;
+  }
+  .dr .dr-rep .dr-row--told .dr-row__words {
+    flex-basis: 100%;
+  }
+  .dr .dr-rep__files {
+    width: 100%;
+  }
+  .dr .dr-rep__files .dr-btn {
+    flex: 1;
+  }
+}

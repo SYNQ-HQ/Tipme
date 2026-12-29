@@ -26,9 +26,9 @@
   --pd: #5a22cc;
   --pl: #efe6ff;
   --hl: #7a32f9;
-  --ok: #1f9d55;
+  --ok: #187a42;
   --okbg: #e3f5ea;
-  --warn: #b45309;
+  --warn: #a84c08;
   --warnbg: #fdf0dc;
   /* Test mode's pair, by the ground it sits on (review of #554): the light tint takes the poster's
      darker warn ink (the Giving set-up's), 5.83:1; the reference's #b45309 read 4.46:1. */
@@ -97,7 +97,8 @@
   --card2: #171717;
   --block: #0b0b0b;
   --line: rgba(255, 255, 255, 0.3);
-  --chip: rgba(255, 255, 255, 0.18);
+  /* Thin enough that white 14px words on it keep 4.5:1 (at 0.18 they had 4.22). */
+  --chip: rgba(255, 255, 255, 0.1);
   --hl: #0b0b0b;
   --pbtn: #0b0b0b;
   --pl: rgba(255, 255, 255, 0.16);
@@ -160,9 +161,9 @@
   --hl: #7a32f9;
   --pl: #efe6ff;
   --bar: #d6c2ff;
-  --ok: #1f9d55;
+  --ok: #187a42;
   --okbg: #e3f5ea;
-  --warn: #b45309;
+  --warn: #a84c08;
   --warnbg: #fdf0dc;
   --bad: #c0262d;
   --badbg: #fbe3e4;
@@ -298,6 +299,10 @@ html:has(
   padding: 4px;
   border-radius: 999px;
   background: var(--chip);
+}
+/* Words need 4.5:1 on the menu too: on purple only full white has it there. */
+.dps[data-scene='purple'] .dps-tabs :is(a, button) {
+  color: var(--fg);
 }
 
 .dps .dps-tabs a {

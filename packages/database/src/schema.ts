@@ -16,6 +16,7 @@ import {
   OPS_PERMISSIONS,
   REFERRAL_BASES,
   REFERRAL_NOTIFICATION_KINDS,
+  TIP_INVITE_NOTIFICATION_KINDS,
   REFERRAL_FLAG_KINDS,
   type OpsPermission,
   type OpsIssueKind as IssueKind,
@@ -1291,7 +1292,7 @@ export const notifications = pgTable(
       // Referral notices (spec 2026-12-10): a BRM made or ended, a sign-up, a page live, a first tip
       // (owner, 18 Dec 2026), a qualified referral.
       // Partner event gaps (spec 2026-12-11): the partner rejected the person's payout bank.
-      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_page_paused', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(GIVING_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, 'payout_bank_rejected', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(REFERRAL_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
+      sql`kind IN ('tip', 'weekly_report', 'moment', 'collect_reminder', 'collect_page_paused', 'collect_verified', 'collect_name_recheck', 'collect_bank_review', 'collect_bank_approved', 'collect_bank_refused', 'dispute_hold', 'fee_waiver_started', 'fee_waiver_ended', ${sql.raw(GIVING_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, 'payout_bank_rejected', ${sql.raw(BUSINESS_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(REFERRAL_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))}, ${sql.raw(TIP_INVITE_NOTIFICATION_KINDS.map((k) => `'${k}'`).join(', '))})`,
     ),
     // One notification per invitation, however often B3's write is retried.
     uniqueIndex('notifications_invitation_once')
@@ -2035,7 +2036,8 @@ export const payoutDestinations = pgTable(
     // itself, so a second recipient adding the same account can be sent to review.
     accountHash: text('account_hash'),
     // You collect (Task 13 fix C1): the digest of the legal name the partner checked this bank
-    // against. A recipient is verified only while it is their own name's.
+    // against. A recipient is verified only while it is their own name's. A business's bank: the
+    // digest of the business's name TipMe compared it with (27 Dec 2026).
     nameDigest: text('name_digest'),
     // You collect bank-name check (spec 2026-12-09): TipMe's own check of the bank's account name
     // against the recipient's legal name. NULL = not checked yet (older rows, or the check is off).
@@ -2116,11 +2118,12 @@ export const collectBankNameReviews = pgTable(
   'collect_bank_name_reviews',
   {
     id: uuid('id').primaryKey(),
-    // A person's bank, or (Giving slice 3) an organisation's: exactly one of the two.
+    // A person's bank, (Giving slice 3) an organisation's, or (27 Dec 2026) a business's: exactly one.
     profileId: uuid('profile_id').references(() => profiles.id),
     organisationId: uuid('organisation_id').references(
       () => givingOrganisations.id,
     ),
+    businessId: uuid('business_id').references(() => businesses.id),
     issueId: uuid('issue_id')
       .notNull()
       .references(() => issues.id),
@@ -2164,11 +2167,14 @@ export const collectBankNameReviews = pgTable(
       .where(sql`status = 'open'`),
     check(
       'collect_bank_name_reviews_owner',
-      sql`num_nonnulls(profile_id, organisation_id) = 1`,
+      sql`num_nonnulls(profile_id, organisation_id, business_id) = 1`,
     ),
     uniqueIndex('collect_bank_name_reviews_organisation_open')
       .on(table.organisationId)
       .where(sql`status = 'open' AND organisation_id IS NOT NULL`),
+    uniqueIndex('collect_bank_name_reviews_business_open')
+      .on(table.businessId)
+      .where(sql`status = 'open' AND business_id IS NOT NULL`),
   ],
 );
 
@@ -2177,9 +2183,9 @@ export const withdrawalHolds = pgTable(
   'withdrawal_holds',
   {
     id: uuid('id').primaryKey(),
-    profileId: uuid('profile_id')
-      .notNull()
-      .references(() => profiles.id),
+    profileId: uuid('profile_id').references(() => profiles.id),
+    // A reported takeover of an account that had no page when it was reported. Exactly one of the two.
+    userId: uuid('user_id').references(() => users.id),
     reason: text('reason').notNull(),
     issueId: uuid('issue_id')
       .notNull()
@@ -2197,9 +2203,16 @@ export const withdrawalHolds = pgTable(
       'withdrawal_holds_release',
       sql`released_by IS NULL OR released_at IS NOT NULL`,
     ),
+    check(
+      'withdrawal_holds_owner',
+      sql`num_nonnulls(profile_id, user_id) = 1 AND (user_id IS NULL OR reason = 'account_takeover')`,
+    ),
     index('withdrawal_holds_active')
       .on(table.profileId)
       .where(sql`released_at IS NULL`),
+    index('withdrawal_holds_user')
+      .on(table.userId)
+      .where(sql`user_id IS NOT NULL`),
   ],
 );
 
@@ -3174,6 +3187,75 @@ export const profileReports = pgTable(
   ],
 );
 
+/**
+ * An invite to get a tip (owner, 28 Dec 2026): someone who isn't on TipMe is asked to make a page. No
+ * money is taken or held here, and no ledger or tip row names one. `code` is the link's own random part,
+ * kept as it is because its supporter may send it again. Exactly one owner: an account, or a browser by
+ * the hash of a secret only it holds. An invite past `ends_at` has ended whatever its status says.
+ */
+export const tipInvites = pgTable(
+  'tip_invites',
+  {
+    id: uuid('id').primaryKey(),
+    code: text('code').notNull().unique(),
+    supporterUserId: uuid('supporter_user_id').references(() => users.id),
+    browserHash: text('browser_hash'),
+    supporterName: text('supporter_name').notNull(),
+    recipientName: text('recipient_name').notNull(),
+    amountMinor: minor('amount_minor').notNull(),
+    currency: text('currency').notNull().default('NGN'),
+    status: text('status').notNull().default('waiting'),
+    // For one email when the page is ready; sealed, and gone once used or once the invite is over.
+    emailSealed: text('email_sealed'),
+    // Whoever used the link. Waiting with one: their page isn't open yet.
+    joinedUserId: uuid('joined_user_id').references(() => users.id),
+    joinedAt: timestamp('joined_at', { withTimezone: true }),
+    readyAt: timestamp('ready_at', { withTimezone: true }),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      'tip_invites_status',
+      sql`status IN ('waiting', 'ready', 'cancelled', 'reported')`,
+    ),
+    check(
+      'tip_invites_owner',
+      sql`(supporter_user_id IS NULL) <> (browser_hash IS NULL)`,
+    ),
+    check('tip_invites_amount', sql`amount_minor > 0 AND currency = 'NGN'`),
+    check(
+      'tip_invites_names',
+      sql`char_length(supporter_name) BETWEEN 1 AND 60 AND char_length(recipient_name) BETWEEN 1 AND 60`,
+    ),
+    check(
+      'tip_invites_joined',
+      sql`(joined_user_id IS NULL) = (joined_at IS NULL)`,
+    ),
+    check(
+      'tip_invites_ready',
+      sql`(status = 'ready') = (ready_at IS NOT NULL) AND (status <> 'ready' OR joined_at IS NOT NULL)`,
+    ),
+    check(
+      'tip_invites_closed',
+      sql`(status IN ('cancelled', 'reported')) = (closed_at IS NOT NULL)`,
+    ),
+    // The address outlives nothing: only a waiting invite may hold one.
+    check('tip_invites_email', sql`email_sealed IS NULL OR status = 'waiting'`),
+    index('tip_invites_supporter')
+      .on(table.supporterUserId, table.createdAt)
+      .where(sql`supporter_user_id IS NOT NULL`),
+    index('tip_invites_browser')
+      .on(table.browserHash, table.createdAt)
+      .where(sql`browser_hash IS NOT NULL`),
+    index('tip_invites_joined_user')
+      .on(table.joinedUserId)
+      .where(sql`joined_user_id IS NOT NULL`),
+    index('tip_invites_ends').on(table.endsAt),
+  ],
+);
+
 /** Real-user web vitals (PR-011): metric, value, page kind and device class, nothing else. */
 export const webVitals = pgTable(
   'web_vitals',
@@ -3436,10 +3518,17 @@ export const businesses = pgTable(
     freeLimitStartsAt: timestamp('free_limit_starts_at', {
       withTimezone: true,
     }),
+    // Kobo a Lagos day (owner, 28 Dec 2026): the higher withdrawal limit staff gave this business,
+    // or null for everyone's (BUSINESS_DAILY_LIMIT_MINOR). Only setBusinessDailyLimit writes it.
+    dailyWithdrawalLimitMinor: minor('daily_withdrawal_limit_minor'),
     createdAt: createdAt(),
   },
   (table) => [
     check('businesses_plan', sql`plan IN ('free', 'pro')`),
+    check(
+      'businesses_daily_withdrawal_limit',
+      sql`daily_withdrawal_limit_minor BETWEEN 1 AND 5000000000`,
+    ),
     check('businesses_slug', sql`slug ~ ${sql.raw(BUSINESS_SLUG_RE(40))}`),
     check('businesses_name', sql`char_length(name) BETWEEN 1 AND 80`),
     check(
@@ -5395,7 +5484,11 @@ export const disputes = pgTable(
       'disputes_set_aside',
       sql`set_aside_minor IS NULL OR set_aside_minor >= 0`,
     ),
-    check('disputes_held', sql`held_minor >= 0 AND held_minor <= amount_minor`),
+    // Never more than is disputed; in another currency that number says nothing about naira held.
+    check(
+      'disputes_held',
+      sql`held_minor >= 0 AND (currency <> 'NGN' OR held_minor <= amount_minor)`,
+    ),
     check(
       'disputes_share_step',
       sql`share_step IS NULL OR share_step IN ('held', 'balance', 'none')`,
@@ -6721,7 +6814,8 @@ export const apiKeys = pgTable(
     // The key this one was rolled from (step 6a): a roll chain shares its card-testing failures and
     // open checkouts, so rolling never resets a key's limits.
     rolledFrom: uuid('rolled_from').references((): AnyPgColumn => apiKeys.id),
-    // Step 10: who revoked it when its owner didn't (staff, or null for GitHub's report), and why.
+    // Step 10: who revoked it when its owner didn't (staff, or null for GitHub's report and for a
+    // finished account recovery), and why.
     revokedBy: uuid('revoked_by').references(() => users.id),
     revokedReason: text('revoked_reason'),
   },
@@ -6729,7 +6823,7 @@ export const apiKeys = pgTable(
     check('api_keys_mode', sql`${table.mode} IN ('test', 'live')`),
     check(
       'api_keys_revoked_reason',
-      sql`${table.revokedReason} IS NULL OR ${table.revokedReason} IN ('leaked', 'abuse', 'other', 'github')`,
+      sql`${table.revokedReason} IS NULL OR ${table.revokedReason} IN ('leaked', 'abuse', 'other', 'github', 'recovered')`,
     ),
     check('api_keys_kind', sql`${table.kind} IN ('secret', 'publishable')`),
     check('api_keys_name', sql`char_length(${table.name}) BETWEEN 1 AND 60`),
@@ -7240,7 +7334,8 @@ export const webhookEndpoints = pgTable(
     // before migration 0172 (or by the release before it) until the list opens the sealed secret.
     secretLast4: text('secret_last4'),
     enabled: boolean('enabled').notNull().default(true),
-    // 'failing': turned off by TipMe after three days of failures (the owner was emailed).
+    // 'failing': turned off by TipMe after three days of failures. 'recovered': when the account was
+    // recovered. The owner was emailed.
     disabledReason: text('disabled_reason'),
     // When it was last turned off, by its owner or by TipMe; read only while it is off. Null on
     // endpoints turned off before migration 0172 (nothing is shown for them).
@@ -7268,7 +7363,7 @@ export const webhookEndpoints = pgTable(
     ),
     check(
       'webhook_endpoints_disabled',
-      sql`${table.disabledReason} IS NULL OR ${table.disabledReason} = 'failing'`,
+      sql`${table.disabledReason} IS NULL OR ${table.disabledReason} IN ('failing', 'recovered')`,
     ),
     check(
       'webhook_endpoints_secret',

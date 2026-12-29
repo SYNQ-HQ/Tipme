@@ -105,6 +105,7 @@ import {
   FEE_WAIVERS_LOCK_TTL_MS,
   handleFeeWaivers,
 } from './handlers/fee-waivers.js';
+import { handleIssueAlerts } from './handlers/issue-alerts.js';
 import { handlePlatformRefusal } from './handlers/platform-refusal.js';
 import {
   DEVELOPER_WEBHOOKS_JOB,
@@ -152,9 +153,18 @@ import {
   businessTipSignals,
 } from './live-signals.js';
 import { handleWithdrawalsSwitchChanged } from './handlers/withdrawals-switch.js';
+import {
+  catchUpMissedRuns,
+  doneKey,
+  DONE_TTL_SECONDS,
+  isCatchUp,
+  latestRun,
+  type PeriodJob,
+} from './catch-up.js';
 import { handleGivingWeekly } from './handlers/giving-weekly.js';
 import { handleReferralNotices } from './handlers/referral-notices.js';
 import { handleGivingRetention } from './handlers/giving-retention.js';
+import { handleRecordRetention } from './handlers/record-retention.js';
 import { handleGivingGifts } from './handlers/giving-gifts.js';
 import { handleUsernameTakeBacks } from './handlers/username-take-backs.js';
 import {
@@ -162,6 +172,7 @@ import {
   handleAnnouncements,
 } from './handlers/announcements.js';
 import { handleGettingStarted } from './handlers/getting-started.js';
+import { handleTipInvites } from './handlers/tip-invites.js';
 import {
   bothHalves,
   handleBusinessFreeLimits,
@@ -179,9 +190,14 @@ import {
 } from './revalidate.js';
 import { databaseFailureFields, jobFailure } from './job-retry.js';
 import { runUnlessRunning } from './run-lock.js';
+import { runSteps, stepsFailure, type Step } from './run-steps.js';
 import { shareTransferKinds } from './share-transfer-kinds.js';
 
 const RECONCILE_JOB = 'reconcile.payments';
+// It fires every 20 s whether or not the last one is done, and a slow partner can stretch one to
+// minutes: the lock is renewed while it works, and frees itself 2 minutes after a process dies.
+const RECONCILE_LOCK_TTL_MS = 2 * 60_000;
+const RECONCILE_LOCK_KEEP_MS = 30 * 60_000;
 /**
  * Option B: how long after a shared tip is paid before its share is first tried (a ruling: partner
  * question (e), the settlement delay for naira charges, is still open); then it also waits until the
@@ -193,6 +209,10 @@ const MONTHLY_MOMENTS_JOB = 'moments.monthly';
 const ANALYTICS_DAILY_JOB = 'analytics.daily';
 const REHEARSAL_SWEEP_JOB = 'rehearsals.sweep';
 const APPROVALS_EXPIRE_JOB = 'approvals.expire';
+// One line to staff when a money issue opens (28 Dec 2026). The lock outlasts a run: one short post
+// per kind, and it frees itself if the process dies.
+const ISSUE_ALERTS_JOB = 'issues.alerts';
+const ISSUE_ALERTS_LOCK_TTL_MS = 10 * 60_000;
 const USERNAME_TAKE_BACKS_JOB = 'usernames.take-backs';
 // Staff announcements (14 Nov 2026): the next batch, at the configured rate.
 const ANNOUNCEMENTS_JOB = 'announcements.send';
@@ -201,6 +221,8 @@ const GETTING_STARTED_JOB = 'getting_started.send';
 // Paid Pro (ADR-0015): months move on every minute; reminders every 15 minutes.
 const PRO_EXPIRE_JOB = 'pro.expire';
 const PRO_REMINDERS_JOB = 'pro.reminders';
+// Invites to get a tip (28 Dec 2026): emails that must go, and pages that opened.
+const TIP_INVITES_JOB = 'tip_invites.sweep';
 // Auto-renew (plan Task 10): a day before a month ends, every 15 minutes; it charges only while the
 // `pro_auto_renew` switch is on.
 const PRO_RENEW_JOB = 'pro.renew';
@@ -222,7 +244,6 @@ const PAYMENT_RESERVE_LOCK_TTL_MS = 5 * 60_000;
 // recently active recipient's transfers, so it may take minutes; a run still going makes the next
 // skip, and the lock frees itself well before the following day if the process dies mid-run.
 const COLLECT_RECON_JOB = 'collect.recon';
-const COLLECT_RECON_LOCK_TTL_MS = 60 * 60_000;
 const COLLECT_TRANSFERS_JOB = 'collect.transfers';
 const COLLECT_TRANSFERS_INTERVAL_MS = 2 * 60_000;
 const COLLECT_TRANSFERS_LOCK_TTL_MS = 110_000;
@@ -243,6 +264,9 @@ function previousMonth(now: Date): string {
   const date = new Date(Date.UTC(year, month - 2, 1));
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
 }
+/** Weekly, monthly and nightly runs: renewed while they work, so a crash frees them soon. */
+const PERIOD_LOCK_TTL_MS = 2 * 60_000;
+const PERIOD_LOCK_KEEP_MS = 60 * 60_000;
 const JOB_TIMEOUT_MS = 5000;
 const DRAIN_TIMEOUT_MS = 10_000;
 const PROCESSED_TTL_SECONDS = 86_400;
@@ -252,6 +276,8 @@ const knownReasons = new Set([
   'timeout',
   'invalid_payload',
   'unknown_job',
+  // Each failed step was logged and reported by itself.
+  'reconcile_steps_failed',
 ]);
 
 /**
@@ -570,6 +596,11 @@ export interface JobWorker {
 
 export interface JobWorkerOptions {
   logDestination?: DestinationStream;
+  /**
+   * For tests: catch up on missed weekly, monthly and nightly runs, as only a deployed copy does,
+   * with this clock and this long after the start.
+   */
+  catchUp?: { now: () => Date; afterMs: number };
 }
 
 export async function startJobWorker(
@@ -727,67 +758,91 @@ export async function startJobWorker(
         void takeBackRevalidate(page.handleLower);
     }
   };
-  const reconcileProEverywhere = async (now: Date) => {
-    const totals = { checked: 0, paid: 0, failed: 0 };
+  /** Paid Pro and refunds, a step per provider: one that fails doesn't hold up the others. */
+  const proSteps = (now: Date): Step[] => [
     // Staff tip refunds (owner, 14 Nov 2026): approved ones are sent once, as the recipient's
     // account; refund.paid settles them. Only the `tip_refunds` switch lets anyone ask or approve one,
     // as with Pro refunds: one already approved is still sent.
-    for (const [providerName, provider] of providers) {
-      if (!provider.refundAccountCharge) continue;
-      const tipRefunds = await sendTipRefunds(database.db, {
-        provider,
-        providerName,
-        now,
-      });
-      totals.failed += tipRefunds.failed;
-    }
-    for (const [providerName, provider] of providers) {
-      if (!provider.initializePlatformCheckout) continue;
-      const result = await reconcileProPurchases(database.db, {
-        provider: {
-          initializePlatformCheckout: (input) =>
-            provider.initializePlatformCheckout!(input),
-          verifyTransaction: (reference) =>
-            provider.verifyTransaction(reference),
-          findSavedCardCharge: provider.findSavedCardCharge?.bind(provider),
+    ...providers
+      .filter(([, provider]) => provider.refundAccountCharge)
+      .map(([providerName, provider]) => ({
+        name: `tip_refunds.${providerName}`,
+        run: async () => {
+          const { failed } = await sendTipRefunds(database.db, {
+            provider,
+            providerName,
+            now,
+          });
+          return { pro_errors: failed };
         },
-        providerName,
-        now,
-        sealing,
-        successUrl: `${new URL(config.WEB_ORIGIN).origin}/dashboard/settings#plan`,
-        cancelUrl: `${new URL(config.WEB_ORIGIN).origin}/dashboard/settings#plan`,
-        minAgeMs: config.RECONCILE_MIN_AGE_MS,
-      });
-      totals.checked += result.checked;
-      totals.paid += result.paid.length;
-      totals.failed += result.failed;
-      // Approved Pro refunds (plan Task 9): sent once; refund.paid settles them.
-      const refunds = await sendProRefunds(database.db, {
-        provider,
-        providerName,
-        now,
-      });
-      totals.failed += refunds.failed;
-      announce(result.paid, result.settled);
-    }
-    // Pro paid from the balance (plan Task 8): read back at every adapter, never re-sent.
-    const collected = await readBackProCollections(
-      providers,
-      (providerName, provider) =>
-        reconcileProCollections(database.db, {
-          provider,
-          providerName,
-          now,
-          sealing,
-          minAgeMs: config.RECONCILE_MIN_AGE_MS,
-        }),
-    );
-    totals.checked += collected.checked;
-    totals.paid += collected.paid.length;
-    totals.failed += collected.failed;
-    announce(collected.paid, collected.settled);
-    return totals;
-  };
+      })),
+    ...providers
+      .filter(([, provider]) => provider.initializePlatformCheckout)
+      .flatMap(([providerName, provider]) => [
+        {
+          name: `pro_purchases.${providerName}`,
+          run: async () => {
+            const result = await reconcileProPurchases(database.db, {
+              provider: {
+                initializePlatformCheckout: (input) =>
+                  provider.initializePlatformCheckout!(input),
+                verifyTransaction: (reference) =>
+                  provider.verifyTransaction(reference),
+                findSavedCardCharge:
+                  provider.findSavedCardCharge?.bind(provider),
+              },
+              providerName,
+              now,
+              sealing,
+              successUrl: `${new URL(config.WEB_ORIGIN).origin}/dashboard/settings#plan`,
+              cancelUrl: `${new URL(config.WEB_ORIGIN).origin}/dashboard/settings#plan`,
+              minAgeMs: config.RECONCILE_MIN_AGE_MS,
+            });
+            announce(result.paid, result.settled);
+            return {
+              pro_checked: result.checked,
+              pro_paid: result.paid.length,
+              pro_errors: result.failed,
+            };
+          },
+        },
+        {
+          // Approved Pro refunds (plan Task 9): sent once; refund.paid settles them.
+          name: `pro_refunds.${providerName}`,
+          run: async () => {
+            const { failed } = await sendProRefunds(database.db, {
+              provider,
+              providerName,
+              now,
+            });
+            return { pro_errors: failed };
+          },
+        },
+      ]),
+    {
+      // Pro paid from the balance (plan Task 8): read back at every adapter, never re-sent.
+      name: 'pro_collections',
+      run: async () => {
+        const collected = await readBackProCollections(
+          providers,
+          (providerName, provider) =>
+            reconcileProCollections(database.db, {
+              provider,
+              providerName,
+              now,
+              sealing,
+              minAgeMs: config.RECONCILE_MIN_AGE_MS,
+            }),
+        );
+        announce(collected.paid, collected.settled);
+        return {
+          pro_checked: collected.checked,
+          pro_paid: collected.paid.length,
+          pro_errors: collected.failed,
+        };
+      },
+    },
+  ];
   const schedule = ensureSchedule({
     queue,
     id: RECONCILE_JOB,
@@ -822,6 +877,12 @@ export async function startJobWorker(
     every: 60_000,
     logger,
   });
+  const issueAlertsSchedule = ensureSchedule({
+    queue,
+    id: ISSUE_ALERTS_JOB,
+    every: 60_000,
+    logger,
+  });
   // Username take-backs: notice, reminder, deadline and the 14-day path, driven by the database.
   const takeBacksSchedule = ensureSchedule({
     queue,
@@ -852,6 +913,13 @@ export async function startJobWorker(
   const proRemindersSchedule = ensureSchedule({
     queue,
     id: PRO_REMINDERS_JOB,
+    every: 15 * 60_000,
+    logger,
+  });
+  // Always scheduled: what it deletes goes while the switch is off too.
+  const tipInvitesSchedule = ensureSchedule({
+    queue,
+    id: TIP_INVITES_JOB,
     every: 15 * 60_000,
     logger,
   });
@@ -910,6 +978,29 @@ export async function startJobWorker(
         logger,
       })
     : null;
+  // The same times as the four schedules above. Each keeps a mark when a period is done, and what was
+  // missed while no worker ran is queued now (catch-up.ts).
+  const periodClock = options.catchUp?.now ?? (() => new Date());
+  const periodJobs: PeriodJob[] = [
+    { job: WEEKLY_REPORTS_JOB, every: 'week', hour: 7 },
+    { job: MONTHLY_MOMENTS_JOB, every: 'month', hour: 7 },
+    { job: ANALYTICS_DAILY_JOB, every: 'night', hour: 1 },
+    ...(collectRecon
+      ? [{ job: COLLECT_RECON_JOB, every: 'night' as const, hour: 2 }]
+      : []),
+  ];
+  const catchUp =
+    options.catchUp || config.NODE_ENV === 'production'
+      ? catchUpMissedRuns({
+          queue,
+          marks: markers,
+          prefix: config.QUEUE_PREFIX,
+          jobs: periodJobs,
+          now: periodClock,
+          afterMs: options.catchUp?.afterMs,
+          logger,
+        })
+      : null;
   // Per-provider balances (spec §7, P12): the daily split check, always scheduled. With no
   // withdraw-only provider nobody is split, but money at a provider no longer connected is still
   // flagged once a day.
@@ -964,6 +1055,50 @@ export async function startJobWorker(
       'NX',
     )) === 'OK';
 
+  /**
+   * One run of a weekly, monthly or nightly job: never two at once, and marked as done for its
+   * period. A run that skipped a page is not marked, so the next start tries that page again.
+   */
+  const runForPeriod = async <T>(
+    job: Job,
+    now: Date,
+    work: (skipPage: (error: unknown) => void) => Promise<T>,
+  ): Promise<{ ran: true; value: T } | { ran: false }> => {
+    const periodJob = periodJobs.find((one) => one.job === job.name);
+    const latest = periodJob && latestRun(periodJob, now);
+    const done =
+      latest && doneKey(config.QUEUE_PREFIX, latest.job, latest.period);
+    // Done since it was queued, by the schedule or by another worker.
+    if (isCatchUp(job.id) && done && (await markers.exists(done)) === 1)
+      return { ran: false };
+    let skipped = 0;
+    const result = await runUnlessRunning(
+      markers,
+      {
+        key: `${config.QUEUE_PREFIX}:lock:${job.name}`,
+        ttlMs: PERIOD_LOCK_TTL_MS,
+        keepForMs: PERIOD_LOCK_KEEP_MS,
+      },
+      () =>
+        work((error) => {
+          skipped += 1;
+          logger.warn({
+            event: 'job.page_skipped',
+            job_name: job.name,
+            error: error instanceof Error ? error.name : 'unknown',
+            ...databaseFailureFields(error),
+          });
+          reporter.capture(error, { job: job.name });
+        }),
+    );
+    if (result.ran && skipped === 0 && done)
+      // A mark that isn't kept costs one more run, which makes nothing twice.
+      await markers
+        .set(done, '1', 'EX', DONE_TTL_SECONDS)
+        .catch(() => undefined);
+    return result;
+  };
+
   // Announcements go through their own provider (Brevo), never the ones that send sign-in codes
   // (owner, 14 Nov 2026).
   const announcementProvider = announcementMailProvider(
@@ -986,171 +1121,274 @@ export async function startJobWorker(
         try {
           if (job.name === RECONCILE_JOB) {
             const now = new Date();
-            const unknownStarts = await expireStaleAttemptStarts(database.db, {
-              olderThan: new Date(now.getTime() - config.RECONCILE_MIN_AGE_MS),
-              now,
-            });
-            const unknownAccounts = await expireStalePaymentAccountCreations(
-              database.db,
+            const minAgeMs = config.RECONCILE_MIN_AGE_MS;
+            const olderThan = new Date(now.getTime() - minAgeMs);
+            const steps: Step[] = [
               {
-                olderThan: new Date(
-                  now.getTime() - config.RECONCILE_MIN_AGE_MS,
-                ),
-                now,
+                name: 'unknown_starts',
+                run: async () => ({
+                  unknown_starts: await expireStaleAttemptStarts(database.db, {
+                    olderThan,
+                    now,
+                  }),
+                }),
               },
+              {
+                name: 'unknown_accounts',
+                run: async () => ({
+                  unknown_account_creations:
+                    await expireStalePaymentAccountCreations(database.db, {
+                      olderThan,
+                      now,
+                    }),
+                }),
+              },
+              {
+                name: 'payments',
+                run: async () => {
+                  const payments = await reconcileAttempts({
+                    db: database.db,
+                    provider: providerFor,
+                    now,
+                    minAgeMs,
+                  });
+                  return {
+                    checked: payments.checked,
+                    applied: payments.applied,
+                    unresolved: payments.unresolved,
+                    errors: payments.errors,
+                    error_kinds: payments.errorKinds,
+                  };
+                },
+              },
+              {
+                name: 'payouts',
+                run: async () => {
+                  const result = await reconcilePayouts({
+                    db: database.db,
+                    provider: providerFor,
+                    parkedProviders,
+                    now,
+                    minAgeMs,
+                  });
+                  return {
+                    payouts_checked: result.checked,
+                    payouts_applied: result.applied,
+                    payouts_errors: result.errors,
+                    payouts_unresolved: result.unresolved,
+                  };
+                },
+              },
+              // Paid Pro (ADR-0015): open purchases on TipMe's own account, read back from the same
+              // provider that made them. A page whose plan changed is revalidated and signalled.
+              ...proSteps(now),
+              {
+                // TipMe Giving (Task 18; phase 2 Task 8): open gifts at every provider held, each by
+                // its recorded name, read back (no schedule of its own).
+                name: 'gifts',
+                run: async () => {
+                  const gifts = await handleGivingGifts({
+                    db: database.db,
+                    providers,
+                    sealing,
+                    now,
+                    minAgeMs,
+                    givingOn: await featureOn(database.db, 'giving'),
+                  });
+                  return {
+                    gifts_checked: gifts.checked,
+                    gifts_successful: gifts.successful,
+                    gifts_failed: gifts.failed,
+                    gifts_errors: gifts.errors,
+                  };
+                },
+              },
+              // Option B: business shares between partner accounts, each leg once and read back.
+              // Shares move with the `business` and `business_shares` switches (admin); a chargeback's
+              // fee return always moves (owner, 14 Nov 2026: TipMe always bears its fee), and so does
+              // You collect's business money (final review I2: shareTransferKinds).
+              ...providers
+                .filter(
+                  ([, provider]) =>
+                    provider.collectToPlatform && provider.transferToAccount,
+                )
+                .map(([providerName, provider]) => ({
+                  name: `shares.${providerName}`,
+                  run: async () => {
+                    const [businessOn, sharesSwitchOn] = await Promise.all([
+                      featureOn(database.db, 'business'),
+                      featureOn(database.db, 'business_shares'),
+                    ]);
+                    const kinds = shareTransferKinds({
+                      sharesOn: businessOn && sharesSwitchOn,
+                    });
+                    const result = await runShareTransfers(database.db, {
+                      provider,
+                      now,
+                      settleWaitMs: BUSINESS_SHARE_SETTLE_MS,
+                      ...(kinds ? { kinds } : {}),
+                    });
+                    return {
+                      shares_checked: result.checked,
+                      shares_errors: result.failed,
+                    };
+                  },
+                })),
+              {
+                // Never-paid tips are cancelled, after the provider confirms they were not paid.
+                name: 'expired_tips',
+                run: async () => {
+                  const expiry = await expireStaleTips({
+                    db: database.db,
+                    provider: providerForExpiry,
+                    now,
+                  });
+                  // Each cancelled tip's open receipt re-reads (after the commit; not awaited).
+                  void publishLive(expiredTipSignals(expiry.expiredTipIds));
+                  return {
+                    expired: expiry.expired,
+                    expired_paid: expiry.paid,
+                    expire_errors: expiry.errors,
+                  };
+                },
+              },
+              // Then the admin inbox: open issues for what still needs a person, close cleared ones.
+              // Staff with issues.view re-read their inbox; not awaited, a lost signal waits for a
+              // refresh.
+              {
+                name: 'issues_opened',
+                run: async () => {
+                  const { opened } = await runIssueDetectors(database.db, now);
+                  void publishLive(
+                    reconcileIssueSignals({ opened, resolved: 0 }),
+                  );
+                  return { issues_opened: opened };
+                },
+              },
+              {
+                name: 'issues_closed',
+                run: async () => {
+                  const { resolved } = await autoResolveIssues(
+                    database.db,
+                    now,
+                  );
+                  void publishLive(
+                    reconcileIssueSignals({ opened: 0, resolved }),
+                  );
+                  return { issues_auto_resolved: resolved };
+                },
+              },
+            ];
+            const errors: unknown[] = [];
+            const result = await runUnlessRunning(
+              markers,
+              {
+                key: `${config.QUEUE_PREFIX}:lock:${RECONCILE_JOB}`,
+                ttlMs: RECONCILE_LOCK_TTL_MS,
+                keepForMs: RECONCILE_LOCK_KEEP_MS,
+              },
+              () =>
+                runSteps(steps, (step, error) => {
+                  errors.push(error);
+                  logger.warn({
+                    event: 'reconcile.step_failed',
+                    step,
+                    error: error instanceof Error ? error.name : 'unknown',
+                    ...databaseFailureFields(error),
+                    ...fields,
+                  });
+                  reporter.capture(error, {
+                    job: `${job.name} ${step}`,
+                    traceId: span.spanContext().traceId,
+                  });
+                }),
             );
-            const payments = await reconcileAttempts({
-              db: database.db,
-              provider: providerFor,
-              now,
-              minAgeMs: config.RECONCILE_MIN_AGE_MS,
-            });
-            const payoutResult = await reconcilePayouts({
-              db: database.db,
-              provider: providerFor,
-              parkedProviders,
-              now,
-              minAgeMs: config.RECONCILE_MIN_AGE_MS,
-            });
-            // Paid Pro (ADR-0015): open purchases on TipMe's own account, read back from the same
-            // provider that made them. A page whose plan changed is revalidated and signalled.
-            const pro = await reconcileProEverywhere(now);
-            // TipMe Giving (Task 18; phase 2 Task 8): open gifts at every provider held, each by its
-            // recorded name, read back (no schedule of its own).
-            const gifts = await handleGivingGifts({
-              db: database.db,
-              providers,
-              sealing,
-              now,
-              minAgeMs: config.RECONCILE_MIN_AGE_MS,
-              givingOn: await featureOn(database.db, 'giving'),
-            });
-            // Option B: business shares between partner accounts, each leg once and read back.
-            // Shares move with the `business` and `business_shares` switches (admin); a chargeback's
-            // fee return always moves (owner, 14 Nov 2026: TipMe always bears its fee), and so does
-            // You collect's business money (final review I2: shareTransferKinds).
-            const shares = { checked: 0, failed: 0 };
-            const [businessOn, sharesSwitchOn] = await Promise.all([
-              featureOn(database.db, 'business'),
-              featureOn(database.db, 'business_shares'),
-            ]);
-            const kinds = shareTransferKinds({
-              sharesOn: businessOn && sharesSwitchOn,
-            });
-            for (const [, provider] of providers) {
-              if (!provider.collectToPlatform || !provider.transferToAccount)
-                continue;
-              const result = await runShareTransfers(database.db, {
-                provider,
-                now,
-                settleWaitMs: BUSINESS_SHARE_SETTLE_MS,
-                ...(kinds ? { kinds } : {}),
-              });
-              shares.checked += result.checked;
-              shares.failed += result.failed;
+            if (!result.ran) {
+              logger.info({ event: 'reconcile.skipped_running', ...fields });
+              processed.add(1, { outcome: 'reconcile_skipped' });
+              return 'skipped';
             }
-            // Never-paid tips are cancelled, after the provider confirms they were not paid.
-            const expiry = await expireStaleTips({
-              db: database.db,
-              provider: providerForExpiry,
-              now,
-            });
-            // Each cancelled tip's open receipt re-reads (after the commit; not awaited).
-            void publishLive(expiredTipSignals(expiry.expiredTipIds));
-            // Then the admin inbox: open issues for what still needs a person, close cleared ones.
-            const detected = await runIssueDetectors(database.db, now);
-            const cleared = await autoResolveIssues(database.db, now);
-            // Staff with issues.view re-read their inbox; not awaited, a lost signal waits for a refresh.
-            void publishLive(
-              reconcileIssueSignals({
-                opened: detected.opened,
-                resolved: cleared.resolved,
-              }),
-            );
             logger.info({
               event: 'reconcile.completed',
-              issues_opened: detected.opened,
-              issues_auto_resolved: cleared.resolved,
-              unknown_starts: unknownStarts,
-              unknown_account_creations: unknownAccounts,
-              checked: payments.checked,
-              applied: payments.applied,
-              unresolved: payments.unresolved,
-              errors: payments.errors,
-              error_kinds: payments.errorKinds,
-              payouts_checked: payoutResult.checked,
-              payouts_applied: payoutResult.applied,
-              payouts_errors: payoutResult.errors,
-              payouts_unresolved: payoutResult.unresolved,
-              expired: expiry.expired,
-              expired_paid: expiry.paid,
-              expire_errors: expiry.errors,
-              pro_checked: pro.checked,
-              pro_paid: pro.paid,
-              pro_errors: pro.failed,
-              gifts_checked: gifts.checked,
-              gifts_successful: gifts.successful,
-              gifts_failed: gifts.failed,
-              gifts_errors: gifts.errors,
-              shares_checked: shares.checked,
-              shares_errors: shares.failed,
+              ...result.value.fields,
+              failed_steps: result.value.failed,
             });
+            // Said again as a failed run, so the counts and alerts on failed jobs still see it.
+            if (result.value.failed.length > 0)
+              throw stepsFailure('reconcile_steps_failed', errors);
             processed.add(1, { outcome: 'reconciled' });
             return 'reconciled';
           }
           if (job.name === WEEKLY_REPORTS_JOB) {
-            const isoWeek = previousIsoWeek(new Date());
-            // Moments first, so the report can show "best week so far".
-            await evaluatePeriodMoments(database.db, {
-              period: 'week',
-              periodKey: isoWeek,
-              now: new Date(),
-              budgetPerMonthMinor: config.REWARD_CASH_BUDGET_MINOR_PER_MONTH,
-              sealing,
+            const now = periodClock();
+            const isoWeek = previousIsoWeek(now);
+            const result = await runForPeriod(job, now, async (skipPage) => {
+              // Moments first, so the report can show "best week so far".
+              await evaluatePeriodMoments(database.db, {
+                period: 'week',
+                periodKey: isoWeek,
+                now,
+                budgetPerMonthMinor: config.REWARD_CASH_BUDGET_MINOR_PER_MONTH,
+                sealing,
+                onPageFailure: skipPage,
+              });
+              const { created, profileIds } = await runWeeklyReports(
+                database.db,
+                { sealing, isoWeek, onPageFailure: skipPage },
+              );
+              logger.info({
+                event: 'reports.weekly.completed',
+                iso_week: isoWeek,
+                created,
+              });
+              // Each report and its notification committed on its own; ids go to Redis, not the log.
+              void publishLive(
+                jobSignalsFor(WEEKLY_REPORTS_JOB, 'reported', { profileIds }),
+              );
+              // TipMe Giving (Task 15): Giving Pro organisations' weekly summaries, on this same run.
+              await handleGivingWeekly({
+                db: database.db,
+                sealing,
+                now: () => now,
+                givingOn: await featureOn(database.db, 'giving'),
+                log: (entry) => logger.info({ ...entry, ...fields }),
+                onFailure: skipPage,
+              });
             });
-            const { created, profileIds } = await runWeeklyReports(
-              database.db,
-              { sealing, isoWeek },
-            );
-            logger.info({
-              event: 'reports.weekly.completed',
-              iso_week: isoWeek,
-              created,
-            });
-            // Each report and its notification committed on its own; ids go to Redis, not the log.
-            void publishLive(
-              jobSignalsFor(WEEKLY_REPORTS_JOB, 'reported', { profileIds }),
-            );
-            // TipMe Giving (Task 15): Giving Pro organisations' weekly summaries, on this same run.
-            await handleGivingWeekly({
-              db: database.db,
-              sealing,
-              now: () => new Date(),
-              givingOn: await featureOn(database.db, 'giving'),
-              log: (entry) => logger.info({ ...entry, ...fields }),
-            });
+            if (!result.ran) {
+              processed.add(1, { outcome: 'reports_skipped' });
+              return 'skipped';
+            }
             processed.add(1, { outcome: 'reported' });
             return 'reported';
           }
           if (job.name === MONTHLY_MOMENTS_JOB) {
-            const now = new Date();
-            const { created } = await evaluatePeriodMoments(database.db, {
-              period: 'month',
-              periodKey: previousMonth(now),
-              now,
-              budgetPerMonthMinor: config.REWARD_CASH_BUDGET_MINOR_PER_MONTH,
-              sealing,
+            const now = periodClock();
+            const result = await runForPeriod(job, now, async (skipPage) => {
+              const { created } = await evaluatePeriodMoments(database.db, {
+                period: 'month',
+                periodKey: previousMonth(now),
+                now,
+                budgetPerMonthMinor: config.REWARD_CASH_BUDGET_MINOR_PER_MONTH,
+                sealing,
+                onPageFailure: skipPage,
+              });
+              logger.info({ event: 'moments.monthly.completed', created });
+              // After the moments, so the month is whole: Pro pages' recaps (and their emails).
+              const recaps = await runMonthlyRecaps(database.db, {
+                sealing,
+                month: previousMonth(now),
+                onPageFailure: skipPage,
+              });
+              logger.info({
+                event: 'recaps.monthly.completed',
+                created: recaps.created,
+              });
             });
-            logger.info({ event: 'moments.monthly.completed', created });
-            // After the moments, so the month is whole: Pro pages' recaps (and their emails).
-            const recaps = await runMonthlyRecaps(database.db, {
-              sealing,
-              month: previousMonth(now),
-            });
-            logger.info({
-              event: 'recaps.monthly.completed',
-              created: recaps.created,
-            });
+            if (!result.ran) {
+              processed.add(1, { outcome: 'recaps_skipped' });
+              return 'skipped';
+            }
             processed.add(1, { outcome: 'celebrated' });
             return 'celebrated';
           }
@@ -1161,6 +1399,33 @@ export async function startJobWorker(
             logger.info({ event: 'approvals.expired', ...result });
             processed.add(1, { outcome: 'approvals_swept' });
             return 'approvals_swept';
+          }
+          if (job.name === ISSUE_ALERTS_JOB) {
+            const result = await runUnlessRunning(
+              markers,
+              {
+                key: `${config.QUEUE_PREFIX}:lock:${ISSUE_ALERTS_JOB}`,
+                ttlMs: ISSUE_ALERTS_LOCK_TTL_MS,
+              },
+              () =>
+                handleIssueAlerts({
+                  db: database.db,
+                  redis: markers,
+                  keyPrefix: config.QUEUE_PREFIX,
+                  url: config.ALERT_WEBHOOK_URL,
+                  webOrigin: config.WEB_ORIGIN,
+                  now: new Date(),
+                  log: (entry) => logger.warn({ ...entry, ...fields }),
+                }),
+            );
+            if (!result.ran) {
+              processed.add(1, { outcome: 'issue_alerts_skipped' });
+              return 'skipped';
+            }
+            if (result.value.posted > 0)
+              logger.info({ event: 'issue_alerts.posted', ...result.value });
+            processed.add(1, { outcome: 'issue_alerts' });
+            return 'ran';
           }
           if (job.name === USERNAME_TAKE_BACKS_JOB) {
             const outcome = await handleUsernameTakeBacks({
@@ -1191,6 +1456,17 @@ export async function startJobWorker(
               sealing,
               paymentProvider: config.PAYMENT_PROVIDER,
               canSend: announcementProvider !== null,
+              now: () => new Date(),
+              switchOn: (key) => featureOn(database.db, key),
+              log: (entry) => logger.info({ ...entry, ...fields }),
+            });
+            processed.add(1, { outcome });
+            return outcome;
+          }
+          if (job.name === TIP_INVITES_JOB) {
+            const outcome = await handleTipInvites({
+              db: database.db,
+              sealing,
               now: () => new Date(),
               switchOn: (key) => featureOn(database.db, key),
               log: (entry) => logger.info({ ...entry, ...fields }),
@@ -1277,49 +1553,62 @@ export async function startJobWorker(
             return 'swept';
           }
           if (job.name === ANALYTICS_DAILY_JOB) {
-            const now = new Date();
-            for (const date of lagosDaysBefore(now, 3))
-              await rollupAnalytics(database.db, { date });
-            const purged = await purgeAnalytics(database.db, {
-              before: new Date(now.getTime() - ANALYTICS_RETENTION_MS),
+            const now = periodClock();
+            const result = await runForPeriod(job, now, async () => {
+              for (const date of lagosDaysBefore(now, 3))
+                await rollupAnalytics(database.db, { date });
+              const purged = await purgeAnalytics(database.db, {
+                before: new Date(now.getTime() - ANALYTICS_RETENTION_MS),
+              });
+              // Page reports are kept 180 days (PR-013), purged on the same daily run.
+              const reportsPurged = await purgeProfileReports(database.db, {
+                now,
+              });
+              // Unshared receipt emails past 180 days (Giving §8). No switch read: expired personal
+              // data goes even while `giving` is off.
+              await handleGivingRetention({
+                db: database.db,
+                now: () => now,
+                log: (entry) => logger.info(entry),
+              });
+              // Referral links (spec §10): device marks past 30 days go first, with no switch read:
+              // expired data goes while `referrals` is off. Stages then move whatever the switch;
+              // only the notices follow it.
+              const marksPurged = await purgeExpiredDeviceMarks(database.db, {
+                now,
+              });
+              const referralsOn = await featureOn(database.db, 'referrals');
+              const referrals = await advanceReferralStages(database.db, {
+                now,
+                notices: referralsOn,
+              });
+              // Welcomes for BRMs nobody has told yet, then the daily referral summaries.
+              await handleReferralNotices({
+                db: database.db,
+                sealing,
+                now: () => now,
+                referralsOn,
+                log: (entry) => logger.info(entry),
+              });
+              // Old notes and records (27 Dec 2026), last: each half only while its own switch is on.
+              await handleRecordRetention({
+                db: database.db,
+                now: () => now,
+                switchOn: (key) => featureOn(database.db, key),
+                log: (entry) => logger.info(entry),
+              });
+              logger.info({
+                event: 'analytics.daily.completed',
+                purged,
+                reportsPurged,
+                referralMarksPurged: marksPurged.deleted,
+                referrals,
+              });
             });
-            // Page reports are kept 180 days (PR-013), purged on the same daily run.
-            const reportsPurged = await purgeProfileReports(database.db, {
-              now,
-            });
-            // Unshared receipt emails past 180 days (Giving §8). No switch read: expired personal
-            // data goes even while `giving` is off.
-            await handleGivingRetention({
-              db: database.db,
-              now: () => now,
-              log: (entry) => logger.info(entry),
-            });
-            // Referral links (spec §10): device marks past 30 days go first, with no switch read:
-            // expired data goes while `referrals` is off. Stages then move whatever the switch;
-            // only the notices follow it.
-            const marksPurged = await purgeExpiredDeviceMarks(database.db, {
-              now,
-            });
-            const referralsOn = await featureOn(database.db, 'referrals');
-            const referrals = await advanceReferralStages(database.db, {
-              now,
-              notices: referralsOn,
-            });
-            // Welcomes for BRMs nobody has told yet, then the daily referral summaries.
-            await handleReferralNotices({
-              db: database.db,
-              sealing,
-              now: () => now,
-              referralsOn,
-              log: (entry) => logger.info(entry),
-            });
-            logger.info({
-              event: 'analytics.daily.completed',
-              purged,
-              reportsPurged,
-              referralMarksPurged: marksPurged.deleted,
-              referrals,
-            });
+            if (!result.ran) {
+              processed.add(1, { outcome: 'rollup_skipped' });
+              return 'skipped';
+            }
             processed.add(1, { outcome: 'rolled_up' });
             return 'rolled_up';
           }
@@ -1520,18 +1809,12 @@ export async function startJobWorker(
           }
           if (job.name === COLLECT_RECON_JOB) {
             if (!collectRecon) return 'skipped';
-            const result = await runUnlessRunning(
-              markers,
-              {
-                key: `${config.QUEUE_PREFIX}:lock:${COLLECT_RECON_JOB}`,
-                ttlMs: COLLECT_RECON_LOCK_TTL_MS,
-              },
-              () =>
-                handleCollectRecon({
-                  db: database.db,
-                  provider: collectRecon,
-                  log: (entry) => logger.info({ ...entry, ...fields }),
-                }),
+            const result = await runForPeriod(job, periodClock(), () =>
+              handleCollectRecon({
+                db: database.db,
+                provider: collectRecon,
+                log: (entry) => logger.info({ ...entry, ...fields }),
+              }),
             );
             if (!result.ran) {
               processed.add(1, { outcome: 'collect_recon_skipped' });
@@ -1657,6 +1940,7 @@ export async function startJobWorker(
               }),
               // Referrals' instant stages: read only when a tip or referral check needs it.
               referrals: { on: () => featureOn(database.db, 'referrals') },
+              tipInvites: { on: () => featureOn(database.db, 'tip_invites') },
             });
             // After the handler's own writes committed (notifications, moments). Not awaited
             // and never thrown: a lost signal is caught by the page's next refresh.
@@ -1876,13 +2160,16 @@ export async function startJobWorker(
       await feeWaiversSchedule.stop();
       await developerWebhooksSchedule.stop();
       await collectReconSchedule?.stop();
+      catchUp?.stop();
       await rehearsalSchedule?.stop();
       await approvalsSchedule.stop();
+      await issueAlertsSchedule.stop();
       await takeBacksSchedule.stop();
       await announcementsSchedule.stop();
       await gettingStartedSchedule.stop();
       await proExpireSchedule.stop();
       await proRemindersSchedule.stop();
+      await tipInvitesSchedule.stop();
       await proRenewSchedule.stop();
       stopSwitchErrors();
       await relay.stop();

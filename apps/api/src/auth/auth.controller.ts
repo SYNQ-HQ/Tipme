@@ -56,6 +56,7 @@ import {
   REFERRAL_KEYS,
   type ReferralKeys,
 } from '../referrals/referral-tokens.js';
+import { TipInviteBrowser } from '../tip-invites/tip-invite-browser.service.js';
 import {
   clearSessionCookie,
   DEVICE_COOKIE,
@@ -85,6 +86,7 @@ export class AuthController {
     @Inject(REFERRAL_KEYS) private readonly referralKeys: ReferralKeys,
     @Inject(SignInCodeSpikes) private readonly spikes: SignInCodeSpikes,
     @Inject(SignInCheck) private readonly check: SignInCheck,
+    @Inject(TipInviteBrowser) private readonly invites: TipInviteBrowser,
   ) {
     this.sealing = mailSealing(Buffer.from(config.MAIL_SEAL_KEY, 'base64'));
   }
@@ -229,6 +231,12 @@ export class AuthController {
     });
     setSessionCookie(response, this.config, session.token, session.expiresAt);
     setDeviceCookie(response, this.config, device);
+    // Before `hasProfile`, which it never changes. An invite can't fail a sign-in.
+    const tipInvite = await this.invites.afterSignIn(
+      request,
+      response,
+      result.userId,
+    );
     return {
       data: {
         userId: result.userId,
@@ -240,6 +248,7 @@ export class AuthController {
           (await featureOn(db, 'business_signup'))
             ? await managesBusiness(db, result.userId)
             : false,
+        ...(tipInvite ? { tipInvite } : {}),
       },
     };
   }

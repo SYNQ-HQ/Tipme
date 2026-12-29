@@ -1,8 +1,10 @@
 'use client';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useHydrated } from '@/components/account/use-email-code';
 import { signedOutRecoveryWords } from '@/lib/email-code-words';
 import { apiFetch } from '@/lib/session-client';
+import { useTypedEarly } from '@/lib/use-typed-early';
 
 export type RecoverStep = 'email' | 'code' | 'confirm' | 'scheduled';
 
@@ -13,8 +15,12 @@ export type RecoverStep = 'email' | 'code' | 'confirm' | 'scheduled';
  * 2026), so both send the same requests and say the same words.
  */
 export function useRecoverFlow() {
+  const id = useId();
+  // Until the page's scripts run, a press would only reload it and lose the email.
+  const hydrated = useHydrated();
   const [step, setStep] = useState<RecoverStep>('email');
   const [email, setEmail] = useState('');
+  useTypedEarly(`${id}-email`, setEmail);
   const [recoveryCode, setRecoveryCode] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newCode, setNewCode] = useState('');
@@ -91,6 +97,8 @@ export function useRecoverFlow() {
   };
 
   return {
+    id,
+    hydrated,
     step,
     email,
     setEmail,

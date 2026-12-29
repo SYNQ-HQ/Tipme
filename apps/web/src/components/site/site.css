@@ -1,0 +1,964 @@
+/*
+ * What the website's other pages add to the home page's look (Pro, For creators, For businesses,
+ * Careers, Privacy, Terms; owner, 27 Dec 2026). Home's own sheets come first (marketing/sheets/
+ * site.tsx) and give the tokens, scenes, pills, reveals, plans, FAQ, nav and footer. Every rule here
+ * starts with .lp.st, which Home never has, so nothing here can change it (test/site-pages.test.mjs).
+ */
+.lp.st .money {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.lp.st :is(.st-prose, .st-lede, .st-card, .st-offer) a:not(.pill) {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.lp.st .st-h1 {
+  margin: 0;
+  font-weight: 500;
+  font-size: clamp(42px, 5.4vw, 76px);
+  line-height: 0.98;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
+.lp.st .h2 {
+  text-wrap: balance;
+}
+.lp.st .st-h1--big {
+  font-size: clamp(46px, 6vw, 86px);
+  line-height: 0.96;
+}
+.lp.st .st-lede {
+  margin: 0;
+  max-width: 560px;
+  color: var(--sub);
+}
+.lp.st .st-tag {
+  align-self: flex-start;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--p);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+}
+.lp.st .st-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lp.st .st-quiet {
+  background: var(--chip);
+  color: var(--fg);
+}
+/* The black pill sits on a page that may itself be black (dark theme, the ink scene). */
+.lp.st .pill[disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* A page's opening: words on the left, one thing to use on the right. */
+.lp.st .st-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: clamp(28px, 5vw, 72px);
+  align-items: center;
+  min-height: min(78vh, 720px);
+  padding: 34px 0 90px;
+}
+.lp.st .st-head {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: clamp(40px, 7vw, 96px) 0 clamp(36px, 5vw, 64px);
+}
+.lp.st .st-head--big {
+  max-width: 900px;
+}
+@media (max-width: 860px) {
+  .lp.st .st-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 44px;
+    min-height: 0;
+    padding: 28px 0 70px;
+  }
+}
+
+/* A white card on a purple block, and its form. */
+.lp.st .st-card {
+  flex: 0 1 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 30px;
+  border-radius: 30px;
+  background: #fff;
+  color: #0b0b0b;
+}
+.lp.st .st-card p {
+  margin: 0;
+  font-weight: 500;
+}
+.lp.st .st-card .pill {
+  align-self: stretch;
+}
+.lp.st .st-card :is(form, [role='status']) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lp.st .st-card label {
+  font-weight: 700;
+  font-size: 15px;
+}
+.lp.st .st-card input {
+  height: 56px;
+  padding: 0 20px;
+  border: 1.5px solid #8a857d;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b0b0b;
+  font-weight: 600;
+  font-size: 16px;
+}
+.lp.st .st-card input::placeholder {
+  color: #67635b;
+}
+.lp.st .st-card .st-quiet {
+  background: #e8e5df;
+  color: #0b0b0b;
+}
+.lp.st .st-card .st-acts .pill {
+  flex: 1 1 100%;
+}
+.lp.st p.st-card__big {
+  font-weight: 500;
+  font-size: 30px;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+.lp.st p.st-card__note {
+  color: #45423d;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Pro: the price block, the one big line, what it adds, what stays free. */
+.lp.st .st-offer {
+  gap: 18px;
+  min-height: 330px;
+  padding: clamp(26px, 3vw, 40px);
+}
+.lp.st .st-offer .pname {
+  margin: 0;
+}
+.lp.st .st-offer p {
+  margin: 0;
+}
+.lp.st .st-offer .pill {
+  align-self: stretch;
+  margin-top: auto;
+}
+.lp.st .st-offer .fee {
+  font-weight: 600;
+}
+.lp.st .st-offer .fee strong {
+  font-weight: 800;
+}
+.lp.st .st-offer__wait ins {
+  opacity: 0.35;
+}
+.lp.st .st-offer__small {
+  color: var(--blocksub);
+  font-size: 14px;
+  font-weight: 600;
+}
+.lp.st .st-offer__problem {
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: #fff;
+  color: #0b0b0b;
+  font-weight: 600;
+}
+.lp.st .st-offer [role='alert']:not(p) {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lp.st .st-foot {
+  display: none;
+}
+@media (max-width: 760px) {
+  .lp.st .st-foot:not([hidden]) {
+    position: fixed;
+    z-index: 20;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    display: flex;
+  }
+  .lp.st .st-foot .pill {
+    flex: 1;
+    height: 56px;
+    box-shadow:
+      0 0 0 2px #fff,
+      0 18px 40px -14px rgba(0, 0, 0, 0.6);
+  }
+}
+.lp.st .st-say {
+  padding: clamp(110px, 15vw, 200px) 0;
+}
+.lp.st .st-say p {
+  margin: 0;
+  max-width: 1080px;
+  font-weight: 500;
+  font-size: clamp(42px, 7vw, 100px);
+  line-height: 0.98;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+.lp.st .st-say em {
+  font-style: normal;
+  color: var(--hl);
+}
+/* The longest group stands beside the next two; the last lies under them, its items side by side. */
+.lp.st .st-adds__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 30px;
+}
+.lp.st .st-adds__card:first-child {
+  grid-row: span 2;
+}
+.lp.st .st-adds__card:nth-child(4) {
+  grid-column: 1 / -1;
+}
+.lp.st .st-adds__card:nth-child(4) ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: calc(clamp(24px, 3vw, 40px) * 2 + 10px);
+}
+.lp.st .st-adds__card {
+  padding: clamp(24px, 3vw, 40px);
+  border-radius: 32px;
+  background: var(--card);
+}
+.lp.st .st-adds__card h3 {
+  margin: 0;
+  font-weight: 500;
+  font-size: clamp(28px, 2.8vw, 38px);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+.lp.st .st-adds__card > p {
+  margin: 8px 0 0;
+  color: var(--sub);
+  font-weight: 500;
+}
+.lp.st .st-adds__card ul {
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lp.st .st-adds__card li {
+  padding: 14px 0;
+  border-top: 1.5px solid var(--line);
+}
+.lp.st .st-adds__card strong {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.015em;
+}
+.lp.st .st-adds__card li > span {
+  display: block;
+  margin-top: 2px;
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15px;
+}
+.lp.st .st-adds .off {
+  font-weight: var(--weight-quiet);
+  font-size: 13px;
+}
+.lp.st .st-free {
+  margin-top: 90px;
+}
+.lp.st .st-free ul {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 40px;
+}
+.lp.st .st-free li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px 0;
+  border-top: 1.5px solid rgba(255, 255, 255, 0.16);
+  font-weight: 600;
+  font-size: 16px;
+}
+.lp.st .st-free li svg {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: #b58cff;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (max-width: 860px) {
+  .lp.st .st-adds__grid,
+  .lp.st .st-adds__card:nth-child(4) ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp.st .st-adds__card:first-child {
+    grid-row: auto;
+  }
+  .lp.st .st-free ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* For creators: the example to press, the four ways, the closing band. */
+.lp.st .st-meet {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: clamp(14px, 1.6vw, 22px);
+  border-radius: 36px;
+  background: var(--card);
+}
+.lp.st .st-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--chip);
+}
+.lp.st .st-tabs button {
+  min-width: 0;
+  height: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition:
+    background 0.25s ease,
+    color 0.25s ease;
+}
+.lp.st .st-tabs button[aria-pressed='true'] {
+  background: var(--fg);
+  color: var(--bg);
+}
+.lp.st .st-scene {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: clamp(300px, 27vw, 360px);
+  overflow: hidden;
+  border-radius: 24px;
+  background: #e9ddff;
+  color: #0b0b0b;
+}
+.lp.st .st-scene--counter {
+  background: linear-gradient(#7a32f9 0 78%, #0b0b0b 78%);
+}
+.lp.st .st-scene__tent {
+  width: 184px;
+  padding: 18px 18px 14px;
+  border-radius: 4px;
+  background: #fffdf9;
+  text-align: center;
+  transform: rotate(-3deg);
+}
+.lp.st .st-scene__tent svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.lp.st .st-scene__tent p {
+  margin: 10px 0 0;
+  font-weight: 800;
+  font-size: 15px;
+}
+.lp.st .st-scene__screen {
+  position: absolute;
+  inset: 0;
+}
+.lp.st .st-scene__screen img {
+  object-fit: cover;
+}
+.lp.st .st-scene__qr {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 116px;
+  padding: 8px;
+  border-radius: 18px;
+  background: #fff;
+}
+.lp.st .st-scene__qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.lp.st .st-scene__screen p {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  margin: 0;
+  padding: 12px 18px;
+  border-radius: 20px;
+  background: #0b0b0b;
+  color: #fff;
+  font-weight: 600;
+  font-size: 15px;
+}
+.lp.st .st-scene__screen b {
+  display: block;
+  color: #b58cff;
+  font-weight: 700;
+  font-size: 13px;
+}
+.lp.st .st-scene__post {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px;
+  text-align: center;
+  font-weight: 500;
+}
+.lp.st .st-scene__post img {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.lp.st .st-scene__post b {
+  margin-top: 8px;
+  font-weight: 700;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+.lp.st .st-scene__link {
+  margin-top: 12px;
+  padding: 12px 20px;
+  border-radius: 999px;
+  background: #fff;
+  font-weight: 700;
+}
+.lp.st .st-meet__end {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.lp.st .st-meet__notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 132px;
+  font-weight: 600;
+  font-size: 15px;
+}
+.lp.st .st-meet__notes p {
+  margin: 0;
+}
+.lp.st .st-meet__tag {
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 13px;
+}
+.lp.st .st-meet__note {
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: #e9ddff;
+  color: #0b0b0b;
+}
+.lp.st .st-meet__note:first-of-type {
+  animation: st-land 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.lp.st .st-meet__note q {
+  display: block;
+  quotes: none;
+  font-family: var(--font-dm-serif), Georgia, serif;
+  font-weight: 400;
+  font-size: 19px;
+  line-height: 1.15;
+}
+@keyframes st-land {
+  from {
+    transform: translateY(-18px) scale(0.94);
+    opacity: 0;
+  }
+}
+.lp.st .st-uses .h2 {
+  max-width: 760px;
+}
+.lp.st .st-uses ul {
+  margin: 34px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.lp.st .st-uses li {
+  padding: clamp(24px, 3vw, 40px);
+  border-radius: 32px;
+  background: var(--card);
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 18px;
+}
+.lp.st .st-uses strong {
+  display: block;
+  margin-bottom: 12px;
+  color: var(--fg);
+  font-weight: 500;
+  font-size: clamp(28px, 2.8vw, 38px);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+.lp.st .st-band {
+  margin-top: 90px;
+}
+.lp.st .st-band p {
+  margin: 0;
+  max-width: 620px;
+  font-weight: 500;
+  font-size: 18px;
+}
+@media (max-width: 860px) {
+  .lp.st .st-uses ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp.st .st-band {
+    margin-top: 40px;
+  }
+  .lp.st .st-meet__end {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* For businesses: Home's purple band is the whole page. */
+.lp.st .st-biz {
+  margin-top: 34px;
+  min-height: min(74vh, 700px);
+  gap: clamp(32px, 5vw, 72px);
+}
+.lp.st .st-biz .st-lede {
+  color: #fff;
+}
+.lp.st .st-biz .qrs {
+  margin-top: 18px;
+}
+.lp.st .st-biz li {
+  font-size: 15px;
+}
+@media (max-width: 860px) {
+  .lp.st .st-biz {
+    margin-top: 24px;
+    padding: 34px 20px 20px;
+    border-radius: 32px;
+  }
+  .lp.st .st-biz .bizcopy {
+    flex: 1 1 100%;
+  }
+  .lp.st .st-biz .st-card {
+    flex: 1 1 100%;
+    padding: 24px;
+    border-radius: 24px;
+  }
+}
+
+/* Careers: each role a wide row that turns purple under the pointer. */
+.lp.st .st-roles {
+  margin: 0;
+  padding: 0 0 30px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lp.st .st-roles a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: clamp(24px, 3.4vw, 44px);
+  border-radius: 32px;
+  background: var(--card);
+  text-decoration: none;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+.lp.st .st-roles__what {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--sub);
+  transition: color 0.25s ease;
+}
+.lp.st .st-roles h2 {
+  margin: 0 0 6px;
+  color: var(--fg);
+  font-weight: 500;
+  font-size: clamp(30px, 4vw, 54px);
+  line-height: 1;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+  transition: color 0.25s ease;
+}
+.lp.st .st-roles__go {
+  flex: 0 0 64px;
+  height: 64px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--p);
+  color: #fff;
+  font-weight: 700;
+  font-size: 26px;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease,
+    transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@media (hover: hover) {
+  .lp.st .st-roles a:hover {
+    background: var(--p);
+  }
+  .lp.st .st-roles a:hover :is(h2, .st-roles__what) {
+    color: #fff;
+  }
+  .lp.st .st-roles a:hover .st-roles__go {
+    background: #fff;
+    color: #0b0b0b;
+    transform: translateX(6px);
+  }
+}
+.lp.st .st-none {
+  margin: 0 0 60px;
+  padding: clamp(28px, 4vw, 48px);
+  border-radius: 32px;
+  background: var(--card);
+  font-weight: 600;
+  font-size: 18px;
+}
+.lp.st .st-none--more {
+  margin-bottom: 10px;
+}
+@media (max-width: 600px) {
+  .lp.st .st-roles a {
+    align-items: flex-end;
+    gap: 12px;
+    border-radius: 26px;
+  }
+  .lp.st .st-roles__go {
+    flex-basis: 48px;
+    height: 48px;
+    font-size: 20px;
+  }
+}
+
+/* One role: its facts on the black block. */
+.lp.st .st-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 10px;
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+}
+.lp.st .st-back:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lp.st .st-role {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(26px, 3.4vw, 44px);
+  margin: 10px 0 clamp(36px, 5vw, 64px);
+  padding: clamp(26px, 4.5vw, 64px);
+  border-radius: 40px;
+  background: var(--block);
+  color: var(--blockfg);
+}
+.lp.st .role-meta {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 20px 28px;
+}
+.lp.st .role-meta div {
+  align-content: start;
+}
+.lp.st .role-meta dt {
+  color: var(--blocksub);
+  font-weight: 600;
+  font-size: 14px;
+}
+.lp.st .role-meta dd {
+  margin: 4px 0 0;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.015em;
+}
+.lp.st .st-apply {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  align-items: center;
+}
+.lp.st .st-apply p {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.lp.st .st-role .st-apply p {
+  color: var(--blocksub);
+}
+/* The address keeps today's class, whose colour is for a light page. */
+.lp.st .role-email {
+  color: inherit;
+}
+.lp.st .st-role .role-email {
+  color: var(--blockfg);
+}
+.lp.st .st-closed {
+  margin: 0;
+  font-weight: 700;
+  font-size: 18px;
+}
+
+/* Long words: the list of parts beside the text, or a row to swipe on a phone. */
+.lp.st .st-doc {
+  display: grid;
+  grid-template-columns: minmax(200px, 280px) minmax(0, 720px);
+  gap: clamp(32px, 7vw, 110px);
+  align-items: start;
+  padding-bottom: 40px;
+}
+.lp.st .st-toc {
+  position: sticky;
+  top: 24px;
+}
+.lp.st .st-toc ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lp.st .st-toc li + li {
+  border-top: 1.5px solid var(--line);
+}
+.lp.st .st-toc a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 10px 0;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.25;
+  text-decoration: none;
+}
+.lp.st .st-toc a:hover {
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lp.st .st-prose {
+  min-width: 0;
+  font-weight: 500;
+  font-size: 17px;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+.lp.st .st-prose section + section {
+  margin-top: clamp(44px, 5vw, 64px);
+}
+.lp.st .st-prose :is(h2, h3) {
+  scroll-margin-top: 24px;
+  text-wrap: balance;
+}
+.lp.st .st-prose h2 {
+  margin: 0 0 18px;
+  font-weight: 500;
+  font-size: clamp(30px, 3.2vw, 42px);
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+}
+.lp.st .st-prose h3 {
+  margin: 28px 0 10px;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.lp.st .st-prose p {
+  margin: 0 0 16px;
+  line-height: 1.6;
+  color: var(--sub);
+}
+.lp.st .st-prose :is(strong, .money) {
+  color: var(--fg);
+  font-weight: 700;
+}
+.lp.st .st-prose :is(ul, ol) {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  counter-reset: st;
+}
+.lp.st .st-prose li {
+  position: relative;
+  padding: 12px 0 12px 34px;
+  border-top: 1.5px solid var(--line);
+  color: var(--sub);
+}
+.lp.st .st-prose ul > li::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 21px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--p);
+}
+.lp.st .st-prose ol > li::before {
+  counter-increment: st;
+  content: counter(st);
+  position: absolute;
+  left: 0;
+  top: 12px;
+  color: var(--fg);
+  font-weight: 800;
+}
+.lp.st .st-prose .st-apply {
+  margin: 24px 0;
+}
+.lp.st .role-table {
+  width: 100%;
+  margin: 0 0 16px;
+  border-collapse: collapse;
+  text-align: left;
+}
+.lp.st .role-table :is(th, td) {
+  padding: 14px 16px 14px 0;
+  border-top: 1.5px solid var(--line);
+  vertical-align: top;
+  color: var(--sub);
+}
+.lp.st .role-table th {
+  color: var(--fg);
+  font-weight: 700;
+}
+.lp.st .role-table tbody th {
+  width: 32%;
+}
+.lp.st .st-prose .st-sign {
+  margin-top: 40px;
+  color: var(--fg);
+  font-weight: 500;
+  font-size: clamp(30px, 3.2vw, 42px);
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+}
+@media (max-width: 860px) {
+  .lp.st .st-doc {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 34px;
+  }
+  .lp.st .st-toc {
+    position: static;
+    margin: 0 -20px;
+    min-width: 0;
+  }
+  .lp.st .st-toc ul {
+    display: flex;
+    gap: 8px;
+    padding: 4px 20px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .lp.st .st-toc li {
+    flex: 0 0 auto;
+  }
+  .lp.st .st-toc li + li {
+    border-top: 0;
+  }
+  .lp.st .st-toc a {
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: 999px;
+    background: var(--chip);
+    color: var(--fg);
+    white-space: nowrap;
+  }
+  .lp.st .st-role {
+    border-radius: 28px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp.st .st-roles a:hover .st-roles__go {
+    transform: none;
+  }
+}
+
+/* Home's bar and foot, with room for a finger on every link. */
+.lp.st .links > a:not(.pill),
+.lp.st footer nav a {
+  padding: 12px 0;
+}
+.lp.st footer nav a {
+  display: inline-block;
+}
+/* The other pages, above Home's footer. */
+.lp.st .st-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 28px;
+}
+.lp.st .st-more a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+}
+.lp.st .st-more a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

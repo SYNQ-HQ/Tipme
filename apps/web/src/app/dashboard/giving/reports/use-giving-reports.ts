@@ -34,15 +34,27 @@ export const FORMATS: { format: GivingReportFormat; label: string }[] = [
  * poster Reports (the Giving board's G5), moved out of reports-view.tsx unchanged: the period (a
  * custom one up to three years), who may see reports and which, and the PDF and Excel downloads.
  */
-export function useGivingReports(organisation: GivingOrganisationDetail) {
+export function useGivingReports(
+  organisation: GivingOrganisationDetail,
+  {
+    today: named,
+    range = periodRange,
+  }: {
+    /** The Lagos day it is; the day the page was opened without it. */
+    today?: string;
+    /** What a week, a month and a quarter are. */
+    range?: typeof periodRange;
+  } = {},
+) {
   const id = useId();
-  const [today] = useState(() => lagosToday());
+  const [opened] = useState(() => lagosToday());
+  const today = named ?? opened;
   const [kind, setKind] = useState<PeriodKind>('month');
-  const [custom, setCustom] = useState(() => periodRange('month', today));
+  const [custom, setCustom] = useState(() => range('month', today));
   const [draft, setDraft] = useState(custom);
   const [tooLong, setTooLong] = useState(false);
   const [status, setStatus] = useState('');
-  const period = kind === 'custom' ? custom : periodRange(kind, today);
+  const period = kind === 'custom' ? custom : range(kind, today);
   const pro = organisation.plan === 'pro';
   const allowed = givingMay(organisation.role, 'reports', { ownBranch: true });
   const branchAdmin = organisation.role === 'branch_admin';

@@ -1,4 +1,6 @@
 import { LegalPlaceholder } from '@/components/legal-placeholder';
+import { ReferralSaved } from '@/components/referral-saved';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { previewMetadata } from '@/lib/metadata';
 
 export const metadata = previewMetadata(
@@ -7,7 +9,13 @@ export const metadata = previewMetadata(
   '/legal/privacy',
 );
 
-export default function PrivacyPlaceholder() {
+// The page waits for the public_redesign switch (kept 15 seconds per web instance), so it is rendered
+// for each visit rather than from a shell that would pick a look before it knows.
+export const instant = false;
+
+export default async function PrivacyPlaceholder() {
+  // The redesigned link page asks before it saves anything; the pages before it don't (/r/<code>).
+  const linkAsks = await getPublicRedesignOn();
   return (
     <LegalPlaceholder
       title="Privacy notice"
@@ -88,19 +96,22 @@ export default function PrivacyPlaceholder() {
       <section aria-labelledby="referral-links">
         <h2 id="referral-links">Referral links</h2>
         <p>
-          If you open a TipMe referral link, TipMe saves a small cookie called
-          tipme_ref in your browser for 30 days. It holds the code from the
-          link, when you first opened it, and a signature, so it can’t be
-          edited. If you open more than one link, the first link you open wins
-          for those 30 days. If you then create an account, TipMe records who
-          referred you, when your page went live and whether it reached the
-          referral milestones, with a one-way code of your browser’s sign-in
-          cookie. The person who shared the link sees counts. If the person who
-          shared the link is a referral manager, TipMe has chosen them to bring
-          in new people, and they also see your handle or business name and when
-          you reached each stage; staff can export that list. They never see
-          your amounts, your contact details or your tips.
+          {linkAsks
+            ? 'If you open a TipMe referral link, TipMe asks if it can remember it. If you say no, nothing is saved. If you say yes, TipMe saves'
+            : 'If you open a TipMe referral link, TipMe saves'}{' '}
+          a small cookie called tipme_ref in your browser for 30 days. It holds
+          the code from the link, when you first opened it, and a signature, so
+          it can’t be edited. If you open more than one link, the first link you
+          open wins for those 30 days. If you then create an account, TipMe
+          records who referred you, when your page went live and whether it
+          reached the referral milestones, with a one-way code of your browser’s
+          sign-in cookie. The person who shared the link sees counts. If the
+          person who shared the link is a referral manager, TipMe has chosen
+          them to bring in new people, and they also see your handle or business
+          name and when you reached each stage; staff can export that list. They
+          never see your amounts, your contact details or your tips.
         </p>
+        <ReferralSaved />
         <p>
           Staff may see a flag on a referral that needs a closer look: for
           example when the two accounts used the same browser or device or share

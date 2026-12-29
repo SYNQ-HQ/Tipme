@@ -1,7 +1,10 @@
 // The poster Settings' decisions (SCREENS.md §8, plan 2026-12-13 dashboard remake): pure, so they
 // are unit tested. Relative imports only: node --test reads this file.
 
-import type { AccountEndWords } from './account-end-words.ts';
+import {
+  MONEY_MOVING_REFUSALS,
+  type AccountEndWords,
+} from './account-end-words.ts';
 import { proFeatureGroups } from './pro-features.ts';
 
 /**
@@ -101,6 +104,7 @@ export const CLOSE_ACCOUNT_WORDS: AccountEndWords = {
   label: 'Type CLOSE to confirm',
   mismatch: 'Type CLOSE to confirm.',
   submit: 'Close my account',
+  codeNote: 'We’ve sent a code to your email. Enter it to close your account.',
   refusals: {
     HAS_BALANCE:
       'You can’t close your account while money is still confirming or in your balance.',
@@ -108,6 +112,7 @@ export const CLOSE_ACCOUNT_WORDS: AccountEndWords = {
       'Staff accounts can’t be closed. Ask an owner to remove your staff access first.',
     BUSINESS_LAST_OWNER:
       'You’re the only owner of a business on TipMe. Make someone else an owner of it first.',
+    ...MONEY_MOVING_REFUSALS,
     other: 'We couldn’t close your account. Please try again.',
   },
 };

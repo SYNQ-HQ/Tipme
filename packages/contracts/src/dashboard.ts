@@ -315,10 +315,26 @@ export type WithdrawalQuote =
        * such limit, and always for a business or an organisation. Absent from an API before it.
        */
       limitRoomMinor?: string | null;
+      /**
+       * A business (28 Dec 2026): the most it can withdraw in a Lagos day, and what is left of it
+       * today. `withdrawableMinor` is already within it. Absent for anyone else, and from an API
+       * before it.
+       */
+      dailyLimit?: { limitMinor: string; leftMinor: string };
     }
   | { state: 'setup_needed'; requirementsDue: string[]; onboardingUrl?: string }
   | { state: 'no_destination' }
-  | { state: 'destination_pending' }
+  /**
+   * The bank is saved but can't be paid to yet. `reason` is given for a business (27 Dec 2026):
+   * TipMe is checking the name on it, the business was renamed since that check, or it replaced
+   * another bank and withdrawals to it start at `until`. Without one, our payment partner is
+   * checking it.
+   */
+  | {
+      state: 'destination_pending';
+      reason?: 'name_check' | 'name_changed' | 'new_bank';
+      until?: string;
+    }
   // `review` covers holds whose cause staff keep to themselves (a reported account takeover).
   | {
       state: 'paused';
@@ -327,7 +343,9 @@ export type WithdrawalQuote =
         | 'in_debt'
         | 'unexpected_payout'
         | 'review'
-        | 'switched_off';
+        | 'switched_off'
+        /** A business's: TipMe suspended the business. Its own page gives staff's reason. */
+        | 'business_suspended';
     }
   | { state: 'provider_unavailable' };
 

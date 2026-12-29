@@ -21,13 +21,24 @@ export const who = (row: GivingAuditRow) =>
  * board's G9), moved out of audit-view.tsx unchanged: the first page and the later ones, and a later
  * page that fails.
  */
-export function useGivingAudit(organisation: GivingOrganisationDetail) {
+export function useGivingAudit(
+  organisation: GivingOrganisationDetail,
+  {
+    holds = false,
+  }: {
+    /** Once someone has read on, the first page moves no more: it would leave a gap before the next. */
+    holds?: boolean;
+  } = {},
+) {
   const path = auditPath(organisation.id);
-  const { data, error, reload } = usePanel<GivingPage<GivingAuditRow>>(path);
   const [more, setMore] = useState<{
     rows: GivingAuditRow[];
     next: string | null;
   } | null>(null);
+  const [reading, setReading] = useState(false);
+  const { data, error, reload } = usePanel<GivingPage<GivingAuditRow>>(path, {
+    resync: !holds || (more === null && !reading),
+  });
   const rows = data ? [...data.rows, ...(more?.rows ?? [])] : null;
   const next = more ? more.next : (data?.next ?? null);
   // A later page that fails says so; the button stays, to try again.
@@ -35,9 +46,11 @@ export function useGivingAudit(organisation: GivingOrganisationDetail) {
   const showMore = async () => {
     if (!next) return;
     setMoreFailed(false);
+    setReading(true);
     const result = await apiFetch<GivingPage<GivingAuditRow>>(
       auditPath(organisation.id, next),
     );
+    setReading(false);
     if (result.ok)
       setMore({
         rows: [...(more?.rows ?? []), ...result.data.rows],
@@ -45,5 +58,5 @@ export function useGivingAudit(organisation: GivingOrganisationDetail) {
       });
     else setMoreFailed(true);
   };
-  return { data, error, reload, rows, next, moreFailed, showMore };
+  return { data, error, reload, rows, next, moreFailed, reading, showMore };
 }

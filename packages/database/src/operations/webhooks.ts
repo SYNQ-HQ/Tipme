@@ -38,7 +38,12 @@ import {
   renderTestEvents,
   webhookPingEvent,
 } from './api-event-views.js';
-import { developerLimits, developerPlanOf } from './api-keys.js';
+import {
+  developerLimits,
+  developerPlanOf,
+  withLiveKeyCode,
+  type LiveKeyConfirm,
+} from './api-keys.js';
 import { OperationError } from './errors.js';
 import { testCheckoutGrants } from './developer-test.js';
 import { newId } from './ids.js';
@@ -119,7 +124,7 @@ function endpointView(row: EndpointRow, now = new Date()): WebhookEndpointView {
     events: row.events,
     description: row.description,
     enabled: row.enabled,
-    disabledReason: row.disabledReason === 'failing' ? 'failing' : null,
+    disabledReason: row.disabledReason as WebhookEndpointView['disabledReason'],
     // Only while off: the release before migration 0172 turns an endpoint on without clearing it.
     disabledAt:
       !row.enabled && row.disabledAt ? row.disabledAt.toISOString() : null,
@@ -164,6 +169,42 @@ async function endpointLimit(
   return limits.webhook_endpoints;
 }
 
+/**
+ * Runs `work` with a live key's gates when `confirm` is given: the hold after an email change, the
+ * emailed code, and the notice, which names the address's host only.
+ */
+const gatedLive = <T>(
+  db: Database,
+  input: {
+    userId: string;
+    confirm: LiveKeyConfirm | undefined;
+    now?: Date;
+    how: 'webhook_made' | 'webhook_moved' | 'webhook_rolled';
+    url: string;
+    last4: string;
+  },
+  work: (tx: Tx) => Promise<T>,
+): Promise<T> => {
+  if (!input.confirm) return db.transaction(work);
+  const host = new URL(input.url).hostname;
+  return withLiveKeyCode(
+    db,
+    {
+      userId: input.userId,
+      confirm: input.confirm,
+      now: input.now ?? new Date(),
+      notice: {
+        name: host.slice(0, 60),
+        host,
+        last4: input.last4,
+        how: input.how,
+        dedupe: `${input.how}:${newId()}`,
+      },
+    },
+    work,
+  );
+};
+
 export interface CreateWebhookEndpointInput {
   userId: string;
   mode: ApiKeyMode;
@@ -171,10 +212,12 @@ export interface CreateWebhookEndpointInput {
   url: string;
   events: string[];
   description?: string | null;
+  /** The dashboard's emailed code, which the API asks for on a live endpoint. */
+  confirm?: LiveKeyConfirm;
   now?: Date;
 }
 
-/** Makes an endpoint and returns its signing secret, this once. */
+/** Makes an endpoint and returns its signing secret, this once. A full account keeps its code. */
 export async function createWebhookEndpoint(
   db: Database,
   sealing: MailSealing,
@@ -186,11 +229,17 @@ export async function createWebhookEndpoint(
   // event" doesn't depend on this host's clock.
   const now = input.now ?? sql`now()`;
   const secret = newSecret();
-  const row = await db.transaction(async (tx) => {
+  const gate = {
+    userId: input.userId,
+    confirm: input.confirm,
+    now: input.now,
+    how: 'webhook_made' as const,
+    url: input.url,
+    last4: secret.slice(-4),
+  };
+  const row = await gatedLive(db, gate, async (tx) => {
     // One account's creates in a mode go one at a time, so two can't both slip under the limit.
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`webhook_endpoints:${input.userId}:${input.mode}`}, 0))`,
-    );
+    await lockAccountWebhooks(tx, input.userId, input.mode);
     const [{ count }] = (await tx
       .select({ count: sql<number>`count(*)::int` })
       .from(webhookEndpoints)
@@ -308,8 +357,18 @@ export async function findWebhookEndpoint(
   return row ? endpointView(row) : null;
 }
 
+export async function lockAccountWebhooks(
+  tx: Tx,
+  userId: string,
+  mode: ApiKeyMode,
+): Promise<void> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`webhook_endpoints:${userId}:${mode}`}, 0))`,
+  );
+}
+
 /** Fails an endpoint's waiting deliveries (it was turned off or deleted). */
-async function failPending(tx: Tx, endpointUuid: string): Promise<void> {
+export async function failPending(tx: Tx, endpointUuid: string): Promise<void> {
   await tx
     .update(webhookDeliveries)
     .set({
@@ -362,7 +421,7 @@ export interface WebhookEndpointPatch {
 }
 
 /**
- * Changes an endpoint. Turning it on clears TipMe's "failing" mark and its failure clock; turning it
+ * Changes an endpoint. A live one's new address comes with `confirm`. Turning it on clears TipMe's "failing" mark and its failure clock; turning it
  * off fails what waits for it (events while it is off are not queued for it).
  */
 export async function updateWebhookEndpoint(
@@ -371,10 +430,19 @@ export async function updateWebhookEndpoint(
   publicId: string,
   patch: WebhookEndpointPatch,
   now = new Date(),
+  confirm?: LiveKeyConfirm,
 ): Promise<WebhookEndpointView> {
   if (patch.url !== undefined) assertStorableUrl(patch.url);
   if (patch.events !== undefined) assertEvents(patch.events);
-  return db.transaction(async (tx) => {
+  const gate = {
+    userId,
+    confirm: patch.url === undefined ? undefined : confirm,
+    now,
+    how: 'webhook_moved' as const,
+    url: patch.url ?? '',
+    last4: publicId.slice(-4),
+  };
+  return gatedLive(db, gate, async (tx) => {
     const [row] = await tx
       .update(webhookEndpoints)
       .set({
@@ -444,19 +512,34 @@ export async function rollWebhookSecret(
   userId: string,
   publicId: string,
   now = new Date(),
+  confirm?: LiveKeyConfirm,
 ): Promise<{ endpoint: WebhookEndpointView; secret: string }> {
   const secret = newSecret();
-  const [row] = await db
-    .update(webhookEndpoints)
-    .set({
-      previousSecretSealed: sql`${webhookEndpoints.secretSealed}`,
-      previousSecretUntil: new Date(now.getTime() + WEBHOOK_SECRET_OVERLAP_MS),
-      secretSealed: sealSecret(secretKey(sealing), secret),
-      secretLast4: secret.slice(-4),
-      updatedAt: now,
-    })
-    .where(ownEndpoint(userId, publicId))
-    .returning(endpointColumns);
+  const current = await findWebhookEndpoint(db, userId, publicId);
+  if (!current) throw new OperationError('WEBHOOK_ENDPOINT_NOT_FOUND');
+  const gate = {
+    userId,
+    confirm,
+    now,
+    how: 'webhook_rolled' as const,
+    url: current.url,
+    last4: secret.slice(-4),
+  };
+  const [row] = await gatedLive(db, gate, (tx) =>
+    tx
+      .update(webhookEndpoints)
+      .set({
+        previousSecretSealed: sql`${webhookEndpoints.secretSealed}`,
+        previousSecretUntil: new Date(
+          now.getTime() + WEBHOOK_SECRET_OVERLAP_MS,
+        ),
+        secretSealed: sealSecret(secretKey(sealing), secret),
+        secretLast4: secret.slice(-4),
+        updatedAt: now,
+      })
+      .where(ownEndpoint(userId, publicId))
+      .returning(endpointColumns),
+  );
   if (!row) throw new OperationError('WEBHOOK_ENDPOINT_NOT_FOUND');
   return { endpoint: endpointView(row, now), secret };
 }
@@ -870,11 +953,34 @@ export async function claimDueWebhookDeliveries(
     RETURNING d.id, d.public_id, d.mode, d.event_id, d.body, d.attempts, e.url,
       e.secret_sealed, e.previous_secret_sealed, e.previous_secret_until`);
   const key = secretKey(sealing);
-  return claimed.rows.map((row) => {
+  const ready: ClaimedWebhookDelivery[] = [];
+  for (const row of claimed.rows) {
     const until = row.previous_secret_until
       ? new Date(row.previous_secret_until)
       : null;
-    return {
+    let secrets: string[];
+    try {
+      secrets = [
+        openSecret(key, row.secret_sealed),
+        ...(row.previous_secret_sealed && until && until > now
+          ? [openSecret(key, row.previous_secret_sealed)]
+          : []),
+      ];
+    } catch {
+      // Never sent unsigned: a failed try of its own, so the others claimed with it still go out.
+      await recordWebhookAttempt(db, sealing, {
+        deliveryUuid: row.id,
+        outcome: {
+          ok: false,
+          statusCode: null,
+          error: 'connection_failed',
+          response: null,
+        },
+        now,
+      });
+      continue;
+    }
+    ready.push({
       uuid: row.id,
       publicId: row.public_id,
       mode: row.mode,
@@ -882,14 +988,10 @@ export async function claimDueWebhookDeliveries(
       url: row.url,
       body: row.body,
       attempts: row.attempts,
-      secrets: [
-        openSecret(key, row.secret_sealed),
-        ...(row.previous_secret_sealed && until && until > now
-          ? [openSecret(key, row.previous_secret_sealed)]
-          : []),
-      ],
-    };
-  });
+      secrets,
+    });
+  }
+  return ready;
 }
 
 export interface WebhookAttemptOutcome {

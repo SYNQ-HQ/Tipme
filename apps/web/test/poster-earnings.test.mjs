@@ -217,10 +217,10 @@ test('bpsPercent: basis points as a plain percent, no trailing zeros', () => {
 });
 
 test('feesWords: the fees as a whole percent of what supporters gave', () => {
-  assert.equal(feesWords('1000', '30'), '3% on Pro');
+  assert.equal(feesWords('1000', '30'), '3% of what they gave');
   assert.equal(feesWords('0', '0'), null);
   // Rounded half up, as the reference rounds.
-  assert.equal(feesWords('1000', '25'), '3% on Pro');
+  assert.equal(feesWords('1000', '25'), '3% of what they gave');
 });
 
 test('proKeptWords: the 2% difference between the rates, over the span', () => {
@@ -241,10 +241,11 @@ test('proKeptWords: the 2% difference between the rates, over the span', () => {
 
 import { freeProWords, monthYear } from '../src/lib/poster-earnings.ts';
 
-test('feesWords: the plan the page is on, "on Free" for a Free page', () => {
-  assert.equal(feesWords('1000', '50', 'free'), '5% on Free');
-  assert.equal(feesWords('1000', '30', 'pro'), '3% on Pro');
-  assert.equal(feesWords('0', '0', 'free'), null);
+// All-time fees mix both plans' rates once someone changes plan, so 5% paid mostly on Free must not
+// read as "5% on Pro" (28 Dec 2026).
+test('feesWords: never names a plan, because the total can cover both', () => {
+  for (const fees of ['30', '42', '50'])
+    assert.doesNotMatch(feesWords('1000', fees), /Pro|Free/);
 });
 
 test('freeProWords: what Pro takes instead, and the live price when known', () => {

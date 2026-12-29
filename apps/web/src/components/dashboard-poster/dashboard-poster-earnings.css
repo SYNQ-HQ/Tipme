@@ -206,6 +206,11 @@
   background: #7a32f9;
   color: #fff;
 }
+/* On purple the small words need all of the white to be readable (28 Dec 2026). */
+.dpe .dpe-stamps .dp-stamp:nth-child(odd) span,
+.dpe .dpe-stamps .dp-stamp:nth-child(odd) small {
+  opacity: 1;
+}
 
 /* Where tips came from beside what Pro kept (reference grid, c6 + c6). */
 .dpe .dpe-pair {

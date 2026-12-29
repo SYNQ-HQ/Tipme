@@ -3,19 +3,23 @@ import { useSyncExternalStore } from 'react';
 import type { GivingDocumentType } from '@tipme/contracts';
 import { DOCUMENT_PREVIEW_COPY as COPY } from '@tipme/contracts/copy';
 import { Button, Skeleton, StateLine } from '@tipme/ui';
-import { framedPdfSrc, previewShape } from '@/lib/giving/document-preview';
+import {
+  framedPdfSrc,
+  framesPdf,
+  previewShape,
+} from '@/lib/giving/document-preview';
 import { useObjectUrl } from '@/lib/use-object-url';
 
 const noSubscription = () => () => undefined;
 
 /**
- * Whether this browser has its own PDF viewer: null on the server and while hydrating, so both
+ * Whether this browser shows a PDF inside the page: null on the server and while hydrating, so both
  * render the same (the loading box), then read from the browser.
  */
 const usePdfViewer = () =>
   useSyncExternalStore(
     noSubscription,
-    () => navigator.pdfViewerEnabled === true,
+    () => framesPdf(navigator),
     () => null,
   );
 

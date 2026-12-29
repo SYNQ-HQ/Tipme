@@ -2,6 +2,7 @@
 
 Date: 2026-11-09
 Status: PROPOSED (the owner's product decisions of 4, 5 and 9 Nov 2026; pretend money and the partner's sandbox only)
+Since then: the price is whatever staff last set in Ops; the ₦2,500 below was the first one.
 Owners: Product (owner), Engineering; finance sign-off needed for the new ledger accounts
 
 ## Context

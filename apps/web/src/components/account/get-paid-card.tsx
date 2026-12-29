@@ -51,6 +51,8 @@ export type SavedBank = {
   status: string;
   /** The account holder's name, when the owner's own read has one (the poster Settings only). */
   accountName?: string | null;
+  /** It can't be paid to yet, for the reason `status` says. */
+  waiting?: boolean;
 };
 
 /**
@@ -75,6 +77,9 @@ export function GetPaidCard({
   title = 'Bank account',
   savedRow,
   onBank,
+  onSaved,
+  bankWord = null,
+  nameFromBank = false,
 }: {
   destinationPath?: string;
   anchor?: string;
@@ -88,6 +93,15 @@ export function GetPaidCard({
    * direct page's numbered steps (audit #13). Left out, nothing changes.
    */
   onBank?: (bank: 'none' | 'failed' | PayoutDestinationView['status']) => void;
+  /** Told once a bank is saved here, so the caller reads again what can be withdrawn. */
+  onSaved?: () => void;
+  /** The saved bank's word while TipMe holds it back (a business's checks); null shows its own. */
+  bankWord?: string | null;
+  /**
+   * The server takes only the bank's own name for the account (a business, 27 Dec 2026): with none
+   * found there is nothing to type, so the card asks for another number before a code is spent.
+   */
+  nameFromBank?: boolean;
 } = {}) {
   const id = useId();
   const [state, setState] = useState<
@@ -203,7 +217,7 @@ export function GetPaidCard({
   const accountName =
     nameCheck.kind === 'found'
       ? nameCheck.accountName
-      : nameCheck.kind === 'not_found'
+      : nameCheck.kind === 'not_found' && !nameFromBank
         ? typedName.trim()
         : '';
 
@@ -214,8 +228,10 @@ export function GetPaidCard({
     }
     setBusy(true);
     setError('');
+    // The email names this account, and the code saves no other.
     const result = await apiFetch(`${destinationPath}/code`, {
       method: 'POST',
+      body: { bankCode, accountNumber },
     });
     setBusy(false);
     if (!result.ok) {
@@ -266,6 +282,7 @@ export function GetPaidCard({
     );
     setChanging(false);
     resetForm();
+    onSaved?.();
   };
 
   if (state.kind === 'loading')
@@ -308,15 +325,16 @@ export function GetPaidCard({
             {
               bankName: destination.bankName,
               last4: destination.last4,
-              status: STATUS_WORDS[destination.status],
+              status: bankWord ?? STATUS_WORDS[destination.status],
               accountName: destination.accountName,
+              waiting: bankWord !== null,
             },
             !showForm && !bankChangesFrom ? () => setChanging(true) : null,
           )
         ) : (
           <p role="status">
             {destination.bankName} ••{destination.last4}:{' '}
-            <strong>{STATUS_WORDS[destination.status]}</strong>
+            <strong>{bankWord ?? STATUS_WORDS[destination.status]}</strong>
           </p>
         ))}
       {destination?.status === 'pending_review' && (
@@ -407,7 +425,12 @@ export function GetPaidCard({
                   />
                 </div>
               )}
-              {nameCheck.kind === 'not_found' && (
+              {nameCheck.kind === 'not_found' && nameFromBank && (
+                <Slip tone="error" title="We couldn’t find this account">
+                  {messageFor('BANK_NAME_UNKNOWN')}
+                </Slip>
+              )}
+              {nameCheck.kind === 'not_found' && !nameFromBank && (
                 <InputField
                   id={`${id}-name`}
                   label="Name on the account"
@@ -438,7 +461,7 @@ export function GetPaidCard({
                 </>
               )}
               {(nameCheck.kind === 'found' ||
-                nameCheck.kind === 'not_found') && (
+                (nameCheck.kind === 'not_found' && !nameFromBank)) && (
                 <Button
                   type="button"
                   disabled={busy}

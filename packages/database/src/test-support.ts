@@ -13,6 +13,8 @@ import { openSecret } from './operations/secret-box.js';
 import { mailMessages } from './schema.js';
 import { sqlStateOf } from './operations/errors.js';
 
+export { createPayout } from './operations/test-payout.js';
+
 // A deadlock with the test's own worker is retried this many times in all.
 const RESET_ATTEMPTS = 5;
 

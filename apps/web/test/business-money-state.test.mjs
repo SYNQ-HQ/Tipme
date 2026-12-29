@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  businessAmountProblem,
   businessCanSend,
   businessMoneyState,
   businessPayoutSteps,
@@ -19,6 +20,19 @@ const ready = (over = {}) => ({
   inReview: false,
   ...over,
 });
+
+// The bank's checks (owner, 27 Dec 2026), as the quote names them.
+const wait = (reason, until) => ({
+  state: 'destination_pending',
+  reason,
+  ...(until ? { until } : {}),
+  inReview: false,
+});
+const WAITS = [
+  wait('name_check'),
+  wait('name_changed'),
+  wait('new_bank', '2026-12-28T13:05:00.000Z'),
+];
 
 test('ready: the owner can withdraw up to what the quote allows, to the business’s bank', () => {
   const state = businessMoneyState(ready());
@@ -67,6 +81,7 @@ test('copy never names the payment provider or implies approval', () => {
     { state: 'paused', reason: 'review', inReview: false },
     { state: 'setup_needed', requirementsDue: [], inReview: false },
     { state: 'destination_pending', inReview: false },
+    ...WAITS,
     null,
   ];
   for (const quote of states) {
@@ -221,4 +236,127 @@ test('no steps once the bank is added, or when no account is needed, or when pau
 test('the steps never name the provider', () => {
   const text = JSON.stringify(businessPayoutSteps('needed', null));
   assert.doesNotMatch(text, /bachs|paystack|flutterwave|bank details/i);
+});
+
+test('a bank that can’t be paid to yet says why, and when or how that ends', () => {
+  const [check, renamed, fresh] = WAITS.map(businessMoneyState);
+  for (const state of [check, renamed, fresh])
+    assert.equal(state.canWithdraw, false);
+  assert.match(check.notice.body, /doesn’t clearly match the business’s name/);
+  assert.equal(check.bankWord, 'Being checked');
+  // Renamed since the check: adding the bank again checks it against the new name.
+  assert.match(renamed.notice.body, /Add the bank account again/);
+  assert.equal(renamed.notice.href, '#business-bank');
+  assert.equal(renamed.bankWord, 'Add it again');
+  // The time comes from the server, on Lagos time.
+  assert.match(fresh.notice.body, /from 28 Dec, 14:05/);
+  assert.match(fresh.notice.body, /support@usetipme\.xyz/);
+  assert.equal(fresh.bankWord, 'From 28 Dec, 14:05');
+});
+
+test('a bank with nothing to wait for keeps its own word', () => {
+  assert.equal(businessMoneyState(ready()).bankWord, null);
+  assert.equal(businessMoneyState(null).bankWord, null);
+  assert.equal(
+    businessMoneyState({ state: 'destination_pending', inReview: false })
+      .bankWord,
+    null,
+  );
+});
+
+test('a suspended business says TipMe paused it, with staff’s reason, and nothing can be withdrawn', () => {
+  const state = businessMoneyState(
+    { state: 'paused', reason: 'business_suspended', inReview: false },
+    'Its documents don’t match its name.',
+  );
+  assert.equal(state.canWithdraw, false);
+  assert.equal(state.withdrawableMinor, 0n);
+  assert.equal(state.notice.title, 'TipMe paused this business');
+  assert.match(
+    state.notice.body,
+    /can’t be withdrawn and the bank account can’t be changed for now\. The balance is safe\. TipMe’s reason: Its documents don’t match its name\. Questions/,
+  );
+  assert.doesNotMatch(
+    businessMoneyState({
+      state: 'paused',
+      reason: 'business_suspended',
+      inReview: false,
+    }).notice.body,
+    /reason/,
+  );
+});
+
+// Owner, 28 Dec 2026: a business can withdraw up to a limit in a day; the quote is already within it.
+const limited = (leftMinor, over = {}) =>
+  ready({
+    withdrawableMinor: leftMinor,
+    ledgerMinor: '350000000',
+    providerMinor: '350000000',
+    feeMinor: '5000',
+    dailyLimit: { limitMinor: '200000000', leftMinor },
+    ...over,
+  });
+
+test('a balance over the daily limit: the owner can take the rest of today’s, and it says so', () => {
+  const state = businessMoneyState(limited('200000000'));
+  assert.equal(state.canWithdraw, true);
+  assert.equal(state.withdrawableMinor, 200000000n);
+  assert.deepEqual(state.extraNotices, [
+    {
+      title: 'There’s a daily limit',
+      body: 'The business can withdraw up to ₦2,000,000 a day. The rest of its ₦3,500,000 stays safe, and you can withdraw more tomorrow.',
+    },
+  ]);
+  // Part of today's used already: what is left is offered, and the limit is still the limit.
+  const later = businessMoneyState(limited('50000000'));
+  assert.equal(later.withdrawableMinor, 50000000n);
+  assert.match(later.extraNotices[0].body, /up to ₦2,000,000 a day/);
+});
+
+test('a balance within the daily limit never mentions one', () => {
+  for (const quote of [
+    ready(),
+    ready({ dailyLimit: { limitMinor: '200000000', leftMinor: '200000000' } }),
+    // Exactly the limit: all of it can go today.
+    ready({
+      withdrawableMinor: '200000000',
+      ledgerMinor: '200000000',
+      dailyLimit: { limitMinor: '200000000', leftMinor: '200000000' },
+    }),
+  ])
+    assert.deepEqual(businessMoneyState(quote).extraNotices, []);
+});
+
+test('today’s limit reached: nothing left, not more than the fee, or under the smallest withdrawal', () => {
+  for (const left of ['0', '4000', '150000']) {
+    const state = businessMoneyState(limited(left));
+    assert.equal(state.canWithdraw, false, left);
+    assert.equal(state.withdrawableMinor, 0n);
+    assert.deepEqual(state.notice, {
+      title: 'Today’s limit is reached',
+      body: 'The business has reached its limit of ₦2,000,000 for today. The rest stays safe in its balance, and you can withdraw more tomorrow.',
+    });
+    assert.deepEqual(state.extraNotices, [], 'said once');
+  }
+});
+
+test('an amount that can’t be sent says why: over today’s limit, over the balance, or too small', () => {
+  const within = limited('200000000');
+  assert.equal(
+    businessAmountProblem(within, 250000000n),
+    'That’s over today’s limit. You can withdraw up to ₦2,000,000 now.',
+  );
+  assert.equal(
+    businessAmountProblem(ready(), 1900000n),
+    'That’s more than you have ready.',
+  );
+  assert.equal(
+    businessAmountProblem(ready(), 100n),
+    'The smallest withdrawal is ₦2,000, or everything you have.',
+  );
+  // With a limit in the way, "everything" is not on offer.
+  assert.equal(
+    businessAmountProblem(within, 100n),
+    'The smallest withdrawal is ₦2,000.',
+  );
 });

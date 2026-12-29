@@ -1,33 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
-import type { FormEvent } from 'react';
 import { ActionLink, Button, Surface } from '@tipme/ui';
+import { businessContact, useInterestDraft } from './use-interest-draft';
 
-const businessContact = 'usetipme@gmail.com';
-
-/**
- * Interest is a mailto draft to the owner's inbox, not a server submission (DECISION-LOG,
- * 2026-10-27): TipMe stores nothing here, and the visitor sends the email themselves.
- */
+/** Today's interest card (use-interest-draft.ts holds what it does). */
 export function BusinessInterestForm() {
-  const [email, setEmail] = useState('');
-  const [draftUrl, setDraftUrl] = useState('');
-
-  const prepareEmail = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const body = [
-      'Please let me know when TipMe business pages are available.',
-      '',
-      `My email: ${email.trim()}`,
-    ].join('\n');
-    const query = new URLSearchParams({
-      subject: 'TipMe business pages',
-      body,
-    });
-    setDraftUrl(`mailto:${businessContact}?${query.toString()}`);
-  };
+  const { email, setEmail, draftUrl, clear, prepareEmail } = useInterestDraft();
 
   return (
     <Surface material="instrument" className="business-card">
@@ -46,11 +25,7 @@ export function BusinessInterestForm() {
           <ActionLink variant="continue" href={draftUrl}>
             Open email app
           </ActionLink>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => setDraftUrl('')}
-          >
+          <Button type="button" variant="secondary" onClick={clear}>
             Use a different email
           </Button>
         </div>

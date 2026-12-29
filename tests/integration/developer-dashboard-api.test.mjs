@@ -112,7 +112,7 @@ async function liveCode() {
   await database.pool.query('DELETE FROM email_codes');
   const inbox = async () =>
     (await (await fetch(`${stack.api}/v1/dev/inbox`)).json()).data.filter(
-      (mail) => mail.subject === 'Confirm your new live API key',
+      (mail) => mail.subject === 'Confirm your live key or webhook',
     );
   const seen = new Set((await inbox()).map((mail) => mail.body));
   const sent = await call('POST', `${BASE}/keys/code`);

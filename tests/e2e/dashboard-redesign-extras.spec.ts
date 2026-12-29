@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { expectAccessible, signUpRecipient } from './helpers';
+import {
+  allowClipboard,
+  expectAccessible,
+  readClipboard,
+  signUpRecipient,
+} from './helpers';
 import { redesignOn } from './redesign-preview';
 
 // The redesigned Referrals, lost pages, Help and What's new (batch 4, approved 24 Dec 2026).
@@ -22,10 +27,8 @@ const answer = (page: Page, data: object) =>
 
 test('Referrals shows the account’s own link, its code and counts, and copies the whole address @mobile', async ({
   page,
-  context,
 }, testInfo) => {
-  if (testInfo.project.name !== 'mobile')
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  if (testInfo.project.name !== 'mobile') await allowClipboard(page);
   await signUpRecipient(page, testInfo);
   await redesignOn(page);
   await page.goto('/dashboard/referrals');
@@ -45,9 +48,7 @@ test('Referrals shows the account’s own link, its code and counts, and copies 
   if (testInfo.project.name === 'mobile') return;
   await invite.getByRole('button', { name: 'Copy your invite link' }).click();
   await expect(main.getByText('Link copied')).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
-    /^https?:\/\/.+\/r\/\w+$/,
-  );
+  expect(await readClipboard(page)).toMatch(/^https?:\/\/.+\/r\/\w+$/);
   const saved = page.waitForEvent('download');
   await invite.getByRole('button', { name: 'Download QR code' }).click();
   expect((await saved).suggestedFilename()).toMatch(

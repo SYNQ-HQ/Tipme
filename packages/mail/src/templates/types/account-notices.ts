@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineMailType, mailLink } from '../define.js';
 import { lagosMinute } from '../dates.js';
-import { letter } from '../layout.js';
+import { letter, type Block } from '../layout.js';
 
 export const welcome = defineMailType({
   id: 'welcome',
@@ -129,37 +129,48 @@ export const emailChangedNotice = defineMailType({
     ),
 });
 
-export const recoveryStartedNotice = defineMailType({
-  id: 'recovery_started_notice',
+/** A recovery email was added or changed; only partly shown, as this can be read on a lock screen. */
+export const recoveryEmailSetNotice = defineMailType({
+  id: 'recovery_email_set_notice',
   category: 'security',
   sender: 'security',
   preference: null,
-  schema: z.object({ newEmailHint: z.string().max(260) }).strict(),
-  sample: { newEmailHint: 'a•••@example.com' },
+  schema: z
+    .object({
+      how: z.enum(['added', 'changed']),
+      recoveryEmailHint: z.string().max(260),
+    })
+    .strict(),
+  sample: { how: 'added', recoveryEmailHint: 'a•••@example.com' },
   render: (data, ctx) =>
     letter(
       {
         tone: 'ink',
-        subject: 'Your TipMe account is being moved to a new email',
-        heading: 'Someone is moving your account',
+        subject:
+          data.how === 'added'
+            ? 'A recovery email was added to your TipMe account'
+            : 'Your TipMe recovery email changed',
+        heading:
+          data.how === 'added'
+            ? 'Recovery email added'
+            : 'Recovery email changed',
         tag: 'safety',
-        // The first text names someone or something private; the preview line must not.
-        preheader:
-          'It happens in 24 hours. If this wasn’t you, sign in now and cancel it in Settings.',
+        // The first text names something private; the preview line must not.
+        preheader: 'If this was you, there’s nothing to do.',
         blocks: [
           {
             kind: 'text',
-            text: `A recovery was started to move your TipMe account to ${data.newEmailHint}. It happens in 24 hours.`,
+            text: `Your recovery email is now ${data.recoveryEmailHint}. It can be used to get back into your account.`,
           },
           {
             kind: 'alarm',
             title: 'Wasn’t you?',
-            text: 'If this wasn’t you, sign in now and cancel it in Settings.',
+            text: 'If this wasn’t you, remove it in Settings, end your other sessions there, and contact support@usetipme.xyz straight away.',
           },
           {
             kind: 'button',
-            label: 'Sign in and cancel',
-            href: mailLink(ctx, '/dashboard/settings', 'cancel_recovery'),
+            label: 'Check your security settings',
+            href: mailLink(ctx, '/dashboard/settings#security', 'sessions'),
           },
         ],
         reason: 'You get this email to help keep your account safe.',
@@ -168,12 +179,137 @@ export const recoveryStartedNotice = defineMailType({
     ),
 });
 
+export const recoveryStartedNotice = defineMailType({
+  id: 'recovery_started_notice',
+  category: 'security',
+  sender: 'security',
+  preference: null,
+  schema: z
+    .object({
+      newEmailHint: z.string().max(260),
+      /** Started by TipMe staff, who are then the ones to stop it. */
+      byStaff: z.boolean().optional(),
+    })
+    .strict(),
+  sample: { newEmailHint: 'a•••@example.com' },
+  render: (data, ctx) => {
+    const stop = data.byStaff
+      ? 'If this wasn’t you, contact support@usetipme.xyz straight away.'
+      : 'If this wasn’t you, sign in now and cancel it in Settings.';
+    return letter(
+      {
+        tone: 'ink',
+        subject: 'Your TipMe account is being moved to a new email',
+        heading: 'Someone is moving your account',
+        tag: 'safety',
+        // The first text names someone or something private; the preview line must not.
+        preheader: `It happens in 24 hours. ${stop}`,
+        blocks: [
+          {
+            kind: 'text',
+            text: `${data.byStaff ? 'TipMe support started a recovery' : 'A recovery was started'} to move your TipMe account to ${data.newEmailHint}. It happens in 24 hours.`,
+          },
+          {
+            kind: 'alarm',
+            title: 'Wasn’t you?',
+            text: stop,
+          },
+          ...(data.byStaff
+            ? []
+            : [
+                {
+                  kind: 'button' as const,
+                  label: 'Sign in and cancel',
+                  href: mailLink(ctx, '/dashboard/settings', 'cancel_recovery'),
+                },
+              ]),
+        ],
+        reason: 'You get this email to help keep your account safe.',
+      },
+      ctx,
+    );
+  },
+});
+
+const howMany = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+const count = z.number().int().min(0);
+const switchedOffSchema = z
+  .object({
+    keys: count,
+    webhooks: count,
+    connections: count,
+    appSecrets: count,
+    appWebhooks: count,
+  })
+  .strict();
+
+/** What stopped with the recovery, what that breaks, and how to start each again. */
+function switchedOffBlocks(off: z.infer<typeof switchedOffSchema>): Block[] {
+  const apps = (n: number) => `${howMany(n, 'app')} you built`;
+  const lines = [
+    off.keys && [
+      `${howMany(off.keys, 'live key')}.`,
+      'A website or shop that uses one won’t work with TipMe until you put a new key in it.',
+    ],
+    off.webhooks && [
+      `${howMany(off.webhooks, 'live webhook')}.`,
+      'Check the address is yours before you turn it on again.',
+    ],
+    off.connections && [
+      `${howMany(off.connections, 'connected app')}.`,
+      'Connect again only what you know and use.',
+    ],
+    off.appSecrets && [
+      `The secret of ${apps(off.appSecrets)}.`,
+      'The app won’t work until you put a new secret in it.',
+    ],
+    off.appWebhooks && [
+      `The live webhook of ${apps(off.appWebhooks)}.`,
+      'Add its address again.',
+    ],
+  ].filter((line): line is [string, string] => Array.isArray(line));
+  // Only what this person had: someone with keys alone is told nothing about apps.
+  const waits = [
+    off.keys && 'live keys',
+    off.appSecrets && 'app secrets',
+    off.appWebhooks && 'app webhooks',
+  ].filter((name): name is string => typeof name === 'string');
+  return [
+    {
+      kind: 'text',
+      text: 'In case someone else had them, we also switched off:',
+    },
+    {
+      kind: 'bullets',
+      items: lines.map(([what, then]) => [
+        { text: what, bold: true },
+        { text: ` ${then}`, bold: false },
+      ]),
+    },
+    ...(waits.length > 0
+      ? [
+          {
+            kind: 'text' as const,
+            text: `For your safety, new ${new Intl.ListFormat('en-GB').format(waits)} wait until 72 hours after the move.`,
+          },
+        ]
+      : []),
+  ];
+}
+
 export const recoveryCompletedNotice = defineMailType({
   id: 'recovery_completed_notice',
   category: 'security',
   sender: 'security',
   preference: null,
-  schema: z.object({ newEmailHint: z.string().max(260) }).strict(),
+  schema: z
+    .object({
+      newEmailHint: z.string().max(260),
+      /** What the recovery switched off, when there was anything. */
+      switchedOff: switchedOffSchema.optional(),
+    })
+    .strict(),
   sample: { newEmailHint: 'a•••@example.com' },
   render: (data, ctx) =>
     letter(
@@ -189,6 +325,7 @@ export const recoveryCompletedNotice = defineMailType({
             kind: 'text',
             text: `Your TipMe account now signs in with ${data.newEmailHint}. Every device was signed out.`,
           },
+          ...(data.switchedOff ? switchedOffBlocks(data.switchedOff) : []),
           {
             kind: 'alarm',
             title: 'Wasn’t you?',

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { accountEndProblem } from '../src/lib/account-end-words.ts';
 import {
   CLOSE_ACCOUNT_WORDS,
   POSTER_SETTINGS_SECTIONS,
@@ -13,6 +14,10 @@ import {
   sectionForHash,
   sectionTitle,
 } from '../src/lib/poster-settings.ts';
+import {
+  accountEndRefusal,
+  DELETE_PAGE_WORDS,
+} from '../src/lib/account-end-words.ts';
 import {
   proFeatureGroups,
   proFeatureGroupsFor,
@@ -423,6 +428,27 @@ test('planNotices: an unread plan, and a payment started but not finished', () =
   );
 });
 
+test('accountEndProblem: the emailed code’s words first, then why the account stays open', () => {
+  const words = CLOSE_ACCOUNT_WORDS;
+  assert.match(
+    accountEndProblem(words, { code: 'CODE_INVALID' }),
+    /^That code isn’t right/,
+  );
+  assert.match(accountEndProblem(words, { code: 'CODE_EXPIRED' }), /expired/);
+  assert.match(
+    accountEndProblem(words, { code: 'SIGN_IN_LOCKED', retryAfterSeconds: 60 }),
+    /1 minute/,
+  );
+  assert.equal(
+    accountEndProblem(words, { code: 'HAS_BALANCE' }),
+    words.refusals.HAS_BALANCE,
+  );
+  assert.equal(
+    accountEndProblem(words, { code: 'INTERNAL_ERROR' }),
+    words.refusals.other,
+  );
+});
+
 test('CLOSE_ACCOUNT_WORDS: one word, "close", throughout the poster flow', () => {
   // Owner, 13 Dec: the account is closed, not erased. Money and tip records are kept (they name ids
   // only) and the person's details are erased (packages/database deleteAccount), so every word the
@@ -447,6 +473,31 @@ test('CLOSE_ACCOUNT_WORDS: one word, "close", throughout the poster flow', () =>
     'other',
   ])
     assert.ok(CLOSE_ACCOUNT_WORDS.refusals[code], code);
+});
+
+test('closing an account: each thing to wait for is said in words, today’s and the redesign’s', () => {
+  for (const words of [DELETE_PAGE_WORDS, CLOSE_ACCOUNT_WORDS]) {
+    for (const code of [
+      'PAYMENT_IN_PROGRESS',
+      'PAYOUT_IN_PROGRESS',
+      'SHARE_IN_PROGRESS',
+      'PRO_PAYMENT_IN_PROGRESS',
+      'OAUTH_APP_HAS_EARNINGS',
+      'GIVING_ORG_HAS_MONEY',
+    ]) {
+      const line = accountEndRefusal(words, code);
+      assert.equal(line, words.refusals[code], code);
+      assert.notEqual(line, words.refusals.other, code);
+      assert.doesNotMatch(line, /!|bachs|_/i);
+    }
+    assert.equal(
+      accountEndRefusal(words, 'HAS_BALANCE'),
+      words.refusals.HAS_BALANCE,
+    );
+    // A code this screen doesn't know, or an object's own property names: the plain fallback.
+    for (const code of ['SOMETHING_NEW', 'toString', 'other'])
+      assert.equal(accountEndRefusal(words, code), words.refusals.other);
+  }
 });
 
 test('keepSection: each visited section is kept (for its drafts), in the nav’s order, once', () => {

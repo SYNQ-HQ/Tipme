@@ -111,6 +111,16 @@ export async function startStack({
   };
 }
 
+/**
+ * Rate limits count by the clock's minute: requests sent as one ends are split between two counts,
+ * and the one that should be refused passes. Waits for the next when this one is nearly over.
+ */
+export async function clearOfMinuteEnd() {
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < 10_000)
+    await new Promise((resolve) => setTimeout(resolve, left + 100));
+}
+
 export async function postProbe(api, body, headers = {}) {
   const response = await fetch(`${api}/v1/diagnostics/trace-probe`, {
     method: 'POST',
@@ -199,6 +209,42 @@ export async function signIn(api, phone) {
     setCookie: cookie,
     body: await verify.json(),
   };
+}
+
+/** The code that closes an account, from its own email; null when it has no proven address. */
+export async function closeCode(api, cookie) {
+  const sent = Date.now();
+  const asked = await fetch(`${api}/v1/me/account/close-code`, {
+    method: 'POST',
+    headers: browserHeaders(cookie),
+  });
+  if (asked.status === 409) return null;
+  if (asked.status !== 202)
+    throw new Error(`closing code request failed: ${asked.status}`);
+  for (let i = 0; i < 100; i++) {
+    const { data } = await (await fetch(`${api}/v1/dev/inbox`)).json();
+    const mail = data.find(
+      (m) =>
+        m.subject === 'Confirm closing your TipMe account' &&
+        Date.parse(m.sentAt) >= sent - 1000,
+    );
+    if (mail) return /\b(\d{6})\b/.exec(mail.body)[1];
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error('no closing code arrived');
+}
+
+/** Closes the account as Settings does: the emailed code, when there is one, then the request. */
+export async function closeAccount(api, cookie) {
+  const emailCode = await closeCode(api, cookie);
+  return fetch(`${api}/v1/me/account`, {
+    method: 'DELETE',
+    headers: browserHeaders(cookie),
+    body: JSON.stringify({
+      confirm: 'DELETE',
+      ...(emailCode ? { emailCode } : {}),
+    }),
+  });
 }
 
 /**

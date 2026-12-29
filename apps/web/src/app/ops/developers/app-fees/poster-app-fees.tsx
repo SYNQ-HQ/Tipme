@@ -25,6 +25,7 @@ import { DevelopersTabs } from '@/components/ops/developers-tabs';
 import {
   GiantCount,
   HoldPill,
+  HoldTip,
   OpsCard,
   PosterHead,
   useSlam,
@@ -251,6 +252,7 @@ function SandboxCard({
               <HoldPill
                 label="Hold to send for approval"
                 name="Hold to send for approval: the sandbox test passed"
+                busy={busy}
                 onDone={() => void send()}
               />
               <button
@@ -805,11 +807,10 @@ export function PosterAppFees() {
               <HoldPill
                 label="Hold to send for approval"
                 name="Hold to send for approval: the app fee cap and who pays processing"
+                busy={busy}
                 onDone={() => void send()}
               />
-              <span className="ops-holdtip">
-                Hold for a second, or press Enter
-              </span>
+              <HoldTip />
               <button
                 type="button"
                 className="dp-pill ops-pill-chip"

@@ -38,6 +38,8 @@ export type CareerRole = {
   interviewsBegin: string;
   /** ISO date (YYYY-MM-DD) of the last day to apply; undefined while there is no closing date. */
   closesOn?: string;
+  /** `filled: yes`: the hiring is done, so the role is closed whatever its closing date. */
+  filled?: true;
   /** ISO date (YYYY-MM-DD) the role was first posted. */
   datePosted: string;
   applyEmail: string;
@@ -63,7 +65,12 @@ const REQUIRED = [
   'applyEmail',
   'applySubject',
 ] as const;
-const KEYS = [...REQUIRED.slice(0, 6), 'closesOn', ...REQUIRED.slice(6)];
+const KEYS = [
+  ...REQUIRED.slice(0, 6),
+  'closesOn',
+  'filled',
+  ...REQUIRED.slice(6),
+];
 const DATES = ['interviewsBegin', 'closesOn', 'datePosted'];
 const APPLY_HEADING = 'how to apply';
 
@@ -174,6 +181,9 @@ export function parseRoleFile(
         problems.push(
           `${at(i + 1)}: closesOn must be a date like 2026-12-07, or left empty for no closing date.`,
         );
+    } else if (key === 'filled') {
+      if (!['', 'yes', 'no'].includes(value.trim()))
+        problems.push(`${at(i + 1)}: filled must be yes or no.`);
     } else if (!value.trim())
       problems.push(`${at(i + 1)}: ${key} must not be empty.`);
     else if (DATES.includes(key) && !isDate(value))
@@ -293,6 +303,7 @@ export function parseRoleFile(
       location: facts.location!,
       interviewsBegin: facts.interviewsBegin!,
       ...(facts.closesOn ? { closesOn: facts.closesOn } : {}),
+      ...(facts.filled?.trim() === 'yes' ? { filled: true as const } : {}),
       datePosted: facts.datePosted!,
       applyEmail: facts.applyEmail!,
       applySubject: facts.applySubject!,

@@ -4,6 +4,7 @@ import {
   checkPickedDocument,
   documentsToShow,
   framedPdfSrc,
+  framesPdf,
   nextToLoad,
   previewBlob,
   previewShape,
@@ -21,6 +22,17 @@ test('previewShape: photos always show; a PDF frames only when the flag is exact
   assert.equal(previewShape(PDF, true), 'pdf-frame');
   assert.equal(previewShape(PDF, false), 'pdf-card');
   assert.equal(previewShape(PDF, undefined), 'pdf-card');
+});
+
+test('framesPdf: Safari says it has a viewer but refuses this page’s frame, so it gets the card', () => {
+  const chrome = { pdfViewerEnabled: true, vendor: 'Google Inc.' };
+  const firefox = { pdfViewerEnabled: true, vendor: '' };
+  const safari = { pdfViewerEnabled: true, vendor: 'Apple Computer, Inc.' };
+  assert.equal(framesPdf(chrome), true);
+  assert.equal(framesPdf(firefox), true);
+  assert.equal(framesPdf(safari), false);
+  assert.equal(framesPdf({ ...chrome, pdfViewerEnabled: false }), false);
+  assert.equal(framesPdf({ vendor: 'Google Inc.' }), false);
 });
 
 test('framedPdfSrc hides the toolbar and side panel', () => {

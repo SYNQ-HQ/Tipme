@@ -22,7 +22,7 @@ export function codeMail(input: {
 }
 
 /** A code email whose words also name what the code is for. */
-function codeMailAbout<T extends { code: string }>(input: {
+export function codeMailAbout<T extends { code: string }>(input: {
   id: string;
   subject: string;
   heading: string;
@@ -73,14 +73,42 @@ export const signInCode = codeMail({
     'You get this email because someone asked to sign in to TipMe with this address. If it wasn’t you, ignore it.',
 });
 
-export const payoutDestinationCode = codeMail({
+/** Names the account it saves, so someone asked to read out a code can tell what it would do. */
+export const payoutDestinationCode = codeMailAbout({
   id: 'payout_destination_code',
   subject: 'Confirm your TipMe bank account',
   heading: 'Confirm your bank account',
-  intro:
-    'Enter this code to save the bank account your TipMe withdrawals are paid to.',
-  reason:
+  schema: z
+    .object({
+      code,
+      // Optional: an email queued before 28 Dec 2026 has the code alone.
+      bankName: z.string().trim().min(1).max(120).optional(),
+      last4: z
+        .string()
+        .regex(/^\d{4}$/)
+        .optional(),
+      /** The business or organisation it is for; none for the person's own. */
+      whose: z.string().trim().min(1).max(120).optional(),
+    })
+    .strict(),
+  sample: { code: '482915', bankName: 'Guaranty Trust Bank', last4: '1234' },
+  intro: ({ bankName, last4, whose }) =>
+    bankName && last4
+      ? `Enter this code to have ${whose ? `${whose}’s` : 'your'} TipMe withdrawals paid to ${bankName}, account ending ${last4}.`
+      : 'Enter this code to save the bank account your TipMe withdrawals are paid to.',
+  reason: () =>
     'You get this email because someone asked to change the bank account on your TipMe account. If it wasn’t you, don’t share this code, and contact support@usetipme.xyz straight away.',
+});
+
+/** To the account's own address, before it is closed for good. */
+export const accountCloseCode = codeMail({
+  id: 'account_close_code',
+  subject: 'Confirm closing your TipMe account',
+  heading: 'Close your account?',
+  intro:
+    'Enter this code to close your TipMe account. Your page and your details are removed, and this can’t be undone.',
+  reason:
+    'You get this email because someone signed in to your TipMe account asked to close it. If it wasn’t you, don’t share this code. End your other sessions in Settings, and contact support@usetipme.xyz straight away.',
 });
 
 /** Names the business and who is invited, so an owner who asked for nothing can tell what it would do. */
@@ -120,6 +148,19 @@ export const emailChangeCode = codeMail({
     'You get this email because someone asked to use this address for a TipMe account. If it wasn’t you, ignore it.',
 });
 
+/** To the current address, before the account moves: it names the new one, partly hidden. */
+export const emailChangeApprovalCode = codeMailAbout({
+  id: 'email_change_approval_code',
+  subject: 'Confirm a change of your TipMe sign-in email',
+  heading: 'Is this change yours?',
+  schema: z.object({ code, newEmailHint: z.string().min(3).max(260) }).strict(),
+  sample: { code: '482915', newEmailHint: 'a•••@example.com' },
+  intro: ({ newEmailHint }) =>
+    `Enter this code to change your TipMe sign-in email to ${newEmailHint}. This address will stop working for your account.`,
+  reason: () =>
+    'You get this email because someone signed in to your TipMe account asked to change its email. If it wasn’t you, don’t share this code. End your other sessions in Settings, and contact support@usetipme.xyz straight away.',
+});
+
 export const recoveryEmailCode = codeMail({
   id: 'recovery_email_code',
   subject: 'Confirm your TipMe recovery email',
@@ -130,13 +171,24 @@ export const recoveryEmailCode = codeMail({
     'You get this email because someone added this address as a TipMe recovery email. If it wasn’t you, ignore it.',
 });
 
-export const recoveryChangeCode = codeMail({
+export const recoveryChangeCode = codeMailAbout({
   id: 'recovery_change_code',
   subject: 'Confirm a change to your TipMe recovery email',
   heading: 'Confirm this change',
-  intro: 'Enter this code to change or remove your recovery email.',
-  reason:
-    'You get this email because someone is changing the recovery email of your TipMe account. If it wasn’t you, sign in and end your other sessions in Settings.',
+  schema: z
+    .object({
+      code,
+      /** The account has none yet. */
+      adding: z.boolean().optional(),
+    })
+    .strict(),
+  sample: { code: '482915' },
+  intro: ({ adding }) =>
+    adding
+      ? 'Enter this code to add a recovery email. It can be used to get back into your account.'
+      : 'Enter this code to change or remove your recovery email.',
+  reason: ({ adding }) =>
+    `You get this email because someone is ${adding ? 'adding a recovery email to' : 'changing the recovery email of'} your TipMe account. If it wasn’t you, sign in and end your other sessions in Settings.`,
 });
 
 export const recoveryCode = codeMail({

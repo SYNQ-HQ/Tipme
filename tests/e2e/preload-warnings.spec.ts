@@ -122,7 +122,11 @@ test.describe('no unused preloads', () => {
           // starts an `@font-face` file the moment the parser meets text in it, without CORS;
           // a preload added later by React (with CORS, as fonts need) doesn't match it, so the
           // file downloaded twice and the preload was "not used" (the warning below).
-          const html = await (await tab.request.get(url)).text();
+          // Tabs share this connection, and the wait below is about as long as the server keeps an
+          // idle one open: a request sent as it closes is reset, so it is sent again.
+          const html = await (
+            await tab.request.get(url, { maxRetries: 2 })
+          ).text();
           const preloadAt = [...html.matchAll(/<link\b[^>]*>/g)].find(
             ([tag]) =>
               /\brel="preload"/.test(tag) &&

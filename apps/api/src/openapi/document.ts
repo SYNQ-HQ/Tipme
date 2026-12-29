@@ -58,6 +58,8 @@ const OTHER_ACCESS: Record<string, string> = {
   TipLiveController: 'status-token',
   // TipMe's own payment page: the same token reads or opens the tip's payment.
   TipPaymentController: 'status-token',
+  // The same for a gift: its receipt token reads or opens the gift's payment.
+  GiftPaymentController: 'status-token',
   // PR B5: the supporter's note after paying (its session routes are classed by their guard).
   BusinessNotesController: 'status-token',
   // The payment provider: a signature over the raw body, with a replay window.

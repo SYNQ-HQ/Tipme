@@ -13,6 +13,7 @@ import {
   rejectApproval,
   type Said,
 } from '@/components/ops/approval-actions';
+import { useOpsCalm } from '@/components/ops/ops-calm';
 import { HoldPill } from '@/components/ops/ops-poster-parts';
 import { ReasonAction } from '@/components/ops/reason-action';
 import { rateProblem } from '@/lib/developers/ops-app-fee-words';
@@ -39,6 +40,7 @@ export function AppRate({
   facts: AppFeesFacts;
   onChanged: () => void;
 }) {
+  const calm = useOpsCalm();
   const id = useId();
   const access = useOpsAccess();
   const manage = can(access, 'fees.manage');
@@ -385,12 +387,13 @@ export function AppRate({
           <div className="ops-acts">
             {floorHit ? (
               <button type="button" className="dp-pill dp-pill-purple" disabled>
-                Hold to send for approval
+                {calm ? 'Send for approval' : 'Hold to send for approval'}
               </button>
             ) : (
               <HoldPill
                 label="Hold to send for approval"
                 name="Hold to send for approval: this app’s custom TipMe rate"
+                busy={busy}
                 onDone={() => void send()}
               />
             )}

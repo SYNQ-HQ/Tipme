@@ -17,12 +17,23 @@ export const SITES = [
     url: 'https://docs.usetipme.xyz',
   },
 ];
+/** 200 only while a copy of the App API reaches its database and queue. */
+export const READY_URL = 'https://api.usetipme.xyz/health/ready';
+/**
+ * `stale`: live payments are on and the workers have written nothing for over 45 minutes.
+ * `queueMemoryHigh`: the job queue is over three quarters full (left out by an older App API).
+ */
+export const WORKERS_URL = 'https://api.usetipme.xyz/health/payments';
 
 const MINUTE = 60_000;
 const TIMEOUT_MS = 10_000;
 const RETRY_AFTER_MS = 5_000;
 /** One bad minute can be the network between us and the server; two in a row is an outage. */
 const MINUTES_TO_CONFIRM = 2;
+/** No answer about the workers is not proof that they stopped, so it waits longer. */
+const MINUTES_UNANSWERED = 10;
+/** A queue fills over days, so a short peak is not worth a message. */
+const MINUTES_QUEUE_FULL = 5;
 const STATUS_REFRESH_MS = 5 * MINUTE;
 const STATUS_DISPATCH_URL =
   'https://api.github.com/repos/SYNQ-HQ/status/actions/workflows/uptime.yml/dispatches';
@@ -31,11 +42,13 @@ export const CLOCK_LIMIT_MS = 45_000;
 
 const EMPTY = {
   sites: {},
+  behind: {},
   clock: { bad: 0, alerted: false },
   statusRefreshedAt: 0,
   unsent: [],
-  greeted: false,
+  greeted: '',
 };
+const FINE = { bad: 0, since: null, alerted: false };
 
 const minutes = (ms) => {
   const n = Math.max(1, Math.round(ms / MINUTE));
@@ -56,10 +69,12 @@ async function ask(site, fetchImpl) {
       },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    await res.body?.cancel();
-    return { up: res.ok, date: res.headers.get('date') };
+    let body = null;
+    if (site.json && res.ok) body = await res.json();
+    else await res.body?.cancel();
+    return { up: res.ok, date: res.headers.get('date'), body };
   } catch {
-    return { up: false, date: null };
+    return { up: false, date: null, body: null };
   }
 }
 
@@ -81,21 +96,27 @@ async function post(url, body, headers, fetchImpl) {
 }
 
 export async function tick({ state, now, env, fetchImpl, wait }) {
-  const next = structuredClone(state ?? EMPTY);
+  // Over EMPTY: the saved state may come from an earlier version of this check.
+  const next = structuredClone({ ...EMPTY, ...state });
 
-  // Proves the Slack link works on the day it is set, not on the day something breaks.
-  if (env.SLACK_WEBHOOK_URL && !next.greeted) {
-    next.greeted = true;
-    next.unsent.push(
-      `🟢 The outside check is on. It looks at ${list(SITES.map((s) => s.name))} every minute.`,
-    );
+  // Proves the Slack link works on the day it is set, not on the day something breaks. Said again
+  // when what it looks at changes, so whoever put a new version online sees that it runs.
+  const greeting = `🟢 The outside check is on. Every minute it looks at ${list(SITES.map((s) => s.name))}, and at the App API's database, queue and background workers.`;
+  if (env.SLACK_WEBHOOK_URL && next.greeted !== greeting) {
+    next.greeted = greeting;
+    next.unsent.push(greeting);
   }
 
-  let answers = await Promise.all(SITES.map((site) => ask(site, fetchImpl)));
+  const asked = [
+    ...SITES,
+    { url: READY_URL },
+    { url: WORKERS_URL, json: true },
+  ];
+  let answers = await Promise.all(asked.map((site) => ask(site, fetchImpl)));
   if (answers.some((a) => !a.up)) {
     await wait(RETRY_AFTER_MS);
     answers = await Promise.all(
-      answers.map((a, i) => (a.up ? a : ask(SITES[i], fetchImpl))),
+      answers.map((a, i) => (a.up ? a : ask(asked[i], fetchImpl))),
     );
   }
 
@@ -131,6 +152,10 @@ export async function tick({ state, now, env, fetchImpl, wait }) {
       cameBack.map((s) => `🟢 ${s.name} is back after ${s.for}.`).join('\n'),
     );
 
+  // While the App API itself is down these can't be asked: that alert is the one to act on.
+  if (answers[SITES.findIndex((s) => s.id === 'app-api')].up)
+    checkBehind(next, answers[SITES.length], answers[SITES.length + 1], now);
+
   checkClock(next, answers, now);
 
   // Kept until Slack takes them, so an alert raised while Slack is failing is late, not lost.
@@ -165,6 +190,50 @@ export async function tick({ state, now, env, fetchImpl, wait }) {
     if (ok) next.statusRefreshedAt = now;
   }
   return next;
+}
+
+/** What stands behind the App API: its database and queue, then the background workers. */
+function checkBehind(next, ready, workers, now) {
+  follow(next, 'ready', !ready.up, MINUTES_TO_CONFIRM, now, {
+    bad: `🔴 The App API cannot reach its database or queue: ${MINUTES_TO_CONFIRM} checks in a row failed, a minute apart.`,
+    fine: (lasted) =>
+      `🟢 The App API reaches its database and queue again after ${lasted}.`,
+  });
+  const stale = workers.body?.data?.stale;
+  const answered = typeof stale === 'boolean';
+  follow(next, 'workersUnanswered', !answered, MINUTES_UNANSWERED, now, {
+    bad: `🟠 The outside check cannot tell whether the background workers are running: no answer about them for ${MINUTES_UNANSWERED} minutes.`,
+    fine: () => '🟢 The outside check can check the background workers again.',
+  });
+  // No answer changes nothing here: it is neither a stop nor a return.
+  if (answered)
+    follow(next, 'workers', stale, MINUTES_TO_CONFIRM, now, {
+      bad: '🔴 The background workers have stopped: nothing from them for over 45 minutes. Withdrawals, emails and payment checks are waiting.',
+      fine: () => '🟢 The background workers are running again.',
+    });
+  const filling = workers.body?.data?.queueMemoryHigh;
+  if (typeof filling === 'boolean')
+    follow(next, 'queue', filling, MINUTES_QUEUE_FULL, now, {
+      bad: '🟠 The job queue is over three quarters full. When it is full, tips, withdrawals and emails stop. Follow "Redis memory" in the production runbook.',
+      fine: () => '🟢 The job queue has room again.',
+    });
+}
+
+/** Counts bad minutes in a row; speaks once when there are enough, and once when it is over. */
+function follow(next, key, bad, minutesToConfirm, now, words) {
+  const s = next.behind[key] ?? { ...FINE };
+  if (!bad) {
+    if (s.alerted) next.unsent.push(words.fine(minutes(now - s.since)));
+    next.behind[key] = { ...FINE };
+    return;
+  }
+  s.bad += 1;
+  s.since ??= now;
+  if (s.bad >= minutesToConfirm && !s.alerted) {
+    s.alerted = true;
+    next.unsent.push(words.bad);
+  }
+  next.behind[key] = s;
 }
 
 /** All four run on one server, so the first dated answer from it tells us its clock. */

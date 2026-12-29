@@ -1,0 +1,496 @@
+---
+title: Read your tips and balance
+description: List your tips, balance, withdrawals and events from your own server, a page at a time.
+---
+
+Your server can read what your TipMe page has received: to fill a spreadsheet, thank people on your own site or keep your books. Reads never change anything, and no route can move money.
+
+You need a **secret** key with the scope for what you read. A test key reads test data only, and a live key live data only. See [API keys](/guides/api-keys).
+
+| Route               | What you get                              | Scope          |
+| ------------------- | ----------------------------------------- | -------------- |
+| `GET /v1/tips`      | Your paid tips, newest first.             | `tips:read`    |
+| `GET /v1/tips/{id}` | One tip, as it stands now.                | `tips:read`    |
+| `GET /v1/balance`   | What is ready, on its way and held.       | `balance:read` |
+| `GET /v1/payouts`   | Your withdrawals, newest first.           | `payouts:read` |
+| `GET /v1/events`    | The last 30 days of events, newest first. | `events:read`  |
+
+Every amount is in kobo, as a string of digits: `"500000"` is ₦5,000.
+
+## Your tips
+
+```bash
+curl "https://open.usetipme.xyz/v1/tips?limit=50" \
+  -H "Authorization: Bearer $TIPME_SECRET_KEY"
+```
+
+```json title="GET /v1/tips response"
+{
+  "data": [
+    {
+      "object": "tip",
+      "id": "tip_7hRk3MnPq9VxB2wLc6YtD4sZ",
+      "mode": "live",
+      "status": "paid",
+      "page": "ada",
+      "amount": "500000",
+      "fee": "25000",
+      "business_share": "0",
+      "net": "475000",
+      "app_fee": null,
+      "currency": "NGN",
+      "supporter_name": "Bola",
+      "source": "tipme",
+      "tag": "menu",
+      "key": null,
+      "checkout": null,
+      "created_at": "2026-12-17T12:00:00.000Z",
+      "paid_at": "2026-12-17T12:01:30.000Z"
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+- **`net`** is what you keep: `amount` less `fee` (TipMe's fee, payment processing included) and `business_share` (a business's share, when the tip was made at one). The numbers here are an example. Read `fee` from each tip instead of working it out, because rates can change.
+- **`status`** is `paid`; `refunded`, when the money was given back; or `reversed`, when the supporter's bank took it back. `amount`, `fee` and `net` stay as they were when the tip was paid.
+- **`source`** is how the tip came: `tipme` (your tip page, a link, a QR code or the button), `api_key` (a checkout made with one of your keys, named in `key`) or `app` (a checkout made by an app you connected). `checkout` is the checkout's id, when there was one.
+- **`tag`** is the source tag from a link, a QR code or the button. See [Tip links and QR codes](/guides/tip-links-and-qr#a-starting-amount-and-a-source-tag).
+- **`supporter_name`** is what the supporter typed, or `null`. Treat it as untrusted text, and never as proof of who paid.
+- **`message`** is there only when the key also has `tips.messages:read`. It is `null` when there is no message or you hid it.
+
+Supporters' emails and phone numbers are never in the API.
+
+## A page at a time
+
+Lists come 20 at a time; ask for up to 100 with `limit`. When there are more, `next_cursor` holds a value: send it back as `cursor` for the next page. It is `null` on the last page.
+
+```bash tab="curl" tab-group="language"
+# The first page. For the next one, add &cursor= with the next_cursor you got.
+curl "https://open.usetipme.xyz/v1/tips?limit=100" \
+  -H "Authorization: Bearer $TIPME_SECRET_KEY"
+```
+
+```js tab="JavaScript" tab-group="language"
+// Node 18 or later, on your server.
+async function allTips() {
+  const tips = [];
+  let cursor = null;
+  do {
+    const url = new URL('https://open.usetipme.xyz/v1/tips');
+    url.searchParams.set('limit', '100');
+    if (cursor) url.searchParams.set('cursor', cursor);
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${process.env.TIPME_SECRET_KEY}` },
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error.code);
+    tips.push(...body.data);
+    cursor = body.next_cursor;
+  } while (cursor);
+  return tips;
+}
+```
+
+```python tab="Python" tab-group="language"
+import os
+
+import requests
+
+
+def all_tips():
+    tips = []
+    cursor = None
+    while True:
+        response = requests.get(
+            "https://open.usetipme.xyz/v1/tips",
+            headers={"Authorization": f"Bearer {os.environ['TIPME_SECRET_KEY']}"},
+            params={"limit": 100, "cursor": cursor},  # None is left out
+            timeout=10,
+        )
+        body = response.json()
+        if not response.ok:
+            raise RuntimeError(body["error"]["code"])
+        tips.extend(body["data"])
+        cursor = body["next_cursor"]
+        if not cursor:
+            return tips
+```
+
+```php tab="PHP" tab-group="language"
+<?php
+function allTips(): array
+{
+    $tips = [];
+    $cursor = null;
+    do {
+        // A null cursor is left out of the address.
+        $query = http_build_query(['limit' => 100, 'cursor' => $cursor]);
+        $ch = curl_init("https://open.usetipme.xyz/v1/tips?{$query}");
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 10,
+            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . getenv('TIPME_SECRET_KEY')],
+        ]);
+        $raw = curl_exec($ch);
+        if ($raw === false) {
+            throw new RuntimeException('TipMe request failed: ' . curl_error($ch));
+        }
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $body = json_decode($raw, true);
+        if ($status !== 200) {
+            throw new RuntimeException($body['error']['code']);
+        }
+        array_push($tips, ...$body['data']);
+        $cursor = $body['next_cursor'];
+    } while ($cursor !== null);
+    return $tips;
+}
+```
+
+```go tab="Go" tab-group="language"
+package shop
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"os"
+	"time"
+)
+
+type Tip struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Amount string `json:"amount"`
+	Net    string `json:"net"`
+}
+
+func allTips() ([]Tip, error) {
+	client := &http.Client{Timeout: 10 * time.Second}
+	var tips []Tip
+	cursor := ""
+	for {
+		query := url.Values{"limit": {"100"}}
+		if cursor != "" {
+			query.Set("cursor", cursor)
+		}
+		req, err := http.NewRequest("GET", "https://open.usetipme.xyz/v1/tips?"+query.Encode(), nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+os.Getenv("TIPME_SECRET_KEY"))
+		res, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		var body struct {
+			Data       []Tip  `json:"data"`
+			NextCursor string `json:"next_cursor"` // null becomes ""
+			Error      struct {
+				Code string `json:"code"`
+			} `json:"error"`
+		}
+		err = json.NewDecoder(res.Body).Decode(&body)
+		res.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		if res.StatusCode != http.StatusOK {
+			return nil, errors.New(body.Error.Code)
+		}
+		tips = append(tips, body.Data...)
+		if cursor = body.NextCursor; cursor == "" {
+			return tips, nil
+		}
+	}
+}
+```
+
+```java tab="Java" tab-group="language"
+// Java 17 or later, with Jackson for the JSON (com.fasterxml.jackson.core:jackson-databind).
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+
+class ReadTips {
+  static List<JsonNode> allTips() throws Exception {
+    HttpClient http = HttpClient.newHttpClient();
+    ObjectMapper json = new ObjectMapper();
+    List<JsonNode> tips = new ArrayList<>();
+    String cursor = null;
+    do {
+      String url = "https://open.usetipme.xyz/v1/tips?limit=100";
+      if (cursor != null) url += "&cursor=" + URLEncoder.encode(cursor, StandardCharsets.UTF_8);
+      HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+          .header("Authorization", "Bearer " + System.getenv("TIPME_SECRET_KEY"))
+          .timeout(Duration.ofSeconds(10))
+          .build();
+      HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+      JsonNode body = json.readTree(response.body());
+      if (response.statusCode() != 200)
+        throw new IllegalStateException(body.path("error").path("code").asText());
+      body.get("data").forEach(tips::add);
+      cursor = body.path("next_cursor").textValue(); // null on the last page
+    } while (cursor != null);
+    return tips;
+  }
+}
+```
+
+```csharp tab="C#" tab-group="language"
+// .NET 8 or later.
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+static class ReadTips
+{
+    public static async Task<List<JsonElement>> AllTipsAsync()
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", Environment.GetEnvironmentVariable("TIPME_SECRET_KEY"));
+        var tips = new List<JsonElement>();
+        string? cursor = null;
+        do
+        {
+            var url = "https://open.usetipme.xyz/v1/tips?limit=100";
+            if (cursor is not null) url += $"&cursor={Uri.EscapeDataString(cursor)}";
+            using var response = await http.GetAsync(url);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException(
+                    body.GetProperty("error").GetProperty("code").GetString());
+            tips.AddRange(body.GetProperty("data").EnumerateArray());
+            cursor = body.GetProperty("next_cursor").GetString(); // null on the last page
+        } while (cursor is not null);
+        return tips;
+    }
+}
+```
+
+```ruby tab="Ruby" tab-group="language"
+require 'json'
+require 'net/http'
+
+def all_tips
+  tips = []
+  cursor = nil
+  loop do
+    uri = URI('https://open.usetipme.xyz/v1/tips')
+    uri.query = URI.encode_www_form({ limit: 100, cursor: cursor }.compact)
+    request = Net::HTTP::Get.new(uri)
+    request['Authorization'] = "Bearer #{ENV.fetch('TIPME_SECRET_KEY')}"
+    response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 10, read_timeout: 10) do |http|
+      http.request(request)
+    end
+    body = JSON.parse(response.body)
+    raise body['error']['code'] unless response.code == '200'
+
+    tips.concat(body['data'])
+    cursor = body['next_cursor']
+    return tips if cursor.nil?
+  end
+end
+```
+
+```rust tab="Rust" tab-group="language"
+// cargo add reqwest --features blocking,json,query
+// cargo add serde_json
+use reqwest::blocking::Client;
+use serde_json::Value;
+use std::{env, error::Error, time::Duration};
+
+fn all_tips() -> Result<Vec<Value>, Box<dyn Error>> {
+    let client = Client::builder().timeout(Duration::from_secs(10)).build()?;
+    let mut tips = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let mut request = client
+            .get("https://open.usetipme.xyz/v1/tips")
+            .bearer_auth(env::var("TIPME_SECRET_KEY")?)
+            .query(&[("limit", "100")]);
+        if let Some(cursor) = &cursor {
+            request = request.query(&[("cursor", cursor)]);
+        }
+        let response = request.send()?;
+        let ok = response.status() == 200;
+        let body: Value = response.json()?;
+        if !ok {
+            return Err(body["error"]["code"].as_str().unwrap_or("UNKNOWN").into());
+        }
+        tips.extend(body["data"].as_array().into_iter().flatten().cloned());
+        cursor = body["next_cursor"].as_str().map(String::from);
+        if cursor.is_none() {
+            return Ok(tips);
+        }
+    }
+}
+```
+
+```swift tab="Swift" tab-group="language"
+import Foundation // on Linux, also: import FoundationNetworking
+
+struct Tip: Decodable {
+    let id: String
+    let status, amount, net: String?
+}
+
+struct TipsPage: Decodable {
+    let data: [Tip]
+    let next_cursor: String?
+}
+
+struct Refused: Decodable, Error {
+    struct Problem: Decodable { let code: String }
+    let error: Problem
+}
+
+func allTips() async throws -> [Tip] {
+    let key = ProcessInfo.processInfo.environment["TIPME_SECRET_KEY"] ?? ""
+    var tips: [Tip] = []
+    var cursor: String?
+    repeat {
+        var url = URL(string: "https://open.usetipme.xyz/v1/tips?limit=100")!
+        // Encode the whole cursor: URL leaves a + as it is, and a server reads that as a space.
+        if let next = cursor?.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+            url = URL(string: url.absoluteString + "&cursor=" + next)!
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw try JSONDecoder().decode(Refused.self, from: data)
+        }
+        let page = try JSONDecoder().decode(TipsPage.self, from: data)
+        tips += page.data
+        cursor = page.next_cursor
+    } while cursor != nil
+    return tips
+}
+```
+
+```kotlin tab="Kotlin" tab-group="language"
+// Needs com.fasterxml.jackson.core:jackson-databind
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import java.net.URI
+import java.net.URLEncoder
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse.BodyHandlers
+import java.time.Duration
+
+fun allTips(): List<JsonNode> {
+    val client = HttpClient.newHttpClient()
+    val json = ObjectMapper()
+    val tips = mutableListOf<JsonNode>()
+    var cursor: String? = null
+    do {
+        val next = cursor?.let { "&cursor=" + URLEncoder.encode(it, Charsets.UTF_8) }.orEmpty()
+        val request = HttpRequest.newBuilder(URI("https://open.usetipme.xyz/v1/tips?limit=100$next"))
+            .timeout(Duration.ofSeconds(10))
+            .header("Authorization", "Bearer " + System.getenv("TIPME_SECRET_KEY"))
+            .build()
+        val response = client.send(request, BodyHandlers.ofString())
+        val body = json.readTree(response.body())
+        check(response.statusCode() == 200) { body.at("/error/code").asText() }
+
+        tips.addAll(body["data"])
+        cursor = body["next_cursor"].textValue()
+    } while (cursor != null)
+    return tips
+}
+```
+
+```dart tab="Dart" tab-group="language"
+// dart pub add http
+import 'dart:convert';
+import 'dart:io';
+import 'package:http/http.dart' as http;
+
+Future<List<dynamic>> allTips() async {
+  final tips = <dynamic>[];
+  String? cursor;
+  do {
+    final response = await http
+        .get(
+          Uri.https('open.usetipme.xyz', '/v1/tips', {
+            'limit': '100',
+            if (cursor != null) 'cursor': cursor,
+          }),
+          headers: {'Authorization': 'Bearer ${Platform.environment['TIPME_SECRET_KEY']}'},
+        )
+        .timeout(const Duration(seconds: 10));
+    final body = jsonDecode(response.body);
+    if (response.statusCode != 200) throw StateError(body['error']['code']);
+
+    tips.addAll(body['data']);
+    cursor = body['next_cursor'];
+  } while (cursor != null);
+  return tips;
+}
+```
+
+Tips are listed by when they were made, not when they were paid, so a slow payment can appear below newer ones. To learn what is new, use [webhooks](/guides/webhooks) or `GET /v1/events`, not the top of this list.
+
+## Your balance
+
+```json title="GET /v1/balance response"
+{
+  "data": {
+    "object": "balance",
+    "mode": "live",
+    "currency": "NGN",
+    "available": "1250000",
+    "waiting": "475000",
+    "held": "0"
+  }
+}
+```
+
+- **`available`** can be withdrawn now. It can be below zero, like `"-50000"`, after a refund or a payment the bank took back.
+- **`waiting`** is being confirmed, or on its way to your account.
+- **`held`** is kept until your bank details are added, or on hold while a refund or a bank's check is settled.
+
+With a test key it is the sum of your test tips.
+
+## Your withdrawals
+
+```json title="GET /v1/payouts response"
+{
+  "data": [
+    {
+      "object": "payout",
+      "id": "po_2wXc5VbN8mLk4JhGf7DsA9qE",
+      "mode": "live",
+      "status": "paid",
+      "amount": "1000000",
+      "fee": "5000",
+      "currency": "NGN",
+      "created_at": "2026-12-17T14:00:00.000Z",
+      "paid_at": "2026-12-17T14:04:00.000Z"
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+- **`status`** goes from `requested` to `processing` to `paid`. A withdrawal the bank didn't take is `failed`, and one it sent back is `reversed`.
+- **`amount`** is what is sent to the bank, and **`fee`** is the withdrawal fee you paid for it.
+- Bank details are never shown, and withdrawals can be made only in your TipMe dashboard. Test mode has none, so a test key gets an empty list.
+
+## Events
+
+`GET /v1/events` lists what happened in the last 30 days, each event with its tip, checkout or withdrawal as it stands now. Use it to catch up on webhooks you missed, or to ask now and then if you can't receive webhooks. A key sees only the events its other scopes let it read. See [Webhooks](/guides/webhooks#events) for each event's name.

@@ -33,7 +33,7 @@ after 10 idle minutes; several agents can test at once safely. `TIPME_SERVICES_A
 
 ## What CI does with a changed spec
 
-On a pull request, the `e2e-burn-in` job runs every spec file the PR adds or changes five times, with no
+On a pull request with the label `burn-in`, the `e2e-burn-in` job runs every spec file the PR adds or changes five times, with no
 retries (`--repeat-each=5 --retries=0`). A file whose edit is only comments or whitespace is left out (the
 plan's summary names it); a comment after code on the same line still counts as a change. A `release/*`
 branch into `dev` is not burnt in at all, like a release PR into `main`: the PRs it gathers were burnt in on

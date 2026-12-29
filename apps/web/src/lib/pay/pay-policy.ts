@@ -1,9 +1,9 @@
 import { contentSecurityPolicy } from '../security-headers.ts';
-import { payPathTip } from './pay-path.ts';
+import { payPathGift, payPathTip } from './pay-path.ts';
 
-// TipMe's own payment page, /pay/<tip> (spec 2026-12-22-own-checkout-design, "Safety"): the one page
-// where the payment partner's script and card frames may run. proxy.ts sends these headers with
-// that page only; every other page keeps next.config.ts's policy.
+// TipMe's own payment pages, /pay/<tip> and /give/pay/<gift> (spec 2026-12-22-own-checkout-design,
+// "Safety"): the only pages where the payment partner's script and card frames may run. proxy.ts sends
+// these headers with them only; every other page keeps next.config.ts's policy.
 
 /** The partner's script, by what /health/release says takes payments in this environment. */
 const SCRIPT_ORIGINS: Record<string, string> = {
@@ -68,8 +68,9 @@ export function createPayScriptReader({
 }
 
 /**
- * The page's headers. It may call only this tip's payment and status, and read how the creator's
- * page looks; it is never indexed or kept, and sends no referrer (its address names the tip).
+ * The page's headers. It may call only this tip's payment and status (a gift's payment and receipt),
+ * and read how the page it is for looks; it is never indexed or kept, and sends no referrer (its
+ * address names the tip or the gift).
  */
 export function payPageHeaders({
   path,
@@ -85,15 +86,19 @@ export function payPageHeaders({
   script: string | null;
   dev: boolean;
 }): { key: string; value: string }[] {
-  const id = payPathTip(path);
+  const gift = payPathGift(path);
+  const id = gift ?? payPathTip(path);
+  const calls = gift
+    ? ['gifts', 'receipt', 'gift-look']
+    : ['tips', 'status', 'receipt-look'];
   const connect = [
     ...(id && UUID.test(id)
       ? [
-          `${apiOrigin}/v1/tips/${id}/payment`,
-          `${apiOrigin}/v1/tips/${id}/status`,
+          `${apiOrigin}/v1/${calls[0]}/${id}/payment`,
+          `${apiOrigin}/v1/${calls[0]}/${id}/${calls[1]}`,
         ]
       : []),
-    ...(host && HOST.test(host) ? [`${host}/api/receipt-look/`] : []),
+    ...(host && HOST.test(host) ? [`${host}/api/${calls[2]}/`] : []),
     // `next dev` reloads over its own socket.
     ...(dev ? ["'self'"] : []),
   ];

@@ -22,9 +22,11 @@ import type {
 } from '@tipme/contracts';
 import {
   givingPaidOutQuerySchema,
+  organisationWithdrawalCodeSchema,
   organisationWithdrawalRequestSchema,
   organisationWithdrawalsQuerySchema,
   type GivingPaidOutQuery,
+  type OrganisationWithdrawalCodeRequest,
   type OrganisationWithdrawalRequest,
 } from '@tipme/contracts';
 import {
@@ -117,6 +119,8 @@ export class GivingWithdrawController {
               inReview,
               // A person's You collect limits only (G1); never sent for this account.
               limitRoomMinor: null,
+              // A business's only; never set for an organisation.
+              dailyLimit: undefined,
               withdrawableMinor: quote.withdrawableMinor.toString(),
               ledgerMinor: quote.ledgerMinor.toString(),
               providerMinor: quote.providerMinor.toString(),
@@ -140,12 +144,18 @@ export class GivingWithdrawController {
   async code(
     @CurrentUser() auth: AuthContext,
     @Param('organisationId') organisationId: string,
+    @Body(new ZodValidationPipe(organisationWithdrawalCodeSchema))
+    body: OrganisationWithdrawalCodeRequest,
   ): Promise<ApiDataResponse<{ sent: true }>> {
     await this.mayWithdraw(auth, organisationId);
     const answer = await requestGivingWithdrawalCode(
       this.database.db,
       this.sealing,
-      { userId: auth.userId, secret: this.config.AUTH_CODE_SECRET },
+      {
+        userId: auth.userId,
+        secret: this.config.AUTH_CODE_SECRET,
+        withdrawal: { organisationId, amountMinor: BigInt(body.amountMinor) },
+      },
     );
     if (answer.status === 'no_email')
       throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
@@ -182,6 +192,7 @@ export class GivingWithdrawController {
         userId: auth.userId,
         code: body.emailCode,
         secret: this.config.AUTH_CODE_SECRET,
+        withdrawal: { organisationId, amountMinor: BigInt(body.amountMinor) },
       });
       // With when the lock ends, as the 429 on a code request (review of #550, m2).
       const locked = codeRefused(checked);

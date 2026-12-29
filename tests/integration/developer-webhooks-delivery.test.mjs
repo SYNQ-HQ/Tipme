@@ -50,7 +50,8 @@ const sampleFile = join(
   mkdtempSync(join(tmpdir(), 'tipme-whsample-')),
   'v.mjs',
 );
-writeFileSync(sampleFile, /```js\n([\s\S]*?)```/.exec(guide)[1]);
+// The fence also names its language tab (```js tab="JavaScript" …).
+writeFileSync(sampleFile, /```js(?: [^\n]*)?\n([\s\S]*?)```/.exec(guide)[1]);
 const { verifyTipMeSignature } = await import(pathToFileURL(sampleFile).href);
 
 let database;

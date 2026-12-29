@@ -5,7 +5,15 @@ import { startTelemetry } from '../../packages/observability/dist/index.js';
 import { InMemorySpanExporter } from '../../packages/observability/dist/testing.js';
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import { seedDemoProfiles } from '../../packages/database/dist/index.js';
-import { WEB, browserHeaders, signIn, startStack } from './helpers.mjs';
+import { referralWorld } from '../../packages/database/test/integration/referral-fixtures.mjs';
+import {
+  WEB,
+  browserHeaders,
+  closeCode,
+  setSwitch,
+  signIn,
+  startStack,
+} from './helpers.mjs';
 
 startTelemetry({
   serviceName: 'tipme-integration',
@@ -155,6 +163,62 @@ test('deleting needs confirmation and ends the session', async () => {
       .status,
     'taken',
   );
+});
+
+test('an account with a proven email closes with the code sent there', async () => {
+  const phone = '+2348031240007';
+  const { cookie } = await signIn(stack.api, phone);
+  await call('POST', '/v1/me/page', cookie, { handle: 'leaving_code' });
+  await database.pool.query(
+    `UPDATE users SET email = 'leaving@example.com', email_verified_at = now() WHERE phone_e164 = $1`,
+    [phone],
+  );
+  const close = (extra = {}) =>
+    call('DELETE', '/v1/me/account', cookie, { confirm: 'DELETE', ...extra });
+  const code = await closeCode(stack.api, cookie);
+  const wrong = code === '000000' ? '000001' : '000000';
+  for (const extra of [{}, { emailCode: wrong }]) {
+    const refused = await close(extra);
+    assert.equal(refused.status, 400);
+    assert.equal((await refused.json()).error.code, 'CODE_INVALID');
+  }
+  assert.equal((await call('GET', '/v1/me/profile', cookie)).status, 200);
+  assert.equal((await close({ emailCode: code })).status, 204);
+  assert.equal((await call('GET', '/v1/me/profile', cookie)).status, 401);
+});
+
+// Deleting old data (owner, 27 Dec 2026): off everywhere until a lawyer has answered.
+test('closing an account deletes the notes sent with its tips only while delete_closed_notes is on', async () => {
+  const world = referralWorld(database);
+  for (const [on, phone, handle, left] of [
+    [false, '+2348031240061', 'notes_stay', 1],
+    [true, '+2348031240062', 'notes_go', 0],
+  ]) {
+    await setSwitch(database.pool, 'delete_closed_notes', on);
+    const { cookie } = await signIn(stack.api, phone);
+    await call('POST', '/v1/me/page', cookie, { handle });
+    const [page] = await world.rows(
+      `SELECT id FROM profiles WHERE handle_lower = $1`,
+      [handle],
+    );
+    const tipId = await world.tip({ profileId: page.id }, new Date(), {
+      status: 'FAILED',
+    });
+    await world.query(
+      `INSERT INTO tip_messages (tip_id, body) VALUES ($1, 'Thank you')`,
+      [tipId],
+    );
+    const closed = await call('DELETE', '/v1/me/account', cookie, {
+      confirm: 'DELETE',
+    });
+    assert.equal(closed.status, 204);
+    const notes = await world.rows(
+      `SELECT tip_id FROM tip_messages WHERE tip_id = $1`,
+      [tipId],
+    );
+    assert.equal(notes.length, left, `switch ${on ? 'on' : 'off'}`);
+  }
+  await setSwitch(database.pool, 'delete_closed_notes', false);
 });
 
 test('the seeded demo recipients can sign in to their live pages', async () => {

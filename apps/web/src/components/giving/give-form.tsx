@@ -19,14 +19,9 @@ import {
   type GiveDraft,
   type GiveStep,
 } from '@/lib/giving/give-flow';
-import { startGift } from '@/lib/api-client';
-import {
-  giftStartBody,
-  giveDeviceKey,
-  giveRefusal,
-  refusalStep,
-} from '@/lib/giving/give-api';
-import { giftTokenKey } from '@/lib/giving/pending-gift';
+import { giftStartBody, giveRefusal, refusalStep } from '@/lib/giving/give-api';
+import { emailUse } from '@/lib/giving/gift-pay';
+import { startGiftAndLeave } from '@/lib/giving/start-gift';
 import { newUuid } from '@/lib/random-id';
 import { amountOptions, keyLayout } from '@/lib/tip-amounts';
 import { BranchPicker } from './branch-picker';
@@ -199,20 +194,13 @@ export function GiveForm({
   const give = async (current: GiveDraft): Promise<boolean> => {
     setGiveError('');
     giftKey.current ??= newUuid();
-    let storage: Storage | undefined;
-    try {
-      storage = sessionStorage;
-    } catch {
-      storage = undefined;
-    }
-    const result = await startGift(
+    const code = await startGiftAndLeave(
       giftStartBody(current, page, giftKey.current),
-      giveDeviceKey(storage),
     );
-    if (!result.ok) {
-      const refusal = giveRefusal(result.code, name, page);
+    if (code !== null) {
+      const refusal = giveRefusal(code, name, page);
       // The category closed: back to the categories without it, to choose another.
-      if (refusalStep(result.code) === 'category') {
+      if (refusalStep(code) === 'category') {
         const gone = current.categorySlug;
         if (gone !== null) setClosed((now) => [...now, gone]);
         edit({ categorySlug: null });
@@ -223,16 +211,6 @@ export function GiveForm({
       setGiveError(refusal);
       return false;
     }
-    // The receipt's token stays in this tab, never in an address a server logs (as for tips).
-    try {
-      storage?.setItem(
-        giftTokenKey(result.data.giftId),
-        result.data.receiptToken,
-      );
-    } catch {
-      // Without session storage the receipt asks for its link; the email carries it too.
-    }
-    location.assign(result.data.checkoutUrl);
     return true;
   };
 
@@ -438,7 +416,7 @@ export function GiveForm({
             id={`${id}-email`}
             type="email"
             label={COPY.emailLabel}
-            hint={COPY.emailHint}
+            hint={emailUse(page.organisation.ownPage)}
             maxLength={EMAIL_LIMIT}
             autoComplete="email"
             inputMode="email"

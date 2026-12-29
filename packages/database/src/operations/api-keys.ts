@@ -222,7 +222,7 @@ const laterOf = (a: Date | null, b: Date | null): Date | null =>
   a && b ? (a > b ? a : b) : (a ?? b);
 
 /** One account's keys are made, rolled and counted in turn: held until the transaction ends. */
-async function lockAccountKeys(tx: Tx, userId: string): Promise<void> {
+export async function lockAccountKeys(tx: Tx, userId: string): Promise<void> {
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${`api_keys:${userId}`}, 0))`,
   );
@@ -275,7 +275,8 @@ async function queueLiveKeyNotice(
 
 /**
  * The live gates for anything else that gives live access (public API step 8, fix round 1, I-1: an
- * app's client secret made or rolled, or your own app allowed into your live account): the 72-hour
+ * app's client secret made or rolled, your own app allowed into your live account, or a live webhook
+ * added, moved or given a new secret): the 72-hour
  * hold after an email change, then the emailed live key code (the same purpose and lockout as keys),
  * then `work`, and the "made" notice, all in one transaction. A wrong code is committed towards the
  * lockout before it is refused, as for keys.
@@ -293,8 +294,11 @@ export async function withLiveKeyCode<T>(
         | 'app_secret_made'
         | 'app_secret_rolled'
         | 'app_live_access'
-        | 'app_webhook_live';
-      /** app_webhook_live: the new address's host, never its path. */
+        | 'app_webhook_live'
+        | 'webhook_made'
+        | 'webhook_moved'
+        | 'webhook_rolled';
+      /** A webhook's: its address's host, never its path. */
       host?: string;
       /** Unique per action, so one notice goes per action. */
       dedupe: string;

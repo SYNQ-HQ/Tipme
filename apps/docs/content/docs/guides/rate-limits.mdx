@@ -53,6 +53,8 @@ Every answer to a counted request carries:
 
 When you're over a limit, the headers describe the window that keeps you waiting longest.
 
+Your dashboard shows the same under **Developers**: **Usage** has how much of each limit you have used, and the request log lists your latest calls with their status.
+
 ## When you hit a limit
 
 ### `RATE_LIMITED` (429)
@@ -61,7 +63,14 @@ Too many requests this minute or this day, or too many live checkouts this hour.
 
 A daily limit can make `Retry-After` hours long, until midnight UTC, so cap how long you wait in a request and try later from a queue instead. Retry only `RATE_LIMITED` this way: `TOO_MANY_OPEN_CHECKOUTS` sends no `Retry-After`.
 
-```js
+```bash tab="curl" tab-group="language"
+# curl waits Retry-After seconds after a 429, then tries again, and gives up after 60 seconds.
+curl https://open.usetipme.xyz/v1/tips \
+  --retry 2 --retry-max-time 60 \
+  -H "Authorization: Bearer $TIPME_SECRET_KEY"
+```
+
+```js tab="JavaScript" tab-group="language"
 const maxWait = 60; // seconds: longer than this, try later from a queue
 
 async function callTipMe(url, init, tries = 3) {
@@ -75,6 +84,306 @@ async function callTipMe(url, init, tries = 3) {
     await new Promise((resolve) =>
       setTimeout(resolve, Math.min(wait, maxWait) * 1000),
     );
+  }
+}
+```
+
+```python tab="Python" tab-group="language"
+import time
+
+import requests
+
+MAX_WAIT = 60  # seconds: longer than this, try later from a queue
+
+
+def call_tipme(method, url, tries=3, **options):
+    attempt = 1
+    while True:
+        response = requests.request(method, url, timeout=10, **options)
+        if response.status_code != 429 or attempt == tries:
+            return response
+        if response.json().get("error", {}).get("code") != "RATE_LIMITED":
+            return response
+        wait = int(response.headers.get("Retry-After", "1"))
+        if wait > MAX_WAIT:
+            return response
+        time.sleep(wait)
+        attempt += 1
+```
+
+```php tab="PHP" tab-group="language"
+<?php
+const MAX_WAIT = 60; // seconds: longer than this, try later from a queue
+
+function callTipMe(string $url, array $curlOptions, int $tries = 3): array
+{
+    for ($attempt = 1; ; $attempt++) {
+        $wait = 1;
+        $ch = curl_init($url);
+        curl_setopt_array($ch, $curlOptions + [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 10,
+            CURLOPT_HEADERFUNCTION => function ($ch, $line) use (&$wait) {
+                if (stripos($line, 'Retry-After:') === 0) {
+                    $wait = (int) trim(substr($line, 12));
+                }
+                return strlen($line);
+            },
+        ]);
+        $raw = curl_exec($ch);
+        if ($raw === false) {
+            throw new RuntimeException('TipMe request failed: ' . curl_error($ch));
+        }
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $body = json_decode($raw, true);
+        $limited = $status === 429 && ($body['error']['code'] ?? '') === 'RATE_LIMITED';
+        if (!$limited || $attempt === $tries || $wait > MAX_WAIT) {
+            return ['status' => $status, 'body' => $body];
+        }
+        sleep($wait);
+    }
+}
+```
+
+```go tab="Go" tab-group="language"
+package shop
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+const maxWait = 60 // seconds: longer than this, try later from a queue
+
+// Close the answer's Body when you have read it.
+func callTipMe(client *http.Client, req *http.Request, tries int) (*http.Response, error) {
+	for attempt := 1; ; attempt++ {
+		res, err := client.Do(req)
+		if err != nil || res.StatusCode != http.StatusTooManyRequests || attempt >= tries {
+			return res, err
+		}
+		raw, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		res.Body = io.NopCloser(bytes.NewReader(raw)) // so you can still read it
+
+		var body struct {
+			Error struct {
+				Code string `json:"code"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(raw, &body) != nil || body.Error.Code != "RATE_LIMITED" {
+			return res, nil
+		}
+		wait, err := strconv.Atoi(res.Header.Get("Retry-After"))
+		if err != nil {
+			wait = 1
+		}
+		if wait > maxWait {
+			return res, nil
+		}
+		time.Sleep(time.Duration(wait) * time.Second)
+		if req.GetBody != nil { // a POST's body is read once: start it again
+			if req.Body, err = req.GetBody(); err != nil {
+				return nil, err
+			}
+		}
+	}
+}
+```
+
+```java tab="Java" tab-group="language"
+// Java 17 or later, with Jackson for the JSON (com.fasterxml.jackson.core:jackson-databind).
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+
+class RateLimited {
+  static final long MAX_WAIT = 60; // seconds: longer than this, try later from a queue
+  static final HttpClient HTTP = HttpClient.newHttpClient();
+  static final ObjectMapper JSON = new ObjectMapper();
+
+  static HttpResponse<String> callTipMe(HttpRequest request, int tries) throws Exception {
+    for (int attempt = 1; ; attempt++) {
+      HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+      if (response.statusCode() != 429 || attempt == tries) return response;
+      String code = JSON.readTree(response.body()).path("error").path("code").asText();
+      if (!code.equals("RATE_LIMITED")) return response;
+      long wait = response.headers().firstValueAsLong("Retry-After").orElse(1);
+      if (wait > MAX_WAIT) return response;
+      Thread.sleep(wait * 1000);
+    }
+  }
+}
+```
+
+```csharp tab="C#" tab-group="language"
+// .NET 8 or later.
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+static class RateLimited
+{
+    // Longer than this, try later from a queue.
+    static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(60);
+    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
+
+    // A request can be sent only once, so newRequest makes a fresh one for each try.
+    public static async Task<HttpResponseMessage> CallTipMeAsync(
+        Func<HttpRequestMessage> newRequest, int tries = 3)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            using var request = newRequest();
+            var response = await Http.SendAsync(request);
+            if (response.StatusCode != HttpStatusCode.TooManyRequests || attempt == tries)
+                return response;
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            if (body.GetProperty("error").GetProperty("code").GetString() != "RATE_LIMITED")
+                return response;
+            var wait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(1);
+            if (wait > MaxWait) return response;
+            response.Dispose();
+            await Task.Delay(wait);
+        }
+    }
+}
+```
+
+```ruby tab="Ruby" tab-group="language"
+require 'json'
+require 'net/http'
+
+MAX_WAIT = 60 # seconds: longer than this, try later from a queue
+
+def call_tipme(uri, request, tries: 3)
+  attempt = 1
+  loop do
+    response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 10, read_timeout: 10) do |http|
+      http.request(request)
+    end
+    return response if response.code != '429' || attempt == tries
+    return response if JSON.parse(response.body).dig('error', 'code') != 'RATE_LIMITED'
+
+    wait = (response['Retry-After'] || '1').to_i
+    return response if wait > MAX_WAIT
+
+    sleep(wait)
+    attempt += 1
+  end
+end
+```
+
+```rust tab="Rust" tab-group="language"
+// cargo add reqwest --features blocking,json
+// cargo add serde_json
+use reqwest::{blocking::RequestBuilder, StatusCode};
+use serde_json::Value;
+use std::{error::Error, thread::sleep, time::Duration};
+
+const MAX_WAIT: u64 = 60; // seconds: longer than this, try later from a queue
+
+fn call_tipme(request: RequestBuilder, tries: u32) -> Result<(StatusCode, Value), Box<dyn Error>> {
+    let mut attempt = 1;
+    loop {
+        let again = request
+            .try_clone()
+            .ok_or("a streamed body can't be sent twice")?;
+        let response = again.send()?;
+        let status = response.status();
+        let after = response.headers().get("Retry-After");
+        let wait = after
+            .and_then(|v| v.to_str().ok()?.parse().ok())
+            .unwrap_or(1);
+        let body: Value = response.json()?;
+        let limited = status == 429 && body["error"]["code"] == "RATE_LIMITED";
+        if !limited || attempt >= tries || wait > MAX_WAIT {
+            return Ok((status, body));
+        }
+        sleep(Duration::from_secs(wait));
+        attempt += 1;
+    }
+}
+```
+
+```swift tab="Swift" tab-group="language"
+import Foundation // on Linux, also: import FoundationNetworking
+
+let maxWait = 60 // seconds: longer than this, try later from a queue
+
+struct Refusal: Decodable {
+    struct Problem: Decodable { let code: String }
+    let error: Problem
+}
+
+func callTipMe(_ request: URLRequest, tries: Int = 3) async throws -> (Data, HTTPURLResponse) {
+    var attempt = 1
+    while true {
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let answer = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        if answer.statusCode != 429 || attempt >= tries { return (data, answer) }
+
+        let code = try? JSONDecoder().decode(Refusal.self, from: data).error.code
+        let wait = Int(answer.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 1
+        if code != "RATE_LIMITED" || wait > maxWait { return (data, answer) }
+
+        try await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
+        attempt += 1
+    }
+}
+```
+
+```kotlin tab="Kotlin" tab-group="language"
+// Needs com.fasterxml.jackson.core:jackson-databind
+import com.fasterxml.jackson.databind.ObjectMapper
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.net.http.HttpResponse.BodyHandlers
+
+const val MAX_WAIT = 60 // seconds: longer than this, try later from a queue
+
+fun callTipMe(client: HttpClient, request: HttpRequest, tries: Int = 3): HttpResponse<String> {
+    var attempt = 1
+    while (true) {
+        val response = client.send(request, BodyHandlers.ofString())
+        if (response.statusCode() != 429 || attempt >= tries) return response
+        val code = ObjectMapper().readTree(response.body()).at("/error/code").asText()
+        if (code != "RATE_LIMITED") return response
+
+        val wait = response.headers().firstValue("Retry-After").orElse("").toIntOrNull() ?: 1
+        if (wait > MAX_WAIT) return response
+        Thread.sleep(wait * 1000L)
+        attempt++
+    }
+}
+```
+
+```dart tab="Dart" tab-group="language"
+// dart pub add http
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+const maxWait = 60; // seconds: longer than this, try later from a queue
+
+// send makes the request afresh each time, for example: () => http.get(url, headers: headers)
+Future<http.Response> callTipMe(Future<http.Response> Function() send, {int tries = 3}) async {
+  for (var attempt = 1; ; attempt++) {
+    final response = await send();
+    if (response.statusCode != 429 || attempt >= tries) return response;
+    if (jsonDecode(response.body)['error']['code'] != 'RATE_LIMITED') return response;
+
+    final wait = int.tryParse(response.headers['retry-after'] ?? '') ?? 1;
+    if (wait > maxWait) return response;
+    await Future<void>.delayed(Duration(seconds: wait));
   }
 }
 ```

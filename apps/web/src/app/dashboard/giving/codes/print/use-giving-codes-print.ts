@@ -30,6 +30,7 @@ export function useGivingCodesPrint() {
     | 'failed'
     | null
   >(null);
+  const [attempt, setAttempt] = useState(0);
   const [format, setFormat] = useState<Format>('sign');
   const [styleId, setStyleId] = useState(SIGN_STYLES[0]!.id);
   const style =
@@ -50,7 +51,7 @@ export function useGivingCodesPrint() {
             : null,
       });
     })();
-  }, [organisationId, origin]);
+  }, [organisationId, origin, attempt]);
   const organisation =
     answer && answer !== 'failed' ? answer.organisation : null;
   const logo = useGivingSignLogo(
@@ -77,6 +78,7 @@ export function useGivingCodesPrint() {
     style,
     logo,
     backHref,
+    retry: () => setAttempt((n) => n + 1),
     sheets,
     print,
   };

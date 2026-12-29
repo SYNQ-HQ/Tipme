@@ -2701,6 +2701,13 @@ body > .coming-soon-page {
   background: var(--surface-raised);
 }
 
+/* The table can be wider than the screen: the card stays in view, whole. */
+.ops-people__freeze {
+  position: sticky;
+  left: var(--space-3);
+  max-width: 44rem;
+}
+
 .ops-people__who {
   display: flex;
   align-items: center;
@@ -3371,6 +3378,27 @@ a.ops-people__card:hover {
     justify-items: stretch;
     text-align: left;
   }
+}
+
+/* Staging only: a waiting switch its reader may approve, under the switch. */
+.ops-own-approval {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  min-width: 0;
+}
+
+.ops-own-approval > * {
+  margin: 0;
+}
+
+.ops-switch-row__act > .ops-own-approval {
+  justify-self: stretch;
+  text-align: left;
+}
+
+.dps .ops-own-approval {
+  margin: 0 0 24px;
 }
 
 /* Info issues: a recessed tag (board .b-info); money and account use the state colours above. */

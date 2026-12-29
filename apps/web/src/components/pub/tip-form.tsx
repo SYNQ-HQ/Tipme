@@ -8,6 +8,7 @@ import {
   useAppreciationForm,
   type AppreciationFormOptions,
 } from '@/components/use-appreciation-form';
+import { bpsToPercent } from '@/lib/fee-percent';
 import { START_UNKNOWN } from '@/lib/tip-form-words';
 import { purposeOptions } from '@/lib/tip-purpose';
 import { PubButton, PubNote } from './pub-parts';
@@ -18,7 +19,7 @@ import { tipTrouble } from './tip-trouble';
 const CHECK_AFTER_MS = 3 * 60_000;
 
 /** A tick box with its words, and a quieter line under them. */
-function Tick({
+export function Tick({
   label,
   small,
   checked,
@@ -54,10 +55,13 @@ function Tick({
  */
 export function TipForm({
   pilotNotice,
+  refundFeeBps,
   ...settings
 }: Omit<AppreciationFormOptions, 'skin' | 'tipWords' | 'surface'> & {
   /** Rendered on the server; nothing outside live mode. It must be seen before paying. */
   pilotNotice?: ReactNode;
+  /** The fee TipMe keeps if the tip is refunded, when the tip isn't paid on TipMe's own page. */
+  refundFeeBps?: number | undefined;
 }) {
   const { recipient, handle, celebration, recognition, business } = settings;
   const {
@@ -359,7 +363,14 @@ export function TipForm({
             )}
           </PubButton>
         )}
-        <p>No account needed. You pay exactly this amount.</p>
+        {refundFeeBps ? (
+          <p>
+            <b>
+              If it’s refunded, TipMe keeps its {bpsToPercent(refundFeeBps)}{' '}
+              fee.
+            </b>
+          </p>
+        ) : null}
         {copy.formDisclaimer && <p>{copy.formDisclaimer}</p>}
         {pilotNotice}
       </div>

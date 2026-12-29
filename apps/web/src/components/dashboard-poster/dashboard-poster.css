@@ -14,7 +14,8 @@
   --sub: rgba(255, 255, 255, 0.86);
   --mute: rgba(255, 255, 255, 0.9);
   --line: rgba(255, 255, 255, 0.3);
-  --chip: rgba(255, 255, 255, 0.18);
+  /* Thin enough that white 14px words on it keep 4.5:1 (at 0.18 they had 4.22). */
+  --chip: rgba(255, 255, 255, 0.1);
   --hl: #0b0b0b;
   --pbtn: #0b0b0b;
   --pl: rgba(255, 255, 255, 0.16);

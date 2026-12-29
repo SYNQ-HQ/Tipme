@@ -1,3 +1,89 @@
+# Current task: the release of 29 December 2026
+
+- Branch `release/2026-12-29`; one PR into `main`. The owner asked for it and merges it. No switch is turned on. Migrations 0189 to 0194.
+
+# Earlier task: gifts on our own payment page, invites, and fewer words (28 December 2026)
+
+- Three PRs into `dev`, in this order; the owner approved merging each once its checks pass.
+- `feat/gift-own-page`: a gift is paid on our own page. Switch `own_checkout_gifts`, off. No migration.
+- `feat/tip-invites`: a supporter invites someone who isn't on TipMe. Switch `tip_invites`, off. Migration 0191.
+- `fix/fewer-words`: five lines that repeated what the screen already says come off the tip, giving, payment and one tip screens. No switch, no migration, no money rule.
+
+# Earlier task: what a day of testing found (28 December 2026)
+
+- Branch `fix/testing-findings` from `dev`; one PR into `dev`. The owner asked for the fixes, and decided against a largest tip. Web only: no migration, no switch, no money rule.
+
+# Current task: My QR holds still while its designs arrive (28 December 2026)
+
+- Branch `fix/my-qr-jump` from `dev`; one PR into `dev`. The owner asked for it, in every look of My QR. No migration, no switch, no change to what a design costs or who may use it.
+
+# Current task: a daily withdrawal limit for businesses (28 December 2026)
+
+- Branch `feat/business-daily-limit`, on top of `fix/giving-owner-closing`; not merged. The owner decided it: ₦2,000,000 a Lagos day, and staff can raise it for one business in Ops. Migration 0190; no switch.
+
+# Current task: a Giving organisation's owner closes their account once its money is out (28 December 2026)
+
+- Branch `fix/giving-owner-closing`, on top of `fix/money-edges`; not merged. The owner decided it: closing waits while the organisation has money in it, or on its way to it or its bank. After that its giving page takes no gifts. No migration, no switch.
+
+# Current task: money that is still moving (28 December 2026)
+
+- Branch `fix/money-edges`, on top of `fix/server-watch`; one PR into `dev`. No migration, no new switch.
+- Closing an account waits for payments and withdrawals still under way; every payment page asks for 30 minutes and an unpaid tip ends only after it; a failure reported for a paid withdrawal opens one issue; a half-made Pro purchase is checked and ends like any other.
+
+# Current task: watching the servers, and jobs that were missed (28 December 2026)
+
+- Branch `fix/server-watch` from `dev`; one draft PR into `dev`, approved by the owner as a draft, not merged or deployed. No migration, no new switch.
+- The one-minute check also asks about the database, the queue and the workers; staff get one Slack line when a money issue opens; the payment safety check runs one at a time and carries on past a failed step; weekly, monthly and nightly jobs missed while the workers were down run when they start.
+
+# Current task: four chance failures, the bank details list, and approving your own switch (28 December 2026)
+
+- Branch `fix/small-fixes`, on top of #663; one PR into `dev`, not merged. The owner asked for each. No migration, no new route, no permission change.
+- A plan only, nothing built: `docs/superpowers/specs/2026-12-28-abroad-invites-gift-page-plan.md`. It has four decisions for the owner.
+
+# Current task: docs that match the product (28 December 2026)
+
+- Branch `docs/refresh-28-dec` from `dev`; one draft PR into `dev`, not merged. The public guides, the runbooks, the architecture, security and decision pages, checked against the code. No product behaviour changes, except that a changelog note saying only "None." is now left out of What's new.
+- Branch `fix/coming-soon` from `dev`; a second draft PR: words that promised something not built, or called something live "coming soon".
+
+# Current task: an invite link asks before it is remembered (27 December 2026)
+
+- Branch `feat/invite-link-asks` from `dev`; merged into `dev`. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration.
+
+# Current task: what a refund gives back, said before paying (27 December 2026)
+
+- Branch `feat/refund-line` from `dev`; merged into `dev`. The owner approved the drawing (review board, batch 16) and said to build it. Behind `public_redesign`; no migration, no money rule.
+
+# Current task: the website, the tip card and the admin, redesigned (27 December 2026)
+
+- The owner asked for these to be built and drawn in one long session and kept for review: three pull requests into `dev`, none merged, deployed or switched on without them.
+- `feat/site-pages-redesign`: Pro, For creators, For businesses, Careers, a role, Privacy and Terms in Home's look, behind `public_redesign`. It also fixes what the accessibility checks found on pages already redesigned.
+- `feat/tip-box-redesign`: the tip card on other people's websites, behind `public_redesign`.
+- `feat/ops-redesign`: the admin, behind a new switch, `ops_redesign`.
+- No API answer changes except the new switch in `/health/release`; no migration; no money rule.
+
+# Current task: the redesigned Giving, for the people who run an organisation (27 December 2026)
+
+- The owner approved batch 9 on the review board (Your organisation, What was given, Gifts, Money) and the build plan: one pull request into `dev` for each, in that order, behind `dashboard_redesign`. On 27 December the owner said each Giving pull request may be merged into `dev` once its checks and review pass; none is deployed or switched on in production without them. The owner approved batch 10 (setting up, 13 screens) the same day, to follow in this order: the bank form with Money; adding an organisation with sending its details; details, look and what people are asked; what people give to with branches; codes and printing; people; reports with what changed; plan. On 27 December the owner approved batch 11 too, the giver's two pages, with the receipt in the organisation's style.
+- Step 1, branch `feat/giving-redesign-home`: `/dashboard/giving` in eleven parts. Reads, rules and requests are today's.
+- Step 2, branch `feat/giving-redesign-given` on top of step 1: Given, from the same read as today's (`GET .../overview`). "3 months" is the last three months, as the owner's drawing has it; today's page keeps its calendar quarter.
+- Step 3, branch `feat/giving-redesign-gifts` on top of step 2: Gifts, one gift (`?gift=`) and its receipt. The old addresses `/transactions` and `/gifts/<id>` lead to them.
+- Step 4, branch `feat/giving-redesign-money` on top of step 3: Money, withdrawing and the bank form. `/dashboard/giving/settlement` leads to it. Reads, rules, codes and requests are today's hooks; no API or money change.
+- Step 5, branch `feat/giving-redesign-start` on top of step 4: Add your organisation (`/dashboard/giving/register`) and sending its details, a page inside Details at `#verification`. Reads, file checks, saving and sending are today's hooks; no API change.
+- Step 6, branch `feat/giving-redesign-details` on top of step 5: the rest of Details: its picture, words and contact, the look of the page (`#look`), what people are asked (`#settings`) and how gifts reach them (a sheet, `#route`). No API change.
+- Step 7, branch `feat/giving-redesign-lists` on top of step 6: What people give to (`#cats`), Branches, Codes with its print page (`/dashboard/giving/codes/print`) and People. No API change.
+- Step 8, the last, branch `feat/giving-redesign-running` on top of step 7: Reports, What changed (`#log`) and Plan. `/dashboard/giving/reports` and `/dashboard/giving/audit` lead to them. No API change.
+- Every part of Giving now has its own redesigned screen.
+- Step 9, branch `feat/giving-public-redesign` from `dev`: the public giving page (`/give/<organisation>`) and the giver's receipt (`/gift/<gift>`), behind `public_redesign` like the other public pages. No API or money change; gifts still finish on the payment partner's page.
+- The drawing's fee line on Plan is left out: the API gives an organisation no fee, and `/v1/plan-fees` is the one for personal tips.
+- A Viewer has no Money part, as drawn and approved, so no longer sees which bank is paid (today's page shows it).
+- Known gaps, as the API has them today: a paused organisation isn't told why (the drawing gave a reason), an invitation link doesn't say whose it is, and only the owner reads what TipMe asked for.
+- Withdrawals keep the emailed code, not the PIN (owner, 27 December).
+
+# Current task: a shared tip and a leaver never deadlock (27 December 2026)
+
+- Branch `fix/business-lock-order` from `origin/dev`; one PR into `dev`, not merged. No migration, no switch, nothing a person sees.
+- Lock order for anything about a business is the business, then the membership. A shared tip and a report asked for the business last (by foreign key), so a removal plus a closing place or a payment between them could deadlock (40P01). They now hold the business first, `FOR KEY SHARE`, which never makes one tip wait for another.
+
 # Current task: the email maker, part 1 (25 December 2026)
 
 - Branch `feat/email-maker` from `origin/dev`; one PR into `dev`, not merged or deployed. Plan `docs/superpowers/plans/2026-12-25-email-maker.md`; owner-approved design and Christmas email; rulings in DECISION-LOG 2026-12-25.

@@ -103,6 +103,10 @@ export function signInVerifyWords(result: CodeRefusal): string | null {
   }
 }
 
+/** Settings: while a recent sign-in email change keeps the recovery email as it is. */
+export const recoveryHeldWords = (from: string) =>
+  `Your sign-in email changed recently. For your safety, you can add, change or remove a recovery email from ${from}.`;
+
 /** Settings, recovery email: asking for a code (to the new address or the sign-in one). */
 export function recoveryCodeRequestWords(result: CodeRefusal): string {
   return (
@@ -111,9 +115,17 @@ export function recoveryCodeRequestWords(result: CodeRefusal): string {
       ? 'Use a different address from your sign-in email.'
       : result.code === 'EMAIL_INVALID'
         ? 'Check the address and try again.'
-        : 'We couldn’t send a code. Try again in a while.')
+        : result.code === 'RECOVERY_EMAIL_HELD'
+          ? 'Your sign-in email changed recently. Your recovery email stays as it is for 72 hours after that.'
+          : result.code === 'NO_SIGN_IN_EMAIL'
+            ? 'Add a sign-in email first.'
+            : 'We couldn’t send a code. Try again in a while.')
   );
 }
+
+/** Two codes were asked for and one was refused: nothing says which. */
+export const TWO_CODES_WRONG_WORDS =
+  'One of those codes isn’t right or has expired. After 5 wrong tries, wait 15 minutes.';
 
 /** Settings, recovery email: a code refused when confirming or removing. `two`: both codes asked. */
 export function recoveryCheckWords(
@@ -124,7 +136,7 @@ export function recoveryCheckWords(
   if (result.code === 'SIGN_IN_LOCKED')
     return lockedWords(result.retryAfterSeconds);
   return options.two
-    ? 'One of those codes isn’t right or has expired. After 5 wrong tries, wait 15 minutes.'
+    ? TWO_CODES_WRONG_WORDS
     : 'That code isn’t right or has expired. After 5 wrong tries, wait 15 minutes.';
 }
 

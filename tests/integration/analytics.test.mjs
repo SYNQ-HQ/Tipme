@@ -10,7 +10,13 @@ import {
   rollupAnalytics,
   seedDemoProfiles,
 } from '../../packages/database/dist/index.js';
-import { WEB, opsSignIn, setSwitch, startStack } from './helpers.mjs';
+import {
+  clearOfMinuteEnd,
+  WEB,
+  opsSignIn,
+  setSwitch,
+  startStack,
+} from './helpers.mjs';
 
 startTelemetry({
   serviceName: 'tipme-integration',
@@ -159,6 +165,7 @@ test('with collection off nothing is stored; the limit is per client per minute'
       (await fetch(`${off.api}/health/ready`)).status !== 200
     )
       await new Promise((resolve) => setTimeout(resolve, 100));
+    await clearOfMinuteEnd();
     const flowId = randomUUID();
     const statuses = [];
     for (let i = 0; i < 6; i++)

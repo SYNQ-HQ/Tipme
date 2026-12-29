@@ -15,7 +15,7 @@ You make keys in your TipMe dashboard, under Developers.
 | Live publishable key | `tm_live_pk_` | A browser, only from the sites you list on the key.     |
 
 - A key works only for **your own creator page**. Business pages are not supported yet.
-- **Secret keys** only work from servers. A secret key sent from a browser is refused, because it has probably leaked.
+- **Secret keys** only work from servers. A secret key sent from a browser is refused, because it has probably leaked. The one exception is **Try it** on these pages.
 - **Publishable keys** can only read your own tip page and start a checkout. They can never read tips, balances or payouts.
 - A full key is shown **once**, when you make it. TipMe keeps only a fingerprint of it.
 - **Live keys need a code.** Before a live key is made (or rolled), we email a six-digit code to your account's address. Test keys need no code.
@@ -38,7 +38,7 @@ Each key is limited to the actions you pick.
 | Scope                | Lets the key                                      |
 | -------------------- | ------------------------------------------------- |
 | `pages:read`         | Read your own tip page.                           |
-| `checkouts:write`    | Start a checkout for one of your pages.           |
+| `checkouts:write`    | Start a checkout for your own tip page.           |
 | `tips:read`          | Read your tips.                                   |
 | `tips.messages:read` | Read the messages supporters left with your tips. |
 | `balance:read`       | Read your balance.                                |
@@ -47,7 +47,7 @@ Each key is limited to the actions you pick.
 
 ## Rolling a key
 
-Rolling gives you a new key with the same name, scopes, websites and return URLs, shown once. You then choose what happens to the old key:
+Rolling a key (**Replace it** in some dashboards) gives you a new key with the same name, scopes, websites and return URLs, shown once. You then choose what happens to the old key:
 
 - **Keep it working for 24 hours**, so you have time to put the new key on your server. It stops on its own after that.
 - **Stop it now**, if the key may have leaked.

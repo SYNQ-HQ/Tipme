@@ -89,6 +89,7 @@ test('every /errors# link in the docs is a real code', () => {
     'guides/rate-limits',
     'guides/going-live',
     'guides/webhooks',
+    'guides/reading-tips',
   ];
   for (const slug of all)
     for (const [, code] of page(slug).matchAll(/\/errors#([A-Za-z_]+)/g))
@@ -127,42 +128,142 @@ const assertFieldsIn = (value, schema, where) => {
 };
 
 // JSON examples are tagged with the route they show: title="POST /v1/checkouts request" and so on.
-test('every field in the checkouts examples is in the OpenAPI schema for its route', () => {
-  const tagged = blocks(page('guides/checkouts'))
+const assertExamplesMatch = (slug, atLeast) => {
+  const tagged = blocks(page(slug))
     .filter((b) => b.lang === 'json')
     .map((b) => ({
       ...b,
       tag: /title="(GET|POST) (\S+) (request|response)"/.exec(b.meta),
     }));
-  assert.ok(tagged.length >= 3, 'request and both responses are shown');
+  assert.ok(tagged.length >= atLeast, `${slug}: its examples are shown`);
   for (const { tag, body, meta } of tagged) {
     assert.ok(tag, `untagged JSON block: ${meta}`);
     const [, method, route, part] = tag;
     const schema = schemaOf(route, method.toLowerCase(), part);
     const value = JSON.parse(body);
-    assertFieldsIn(value, schema, `${method} ${route} ${part}`);
     for (const required of schema.required ?? [])
       assert.ok(required in value, `${method} ${route} ${part}: ${required}`);
-    if (part === 'response')
-      for (const required of schema.properties.data.required ?? [])
-        assert.ok(required in value.data, `${route} response: ${required}`);
+    if (part === 'request') {
+      assertFieldsIn(value, schema, `${method} ${route} ${part}`);
+      continue;
+    }
+    // A list answers with an array: each item is held to the item's schema.
+    const { data } = schema.properties;
+    const one = data.type === 'array' ? data.items : data;
+    for (const item of [value.data].flat()) {
+      assertFieldsIn(item, one, `${method} ${route} ${part}`);
+      for (const required of one.required ?? [])
+        assert.ok(required in item, `${route} response: ${required}`);
+    }
+  }
+};
+
+test('every field in the checkouts examples is in the OpenAPI schema for its route', () => {
+  assertExamplesMatch('guides/checkouts', 3);
+});
+
+// ---------------------------------------------------------------- Reading tips and balance
+
+test('every field in the reading guide examples is in the OpenAPI schema for its route', () => {
+  assertExamplesMatch('guides/reading-tips', 3);
+});
+
+test('the example tip adds up: what they keep is the tip less the fee and the share', () => {
+  const list = blocks(page('guides/reading-tips')).find((b) =>
+    b.meta.includes('GET /v1/tips response'),
+  );
+  for (const tip of JSON.parse(list.body).data)
+    assert.equal(
+      BigInt(tip.net),
+      BigInt(tip.amount) - BigInt(tip.fee) - BigInt(tip.business_share),
+    );
+});
+
+test('the reading guide names every status, source, scope and page rule there is', () => {
+  const text = page('guides/reading-tips');
+  const tip = openapi.paths['/v1/tips'].get;
+  const fields =
+    tip.responses['200'].content['application/json'].schema.properties.data
+      .items.properties;
+  const payout =
+    openapi.paths['/v1/payouts'].get.responses['200'].content[
+      'application/json'
+    ].schema.properties.data.items.properties;
+  for (const word of [
+    ...fields.status.enum,
+    ...fields.source.enum,
+    ...payout.status.enum,
+    'tips:read',
+    'tips.messages:read',
+    'balance:read',
+    'payouts:read',
+    'events:read',
+    'next_cursor',
+  ])
+    assert.ok(text.includes(`\`${word}\``), word);
+  const reads = source('packages/contracts/src/public-api/reads.ts');
+  const constant = (name) =>
+    new RegExp(`${name} = (\\d+);`).exec(reads)?.[1] ?? assert.fail(name);
+  assert.match(
+    text,
+    new RegExp(
+      `${constant('PUBLIC_LIST_LIMIT_DEFAULT')} at a time[^\\n]*up to ${constant('PUBLIC_LIST_LIMIT_MAX')}`,
+    ),
+  );
+});
+
+/** Every language the examples come in, in the order of their tabs. */
+const LANGUAGES = [
+  'curl',
+  'JavaScript',
+  'Python',
+  'PHP',
+  'Go',
+  'Java',
+  'C#',
+  'Ruby',
+  'Rust',
+  'Swift',
+  'Kotlin',
+  'Dart',
+];
+
+// One choice of language for the whole site (tab-group), so every example has them all. The webhook
+// check has no curl: there is nothing to call. scripts/check-samples.mjs runs the samples themselves.
+test('every example comes in every language, in one order, and shares the reader’s choice', () => {
+  for (const [slug, groups, tabs] of [
+    ['quick-start', 1, LANGUAGES],
+    ['guides/checkouts', 2, LANGUAGES],
+    ['guides/idempotency', 1, LANGUAGES],
+    ['guides/webhooks', 1, LANGUAGES.slice(1)],
+    ['guides/reading-tips', 1, LANGUAGES],
+    ['guides/rate-limits', 1, LANGUAGES],
+  ]) {
+    const tabbed = blocks(page(slug)).filter((b) => /tab="/.test(b.meta));
+    assert.deepEqual(
+      tabbed.map((b) => /tab="([^"]+)"/.exec(b.meta)[1]),
+      Array.from({ length: groups }, () => tabs).flat(),
+      slug,
+    );
+    for (const b of tabbed)
+      assert.match(b.meta, /tab-group="language"/, `${slug}: ${b.meta}`);
   }
 });
 
-test('the checkouts guide shows curl, JavaScript, Python and PHP for both calls', () => {
+test('the checkouts guide shows every language for both calls', () => {
   const code = blocks(page('guides/checkouts'));
   const calls = {
     create: (body) => body.includes('Idempotency-Key'),
-    read: (body) => /\/v1\/checkouts\/[^\s'"]/.test(body),
+    read: readsCheckout,
   };
   for (const [call, shows] of Object.entries(calls))
-    for (const tab of ['curl', 'JavaScript', 'Python', 'PHP'])
+    for (const tab of LANGUAGES)
       assert.ok(
         code.some((b) => b.meta.includes(`tab="${tab}"`) && shows(b.body)),
         `${call} in ${tab}`,
       );
   for (const b of code.filter((b) => /tab="/.test(b.meta)))
-    assert.match(b.body, /TIPME_SECRET_KEY/, b.meta);
+    assert.match(b.body, /TIPME_SECRET_KEY|tipMeRequest\(/, b.meta);
 });
 
 test('the checkouts guide covers the rules that keep money right', () => {
@@ -289,11 +390,11 @@ test('the going-live checklist covers each step and makes no legal claim', () =>
 
 // ---------------------------------------------------------------- Quick start and keys
 
-test('the quick start shows GET /v1/me in curl, JavaScript, Python and PHP', () => {
+test('the quick start shows GET /v1/me in every language', () => {
   const me = blocks(page('quick-start')).filter((b) =>
     b.body.includes('/v1/me'),
   );
-  for (const tab of ['curl', 'JavaScript', 'Python', 'PHP'])
+  for (const tab of LANGUAGES)
     assert.ok(
       me.some((b) => b.meta.includes(`tab="${tab}"`)),
       tab,
@@ -333,6 +434,7 @@ test('the guides are in the agreed order', () => {
     'checkouts',
     'idempotency',
     'webhooks',
+    'reading-tips',
     'rate-limits',
     'connect-with-tipme',
     'app-fees',
@@ -347,7 +449,8 @@ const tabBlocks = (slug, tab, shows) =>
   blocks(page(slug)).filter(
     (b) => b.meta.includes(`tab="${tab}"`) && shows(b.body),
   );
-const readsCheckout = (body) => /\/v1\/checkouts\/[^\s'"]/.test(body);
+// The id is in the address itself, or joined on after it (Go, Java).
+const readsCheckout = (body) => /\bcheckouts\/([^\s'"]|" ?\+)/.test(body);
 
 // M1: a replay is the first answer as it was, and the key is forgotten after 24 hours
 // (packages/database/src/operations/api-idempotency.ts), so a key per order can replay a dead checkout
@@ -372,7 +475,7 @@ test('idempotency: replays are a snapshot; read the saved checkout before making
 
 // M2: a publishable key lets anyone set amount and metadata, so "paid" checks the saved id too.
 test('checkouts: the paid check compares the saved id, the amount and the currency', () => {
-  for (const tab of ['JavaScript', 'Python', 'PHP']) {
+  for (const tab of LANGUAGES.slice(1)) {
     const [read] = tabBlocks('guides/checkouts', tab, readsCheckout);
     assert.ok(read, tab);
     assert.match(
@@ -380,9 +483,9 @@ test('checkouts: the paid check compares the saved id, the amount and the curren
       /saved|checkout_id\]|checkoutId ===|== order/i,
       tab,
     );
-    assert.match(read.body, /\.id|\["id"\]|\['id'\]/, tab);
-    assert.match(read.body, /amount/, tab);
-    assert.match(read.body, /currency/, tab);
+    assert.match(read.body, /\.id\b|\.ID\b|\["id"\]|\['id'\]|\("id"\)/, tab);
+    assert.match(read.body, /amount/i, tab);
+    assert.match(read.body, /currency/i, tab);
   }
   const browser =
     page('guides/checkouts').split('## From the browser')[1] ?? '';
@@ -458,7 +561,9 @@ test('retry samples honour Retry-After, stop, and save the key first', () => {
     'the key is saved before the request',
   );
   const limits = page('guides/rate-limits');
-  const [wait] = blocks(limits).filter((b) => b.body.includes('Retry-After'));
+  const [wait] = blocks(limits).filter(
+    (b) => b.lang === 'js' && b.body.includes('Retry-After'),
+  );
   assert.match(wait.body, /RATE_LIMITED/);
   assert.match(wait.body, /Math\.min|maxWait/);
   assert.match(limits, /503[^\n]*`Retry-After`|`Retry-After`[^\n]*503/);
@@ -495,7 +600,13 @@ test('apps are marked as not open, and APP_LIMIT_REACHED comes from the dashboar
 });
 
 test('PHP samples handle curl_exec failing', () => {
-  for (const slug of ['quick-start', 'guides/checkouts'])
+  for (const slug of [
+    'quick-start',
+    'guides/checkouts',
+    'guides/idempotency',
+    'guides/reading-tips',
+    'guides/rate-limits',
+  ])
     for (const b of blocks(page(slug)).filter((b) => b.lang === 'php'))
-      assert.match(b.body, /=== false/, `${slug}: ${b.meta}`);
+      assert.match(b.body, /[=!]== false/, `${slug}: ${b.meta}`);
 });

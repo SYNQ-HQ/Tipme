@@ -11,11 +11,14 @@ import {
   useHintWatch,
 } from '@/components/dashboard-poster/hints';
 import { Banner } from '@/components/dashboard-poster';
+import { useOpsCalm } from '@/components/ops/ops-calm';
 import { useCountUp } from '@/components/dashboard-poster/lower/use-count-up';
 import { ActionOutcome } from '@/components/ops/action-outcome';
+import { useOwnApprovals } from '@/components/ops/approval-actions';
 import { DashboardPreviewEmails } from '@/components/ops/dashboard-preview-emails';
 import { DashboardTrialPeople } from '@/components/ops/dashboard-trial-people';
 import {
+  HoldPill,
   OpsCard,
   PosterHead,
   useSlam,
@@ -26,6 +29,7 @@ import { switchesOn, switchHold } from '@/lib/ops-poster';
 import {
   BotCheckState,
   DisplayCard,
+  OwnApproval,
   useSwitchChange,
   useSwitches,
   who,
@@ -42,6 +46,9 @@ export function PosterSwitches() {
   const root = useRef<HTMLDivElement>(null);
   const { fire, stamp } = useSlam(root);
   const { state, failed, read } = useSwitches();
+  const ownApprovals = useOwnApprovals(
+    state?.switches.map((item) => item.waitingRequestId) ?? [],
+  );
   const [opened, setOpened] = useState<OpsFeatureSwitch['key'] | null>(null);
   const counts = switchesOn(failed ? null : (state?.switches ?? null));
   const openedItem = state?.switches.find((item) => item.key === opened);
@@ -104,6 +111,7 @@ export function PosterSwitches() {
                 key={item.key}
                 item={item}
                 check={state.signInCheck}
+                ownApprovals={ownApprovals}
                 onChanged={read}
                 onSlam={fire}
                 onAsk={setAsking}
@@ -211,7 +219,8 @@ export function PosterSwitches() {
 
 /** The giant count with its "of N" (reference lbig + lunit), counting up as GiantCount does. */
 function SwitchedOn({ on, total }: { on: string; total: number | null }) {
-  const plain = /^\d+$/.test(on) ? Number(on) : null;
+  const calm = useOpsCalm();
+  const plain = !calm && /^\d+$/.test(on) ? Number(on) : null;
   const shown = useCountUp(plain);
   return (
     <div className="ops-big dp-num dp-rl">
@@ -254,6 +263,7 @@ type Ask = {
 function SwitchRow({
   item,
   check,
+  ownApprovals,
   onChanged,
   onSlam,
   onAsk,
@@ -261,6 +271,8 @@ function SwitchRow({
 }: {
   item: OpsFeatureSwitch;
   check: OpsFeatureSwitches['signInCheck'];
+  /** Staging only: the waiting requests this reader may approve themselves. */
+  ownApprovals: ReadonlySet<string>;
   onChanged: () => Promise<void>;
   onSlam: (text: string) => void;
   onAsk: (ask: Ask) => void;
@@ -268,19 +280,24 @@ function SwitchRow({
 }) {
   const hint = useId();
   const hold = switchHold(item);
-  const { outcome, change } = useSwitchChange(item, onChanged, (next) =>
-    onSlam(hold.stamp(next.kind === 'waiting' ? 'waiting' : 'done')),
+  const { outcome, change, approve, approving, refused } = useSwitchChange(
+    item,
+    onChanged,
+    (next) => onSlam(hold.stamp(next.kind === 'waiting' ? 'waiting' : 'done')),
   );
-  const { attach, holding, handlers } = useHold(() => {
+  // Pressed, not held, in the redesigned admin: either way "Are you sure?" opens with today's Why.
+  const calm = useOpsCalm();
+  const ask = () => {
     hintDone('H16');
     onAsk({ item, change });
-  }, hold.canHold);
+  };
+  const { attach, holding, handlers } = useHold(ask, hold.canHold && !calm);
   const words = hold.to ? 'on' : 'off';
   // H16 (hints board): no words, the page line says it; the first switch's knob nudges towards the
   // other side twice.
   const self = useRef<HTMLButtonElement | null>(null);
   const first = useFirstOnPage('H16', self, hold.canHold);
-  const h16 = useHint('H16', first);
+  const h16 = useHint('H16', first && !calm);
   useHintWatch(self, 'H16', h16, {
     nudge: () => playOnce(self.current, 'dphx-knob', 1300),
   });
@@ -322,11 +339,11 @@ function SwitchRow({
           aria-describedby={hint}
           className={`ops-sw${holding ? ' ops-on' : ''}`}
           disabled={!hold.canHold}
-          {...handlers}
+          {...(calm ? { onClick: ask } : handlers)}
         />
         <span id={hint} className="dp-sr">
           {hold.canHold
-            ? `${item.on ? 'On' : 'Off'}. Hold to turn it ${words}.`
+            ? `${item.on ? 'On' : 'Off'}. ${calm ? 'Press' : 'Hold'} to turn it ${words}.`
             : 'Off. Nothing is built behind this switch yet, so it can’t be turned on.'}
         </span>
       </div>
@@ -339,6 +356,17 @@ function SwitchRow({
         <div className="ops-outcome">
           <ActionOutcome outcome={outcome} />
         </div>
+      )}
+      {item.waitingRequestId && ownApprovals.has(item.waitingRequestId) && (
+        <OwnApproval item={item} refused={refused}>
+          <HoldPill
+            label="Hold to approve it myself"
+            name={`Hold to approve it myself: ${item.label}`}
+            atOnce={`Approve it yourself: turn ${item.label} ${words}, for everyone.`}
+            busy={approving}
+            onDone={() => void approve()}
+          />
+        </OwnApproval>
       )}
     </>
   );

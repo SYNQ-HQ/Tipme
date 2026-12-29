@@ -12,6 +12,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { aloneShards, readAloneCounts } from './ci-alone.mjs';
+import { CORE_SPECS, coreShards, readTimings } from './ci-core.mjs';
 import {
   NUMBERED_SHARDS,
   SHARED_PATHS,
@@ -369,7 +370,24 @@ const aloneList = Array.from(
   { length: aloneCount },
   (_, i) => `"alone-${i + 1}"`,
 ).join(',');
-const ten = `alone_shards=${aloneCount}\ne2e_shards=[1,2,3,4,5,6,7,8,9,10,${aloneList}`;
+/**
+ * What `decide` writes: on the way into main the whole suite, anywhere else the core tests and the
+ * changed specs (scripts/ci-core.mjs).
+ */
+function wrote(studio, { full = false, extra = [] } = {}) {
+  const files = [...CORE_SPECS, ...extra];
+  const shards = coreShards(files, readTimings());
+  const core = Array.from({ length: shards }, (_, i) => `"core-${i + 1}"`);
+  const matrix = full
+    ? ['1,2,3,4,5,6,7,8,9,10', aloneList]
+    : [...core, '"core-alone"'];
+  if (studio) matrix.push('"studio"');
+  return (
+    `full=${full}\nstudio=${studio}\nalone_shards=${aloneCount}\n` +
+    `core_shards=${shards}\ncore_files=${files.join(' ')}\n` +
+    `e2e_shards=[${matrix.join(',')}]\n`
+  );
+}
 
 test('the CLI reads a pull request’s files, or a push’s, and writes the matrix', () => {
   const pr = {
@@ -381,17 +399,29 @@ test('the CLI reads a pull request’s files, or a push’s, and writes the matr
   const prFiles = 'repos/o/r/pulls/7/files';
   assert.equal(
     decide(pr, { [prFiles]: 'apps/web/src/components/money.tsx\n' }).out,
-    `studio=false\n${ten}]\n`,
+    wrote(false),
   );
   assert.equal(
     decide(pr, {
       [prFiles]:
         'apps/web/src/components/money.tsx\npackages/contracts/src/studio-styles.ts\n',
     }).out,
-    `studio=true\n${ten},"studio"]\n`,
+    wrote(true),
+  );
+  // A browser test it changes runs with the core ones; one it deletes can't.
+  assert.equal(
+    decide(pr, {
+      [prFiles]: 'tests/e2e/qr.spec.ts\ntests/e2e/no-longer-here.spec.ts\n',
+    }).out,
+    wrote(false, { extra: ['tests/e2e/qr.spec.ts'] }),
+  );
+  // Into main: everything, without asking.
+  assert.equal(
+    decide({ ...pr, GITHUB_BASE_REF: 'main' }, {}).out,
+    wrote(true, { full: true }),
   );
   // gh failing: run it.
-  assert.equal(decide(pr, {}).out, `studio=true\n${ten},"studio"]\n`);
+  assert.equal(decide(pr, {}).out, wrote(true));
 
   const push = {
     GITHUB_EVENT_NAME: 'push',
@@ -400,25 +430,19 @@ test('the CLI reads a pull request’s files, or a push’s, and writes the matr
     GITHUB_SHA: 'b'.repeat(40),
   };
   const compare = `repos/o/r/compare/${'a'.repeat(40)}...${'b'.repeat(40)}`;
-  assert.equal(
-    decide(push, { [compare]: 'docs/x.md\n' }).out,
-    `studio=false\n${ten}]\n`,
-  );
+  assert.equal(decide(push, { [compare]: 'docs/x.md\n' }).out, wrote(false));
   // The compare API lists at most 300 files: a list that long may be cut off, so run it.
   const many = Array.from({ length: 300 }, (_, i) => `docs/${i}.md`).join('\n');
-  assert.equal(
-    decide(push, { [compare]: many }).out,
-    `studio=true\n${ten},"studio"]\n`,
-  );
+  assert.equal(decide(push, { [compare]: many }).out, wrote(true));
   // A new branch (before is all zeros) has nothing to compare with.
   assert.equal(
     decide({ ...push, BEFORE: '0'.repeat(40) }, {}).out,
-    `studio=true\n${ten},"studio"]\n`,
+    wrote(true),
   );
   // main: as today, without asking.
   assert.equal(
     decide({ ...push, GITHUB_REF: 'refs/heads/main' }, {}).out,
-    `studio=true\n${ten},"studio"]\n`,
+    wrote(true, { full: true }),
   );
 });
 

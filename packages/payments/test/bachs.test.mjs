@@ -96,6 +96,8 @@ test('checkout sends direct-charge account context, full TipMe share, and stable
     cancel_url: 'https://usetipme.xyz/checkout/cancel',
     customer_creation: 'if_required',
     payment_method_types: ['NGN_CARD', 'NGN_BANK_TRANSFER'],
+    // The page stops taking payment after this long (the partner's range is 1 to 1440).
+    expires_in_minutes: 30,
     platform_fee: '105.00',
   });
   assert.deepEqual(result, {
@@ -546,6 +548,7 @@ test('open checkout remains pending and an expired checkout is a definite failur
       await provider.verifyTransaction('acct_123abc:chk_123abc'),
       {
         status: 'failed',
+        ended: true,
         amountMinor: 100000n,
         currency: 'NGN',
         feeMinor: 0n,
@@ -1504,6 +1507,49 @@ test('a payment settled in its own currency does not report a settlement currenc
   });
   assert.equal(answer.status, 'succeeded');
   assert.equal(answer.settlementCurrency, undefined);
+});
+
+test('a paid refund event keeps the currency it names, or says it named none', () => {
+  const provider = makeProvider(async () => {
+    throw new Error('no network');
+  });
+  const read = (type, data) => {
+    const rawBody = Buffer.from(
+      JSON.stringify({
+        id: 'evt_currency_1',
+        type,
+        account: 'acct_123abc',
+        data: { checkout_id: 'chk_123abc', refund_id: 'rfnd_1', ...data },
+      }),
+    );
+    const timestamp = String(Math.floor(NOW.getTime() / 1000));
+    const result = provider.verifyWebhook(
+      rawBody,
+      {
+        'x-bachs-signature-v2': `t=${timestamp},v1=${sign(CURRENT_SECRET, timestamp, rawBody)}`,
+      },
+      NOW,
+    );
+    assert.equal(result.ok, true);
+    return result.event;
+  };
+  const other = read('refund.paid', {
+    currency: 'USD',
+    refunded_amount: '9.50',
+  });
+  assert.equal(other.currency, 'USD');
+  assert.equal(other.refundedMinor, 950n);
+  // Read in naira as always.
+  const silent = read('refund.paid', { refunded_amount: '9500.00' });
+  assert.equal('currency' in silent, false);
+  assert.equal(silent.refundedMinor, 950000n);
+  // Small letters are the same currency.
+  const small = read('refund.paid', {
+    currency: 'ngn',
+    refunded_amount: '9500.00',
+  });
+  assert.equal(small.currency, 'NGN');
+  assert.equal(small.refundedMinor, 950000n);
 });
 
 // Business release 2, R2-A: the partner's refund guide (docs.bachs.io/guides/refunds). The top-level

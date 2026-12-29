@@ -32,6 +32,18 @@ import {
   normaliseStaffEmail,
 } from './email-address.js';
 import {
+  approveBusinessBankNameReview,
+  BUSINESS_BANK_NAME_APPROVE_ACTION,
+  businessBankNameReviewBusiness,
+  businessBankNameReviewStamp,
+} from './business-bank.js';
+import {
+  BUSINESS_DAILY_LIMIT_ACTION,
+  businessDailyLimitOf,
+  checkedDailyLimit,
+  setBusinessDailyLimit,
+} from './business-daily-limit.js';
+import {
   businessManagerUsers,
   businessOwnerSeatFacts,
   businessVerifyFacts,
@@ -95,7 +107,11 @@ import {
   returnHeldRefundMoney,
   tipRefundFacts,
 } from './tip-refunds.js';
-import { fromWordsWithYear, untilWordsWithYear } from '@tipme/domain';
+import {
+  BUSINESS_DAILY_LIMIT_MINOR,
+  fromWordsWithYear,
+  untilWordsWithYear,
+} from '@tipme/domain';
 import {
   checkedOldPrice,
   checkedProPrice,
@@ -228,6 +244,15 @@ const payoutOwners = async (
     .from(businessManagers)
     .where(eq(businessManagers.businessId, owner.businessId));
   return managers.map(({ userId }) => userId);
+};
+
+/** Everyone who runs or ran the business that shared in this tip, if one did. */
+const sharingBusiness = async (db: Database | Tx, tipId: string) => {
+  const [share] = await db
+    .select({ businessId: tipBusinessShares.businessId })
+    .from(tipBusinessShares)
+    .where(eq(tipBusinessShares.tipId, tipId));
+  return share ? payoutOwners(db, { businessId: share.businessId }) : [];
 };
 
 /** A business's open owners (Business Pro, ruling R22: a refund's subjects). */
@@ -479,7 +504,7 @@ const payoutSettle = acting<SettlePayload>({
  * outcome is in the payload and the words, so the approver agrees to that one.
  */
 /**
- * Someone releasing the freeze on their own page. A second person who could do it means they can't;
+ * Someone releasing the freeze on their own page or account. A second person who could do it means they can't;
  * with nobody else it goes the alone way, so the log and alert say so (the owner's ruling).
  */
 export async function freezeReleaseBySubject(
@@ -491,8 +516,12 @@ export async function freezeReleaseBySubject(
       .select({ subject: issues.subject })
       .from(issues)
       .where(eq(issues.id, input.issueId));
-    const { profileId } = issue?.subject ?? {};
-    const owners = profileId ? await pageOwner(db, profileId) : [];
+    const { profileId, userId } = issue?.subject ?? {};
+    const owners = [
+      ...(profileId ? await pageOwner(db, profileId) : []),
+      // Reported for an account with no page.
+      ...(userId ? [userId] : []),
+    ];
     const mine = await readMailboxes(db, input.actorId);
     let subject = false;
     for (const owner of owners)
@@ -844,6 +873,13 @@ const feeWaiverSet = acting<FeeWaiverSetPayload>({
       return ownerId === null ? [] : [ownerId];
     }
     return [];
+  },
+  // Nor can anyone else who gives it access.
+  interested: (raw, db) => {
+    const organisationId = feeWaiverPayloadOrNull(raw)?.organisationId;
+    return organisationId === undefined
+      ? []
+      : payoutOwners(db, { organisationId });
   },
   target: (raw) => {
     const payload = feeWaiverPayloadOrNull(raw);
@@ -1235,6 +1271,7 @@ const tipRefund = acting<{ tipId: string }>({
     const facts = await tipRefundFacts(db, tipId);
     return facts.profileId ? pageOwner(db, facts.profileId) : [];
   },
+  interested: ({ tipId }, db) => sharingBusiness(db, tipId),
   target: ({ tipId }) => tipId,
   current: async (tx, { tipId }) => {
     const facts = await tipRefundFacts(tx, tipId);
@@ -1280,6 +1317,7 @@ const tipRefundAbsorbGap = acting<{ tipId: string }>({
     const facts = await tipRefundFacts(db, tipId);
     return facts.profileId ? pageOwner(db, facts.profileId) : [];
   },
+  interested: ({ tipId }, db) => sharingBusiness(db, tipId),
   target: ({ tipId }) => tipId,
   current: async (tx, { tipId }) => {
     const facts = await tipRefundFacts(tx, tipId);
@@ -1322,6 +1360,7 @@ const tipRefundReturn = acting<{ tipId: string }>({
     const facts = await tipRefundFacts(db, tipId);
     return facts.profileId ? pageOwner(db, facts.profileId) : [];
   },
+  interested: ({ tipId }, db) => sharingBusiness(db, tipId),
   target: ({ tipId }) => tipId,
   current: async (tx, { tipId }) => {
     const facts = await tipRefundFacts(tx, tipId);
@@ -1611,6 +1650,7 @@ const tipRefundRecordPaid = acting<{ tipId: string }>({
     const facts = await tipRefundFacts(db, tipId);
     return facts.profileId ? pageOwner(db, facts.profileId) : [];
   },
+  interested: ({ tipId }, db) => sharingBusiness(db, tipId),
   target: ({ tipId }) => tipId,
   current: async (tx, { tipId }) => {
     const facts = await tipRefundFacts(tx, tipId);
@@ -1659,6 +1699,74 @@ const businessVerify = acting<{ businessId: string }>({
       reason: context.reason,
       now: context.now,
     }).then(({ slug }) => ({ revalidateBusiness: slug })),
+});
+
+/*
+ * Approving a business's bank whose name didn't match the business's lets its money leave, so a second
+ * person decides, as for a page and an organisation. Pinned on the review's state and its bank: a bank
+ * added again, or another decision, after asking makes the approval stale. The business's own managers
+ * can't ask for or decide it, even when they are staff.
+ */
+const businessBankNameApprove = acting<{ reviewId: string }>({
+  name: BUSINESS_BANK_NAME_APPROVE_ACTION,
+  permission: 'bank_names.review',
+  subjects: async ({ reviewId }, db) => {
+    const businessId = await businessBankNameReviewBusiness(db, reviewId);
+    return businessId ? businessManagerUsers(db, businessId) : [];
+  },
+  target: ({ reviewId }) => reviewId,
+  current: (tx, { reviewId }) => businessBankNameReviewStamp(tx, reviewId),
+  describe: async (tx, { reviewId }) => {
+    const businessId = await businessBankNameReviewBusiness(tx, reviewId);
+    if (!businessId)
+      throw new OperationError('COLLECT_ACTION_REFUSED', 'no_review');
+    const { name } = await opsBusinessName(tx, businessId);
+    return `Approve the bank account of ${name} for its bank-name check: withdrawals to it are allowed`;
+  },
+  act: (tx, { reviewId }, context) =>
+    approveBusinessBankNameReview(tx, {
+      reviewId,
+      staffUserId: context.actorId,
+      reason: context.reason,
+      now: context.now,
+    }),
+});
+
+/**
+ * Owner, 28 Dec 2026: one business may withdraw more in a day than the rest, or goes back to the usual
+ * limit. More money can leave at once, so a second person decides. Pinned on the limit in force, so
+ * a change made while this waited makes it stale. The business's own managers can't ask for or
+ * decide it, even when they are staff.
+ */
+const businessDailyLimit = acting<{
+  businessId: string;
+  dailyLimitMinor: string | null;
+}>({
+  name: BUSINESS_DAILY_LIMIT_ACTION,
+  permission: 'businesses.manage',
+  subjects: ({ businessId }, db) => businessManagerUsers(db, businessId),
+  target: ({ businessId }) => businessId,
+  current: async (tx, { businessId }) => {
+    const { limitMinor, own } = await businessDailyLimitOf(tx, businessId);
+    return { limit: String(limitMinor), own };
+  },
+  describe: async (tx, { businessId, dailyLimitMinor }) => {
+    const { name } = await opsBusinessName(tx, businessId);
+    const from = await businessDailyLimitOf(tx, businessId);
+    const to = checkedDailyLimit(dailyLimitMinor);
+    return to === null
+      ? `Put ${name} back on the usual daily withdrawal limit, ${naira(BUSINESS_DAILY_LIMIT_MINOR)} (now ${naira(from.limitMinor)})`
+      : `Let ${name} withdraw up to ${naira(to)} a day (now ${naira(from.limitMinor)})`;
+  },
+  act: (tx, { businessId, dailyLimitMinor }, context) =>
+    setBusinessDailyLimit(tx, {
+      businessId,
+      dailyLimitMinor: checkedDailyLimit(dailyLimitMinor),
+      staffUserId: context.actorId,
+      approvedBy: context.approverId ?? null,
+      reason: context.reason,
+      now: context.now,
+    }),
 });
 
 /**
@@ -2213,7 +2321,9 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(mailProviderSwitch);
   registerSeriousAction(takeBackAction);
   registerSeriousAction(businessVerify);
+  registerSeriousAction(businessBankNameApprove);
   registerSeriousAction(businessOwnerRemove);
+  registerSeriousAction(businessDailyLimit);
   registerSeriousAction(tipReverse);
   registerSeriousAction(changelogPublishAction);
   registerSeriousAction(proPriceChange);

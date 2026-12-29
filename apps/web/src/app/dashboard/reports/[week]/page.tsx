@@ -1,9 +1,12 @@
+import type { Metadata } from 'next';
 import { PosterWeek } from '@/components/dashboard-poster/reports/poster-week';
 import { RedesignWeek } from '@/components/dashboard-redesign/week';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getDashboardRedesignOn } from '@/lib/dashboard-redesign-api';
 import { drawnPage } from '@/lib/drawn-page';
 import WeeklyReportPage from './report-view';
+
+export const metadata: Metadata = { title: 'Your week' };
 
 // The dashboard renders only after the signed-in profile loads in the browser (dashboard-shell),
 // so this segment has nothing to prerender for instant navigation.

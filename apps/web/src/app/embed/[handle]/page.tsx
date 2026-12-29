@@ -12,6 +12,7 @@ import {
   API_ORIGIN as BROWSER_API_ORIGIN,
   avatarSource,
 } from '@/lib/avatar-source';
+import { getPublicRedesignOn } from '@/lib/dashboard-redesign-api';
 import { getDeveloperApiOn } from '@/lib/embed/developer-api-switch';
 import { getPaymentMode } from '@/lib/payment-mode-api';
 import { profileTippingClosed } from '@/lib/payment-mode';
@@ -63,6 +64,7 @@ export default async function EmbedPage({ params, searchParams }: Props) {
     presetsMinor: amounts.presets.map((p) => p.minor),
   });
   const dark = options.theme === 'dark';
+  const fresh = await getPublicRedesignOn();
 
   let body;
   if (!live) {
@@ -74,7 +76,7 @@ export default async function EmbedPage({ params, searchParams }: Props) {
       profile === 'unreachable' ? 'Tips are paused here.' : 'No tip page here.';
     body =
       options.style === 'card' ? (
-        <EmbedCard dark={dark}>
+        <EmbedCard dark={dark} fresh={fresh}>
           <EmbedSay big={big} line={line} />
         </EmbedCard>
       ) : (
@@ -94,12 +96,17 @@ export default async function EmbedPage({ params, searchParams }: Props) {
     if (!takesTips)
       body =
         options.style === 'card' ? (
-          <EmbedCard dark={dark}>
-            <EmbedWho
-              displayName={live.displayName}
-              handle={live.handle}
-              photo={photo}
-            />
+          <EmbedCard
+            dark={dark}
+            fresh={fresh}
+            who={
+              <EmbedWho
+                displayName={live.displayName}
+                handle={live.handle}
+                photo={photo}
+              />
+            }
+          >
             <EmbedSay
               big="Tips are paused here."
               line={`${firstName} isn’t taking tips right now. Try again later.`}
@@ -127,6 +134,7 @@ export default async function EmbedPage({ params, searchParams }: Props) {
           startMinor={start}
           tag={options.tag}
           dark={dark}
+          fresh={fresh}
         />
       );
     }

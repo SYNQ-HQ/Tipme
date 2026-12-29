@@ -173,9 +173,7 @@ test.describe('with the switch on', () => {
     expect(await fitsViewport(page)).toBe(true);
 
     // A row opens its sheet: every field of today's row.
-    await first
-      .getByRole('button', { name: /^feature_switch\.set, .+\. Open$/ })
-      .click();
+    await first.getByRole('button', { name: /feature_switch\.set/ }).click();
     const sheet = page.getByTestId('audit-sheet');
     await expect(
       sheet.getByRole('heading', { name: 'feature_switch.set' }),
@@ -280,9 +278,7 @@ test.describe('with the switch on', () => {
       await expect(page).toHaveURL(/\/ops\/changelog$/);
 
       // A row opens its sheet, and the sheet opens the entry: today's page on the card.
-      await row(draft)
-        .getByRole('button', { name: /\. Open$/ })
-        .click();
+      await row(draft).getByRole('button').click();
       const sheet = page.getByTestId('changelog-sheet');
       await expect(sheet).toContainText('Draft');
       await expect(sheet).toContainText('More for staff.');
@@ -495,9 +491,7 @@ test.describe('with the switch on', () => {
     await expect(sheet.getByRole('heading', { name: subject })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
-    await poster(page)
-      .getByRole('button', { name: `Open ${subject}` })
-      .click();
+    await poster(page).getByRole('button', { name: subject }).click();
     await expect(sheet.getByRole('heading', { name: subject })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();

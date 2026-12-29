@@ -57,6 +57,7 @@ import {
   feeSettingOf,
 } from './app-fee-settings.js';
 import { recordAudit } from './audit.js';
+import { refuseOwnRecord } from './own-record.js';
 import { appBalanceIn } from './balance.js';
 import { userOnCollect } from './collection-mode.js';
 import { maskEmail } from './email-address.js';
@@ -284,7 +285,7 @@ const ownApp = (ownerUserId: string, clientId: string) =>
   );
 
 /** One account's apps take turns (the limit, edits, deletes). */
-async function lockOwner(tx: Tx, ownerUserId: string): Promise<void> {
+export async function lockOwner(tx: Tx, ownerUserId: string): Promise<void> {
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${`oauth_apps:${ownerUserId}`}, 0))`,
   );
@@ -897,6 +898,28 @@ async function appHasEarnings(
 }
 
 /**
+ * Closing an account waits until none of the person's apps, deleted ones included, has money of
+ * theirs in it or on its way. As with a page, an app that owes (a balance below zero) doesn't stop
+ * it. Each app's row is locked, as its withdrawals and disputes lock it.
+ */
+export async function refuseWhileAppsHoldMoney(
+  tx: Tx,
+  ownerUserId: string,
+): Promise<void> {
+  const apps = await tx
+    .select({ id: oauthApps.id })
+    .from(oauthApps)
+    .where(eq(oauthApps.ownerUserId, ownerUserId))
+    .orderBy(oauthApps.id)
+    .for('update');
+  for (const app of apps) {
+    const { balanceMinor } = await appBalanceIn(tx, app.id);
+    if (balanceMinor >= 0n && (await appHasEarnings(tx, app.id)))
+      throw new OperationError('OAUTH_APP_HAS_EARNINGS');
+  }
+}
+
+/**
  * Deletes an app: every connection ends at once (each app gets `app.authorization.revoked` with
  * reason `deleted`), its open checkouts expire, and its client id never works again. Its endpoints
  * stay to send those last events.
@@ -1023,6 +1046,12 @@ export async function decideReview(
   const why = staffReason(reason, decision === 'reject');
   return db.transaction(async (tx) => {
     const app = await lockAppForStaff(tx, clientId);
+    if (decision === 'approve')
+      await refuseOwnRecord(tx, {
+        staffUserId,
+        owners: [app.ownerUserId],
+        permission: 'developers.manage',
+      });
     let subject: AppDecision['subject'];
     if (app.reviewState === 'under') {
       subject = 'app';
@@ -1185,6 +1214,11 @@ export async function restoreApp(
     const app = await lockAppForStaff(tx, clientId);
     if (app.reviewState !== 'suspended')
       throw new OperationError('OAUTH_APP_STATE');
+    await refuseOwnRecord(tx, {
+      staffUserId,
+      owners: [app.ownerUserId],
+      permission: 'developers.manage',
+    });
     const [before] = await tx
       .select({ state: oauthApps.stateBeforeSuspension })
       .from(oauthApps)

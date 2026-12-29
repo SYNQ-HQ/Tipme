@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import {
   balanceOf,
   businessBalanceIn,
-  createPayout,
   flagPaymentReversal,
   tipReversalTarget,
   createPaymentIntent,
@@ -17,6 +16,7 @@ import {
   reverseTip,
   withdrawalQuote,
 } from '../../dist/index.js';
+import { createPayout } from '../../dist/test-support.js';
 import {
   seedAgreement,
   seedBusiness,

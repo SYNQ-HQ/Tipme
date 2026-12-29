@@ -1,3 +1,208 @@
+# Current handoff: the release of 29 December 2026
+
+- `release/2026-12-29` holds `dev` up to #686, the account changes below, and the three items here. After it is merged, merge `main` back into `dev`.
+- **Refunds and disputes say their currency.** A refund event keeps the currency it names (`provider.ts`), and tips, collect tips and Pro book it only when it is the payment's own. Otherwise an issue opens (`tip_refund_currency.<id>`, or the refund's own `payment_reversed`), what is held stays held, and the tip can't be refunded again while it is open. A dispute in another currency holds the whole share (migration 0194 lets the database keep that; `feat/tips-from-abroad` carries the same change in its own 0192, to drop when it renumbers).
+- **The staging release check** pressed "Make my page live" or the switch, and stopped when Settings showed both. `tests/shared/make-live.ts` now takes the first; `release-steps.spec.ts` tries it with both on screen.
+
+# Earlier handoff: emailed codes, staff and business permissions (28 December 2026)
+
+- An emailed code approves one thing (`approves` in `email-sign-in.ts`): one bank, one withdrawal, one closing. The calls that send those codes now take the details in their body.
+- `refuseOwnRecord` (`own-record.ts`) and `interested` (`serious-actions.ts`) say which staff may decide; both let someone act when nobody else can.
+- The business week's naira is added up at midnight in Lagos (`businessWeek`, `countedTo`); its counts are live.
+- Migration 0192 (a withdrawal hold can name an account instead of a page).
+- The phone app draft has to send the new code requests and show the new answers.
+
+# Earlier handoff: faint words made readable (29 December 2026)
+
+- `--chip` on purple is 0.1 white, not 0.18: white 14px words on it now keep 4.5:1. `--warn` in light is `#a84c08`. Unit tests in `dashboard-poster-shell-css.test.mjs` and `ops-redesign.test.mjs` measure both.
+- Ops tables: a table whose rows don't open can be scrolled with the keyboard, and a row that opens is named by the words it shows. "Hold to…" buttons are named by their visible words, so voice control can press them.
+- On a phone a long state in an Ops table takes a second line instead of running off the edge.
+- The contrast check skips the footer's sliding wordmark (`.mega`): it is a logo, hidden from screen readers.
+
+# Earlier handoff: gifts on our own payment page, invites, and fewer words (28 December 2026)
+
+- **Before `own_checkout_gifts` goes on:** a real gift on staging; in production only once `own_checkout` is on and settled.
+- **Before `tip_invites` goes on:** the Privacy page has to cover invites (the names kept, the one-use email, two cookies). It also needs `public_redesign`.
+- **Fewer words** (owner, 28 December): gone are "No account needed. You pay exactly this amount.", the lines under the email and the card boxes on the payment page, "includes processing" beside the fee, and the steps on a tip that has arrived. A tip still on its way, declined or taken back keeps its steps. "Your bank statement will say TipMe", the reference and the refund line stay.
+- `tipSteps` answers an empty list for a paid tip, in both looks; the sheet then draws no steps.
+- The older tip form keeps its first line: it shows only in test mode.
+- The phone app draft has to copy the fee label and the missing steps.
+
+- **The home page's "Real people. Real tips." strip is hidden** (owner, 29 December). It comes back by itself once every card in `lib/landing/creators.ts` is a real person with a name, handle and photo, each with their permission.
+
+# Earlier handoff: what a day of testing found (28 December 2026)
+
+- **Sign-up** keeps where someone is in this tab (`lib/sign-up-place.ts`): the choice, the email and that a code was sent, never the code. A reload goes on from the same step; Back returns to the choice.
+- **An account being moved** is said above every dashboard page and in the bell (`components/account/account-move.tsx`), in all three looks, with the way to stop it.
+- **Reads give up after 15 seconds** (`session-client.ts`), so a silent server ends in "Try again". Writes never give up on their own: a payment or a withdrawal may still have gone through.
+- **With no connection** a tapped link keeps the page and says why (`components/dashboard/offline-links.tsx`).
+- A control's accessible name holds the words written on it (Tips cards, Earnings bars, Copy link in Campaigns), so voice control can press it.
+- The phone app draft still needs two of these: Home's Business Pro price line, and links into one part of Settings.
+
+# Earlier handoff: My QR holds still while its designs arrive (28 December 2026)
+
+- The names and groups of the QR designs now live in `packages/contracts/src/qr.ts`, so the page can draw every place before the list answers; the API's catalogue reads the same names. A design can be picked only once the list has arrived.
+- If the list can't be loaded, the empty places go and the page says so.
+- `tests/e2e/qr-holds-still.spec.ts` measures what is under the list, before and after, in all three looks.
+
+# Earlier handoff: a daily withdrawal limit for businesses (28 December 2026)
+
+- `business-daily-limit.ts` holds the rule. The quote is already within it; the request checks it again under the business row's lock and answers `BUSINESS_DAILY_LIMIT` (409).
+- `businesses.daily_withdrawal_limit_minor` is null for everyone's limit, or one business's higher one, set only by the serious action `business.daily_limit`.
+- Migration 0190. Other branches that carry a 0190 have to renumber theirs and give it a later `when`.
+- The phone app draft has to copy the owner's words (`money-state.ts`).
+
+# Earlier handoff: closing the account that owns a Giving organisation (28 December 2026)
+
+- `refuseWhileGivingHoldsMoney` (`giving-withdraw-limits.ts`) runs in `deleteAccount` beside the check on apps. It answers `GIVING_ORG_HAS_MONEY` (409); both Settings screens say what to do (`account-end-words.ts`). Only the owner is stopped: other admins can close.
+- Once the owner has closed, `givingReadinessFor` answers `owner_closed`: the page says it isn't taking gifts, a gift can't start, and Ops says why.
+- The phone app draft has to copy the new words.
+
+# Earlier handoff: money that is still moving (28 December 2026)
+
+- Branch `fix/money-edges`. `refuseWhileMoneyIsTheirs` is now the one guard for closing an account and for a reset; the phone app shows its general message for the new reasons until it copies the words in `account-end-words.ts`.
+- `PAGE_MAY_BE_OPEN_MS` (`expire.ts`) must stay longer than the quote's grace plus `CHECKOUT_MINUTES` (`bachs/provider.ts`).
+- `createPayout` is for local tests only, in `test-support`; people withdraw with `requestWithdrawal`.
+- Left alone on purpose: extra indexes (building them would stop payments being written) and the old request form (the website still sends it).
+
+# Earlier handoff: watching the servers, and jobs that were missed (28 December 2026)
+
+- Branch `fix/server-watch`. After it is merged, the owner puts the outside check online by hand (`docs/runbooks/uptime-check.md`). Its queue alert starts only once this is in production too.
+- `rollback-production.sh` needs the word `true` at the end while live payments are on; without it, it stops and changes nothing (`docs/runbooks/production.md`).
+- The steps for restoring production in `docs/runbooks/backup-and-restore.md` have never been rehearsed.
+- Left out on purpose: a container health check for the workers (a restart could cut a money job in half) and a server setting for the reserve alert level (limits live in code).
+
+# Earlier handoff: small fixes (28 December 2026)
+
+- Branch `fix/small-fixes`, on top of #663; one PR into `dev`.
+- **Chance failures.** Tests of a limit per minute call `clearOfMinuteEnd()` (`tests/integration/helpers.mjs`) just before they count. The live stack's API is started again when another test file took its port. An altered ticket is altered inside its seal, never at its last character. The sign-in check's waits use a clock the test moves.
+- **Bank details** (`pay-pieces.tsx`): the Copy button is in a `dd` of its own, because a list's rows may hold only names and values. It looks the same.
+- **Switches, on staging only:** `useOwnApprovals` reads which waiting requests the reader may approve (`canApproveOwn`, which the API sends only on a test copy), and the button calls the approve-own route Approvals uses. All three looks of the page have it.
+- Still open: the poster admin's green and amber tags are under 4.5 to 1 on light cards. The redesigned admin's are not.
+
+# Earlier handoff: docs that match the product (28 December 2026)
+
+- Branch `docs/refresh-28-dec`. The docs site has to be deployed by hand from `main` after the next release (`docs/runbooks/docs-site.md`); a run already waiting for approval ships the guides as they were when it was queued, so reject it.
+- Where the old and the redesigned dashboard name something differently, the guides give both names. Remove the old ones when `dashboard_redesign` is on for everybody.
+- When `oauth_apps` or `developer_app_fees` goes on, take the "not open yet" notes off the Connect with TipMe and App fees guides, "What is coming" off the first page, and the matching lines in Limits and Errors.
+- ADRs and decisions got dated notes, not new meanings. D-02, D-04, D-06 and D-07 stay OPEN.
+
+# Earlier handoff: an invite link asks first (27 December 2026)
+
+- Branch `feat/invite-link-asks` from `dev`; one PR into `dev`. `/r/<code>` used to save `tipme_ref` as it opened. The redesigned page asks, and saves nothing and reads nothing about the device before Yes (`referral-ask.tsx`). Yes is today's visit (`runReferralVisit`), with the settings already read.
+- Asked the same for every code. Not asked when `referrals` is off or the browser already holds a valid cookie (`savedUntil` on `GET /v1/referrals/config`, which never says which code).
+- Without JavaScript, Yes is the API's own link, which saves the cookie, and No is the plain way on. If the settings can't be read, it still asks, and Yes goes through that link.
+- `POST /v1/referrals/forget` removes the cookie and this device's marks. Its button is on the Privacy page, in "Referral links", because the Cookies page (batch 15) isn't approved yet. Move it there when it is.
+- The two older looks of `/r/<code>` still save by themselves, as before: only the redesigned one was drawn. The Privacy page says which of the two is true, by the same switch.
+
+# Earlier handoff: what a refund gives back (27 December 2026)
+
+- Branch `feat/refund-line` from `dev`; one PR into `dev`. A refund has always kept TipMe's fee (`tipRefundParts`); the redesigned pages now say so first.
+- TipMe's own payment page, by card, above Pay: `GET /v1/tips/:tipId/payment` sends `refundFeeMinor`, the fee on that tip's quote, left out when it is 0. An app's own fee is never part of it.
+- When the partner's own page has to be used, the redesigned page waits to be pressed (`usePayPage({ waits: true })`, `flow.leave()`). Today's page, and a tip with no fee, leave by themselves as before.
+- A tip page whose tips aren't paid on TipMe's page has no amount yet, so it says the percent: `refundFeeBps` on the public profile and the staff page, from `tipFeeBpsNow`, which follows the quote's own rules and writes nothing.
+- Bank transfer says nothing about refunds: the owner doesn't want a line there.
+- Not covered, because it wasn't drawn: a page in a Page Studio style, and a checkout started from another app, when TipMe's own payment page is off.
+
+# Earlier handoff: a closed account's card (27 December 2026)
+
+- Branch `fix/closed-account-card` from `dev`; one PR into `dev`. Closing an account left `pro_auto_renew` on, so the saved card was charged for the next month of Pro. `deleteAccount` now deletes the row, and the renewal sweep skips a closed page, which covers accounts closed before this.
+- Business Pro was already safe: a card is charged only while its owner is still an open owner.
+
+# Earlier handoff: deleting old data (27 December 2026)
+
+- Branch `feat/data-deletion` from `dev`; one draft PR into `dev`. Two switches, off everywhere until a lawyer answers: `delete_closed_notes` and `delete_expired_records`. No migration.
+- `packages/database/src/operations/record-retention.ts` does the deleting, `packages/domain/src/record-retention.ts` holds the periods, `apps/worker/src/handlers/record-retention.ts` reads the switches on the 01:00 Lagos job. `deleteAccount` takes `deleteNotes`; the API passes the switch.
+- The ledger and status history refuse changes, so a payment past its time loses its names and partner references and keeps its amount.
+
+# Earlier handoff: the website's other pages (27 December 2026)
+
+- Branch `feat/site-pages-redesign` from `dev`; one PR into `dev`. `components/site/*`: the frame, menu and footer are Home's own, the pages are new, and every rule in `site.css` sits under `.lp.st`. Each page asks `getPublicRedesignOn()` and draws today's page otherwise.
+- `components/marketing/sheets/site.tsx` imports Home's four sheets in Home's order, then its own. Leave one out and the build splits Home's file in two, and Home downloads more than its budget (`test/route-css.test.mjs`).
+- What Pro asks and starts, the interest form and where people meet you are today's hooks, shared (`use-meet-people.ts`, `use-interest-draft.ts`).
+- The legal pages render the same sections; `site-legal.tsx` only adds the list of them.
+- The browser tests' accessibility checks run only with `TIPME_UI_CHECKS=enforce`. Earlier redesign runs set another name and skipped them, so PR descriptions before this one that say axe was on are wrong. Run again with it on, 354 of 362 passed. Five failures were real and are fixed here: a paused organisation's note was white on near-white, an address that can't change was faded below 4.5:1, and a bank transfer's details were not a well-formed list. Three were the test's own: a page's title arrives a moment after a link is followed, and axe can't see what is behind the partner's clear card boxes.
+
+# Earlier handoff: the public giving page and the giver's receipt (27 December 2026)
+
+- Branch `feat/giving-public-redesign` from `dev`; one PR into `dev`. Both pages draw the redesign while `public_redesign` is on, else the poster or today's page, as before. `components/pub/give-page.tsx`, `give-form.tsx`, `gift-receipt.tsx`; styles in `pub-give.css`.
+- One form in place of the steps. Its rules are pure and tested in `lib/giving/give-one.ts`, over the steps' own (`give-flow.ts`, `give-api.ts`); starting the gift is shared with today's form (`lib/giving/start-gift.ts`). Which branch stays its own step, because each branch has its own address and purposes.
+- The same gift tried again keeps its idempotency key; change anything and it is a new gift (`giftKey`).
+- A receipt's own read says nothing about style. The web answers `/api/gift-look/<organisation>` from the cached public giving page, so the API didn't change. Classic is lilac, and so is any failure.
+- A style has one mode on a giving page (its own, as today): only Classic follows the phone's light or dark.
+- `.pub-two` was defined twice, in the sheet every public page loads (recovery's pair of buttons) and in `pub-lilac.css` (the two columns), so whichever loaded last won. The pair is `.pub-pair` now, in `pub.css` only, and `pub-pages.test.mjs` fails if a class is styled by two public sheets.
+- `useEndTyping` came out of the tip form unchanged, and the giving form uses it too.
+- The hold and TipMe out of reach can't be brought about for one browser, so they are rendered in `apps/web/test/give-page-render.test.mjs`.
+
+# Earlier handoff: the redesigned Giving, step 8 (27 December 2026)
+
+- Branch `feat/giving-redesign-running`, on top of step 7; PR into `dev`. `giving-reports.tsx`, `giving-log.tsx` and `giving-plan.tsx`; words and rules in `lib/redesign-giving-running.ts`.
+- Today's hooks do the reads, with options only the redesign passes: `useGivingReports` takes the day and what a period is, `useGivingAudit({ holds })` stops re-reading the first page once someone reads on, `useGivingPlan({ keep })` keeps a plan already read when reading it again fails.
+- Plan reads itself again on focus, on the way back to the part, when the browser restores the page, and before it opens a payment: a month paid for in another tab must not be offered again, and the server would take a second one. If that last read fails, no payment is opened.
+- The API says only that a payment is no longer open, not how it ended. Plan compares the last day paid for with the one when the wait began: later means it landed, otherwise "wasn't confirmed".
+- `apiDownload` now answers "failed" when the connection goes part way through a file; it used to throw. This reaches every download, with the switch off too.
+- "you and one more" and "up to three years" are words, pinned to the domain's limits by a unit test.
+
+# Earlier handoff: the redesigned Giving, step 7 (27 December 2026)
+
+- Branch `feat/giving-redesign-lists`, on top of step 6; PR into `dev`. `giving-cats.tsx`, `giving-branches.tsx`, `giving-codes.tsx` with `giving-codes-print.tsx`, and `giving-people.tsx`; what they share is in `giving-list-parts.tsx`, words and rules in `lib/redesign-giving-lists.ts`.
+- Today's hooks do the reads. With `{ keep: true }`, which only the redesign passes, a later read that fails leaves the list on screen, and a first one fails if the branches can't be read (today's pages show none).
+- Each part is read again when it is shown again and after each change, so an earlier read still on its way can't put the old list back.
+- A sheet is dropped as soon as its part goes out of sight, also when a late answer asks for one: opened there it would show nothing and take every tap.
+- The one-time invitation link waits in `GivingPeople` until it is closed, so leaving the part, or an answer that comes after leaving, doesn't lose it. What Copy says is in its sheet, since the page's own line is behind it.
+- While paused, purposes and branches can't be changed, but someone can be removed, stopped from withdrawing, or have an invitation cancelled, as the API allows.
+- `drawGivingSign` (`lib/redesign-sign.ts`) gives a long branch and purpose three lines. `drawLogo` came out of the place sign, which draws as before.
+
+# Earlier handoff: the redesigned Giving, step 6 (27 December 2026)
+
+- Branch `feat/giving-redesign-details`, on top of step 5; PR into `dev`. `giving-details.tsx` is the list and the pages inside it, `giving-profile.tsx` the picture, words and contact, `giving-look.tsx` the look, `giving-asks.tsx` what people are asked, `giving-route.tsx` how gifts reach them; words are in `lib/redesign-giving-details.ts`.
+- Today's hooks still do the reads and saves, except what people are asked: `use-giving-asks.ts` sends each switch on its own and the amounts on theirs, one request at a time (`useInTurn`), because each answer is the whole organisation and an older one arriving last would put old values back.
+- Shared with today's pages: what is being typed in Profile stays when another save brings a newer organisation (`lib/keep-typed.ts`), and the partner account's buttons are ready again when Back restores the page.
+- How gifts reach them is drawn afresh each time the address asks for `#route` (`asks` in `giving-details.tsx`), so a notice shows how it stands now. Its sheet closes when Details goes out of sight: one opened behind another page takes every tap.
+- The preview draws the real giving page at a phone's width and shrinks it (`zoom`), so names wrap as people see them. It reads the purposes and branches again each time it is shown.
+- The API can't remove a logo or cover, nor hold a second cover position for phones, so neither drawn control is there.
+
+# Earlier handoff: the redesigned Giving, step 5 (27 December 2026)
+
+- Branch `feat/giving-redesign-start`, on top of step 4; PR into `dev`, not merged. `giving-register.tsx` is Add your organisation, `giving-details.tsx` is Details with the page inside it, `giving-check.tsx` is sending the details; words and rules are in `lib/redesign-giving-start.ts`.
+- `useGivingRegister`, `useOwnerVerification` and `useVerificationForm` still do every read, file check, save and send. Additions, all shared with today's page:
+  - `onSave` and `upload` answer whether they worked, and saving clears an old "couldn't read it again".
+  - When the answer to a send never comes, or TipMe says it is closed, the form reads again before it calls the send a failure (`alreadySent`).
+  - A failed second read keeps what was already on screen.
+  - `useGivingPage` has `refresh`, and ignores an answer for an organisation that is no longer open.
+- `#verification` is a page inside the Details part (`givingInside`), so today's mails and notices still lead to it. Once opened it stays in the page, so what was typed is kept. While TipMe is checking it is read again on a live notice, on coming back to it and when the window is looked at again.
+- Send can always be pressed: what is missing is marked beside its own field or paper, by the same rule the API has (`whatIsMissing`).
+
+# Earlier handoff: the redesigned Giving, step 4 (27 December 2026)
+
+- Branch `feat/giving-redesign-money`, on top of step 3; PR into `dev`, not merged. `giving-money.tsx` is the page, `giving-withdraw.tsx` the withdrawal, `giving-bank.tsx` the bank form; words and checks said while typing are in `lib/redesign-giving-money.ts`.
+- `useGivingSettlement`, `useWithdrawSheet` and `useSettlementBank` still do every read, check and request. Two additions, neither used by today's page: `mayWithdrawKnown` (an HQ admin's answer has come) and `unsure` (a withdrawal's answer never came).
+- `#bank` opens the bank form when there is no bank yet; closing it leaves `#money`. The notice above the parts doesn't ask for the bank on Money, which asks itself.
+- A withdrawal whose answer never came keeps its key and amount (`askingRef` in `giving-money.tsx`) after the sheet closes: the same amount again is the same request, until the list has it. A page reload loses it, as today.
+- "Your bank is being set up" doesn't hide Withdraw: another of the organisation's accounts may be ready, and the quote decides.
+- Parts stay in the page behind one another, so `giving.tsx` closes any sheet left open in a part that goes out of sight; an open one would hold the whole page.
+- The API doesn't say which bank an earlier withdrawal went to, nor when what is on its way was sent, so neither is shown.
+
+# Earlier handoff: the redesigned Giving, step 3 (27 December 2026)
+
+- Branch `feat/giving-redesign-gifts`, on top of step 2; PR into `dev`, not merged. `giving-gifts.tsx` is the list, `giving-gift.tsx` one gift over it, `giving-receipt.tsx` the receipt on today's paper (`GiftReceiptPaper`); words, days, filters and steps are in `lib/redesign-giving-gifts.ts`.
+- `use-address-sheet.ts` keeps an open sheet in the address, so Back closes it. One tip (`use-open-tip.ts`) and one gift share it. It closes only while the address still names that sheet: a page left by a link closes its sheet late.
+- "Not paid out yet" is as much as the API can say: some organisations' gifts wait in their own account until they withdraw, and the answer doesn't say whose. Nor does it say when a refund was made.
+- Which checks ran is in the pull request.
+
+# Current handoff: the redesigned Giving, step 2 (27 December 2026)
+
+- Branch `feat/giving-redesign-given`, on top of step 1; PR into `dev`, not merged. `giving-given.tsx` draws it; dates, bars and words are in `lib/redesign-giving-given.ts`. The same `GET .../overview` as today's page, read afresh for each set of days so one period's total is never under another's words; today's `useGivingOverview` is untouched.
+- With amounts hidden, bars and meters are flat, so their lengths tell nothing either.
+- Paid out, the newest gifts and the quick links are no longer in Given, as drawn: they are in Money, Gifts and the menu.
+- Which checks ran is in the pull request.
+
+# Current handoff: the redesigned Giving, step 1 (27 December 2026)
+
+- Branch `feat/giving-redesign-home`; PR into `dev`, not merged. `components/dashboard-redesign/giving*.ts(x)`, one stylesheet, and the words and rules in `lib/redesign-giving.ts`. With `dashboard_redesign` off, `/dashboard/giving` is today's.
+- A part stays in the page once opened (`hidden`), so typed work and a one-time invitation link survive looking at another part. The address says the organisation (`?org=`) and the part (`#`), and the screen follows both; `useGivingPage().follow` is only for this design.
+- Which checks ran is in the pull request.
+
 # Current handoff: the email maker, part 1 (25 December 2026)
 
 - Branch `feat/email-maker`; PR into `dev`, not merged, not deployed, nothing sent. Changed: `packages/contracts` (`announcements.ts`, `updateEmails`), `packages/mail` (`types/announcement-text.ts`, `types/announcement.ts`, both layouts), migration 0187, `operations/announcements.ts`, the preview route, the Announcements screen (`ops-announcement-words.ts`, `announcement-parts.tsx`), the Settings switch, two pictures in `apps/web/public/email/`, runbook `admin-roles.md`.
@@ -362,7 +567,7 @@
 
 - Branch `feat/business-b2`, lane 5, committed, not pushed; based on `feat/business-b0`. No migration.
 - Staff see contacts masked (`f•••@domain`, phone last 4). The full contact and managers' emails need `private.view` and a reason, audited as `business.reveal` in the same transaction.
-- Suspend/restore: `businesses.manage`, a reason, fresh code, audited. Suspending a waiting business is `BUSINESS_NOT_VERIFIED`; repeating either is a no-op. Attribution stops because B0's `tippableMember` reads the status; money is untouched.
+- Suspend/restore: `businesses.manage`, a reason, fresh code, audited. Suspending a waiting business is `BUSINESS_NOT_VERIFIED`; repeating either is a no-op. Attribution stops because B0's `tippableMember` reads the status. No money moves, and since 28 Dec 2026 (owner) none leaves either: while suspended the business can't withdraw or change its bank, a withdrawal not yet started waits for staff, and its owners see staff's reason, as for a suspended Giving organisation.
 - `business.verify` is in `SERIOUS_ACTIONS` (count 11) and wired in the gating test. The business's own managers can't decide it. Verifying a business that isn't waiting is refused at asking (`INVALID_INPUT`, on the wire `VALIDATION_FAILED`).
 - Contract additions (additive): `opsBusinessListQuerySchema`, `OpsBusinessContact`. `ProfileRevalidator.revalidateBusiness(slug)`; the web's `/api/revalidate` accepts `{ business }`.
 - Evidence: `.superpowers/program/b2b-report.md` (main checkout).

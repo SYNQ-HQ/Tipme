@@ -83,8 +83,10 @@ export function BusinessNotices({
   if (business.status === 'suspended')
     return (
       <Slip title="TipMe paused this business." alert>
-        {business.suspendedReason ? `${business.suspendedReason} ` : ''}Your
-        pages don’t take tips for now.{' '}
+        {business.suspendedReason ? `${business.suspendedReason} ` : ''}
+        {owner && sharesOn
+          ? 'Your pages don’t take tips, and withdrawals and bank changes wait for now.'
+          : 'Your pages don’t take tips for now.'}{' '}
         <Link className="dr-biz__link" href="/dashboard/help">
           Contact TipMe
         </Link>

@@ -112,6 +112,12 @@ const CASES = [
     'Business Pro price: not set → ₦7,000 a month',
   ],
   [
+    'business.daily_limit_changed',
+    A,
+    { from: '200000000', to: '500000000', approvedBy: B },
+    'Daily withdrawal limit for business …00a1b2: ₦2,000,000 → ₦5,000,000; approved by staff …00c3d4',
+  ],
+  [
     'giving_pro.price_changed',
     'p',
     { from: null, to: '700000', approvedBy: null },
@@ -444,6 +450,12 @@ const CASES = [
     'u',
     { newEmail: 'n•••@example.com' },
     'Recovery to n•••@example.com refused',
+  ],
+  [
+    'account.recovery_developer_off',
+    'u',
+    { keys: 3, webhooks: 1, connections: 2, appSecrets: 1, appWebhooks: 0 },
+    'Live keys switched off: 3; live webhooks: 1; connected apps: 2; own apps’ secrets: 1; own apps’ live webhooks: 0',
   ],
   [
     'account.email_set_by_script',

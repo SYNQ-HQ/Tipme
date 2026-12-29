@@ -3,6 +3,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+// Node strips the types; this file imports nothing.
+import { EMBED_V1_SRI } from '../../web/src/lib/embed/embed-version.ts';
 import { forbiddenIn } from './forbidden.mjs';
 import { assertWhatsNewSafe, assertWhatsNewShape } from './whats-new-page.mjs';
 
@@ -30,6 +32,7 @@ export const PAGES = [
   'guides/checkouts',
   'guides/idempotency',
   'guides/webhooks',
+  'guides/reading-tips',
   'guides/rate-limits',
   'guides/connect-with-tipme',
   'guides/app-fees',
@@ -116,8 +119,7 @@ test('app fees are not open yet, name both errors and give no cap number', () =>
   assert.doesNotMatch(text, /cap (of|is) \d|\b10%/);
   // Withdrawing is built (owner, 21 Dec 2026: "move app fees like tip shares").
   assert.doesNotMatch(text, /Coming soon/);
-  assert.match(text, /₦50 withdrawal fee/);
-  assert.match(text, /smallest withdrawal is ₦2,000/);
+  assert.match(text, /same withdrawal fee and the same smallest withdrawal/);
 });
 
 // The docs build with WHATS_NEW_FEED_URL set (the Deploy docs workflow) replaces the committed page
@@ -190,4 +192,68 @@ test('the tip button samples use the www address', () => {
     ).length,
     3,
   );
+});
+
+// Fees, prices and minimums are TipMe's to change (some in Ops, without a release), so no page types
+// one in. An amount beside "naira" or kobo as an example of the format is fine; these words are not.
+test('no page types in a fee, a price or a minimum', () => {
+  const amount = /₦\s?[\d,.]+/;
+  for (const file of files(content)) {
+    if (file.endsWith('whats-new.mdx')) continue;
+    for (const line of readFileSync(file, 'utf8').split('\n'))
+      for (const sentence of line.split(/(?<=[.;:])\s/))
+        if (amount.test(sentence))
+          assert.doesNotMatch(
+            sentence,
+            /\b(fee|price|minimum|smallest withdrawal|at least)\b/i,
+            relative(content, file),
+          );
+  }
+});
+
+// The site is served from the root: /docs/guides/… is a 404.
+test('every link to a page on this site is a page we have', () => {
+  const known = new Set(PAGES.map((s) => `/${s.replace(/(^|\/)index$/, '')}`));
+  for (const file of files(content)) {
+    const text = readFileSync(file, 'utf8');
+    for (const [, target] of text.matchAll(
+      /(?:\]\(|href=")(\/[^)"#]*)(?:#[^)"]*)?[)"]/g,
+    ))
+      assert.ok(known.has(target), `${relative(content, file)}: ${target}`);
+  }
+});
+
+// The script is frozen, so its hash is one value: the snippets work when copied from here.
+test('the script samples carry the real integrity hash', () => {
+  for (const [name, count] of [
+    ['guides/button-and-widget', 2],
+    ['quick-start', 1],
+  ]) {
+    const hashes = [...page(name).matchAll(/integrity="([^"]+)"/g)];
+    assert.equal(hashes.length, count, name);
+    for (const [, hash] of hashes) assert.equal(hash, EMBED_V1_SRI, name);
+  }
+});
+
+// The dashboard has two looks while dashboard_redesign is switched on place by place, and this
+// screen has a name in each. Both are given until the old look is gone.
+test('the screen that makes the button is named as each dashboard names it', () => {
+  for (const name of [
+    'quick-start',
+    'guides/button-and-widget',
+    'guides/tip-links-and-qr',
+  ])
+    assert.match(
+      page(name),
+      /\*\*Developers → Button & links\*\* \(\*\*Tip button\*\*/,
+      name,
+    );
+});
+
+test('the first page lists what is open as open', () => {
+  const [today, coming] = page('index').split('## What is coming');
+  assert.match(today, /\(\/whats-new\)/);
+  assert.match(today, /\(\/guides\/reading-tips\)/);
+  assert.doesNotMatch(coming, /What's new/);
+  assert.match(coming, /\(\/guides\/app-fees\)/);
 });

@@ -893,8 +893,13 @@ test.describe('with the switch on', () => {
     await expect(
       sheet.getByRole('button', { name: W.withdrawing }),
     ).toBeVisible();
-    await page.keyboard.press('Escape');
+    // More than once: Chrome closes a dialog on a later Escape whatever its page says.
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press('Escape');
     await expect(sheet).toBeVisible();
+    // Closed by the browser without a key (Android's Back): open again, as it was.
+    await sheet.evaluate((el) => (el as HTMLDialogElement).close());
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByLabel(W.codeLabel)).toHaveValue('123456');
     state.holdRequest = false;
     release();
     await expect(sheet.getByRole('alert')).toHaveText(W.refusals.fallback);

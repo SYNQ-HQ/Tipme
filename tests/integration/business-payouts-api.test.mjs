@@ -145,6 +145,54 @@ const call = async (method, path, { cookie, body, headers } = {}) => {
 };
 const base = () => `/v1/me/businesses/${shared.businessId}`;
 
+/** Sets the name the pretend bank holds for an account number. */
+async function nameAtBank(accountNumber, name) {
+  const redis = new Redis(REDIS_URL);
+  try {
+    await createMockProvider({ redis, prefix: stack.prefix }).markResolvedName(
+      accountNumber,
+      name,
+    );
+  } finally {
+    await redis.quit();
+  }
+}
+
+/** Asks for a code and answers it: the newest one in Ada's inbox. */
+async function bankCode(at, bank) {
+  await q('DELETE FROM email_codes');
+  const inbox = async () =>
+    (await (await fetch(`${stack.api}/v1/dev/inbox`)).json()).data.filter(
+      (mail) => mail.subject?.toLowerCase().includes('bank account'),
+    );
+  const seen = new Set((await inbox()).map((mail) => mail.body));
+  const asked = await call('POST', `${at}/payout-destination/code`, {
+    cookie: ada.cookie,
+    body: bank,
+  });
+  assert.equal(asked.status, 202);
+  for (let i = 0; i < 100; i++) {
+    const mail = (await inbox()).find(
+      (m) => !seen.has(m.body) && /\b\d{6}\b/.test(m.body),
+    );
+    if (mail) return /\b(\d{6})\b/.exec(mail.body)[1];
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error('no code arrived');
+}
+
+/** Ada saves a bank for a business, claiming a name the server must not believe. */
+const saveBank = async (at, accountNumber) =>
+  call('PUT', `${at}/payout-destination`, {
+    cookie: ada.cookie,
+    body: {
+      bankCode: '058',
+      accountNumber,
+      accountName: 'THE YELLOW CHILLI',
+      emailCode: await bankCode(at, { bankCode: '058', accountNumber }),
+    },
+  });
+
 test('without a session every route is 401', async () => {
   for (const [method, path] of [
     ['GET', '/balance'],
@@ -179,6 +227,44 @@ test('an owner reads the business balance from its share lines', async () => {
   assert.equal(quote.body.data.state, 'ready');
   assert.equal(quote.body.data.ledgerMinor, share.toString());
   assert.equal(quote.body.data.inReview, false);
+  // Owner, 28 Dec 2026: ₦2,000,000 a day, and none of it used yet.
+  assert.deepEqual(quote.body.data.dailyLimit, {
+    limitMinor: '200000000',
+    leftMinor: '200000000',
+  });
+});
+
+test('once today’s limit is used, the quote says so and a request is refused with the limit', async () => {
+  const id = randomUUID();
+  await q(
+    `INSERT INTO payouts (id, business_id, currency, amount_minor, status, idempotency_key,
+       request_fingerprint)
+     VALUES ($1, $2, 'NGN', 200000000, 'PAID', $3, 'fp')`,
+    [id, shared.businessId, randomUUID()],
+  );
+  try {
+    const quote = await call('GET', `${base()}/withdrawal-quote`, {
+      cookie: ada.cookie,
+    });
+    assert.equal(quote.body.data.withdrawableMinor, '0');
+    assert.deepEqual(quote.body.data.dailyLimit, {
+      limitMinor: '200000000',
+      leftMinor: '0',
+    });
+    const refused = await call('POST', `${base()}/withdrawals`, {
+      cookie: ada.cookie,
+      body: { amountMinor: '500000' },
+      headers: {
+        ...browserHeaders(ada.cookie),
+        'idempotency-key': randomUUID(),
+      },
+    });
+    assert.equal(refused.status, 409, JSON.stringify(refused.body));
+    assert.equal(refused.body.error.code, 'BUSINESS_DAILY_LIMIT');
+    assert.match(refused.body.error.message, /up to NGN 2,000,000 a day/);
+  } finally {
+    await q(`DELETE FROM payouts WHERE id = $1`, [id]);
+  }
 });
 
 test('a location manager, or someone else, sees nothing of the money: 404', async () => {
@@ -186,7 +272,11 @@ test('a location manager, or someone else, sees nothing of the money: 404', asyn
     ['GET', '/balance'],
     ['GET', '/withdrawal-quote'],
     ['GET', '/payout-destination'],
-    ['POST', '/payout-destination/code'],
+    [
+      'POST',
+      '/payout-destination/code',
+      { bankCode: '058', accountNumber: '0123456789' },
+    ],
     ['POST', '/withdrawals', { amountMinor: '500000' }],
   ]) {
     const response = await call(method, `${base()}${path}`, {
@@ -302,6 +392,7 @@ test("an owner sets the business's bank with a code sent to their own address", 
     }
     throw new Error('no code arrived');
   };
+  await nameAtBank('0123456789', 'THE YELLOW CHILLI LTD');
   const banks = await call('GET', '/v1/payout-banks', { cookie: ada.cookie });
   const [bank] = banks.body.data;
   const resolved = await call('POST', `${base()}/payout-destination/resolve`, {
@@ -314,6 +405,7 @@ test("an owner sets the business's bank with a code sent to their own address", 
     (
       await call('POST', `${base()}/payout-destination/code`, {
         cookie: ada.cookie,
+        body: { bankCode: bank.code, accountNumber: '0123456789' },
       })
     ).status,
     202,
@@ -463,7 +555,7 @@ test('with the pretend partner a business needs no payout account of its own', a
 // Per-provider balances, Task 8 (spec §6): a business's bank change is registered at every provider
 // in its set, as a person's is. A local connected-account stand-in joins the configured set; the
 // business holds a receive-only account there. Nothing reaches a real partner.
-test("changing bank registers it at every connected provider in the owner's set (business)", async () => {
+test("changing bank registers it at every connected provider in the owner's set (business)", async (t) => {
   const adds = [];
   stack.app.get(PAYOUT_PROVIDERS_TOKEN).withdrawOnly.push({
     name: 'bachs-sandbox',
@@ -500,6 +592,8 @@ test("changing bank registers it at every connected provider in the owner's set 
   // yet, so the quote asks for the bank details again.
   await paidSharedTip();
   const redis = new Redis(REDIS_URL);
+  // Closed even when an assertion fails first: left open, it keeps this file running for ever.
+  t.after(() => redis.quit());
   const active = createMockProvider({ redis, prefix: stack.prefix });
   await active.markPayoutBalance(shared.businessId, 0n);
   const quoteNow = async () =>
@@ -509,28 +603,27 @@ test("changing bank registers it at every connected provider in the owner's set 
   assert.equal(asking.state, 'ready');
   assert.notEqual(asking.ledgerMinor, '0');
   assert.equal(asking.bankDetailsNeeded, true);
-  await q('DELETE FROM email_codes');
-  const inbox = async () =>
-    (await (await fetch(`${stack.api}/v1/dev/inbox`)).json()).data.filter(
-      (mail) => mail.subject?.toLowerCase().includes('bank account'),
-    );
-  const seen = new Set((await inbox()).map((mail) => mail.body));
-  assert.equal(
-    (
-      await call('POST', `${base()}/payout-destination/code`, {
-        cookie: ada.cookie,
-      })
-    ).status,
-    202,
-  );
-  let code;
-  for (let i = 0; i < 100 && !code; i++) {
-    const mail = (await inbox()).find(
-      (m) => !seen.has(m.body) && /\b\d{6}\b/.test(m.body),
-    );
-    if (mail) code = /\b(\d{6})\b/.exec(mail.body)[1];
-    else await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  await nameAtBank('0123456790', 'THE YELLOW CHILLI LTD');
+  const code = await bankCode(base(), {
+    bankCode: '101',
+    accountNumber: '0123456790',
+  });
+  // The email names the account and the business, and the code saves no other account.
+  const mail = (
+    await (await fetch(`${stack.api}/v1/dev/inbox`)).json()
+  ).data.find((m) => m.body.includes(code));
+  assert.match(mail.body, /account ending 6790/);
+  const other = await call('PUT', `${base()}/payout-destination`, {
+    cookie: ada.cookie,
+    body: {
+      bankCode: '058',
+      accountNumber: '0123456790',
+      accountName: 'PRETEND ACCOUNT HOLDER',
+      emailCode: code,
+    },
+  });
+  assert.equal(other.status, 400, JSON.stringify(other.body));
+  assert.equal(other.body.error.code, 'CODE_INVALID');
   const put = await call('PUT', `${base()}/payout-destination`, {
     cookie: ada.cookie,
     body: {
@@ -554,12 +647,22 @@ test("changing bank registers it at every connected provider in the owner's set 
     ],
   );
   assert.deepEqual(adds, [{ reference: 'acct_biz_stand_in', bankCode: '101' }]);
+  // Owner, 27 Dec 2026: this bank replaced another, so withdrawals to it wait 24 hours.
+  const waiting = await quoteNow();
+  assert.equal(waiting.state, 'destination_pending');
+  assert.equal(waiting.reason, 'new_bank');
+  const wait = new Date(waiting.until).getTime() - Date.now();
+  assert.ok(wait > 23.9 * 3_600_000 && wait <= 24 * 3_600_000, waiting.until);
+  await q(
+    `UPDATE payout_destinations SET created_at = now() - interval '25 hours'
+      WHERE business_id = $1 AND replaced_at IS NULL`,
+    [shared.businessId],
+  );
   // Saving the bank again fixed it: nothing needs the bank details now, and all of it can go.
   const fixed = await quoteNow();
   assert.equal(fixed.bankDetailsNeeded, false);
   assert.equal(fixed.withdrawableMinor, fixed.ledgerMinor);
   await active.markPayoutBalance(shared.businessId, null);
-  await redis.quit();
 });
 
 test('with the withdrawal PIN on, an owner with no page sets one and withdraws with it', async (t) => {
@@ -614,4 +717,115 @@ test('with the withdrawal PIN on, an owner with no page sets one and withdraws w
   assert.equal(wrong.status, 400);
   assert.equal(wrong.body.error.triesLeft, 4);
   assert.equal((await withdraw('4826')).status, 201);
+});
+
+// Owner, 27 Dec 2026: the bank's own name for the account is compared with the business's name, as an
+// organisation's is, and a name that doesn't clearly match waits for staff.
+test("a bank not clearly in the business's name can't be withdrawn to, whatever name the browser sends", async () => {
+  const { businessId } = await seedBusiness(database);
+  const at = `/v1/me/businesses/${businessId}`;
+  await nameAtBank('0123456001', 'FUNKE ADEYEMI');
+  const put = await saveBank(at, '0123456001');
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  const [bank] = await q(
+    `SELECT name_check FROM payout_destinations WHERE business_id = $1 AND replaced_at IS NULL`,
+    [businessId],
+  );
+  assert.equal(bank.name_check, 'review');
+  const quote = await call('GET', `${at}/withdrawal-quote`, {
+    cookie: ada.cookie,
+  });
+  assert.equal(quote.body.data.state, 'destination_pending');
+  assert.equal(quote.body.data.reason, 'name_check');
+  const asked = await call('POST', `${at}/withdrawals`, {
+    headers: { ...browserHeaders(ada.cookie), 'idempotency-key': randomUUID() },
+    body: { amountMinor: '200000' },
+  });
+  assert.equal(asked.status, 409);
+  assert.equal(asked.body.error.code, 'PAYOUT_DESTINATION_NEEDED');
+});
+
+test('an account the bank gives no name for is not saved', async () => {
+  const { businessId } = await seedBusiness(database);
+  // The pretend bank gives no name for a number ending 0000.
+  const put = await saveBank(`/v1/me/businesses/${businessId}`, '0123450000');
+  assert.equal(put.status, 422);
+  assert.equal(put.body.error.code, 'BANK_NAME_UNKNOWN');
+  assert.deepEqual(
+    await q('SELECT id FROM payout_destinations WHERE business_id = $1', [
+      businessId,
+    ]),
+    [],
+  );
+});
+
+test('while TipMe has suspended the business its owner can’t withdraw or change its bank, and is told why', async () => {
+  await q(
+    `UPDATE businesses SET status = 'suspended', suspended_at = now(),
+            suspended_reason = 'Its documents don’t match its name.' WHERE id = $1`,
+    [shared.businessId],
+  );
+  try {
+    const base = `${stack.api}/v1/me/businesses/${shared.businessId}`;
+    const read = async (path) =>
+      (await fetch(`${base}${path}`, { headers: { cookie: ada.cookie } }))
+        .json()
+        .then((body) => body.data);
+    const quote = await read('/withdrawal-quote');
+    assert.equal(quote.state, 'paused');
+    assert.equal(quote.reason, 'business_suspended');
+    assert.equal(
+      (await read('')).suspendedReason,
+      'Its documents don’t match its name.',
+    );
+    const refused = async (path, method, body, headers = {}) => {
+      const response = await fetch(`${base}${path}`, {
+        method,
+        headers: { ...browserHeaders(ada.cookie), ...headers },
+        body: JSON.stringify(body),
+      });
+      const { error } = await response.json();
+      return [response.status, error?.code];
+    };
+    assert.deepEqual(
+      await refused(
+        '/withdrawals',
+        'POST',
+        { amountMinor: '100000' },
+        { 'idempotency-key': randomUUID() },
+      ),
+      [409, 'WITHDRAWALS_PAUSED'],
+    );
+    // Refused before a code is sent, and before one is spent.
+    const codes = async () =>
+      (
+        await q(
+          `SELECT count(*)::int AS n FROM email_codes WHERE purpose = 'payout_destination'`,
+        )
+      )[0].n;
+    const before = await codes();
+    assert.deepEqual(
+      await refused('/payout-destination/code', 'POST', {
+        bankCode: '058',
+        accountNumber: '0123456789',
+      }),
+      [409, 'BUSINESS_SUSPENDED'],
+    );
+    assert.equal(await codes(), before);
+    assert.deepEqual(
+      await refused('/payout-destination', 'PUT', {
+        bankCode: '058',
+        accountNumber: '0123456789',
+        accountName: 'THE YELLOW CHILLI',
+        emailCode: '123456',
+      }),
+      [409, 'BUSINESS_SUSPENDED'],
+    );
+  } finally {
+    await q(
+      `UPDATE businesses SET status = 'verified', suspended_at = NULL,
+              suspended_reason = NULL WHERE id = $1`,
+      [shared.businessId],
+    );
+  }
 });

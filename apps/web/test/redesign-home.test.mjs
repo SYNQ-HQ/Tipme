@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  directBank,
   homeActions,
   homeLine,
   homeNotices,
@@ -352,4 +353,19 @@ test('the newest note that may be shown leads; a hidden one is passed over', () 
   );
   assert.equal(newestNote([tip('a', '  '), tip('b', null)]), null);
   assert.equal(newestNote(null), null);
+});
+
+// "Add your bank: Done" showed for every answer but "no bank" (28 Dec 2026).
+test('a direct page’s bank counts as added only when the answer says so', () => {
+  assert.equal(directBank('no_destination'), 'missing');
+  assert.equal(directBank('destination_pending'), 'checking');
+  assert.equal(directBank('ready'), 'ready');
+  assert.equal(directBank('needs_check'), 'ready');
+  for (const kind of [
+    'setup_needed',
+    'paused',
+    'held_elsewhere',
+    'provider_unavailable',
+  ])
+    assert.equal(directBank(kind), null, kind);
 });

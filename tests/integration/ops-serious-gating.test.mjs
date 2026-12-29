@@ -11,8 +11,10 @@ import { handleDomainEvent } from '../../apps/worker/dist/handlers/domain-events
 import { staffAlertPoster } from '../../apps/worker/dist/handlers/domain-events.js';
 import * as contracts from '../../packages/contracts/dist/index.js';
 import {
+  seedAgreement,
   seedBusiness,
   seedManager,
+  seedMember,
 } from '../../packages/database/test/integration/business-fixtures.mjs';
 import { seedOrganisation } from '../../packages/database/test/integration/giving-fixtures.mjs';
 import { GROSS, reportedReversal } from './reversal-fixtures.mjs';
@@ -1315,6 +1317,19 @@ const wired = {
         )[0].referrer_user_id === toUser,
     };
   },
+  'business.daily_limit': async () => {
+    const { businessId } = await seedBusiness(database);
+    return {
+      payload: { businessId, dailyLimitMinor: '500000000' },
+      happened: async () =>
+        (
+          await q(
+            `SELECT daily_withdrawal_limit_minor::text AS own FROM businesses WHERE id = $1`,
+            [businessId],
+          )
+        )[0].own === '500000000',
+    };
+  },
   'business.owner_remove': async () => {
     const { businessId } = await seedBusiness(database);
     const second = await seedManager(database, {
@@ -1379,6 +1394,35 @@ const wired = {
   // Giving phase 2: each slice's fixtures live in its own file.
   ...givingRouteWired(slice),
   ...givingSettlementWired(slice),
+  // A business's bank whose name didn't match, waiting for staff: a made-up owner, not staff.
+  'business_bank_name.approve': async () => {
+    const owner = randomUUID();
+    await q(`INSERT INTO users (id) VALUES ($1)`, [owner]);
+    const { businessId } = await seedBusiness(database, { owner });
+    await ops.setBusinessBank(database.db, {
+      businessId,
+      userId: owner,
+      provider: 'mock',
+      destinationRef: `dest_${businessId.slice(0, 8)}`,
+      bankCode: '058',
+      bankName: 'Guaranty Trust Bank',
+      last4: '6789',
+      status: 'usable',
+      bankAccountName: 'FUNKE ADEYEMI',
+      sealing,
+    });
+    const review = async () =>
+      (
+        await q(
+          `SELECT id, status FROM collect_bank_name_reviews WHERE business_id = $1`,
+          [businessId],
+        )
+      )[0];
+    return {
+      payload: { reviewId: (await review()).id },
+      happened: async () => (await review()).status === 'approved',
+    };
+  },
 };
 
 test('every serious action in the catalogue is wired here', () => {
@@ -1686,6 +1730,190 @@ test('fee_waiver.set for an organisation needs fees.manage and a second person; 
     kind: 'giving',
     fee: 'withdrawal',
   });
+});
+
+// Someone with a stake may ask, and never decides while someone else can (28 Dec 2026).
+test('fee_waiver.set: nobody with access to the organisation decides its fees; they may ask', async () => {
+  const requester = await person();
+  const hqAdmin = await person();
+  const third = await person();
+  /** A waiver for an organisation this person helps run. */
+  const theirs = async () => {
+    const { organisationId } = await seedOrganisation(database.pool, {
+      name: 'Grace Assembly',
+      ownerId: await ownerOf(),
+    });
+    await q(
+      `INSERT INTO giving_admins (id, organisation_id, user_id, role) VALUES (gen_random_uuid(), $1, $2, 'hq_admin')`,
+      [organisationId, hqAdmin],
+    );
+    return {
+      scope: 'account',
+      kind: 'giving',
+      organisationId,
+      fee: 'withdrawal',
+      payer: 'tipme',
+    };
+  };
+  const pending = await ask(requester, 'fee_waiver.set', await theirs());
+  await assert.rejects(approve(pending.requestId, hqAdmin), {
+    code: 'APPROVAL_SUBJECT',
+  });
+  assert.equal((await approve(pending.requestId, third)).status, 'approved');
+  const own = await ask(hqAdmin, 'fee_waiver.set', await theirs());
+  assert.equal(own.state, 'pending');
+  // Someone else: the third person's code is spent until their next one.
+  assert.equal(
+    (await approve(own.requestId, await person())).status,
+    'approved',
+  );
+});
+
+test('tip.refund: someone who runs the business that shared in the tip does not decide it, unless nobody else can', async () => {
+  const shared = async () => {
+    const { payload } = await wired['tip.refund']();
+    const [tip] = await q(`SELECT profile_id FROM tips WHERE id = $1`, [
+      payload.tipId,
+    ]);
+    const { businessId, locations } = await seedBusiness(database);
+    const { memberId } = await seedMember(database, {
+      locationId: locations[0].id,
+      profileId: tip.profile_id,
+    });
+    const { agreementId } = await seedAgreement(database, { memberId });
+    await q(
+      `UPDATE tips SET business_member_id = $2, business_location_id = $3 WHERE id = $1`,
+      [payload.tipId, memberId, locations[0].id],
+    );
+    await q(
+      `INSERT INTO tip_business_shares (tip_id, agreement_id, business_id, business_bps, share_minor)
+       SELECT t.id, $2, $3, 1000, q.recipient_net_minor / 10
+         FROM tips t JOIN payment_intents i ON i.id = t.intent_id
+         JOIN tip_quotes q ON q.id = i.quote_id WHERE t.id = $1`,
+      [payload.tipId, agreementId, businessId],
+    );
+    return { payload, businessId };
+  };
+  const requester = await person();
+  const manager = await person();
+  const { payload, businessId } = await shared();
+  await seedManager(database, { businessId, userId: manager });
+  // Only the manager is left to decide: it goes the alone way, with its alert.
+  assert.equal((await ask(requester, 'tip.refund', payload)).state, 'ran');
+
+  const again = await shared();
+  await seedManager(database, {
+    businessId: again.businessId,
+    userId: manager,
+  });
+  const third = await person();
+  const pending = await ask(requester, 'tip.refund', again.payload);
+  assert.equal(pending.state, 'pending');
+  await assert.rejects(approve(pending.requestId, manager), {
+    code: 'APPROVAL_SUBJECT',
+  });
+  assert.equal((await approve(pending.requestId, third)).status, 'approved');
+});
+
+test('developer_app_rate.change: the app’s owner does not decide its rate', async () => {
+  const requester = await person();
+  const appOwner = await person();
+  const third = await person();
+  const { payload } = await wired['developer_app_rate.change']();
+  await q(`UPDATE oauth_apps SET owner_user_id = $2 WHERE id = $1`, [
+    payload.appId,
+    appOwner,
+  ]);
+  const pending = await ask(requester, 'developer_app_rate.change', payload);
+  await assert.rejects(approve(pending.requestId, appOwner), {
+    code: 'APPROVAL_SUBJECT',
+  });
+  assert.equal((await approve(pending.requestId, third)).status, 'approved');
+});
+
+test('staff don’t decide in favour of their own page, business or app while someone else can; alone, they may', async () => {
+  const me = await person();
+  const handle = `own_${randomUUID().replaceAll('-', '').slice(0, 10)}`;
+  const [{ id: ownPage }] = await q(
+    `INSERT INTO profiles (id, user_id, handle, handle_lower, display_name, page_state)
+     VALUES (gen_random_uuid(), $1, $2, $2, 'Page', 'live') RETURNING id`,
+    [me, handle],
+  );
+  const { businessId } = await seedBusiness(database, {
+    status: 'suspended',
+    owner: me,
+  });
+  const clientId = `app_${randomBytes(8).toString('hex')}`;
+  await q(
+    `INSERT INTO oauth_apps (id, client_id, owner_user_id, name, kind, website, privacy_url,
+       redirect_uris, scopes, client_secret_hash, review_state)
+     VALUES (gen_random_uuid(), $1, $2, 'Own Books', 'server', 'https://books.example.com',
+       'https://books.example.com/privacy', ARRAY['https://books.example.com/back'],
+       ARRAY['checkouts:write'], $3, 'under')`,
+    [clientId, me, randomBytes(32)],
+  );
+  const { db } = database;
+  const page = { profileId: ownPage, reason: REASON };
+  const suspend = (staffUserId, on) =>
+    ops.setPageSuspension(db, { ...page, staffUserId, suspend: on, sealing });
+  const favours = {
+    pro: () => ops.setPagePlan(db, { ...page, staffUserId: me, plan: 'pro' }),
+    'more username changes': () =>
+      ops.grantHandleChanges(db, {
+        staffId: me,
+        handle,
+        extra: 1,
+        reason: REASON,
+      }),
+    'the page back on': () => suspend(me, false),
+    'the business back on': () =>
+      ops.restoreBusiness(db, { staffUserId: me, businessId, reason: REASON }),
+    'the app approved': () =>
+      ops.decideReview(db, {
+        clientId,
+        staffUserId: me,
+        decision: 'approve',
+        reason: null,
+      }),
+    'the app back on': () =>
+      ops.restoreApp(db, { clientId, staffUserId: me, reason: REASON }),
+  };
+  const other = await person();
+  await suspend(other, true);
+  for (const [what, favour] of Object.entries(favours)) {
+    if (what === 'the app back on')
+      await q(
+        `UPDATE oauth_apps SET review_state = 'suspended', state_before_suspension = 'reviewed',
+                suspended_at = now() WHERE client_id = $1`,
+        [clientId],
+      );
+    await assert.rejects(favour(), { code: 'APPROVAL_SUBJECT' }, what);
+  }
+  // Against themselves is always allowed, and a colleague may do any of it.
+  await suspend(me, true);
+  await suspend(other, false);
+  await suspend(other, true);
+
+  // Someone without the permission isn't somebody else who can.
+  await q(`UPDATE staff SET role_id = $2 WHERE user_id = $1`, [
+    other,
+    await roleWith([HARMLESS]),
+  ]);
+  for (const [what, favour] of Object.entries(favours)) {
+    if (what === 'the app approved')
+      await q(
+        `UPDATE oauth_apps SET review_state = 'under', state_before_suspension = NULL,
+                suspended_at = NULL WHERE client_id = $1`,
+        [clientId],
+      );
+    if (what === 'the app back on')
+      await q(
+        `UPDATE oauth_apps SET review_state = 'suspended', state_before_suspension = 'reviewed',
+                suspended_at = now() WHERE client_id = $1`,
+        [clientId],
+      );
+    await assert.doesNotReject(favour(), what);
+  }
 });
 
 test('referral.exclude and referral.reassign: a referral that changed while the request waited makes it stale', async () => {

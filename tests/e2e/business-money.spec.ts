@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { startTip } from '../shared/tip-flow';
-import { chooseBank } from './bank-fixtures';
+import { bankNameIs, chooseBank, freshNumber } from './bank-fixtures';
 import {
   accountOf,
   seedAgreement,
@@ -22,8 +22,8 @@ const hintOf = (email: string) => {
   return `${local.slice(0, 1)}•••@${domain}`;
 };
 
-/** The newest bank-account code email to this address, once it has arrived. */
-async function bankCode(page: Page, email: string) {
+/** The newest bank-account code email to this address, once it has arrived; never the code `not`. */
+async function bankCode(page: Page, email: string, not = '') {
   const inbox = await page.context().newPage();
   try {
     let found = '';
@@ -37,6 +37,7 @@ async function bankCode(page: Page, email: string) {
         .allTextContents();
       found = /\b(\d{6})\b/.exec(mails[0] ?? '')?.[1] ?? '';
       expect(found).not.toBe('');
+      expect(found).not.toBe(not);
     }).toPass({ timeout: 15_000 });
     return found;
   } finally {
@@ -126,17 +127,18 @@ test('an owner sees the business balance, adds its bank and withdraws it', async
 
   const bank = money.locator('#business-bank');
   await chooseBank(bank, 'guaranty', 'Pretend Guaranty Bank');
-  await bank.getByLabel('Account number').fill('0123456789');
+  const number = freshNumber();
+  await bankNameIs(number, 'THE YELLOW CHILLI LTD');
+  await bank.getByLabel('Account number').fill(number);
   await expect(bank.getByLabel('Name on the account')).toHaveValue(
-    'PRETEND ACCOUNT HOLDER',
+    'THE YELLOW CHILLI LTD',
   );
   await bank.getByRole('button', { name: 'Email me a code' }).click();
   await bank.getByLabel('6-digit code').fill(await bankCode(page, who.email));
   await bank.getByRole('button', { name: 'Save bank account' }).click();
   await expect(bank.getByText('Usable')).toBeVisible();
 
-  // The quote is read once per visit: a new visit sees the bank.
-  await page.reload();
+  // What can be withdrawn is read again once the bank is saved; the first bank never waits.
   await expect(money.getByText('Ready to withdraw')).toBeVisible();
   await expect(
     money.getByText(/Pretend Guaranty Bank ••6789/).first(),
@@ -181,6 +183,62 @@ test('an owner sees the business balance, adds its bank and withdraws it', async
   await expect(shared).toContainText(
     `This month you shared ${shareText} with The Yellow Chilli, from 1 tip.`,
   );
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+});
+
+// Owner, 27 Dec 2026: the bank's name is checked against the business's, and a changed bank waits a day.
+test('a bank in another name waits for TipMe, and a changed one waits its day', async ({
+  page,
+}, testInfo) => {
+  const who = await signUpRecipient(page, testInfo);
+  const { userId } = await accountOf(who.email);
+  await seedBusiness({ owner: userId });
+  await page.goto('/dashboard/business');
+  const money = page.locator('#money');
+  const bank = money.locator('#business-bank');
+  await chooseBank(bank, 'guaranty', 'Pretend Guaranty Bank');
+
+  // The bank gives no name for this one: nothing to type, and no code is spent on it.
+  await bank.getByLabel('Account number').fill('0123450000');
+  await expect(bank.getByText('We couldn’t find this account')).toBeVisible();
+  await expect(bank.getByLabel('Name on the account')).toHaveCount(0);
+  await expect(
+    bank.getByRole('button', { name: 'Email me a code' }),
+  ).toHaveCount(0);
+
+  const others = freshNumber('6001');
+  await bankNameIs(others, 'KEMI BELLO');
+  await bank.getByLabel('Account number').fill(others);
+  await expect(bank.getByLabel('Name on the account')).toHaveValue(
+    'KEMI BELLO',
+  );
+  await bank.getByRole('button', { name: 'Email me a code' }).click();
+  const first = await bankCode(page, who.email);
+  await bank.getByLabel('6-digit code').fill(first);
+  await bank.getByRole('button', { name: 'Save bank account' }).click();
+  await expect(bank.getByText('Being checked')).toBeVisible();
+  await expect(money).toContainText(
+    'The name on the bank account doesn’t clearly match the business’s name',
+  );
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+
+  const own = freshNumber('6002');
+  await bankNameIs(own, 'THE YELLOW CHILLI LTD');
+  await bank.getByRole('button', { name: 'Change bank account' }).click();
+  await chooseBank(bank, 'guaranty', 'Pretend Guaranty Bank');
+  await bank.getByLabel('Account number').fill(own);
+  await bank.getByRole('button', { name: 'Email me a code' }).click();
+  await bank
+    .getByLabel('6-digit code')
+    .fill(await bankCode(page, who.email, first));
+  await bank.getByRole('button', { name: 'Save bank account' }).click();
+  await expect(bank.getByText(/^From \d+ \w+, \d\d:\d\d$/)).toBeVisible();
+  await expect(money).toContainText(
+    /You can withdraw from \d+ \w+, \d\d:\d\d\./,
+  );
+  await expect(money).toContainText('contact support@usetipme.xyz');
   await expectAccessible(page);
   expect(await fitsViewport(page)).toBe(true);
 });

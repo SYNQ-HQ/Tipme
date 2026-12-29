@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { placeAmounts, weekTotal } from '../dist/index.js';
+import { placeAmounts, weekCuts, weekTotal } from '../dist/index.js';
 
 // The owner's decisions of 13 Dec 2026 (replacing Q5): the business's naira total for the week,
 // only when the whole business had at least 3 tips, and never when it would give one person's
@@ -115,4 +115,57 @@ test('placeAmounts: a place with one person unshown hides, with the next-smalles
     place('c', 9),
   ]);
   assert.deepEqual(shownIds(amounts), ['c']);
+});
+
+// Once a day (owner, 28 Dec 2026): what each day added is held to the same rules, so comparing two
+// days gives no place's single tip or person away.
+const steps = (...days) => ({
+  steps: days.map(([tips, unshown = ['p1', 'p2']]) => ({
+    tips,
+    unshown: new Set(tips === 0 ? [] : unshown),
+  })),
+});
+
+test('placeAmounts: a place whose day added one tip hides, with the next-smallest', () => {
+  const amounts = placeAmounts(true, [
+    { ...place('a', 6), ...steps([5], [1, ['p1']]) },
+    { ...place('b', 9), ...steps([5], [4]) },
+    { ...place('c', 12), ...steps([6], [6]) },
+  ]);
+  assert.deepEqual(shownIds(amounts), ['c']);
+});
+
+test('placeAmounts: a day that added nothing at a place gives nothing away', () => {
+  const amounts = placeAmounts(true, [
+    { ...place('a', 6), ...steps([6], [0]) },
+    { ...place('b', 9), ...steps([5], [4]) },
+  ]);
+  assert.deepEqual(shownIds(amounts), ['a', 'b']);
+});
+
+test('placeAmounts: a person who keeps amounts private can’t be the only one, even with someone too quiet to show', () => {
+  const kept = (tips, keep) => ({
+    ...place('a', tips, ['kemi', 'femi']),
+    private: new Set(keep),
+  });
+  assert.deepEqual(shownIds(placeAmounts(true, [kept(6, ['kemi'])])), []);
+  assert.deepEqual(shownIds(placeAmounts(true, [kept(6, ['kemi', 'femi'])])), [
+    'a',
+  ]);
+});
+
+test('weekCuts: each Lagos midnight that has passed, and the end of a finished week', () => {
+  const range = {
+    from: new Date('2026-10-11T23:00:00Z'),
+    to: new Date('2026-10-18T23:00:00Z'),
+  };
+  const cuts = (now) =>
+    weekCuts(range, new Date(now)).map((at) => at.toISOString());
+  assert.deepEqual(cuts('2026-10-12T22:59:59Z'), []);
+  assert.deepEqual(cuts('2026-10-14T08:00:00Z'), [
+    '2026-10-12T23:00:00.000Z',
+    '2026-10-13T23:00:00.000Z',
+  ]);
+  assert.equal(cuts('2026-12-28T00:00:00Z').length, 7);
+  assert.equal(cuts('2026-12-28T00:00:00Z').at(-1), '2026-10-18T23:00:00.000Z');
 });

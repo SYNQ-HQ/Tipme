@@ -72,8 +72,13 @@ export const PREVIOUS_SAMPLES = {
   },
   sign_in_code: { code: '482915' },
   email_change_code: { code: '482915' },
+  email_change_approval_code: {
+    code: '482915',
+    newEmailHint: 'a•••@example.com',
+  },
   payout_destination_code: { code: '482915' },
   giving_withdrawal_code: { code: '482915' },
+  account_close_code: { code: '482915' },
   payout_destination_changed: {
     bankName: 'Guaranty Trust Bank',
     last4: '1234',
@@ -87,6 +92,10 @@ export const PREVIOUS_SAMPLES = {
   recovery_change_code: { code: '482915' },
   recovery_code: { code: '482915' },
   recovery_new_email_code: { code: '482915' },
+  recovery_email_set_notice: {
+    how: 'added',
+    recoveryEmailHint: 'a•••@example.com',
+  },
   recovery_started_notice: { newEmailHint: 'a•••@example.com' },
   recovery_cancelled_notice: { newEmailHint: 'a•••@example.com' },
   recovery_completed_notice: { newEmailHint: 'a•••@example.com' },
@@ -187,4 +196,6 @@ export const PREVIOUS_SAMPLES = {
   withdrawal_pin_locked: MAIL_TYPES.withdrawal_pin_locked.sample,
   // The code for inviting an owner (25 Dec 2026): a new type.
   business_owner_invite_code: MAIL_TYPES.business_owner_invite_code.sample,
+  // Invites to get a tip (28 Dec 2026): a new type.
+  tip_invite_ready: MAIL_TYPES.tip_invite_ready.sample,
 };

@@ -1,10 +1,11 @@
 'use client';
 import Link from 'next/link';
-import { useId, useRef, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { COVER_COLOURS, type OpsPerson } from '@tipme/contracts';
 import { Badge, Button, EmptyWell, ProBadge, Slip } from '@tipme/ui';
 import { AvatarImage } from '@/components/avatar';
 import { useOpsPosterOn } from '@/components/ops/ops-poster-frame';
+import { FreezeWithdrawals } from '@/components/ops/freeze-withdrawals';
 import { ReasonAction } from '@/components/ops/reason-action';
 import {
   revealPersonEmail,
@@ -34,6 +35,7 @@ import {
   type PerPage,
 } from '@/lib/ops-people-view';
 import { Money } from '@/components/money';
+import { can, useOpsAccess } from '@/lib/ops-client';
 import { PosterPeople } from './poster-people';
 
 const nameOf = (person: OpsPerson) => person.displayName ?? 'No name yet';
@@ -161,16 +163,57 @@ function RevealForm({
 
 type Reveal = PeopleReveal;
 
+/** Freezing someone who has no page (one with a page is frozen from Pages): whose card is open. */
+interface Freeze {
+  allowed: boolean;
+  mayEndSessions: boolean;
+  opened: string | null;
+  toggle: (personId: string) => void;
+}
+
+function FreezeButton({
+  person,
+  freeze,
+}: {
+  person: OpsPerson;
+  freeze: Freeze;
+}) {
+  if (person.handle || !freeze.allowed) return null;
+  return (
+    <Button
+      variant="quiet"
+      className="ops-people__reveal-button"
+      aria-label={`Reported takeover of ${nameOf(person)}`}
+      aria-expanded={freeze.opened === person.id}
+      onClick={() => freeze.toggle(person.id)}
+    >
+      Reported takeover
+    </Button>
+  );
+}
+
+function FreezeCard({ person, freeze }: { person: OpsPerson; freeze: Freeze }) {
+  return (
+    <FreezeWithdrawals
+      path={`/v1/ops/users/${person.id}/withdrawal-freeze`}
+      userId={person.id}
+      mayEndSessions={freeze.mayEndSessions}
+    />
+  );
+}
+
 function PeopleTable({
   items,
   money,
   sort,
   reveal,
+  freeze,
 }: {
   items: OpsPerson[];
   money: boolean;
   sort: PeopleSort;
   reveal: Reveal;
+  freeze: Freeze;
 }) {
   const columns = money ? 9 : 8;
   return (
@@ -220,6 +263,7 @@ function PeopleTable({
               money={money}
               columns={columns}
               reveal={reveal}
+              freeze={freeze}
             />
           ))}
         </tbody>
@@ -233,11 +277,13 @@ function PersonRows({
   money,
   columns,
   reveal,
+  freeze,
 }: {
   person: OpsPerson;
   money: boolean;
   columns: number;
   reveal: Reveal;
+  freeze: Freeze;
 }) {
   return (
     <>
@@ -253,6 +299,7 @@ function PersonRows({
               <small>
                 {person.handle ? `@${person.handle}` : 'No page yet'}
               </small>
+              <FreezeButton person={person} freeze={freeze} />
             </span>
           </span>
         </td>
@@ -297,6 +344,15 @@ function PersonRows({
           </td>
         </tr>
       )}
+      {freeze.opened === person.id && (
+        <tr className="ops-people__reveal-row">
+          <td colSpan={columns}>
+            <div className="ops-people__freeze">
+              <FreezeCard person={person} freeze={freeze} />
+            </div>
+          </td>
+        </tr>
+      )}
     </>
   );
 }
@@ -306,10 +362,12 @@ function PeopleStack({
   items,
   money,
   reveal,
+  freeze,
 }: {
   items: OpsPerson[];
   money: boolean;
   reveal: Reveal;
+  freeze: Freeze;
 }) {
   return (
     <ul className="ops-people__stack">
@@ -363,6 +421,10 @@ function PeopleStack({
                 onDone={(email) => reveal.finish(person.id, email)}
                 onCancel={reveal.cancel}
               />
+            )}
+            <FreezeButton person={person} freeze={freeze} />
+            {freeze.opened === person.id && (
+              <FreezeCard person={person} freeze={freeze} />
             )}
           </div>
         </li>
@@ -678,8 +740,8 @@ function Pager({
 /**
  * People (owner's ask, 14 Nov 2026; OpsUsers board): every account, as a list or a grid, a page at
  * a time. Everything but the List/Grid choice lives in the address. Each row opens the page in
- * Pages; nothing can be changed from here. Emails are masked; private.view holders reveal one with
- * a reason, as for a business contact.
+ * Pages; someone with no page can have their withdrawals frozen from here. Emails are masked;
+ * private.view holders reveal one with a reason, as for a business contact.
  */
 export default function OpsPeoplePage() {
   // The dashboard_poster switch on: the poster People (plan 2026-12-14-ops-poster-people), with the
@@ -710,6 +772,15 @@ function TodaysPeople() {
   } = usePeopleList();
   const wide = useWide();
   const [view, setView] = useView();
+  const access = useOpsAccess();
+  const [freezing, setFreezing] = useState<string | null>(null);
+  const freeze: Freeze = {
+    allowed: can(access, 'payouts.resolve'),
+    mayEndSessions: can(access, 'recoveries.manage'),
+    opened: freezing,
+    toggle: (personId) =>
+      setFreezing((open) => (open === personId ? null : personId)),
+  };
 
   const sheet = useRef<HTMLDialogElement>(null);
   const filtersButton = useRef<HTMLButtonElement>(null);
@@ -1011,9 +1082,15 @@ function TodaysPeople() {
             money={money}
             sort={state.sort}
             reveal={reveal}
+            freeze={freeze}
           />
         ) : (
-          <PeopleStack items={shown.items} money={money} reveal={reveal} />
+          <PeopleStack
+            items={shown.items}
+            money={money}
+            reveal={reveal}
+            freeze={freeze}
+          />
         )}
       </section>
 

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { GivingOrganisationDetail, MyGivingRoles } from '@tipme/contracts';
 import { usePrivateLogo } from '@/lib/business/logo';
 import { hashTarget } from '@/lib/giving/get-ready';
@@ -84,6 +84,16 @@ export function useGivingPage() {
     detail?.logoPath,
   );
 
+  /** Read again behind what is shown; a failed read leaves it as it is. */
+  const refresh = useCallback(async () => {
+    if (!chosen) return;
+    const result = await loadGivingOrganisation(chosen);
+    if (result.ok)
+      setLoaded((was) =>
+        was?.id === chosen ? { ...was, detail: result.data } : was,
+      );
+  }, [chosen]);
+
   const choose = (id: string) => {
     setChosen(id);
     // The address names the organisation, so the account menu wears it and a reload keeps it.
@@ -103,10 +113,26 @@ export function useGivingPage() {
     bank,
     logo,
     choose,
+    /** `?org=` changed while the page stayed open; only the redesign follows it. */
+    follow: (asked: string) => {
+      if (!roles) return;
+      const id = chooseOrganisation(
+        asked,
+        roles.organisations.map((entry) => entry.id),
+      );
+      setForeign(id === null);
+      setChosen(id);
+    },
     readRoles,
     retry: () => setAttempt((n) => n + 1),
     /** A write answered with the organisation: every section and the heading show it at once. */
     onChange: (next: GivingOrganisationDetail) =>
-      setLoaded({ id: next.id, attempt, detail: next }),
+      setLoaded((was) =>
+        // Answered after another organisation was chosen: that one stays open.
+        was && was.id !== next.id
+          ? was
+          : { id: next.id, attempt, detail: next },
+      ),
+    refresh,
   };
 }

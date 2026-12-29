@@ -117,9 +117,7 @@ test('the tip detail is a receipt: tipped, TipMe’s 5% on Free, received', asyn
   const receipt = page.locator('.receipt');
   await expect(receipt.getByText('Bola tipped')).toBeVisible();
   await expect(receipt).toContainText('₦2,000');
-  await expect(
-    receipt.getByText('TipMe fee (5%, includes processing)'),
-  ).toBeVisible();
+  await expect(receipt.getByText('TipMe fee (5%)')).toBeVisible();
   await expect(receipt).toContainText('−₦100');
   // The tip keeps the policy it was priced under (owner, 12 Nov 2026); the receipt says the share
   // in words above and never prints the policy's internal id (UI audit, 15 Nov 2026).
@@ -161,9 +159,7 @@ test('on Pro the receipt shows TipMe’s 3%, recorded on the tip', async ({
     '₦1,940 from Bola',
   );
   const receipt = page.locator('.receipt');
-  await expect(
-    receipt.getByText('TipMe fee (3%, includes processing)'),
-  ).toBeVisible();
+  await expect(receipt.getByText('TipMe fee (3%)')).toBeVisible();
   await expect(receipt).toContainText('−₦60');
   await expect(receipt).not.toContainText(/v3-pro|bps|policy/i);
 });

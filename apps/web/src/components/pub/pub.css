@@ -811,15 +811,16 @@ html:has(
   height: 18px;
   margin-top: 3px;
 }
-.pub-two {
+/* Two buttons of equal weight, side by side. */
+.pub-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin-top: 18px;
 }
 @media (max-width: 420px) {
-  .pub-two {
-    grid-template-columns: 1fr;
+  .pub-pair {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -851,6 +852,42 @@ html:has(
   max-width: 320px;
   background: #ffffff;
   color: #0b0b0b;
+}
+/* The question before a link is remembered: two answers that look alike. */
+.pub-recall {
+  width: 100%;
+  margin-top: 4px;
+}
+.pub-hello .pub-recall > p {
+  margin-top: 0;
+  font-size: 16px;
+}
+.pub-recall__two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 18px 0 6px;
+}
+.pub-hello .pub-recall__two .pub-b {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+.pub-hello .pub-recall > .pub-recall__later {
+  font-size: 15px;
+}
+.pub-recall__later a {
+  display: inline-block;
+  padding: 12px 0;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 350px) {
+  .pub-recall__two {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* ---------- a page that isn't open ---------- */

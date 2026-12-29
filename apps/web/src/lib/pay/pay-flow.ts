@@ -14,6 +14,19 @@ import { nextCheckDelay } from '../status-polling.ts';
 
 export type PayMethod = 'card' | 'bank_transfer';
 
+/** What the rules read of a tip or a gift; each page draws the rest of its own. */
+export type PayView = Pick<
+  TipPaymentView,
+  | 'state'
+  | 'currency'
+  | 'totalMinor'
+  | 'refundFeeMinor'
+  | 'methods'
+  | 'now'
+  | 'payment'
+  | 'scriptUrl'
+>;
+
 /** The partner's checkout object, as far as this page uses it. */
 export interface PartnerCheckout {
   readonly email?: string | null;
@@ -59,6 +72,8 @@ export type PayStage =
   | 'confirming'
   | 'fallback'
   | 'hold'
+  /** Gifts only: the organisation, or this purpose, stopped taking them since it was started. */
+  | 'closed'
   | 'old'
   | 'paid'
   | 'unopened'
@@ -73,9 +88,9 @@ export interface TransferDetails {
   until: number;
 }
 
-export interface PayState {
+export interface PayState<V extends PayView = TipPaymentView> {
   stage: PayStage;
-  view: TipPaymentView | null;
+  view: V | null;
   method: PayMethod;
   /** Pay can work: the partner is ready, with its card boxes when paying by card. */
   boxes: boolean;
@@ -90,14 +105,27 @@ export interface PayState {
   refused: boolean;
   /** Cancelling, or checking after a lost connection. */
   busy: boolean;
+  /** Leaving for the partner's own page: ready to be pressed, or on its way. */
+  away: 'ready' | 'going' | null;
 }
 
 /** Kept in this tab so a reload knows what was under way. Says nothing private. */
 export type PayFlag = 'transfer' | 'accepted';
 
-export interface PayFlowDeps<C extends PartnerCheckout = PartnerCheckout> {
+export interface PayFlowDeps<
+  C extends PartnerCheckout = PartnerCheckout,
+  V extends PayView = TipPaymentView,
+> {
+  /** The tip, or the gift with its own `receiptPath`. */
   tipId: string;
-  readPayment(): Promise<ApiResult<TipPaymentView>>;
+  /** Where the receipt is: the tip's, unless said. */
+  receiptPath?: string | undefined;
+  /**
+   * The page says what a refund keeps back, so before leaving for the partner's own page it stays
+   * until the person presses (`leave`), when there is something to say.
+   */
+  waits?: boolean | undefined;
+  readPayment(): Promise<ApiResult<V>>;
   openPayment(ui: 'embedded' | 'hosted'): Promise<ApiResult<TipPaymentOpened>>;
   readStatus(): Promise<ApiResult<{ state: TipStatusState }>>;
   loadScript(url: string): Promise<PartnerScript<C>>;
@@ -162,7 +190,7 @@ const WATCHED: ReadonlySet<PayStage> = new Set([
   'expired',
 ]);
 
-const START: PayState = {
+const START: PayState<never> = {
   stage: 'loading',
   view: null,
   method: 'card',
@@ -174,12 +202,19 @@ const START: PayState = {
   transfer: null,
   refused: false,
   busy: false,
+  away: null,
 };
 
-export type PayFlow = ReturnType<typeof createPayFlow>;
+/** What a page needs of the flow: the same calls, whatever is being paid. */
+export type PayFlow<V extends PayView = TipPaymentView> = ReturnType<
+  typeof createPayFlow<PartnerCheckout, V>
+>;
 
-export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
-  let state = START;
+export function createPayFlow<
+  C extends PartnerCheckout,
+  V extends PayView = TipPaymentView,
+>(deps: PayFlowDeps<C, V>) {
+  let state: PayState<V> = START;
   const listeners = new Set<() => void>();
   /** Counts starts; work from an older one, or after stop(), is dropped. */
   let run = 0;
@@ -190,9 +225,11 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
   let queue: Promise<void> = Promise.resolve();
   let sawProcessing = false;
   let leaving = false;
+  /** The partner's own page, once known, while this one waits to be pressed. */
+  let awayUrl: string | null = null;
   const timers = new Map<string, unknown>();
 
-  const set = (patch: Partial<PayState>) => {
+  const set = (patch: Partial<PayState<V>>) => {
     state = { ...state, ...patch };
     for (const listener of listeners) listener();
   };
@@ -217,7 +254,7 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
     for (const name of [...timers.keys()]) cancel(name);
   };
   /** Moves to a stage; what belonged to the last one is dropped. */
-  const to = (stage: PayStage, patch: Partial<PayState> = {}) => {
+  const to = (stage: PayStage, patch: Partial<PayState<V>> = {}) => {
     for (const name of ['long', 'lost']) cancel(name);
     set({
       stage,
@@ -243,7 +280,7 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
     leaving = true;
     quiet();
     deps.writeFlag(null);
-    deps.go(`/tip/${deps.tipId}`);
+    deps.go(deps.receiptPath ?? `/tip/${deps.tipId}`);
   };
 
   // --- What our API says ---------------------------------------------------------------------------
@@ -293,7 +330,7 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
   };
 
   /** A payment that takes no more money: taken and not confirmed yet, or its time is over. */
-  const closed = (view: TipPaymentView) => {
+  const closed = (view: V) => {
     if (DONE.has(view.state)) return to('paid');
     if (OVER.has(view.state)) return to('old');
     const flag = deps.readFlag();
@@ -318,12 +355,20 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
       case 'PAGE_PAUSED':
       case 'PAYMENT_ACCOUNT_REQUIRED':
       case 'PAYMENT_START_REJECTED':
+      case 'GIVING_NOT_OPEN':
+      case 'GIVING_COLLECTION_NOT_CHOSEN':
         return to('hold');
+      case 'GIVING_NOT_TAKING_GIFTS':
+      case 'GIVING_CATEGORY_NOT_FOUND':
+      case 'GIVING_AMOUNT_TOO_SMALL':
+      case 'GIVING_AMOUNT_TOO_LARGE':
+        return to('closed');
       case 'QUOTE_EXPIRED':
         return to('old');
       case 'PROVIDER_OUTCOME_UNKNOWN':
         return to('unopened');
-      case 'TIP_NOT_PAYABLE': {
+      case 'TIP_NOT_PAYABLE':
+      case 'GIFT_NOT_PAYABLE': {
         // Paid, taken, or out of time: read again to say which.
         const fresh = await deps.readPayment();
         if (mine !== run) return;
@@ -356,11 +401,18 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
     return null;
   };
 
+  const leave = () => {
+    if (leaving || awayUrl === null) return;
+    leaving = true;
+    set({ away: 'going' });
+    deps.replace(awayUrl);
+  };
+
   const away = (url: string) => {
     if (leaving) return;
-    leaving = true;
-    to('fallback');
-    deps.replace(url);
+    awayUrl = url;
+    to('fallback', { away: 'ready' });
+    if (!deps.waits || !state.view?.refundFeeMinor) leave();
   };
 
   /** The form can't be used here: the partner's own page, the same tip and amount. */
@@ -378,6 +430,7 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
     quiet();
     checkout = null;
     leaving = false;
+    awayUrl = null;
     queue = Promise.resolve();
     state = { ...START };
     if (!known) return to('key');
@@ -702,6 +755,8 @@ export function createPayFlow<C extends PartnerCheckout>(deps: PayFlowDeps<C>) {
     },
     change,
     check,
+    /** The person presses to go to the partner's own page. */
+    leave,
     offline: lost,
     backOnline: () => void check(),
     /** The tab is looked at again: it may have been paid in another one. */

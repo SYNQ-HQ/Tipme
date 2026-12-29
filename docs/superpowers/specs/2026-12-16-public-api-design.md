@@ -263,7 +263,7 @@ No design is made here, and no new artifact. Each screen is drawn in the existin
   - Examples: copy-paste in curl, JavaScript (browser and Node), Python and PHP, plus HTML for the widget.
   - API reference: from `docs/api/public-openapi.json` with fumadocs-openapi, including "Try it".
   - What's new; Status (link out); Terms for developers.
-- **"Try it":** calls the public host from the browser with a test key only. The page refuses a live key, and the server refuses live keys sent from the docs origin. CORS on the public host allows the docs origin for test keys.
+- **"Try it":** calls the public host from the browser. A test key may do anything it may do elsewhere. A live key may only read (owner, 29 Dec 2026: seeing live data there is useful); the page and the server both refuse it for a write, so no real checkout is started from the docs. Only the exact origin `https://docs.usetipme.xyz` is allowed: any other site is refused as before. The key stays in the page's memory and is never stored.
 - **What's new:** changelog entries tagged "developers", drafted from PRs and approved by staff with `changelog.publish` (the existing flow in `apps/api/src/changelog`). The docs build reads the approved developer entries; publishing one triggers a docs rebuild.
 
 ## Status page

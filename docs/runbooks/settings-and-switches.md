@@ -50,7 +50,7 @@ other needs a reason and a fresh code. Every change is in the audit log and the 
 | `REFERRALS`               | `referrals`             | no    | off     | Referral links (spec 2026-12-08): every account gets a link and code and a Referrals page with counts. Off, `/v1/referrals/*` answers 404                                                                                                                                                                                                                 | A W     |
 | `REFERRAL_DEVICE_MATCH`   | `referral_device_match` | no    | off     | Also remember a referral by a hashed device mark. Off, no device script runs and no device hash is stored; it also needs `referrals` on (only while both are on)                                                                                                                                                                                          | A W     |
 
-Registered for open pull requests, so they can read the switch instead of adding a variable:
+Registered while their pull requests were open (all merged since), so they could read the switch instead of adding a variable:
 
 | Variable                   | Switch key          | Money | Default | Pull request                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | -------------------------- | ------------------- | ----- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -69,8 +69,29 @@ Pro has its own switch, `business_pro_billing`, below.
 | ------------------------- | ----------------- | ----- | ------- | ------------------------------------------------------------------------------------------------ | ------------ |
 | `BUSINESS_PRO_ENABLED`    | `business_pro`    | no    | off     | Business plans: staff and location limits, and the Business Pro price in admin. Needs `business` | #212         |
 | `BUSINESS_SIGNUP_ENABLED` | `business_signup` | no    | off     | Signing up as a business with no personal page, the "verified" moment, the account switcher      | #211         |
-| `BUSINESS_OWNERS_ENABLED` | `business_owners` | no    | off     | Co-owners and handover (Phase E). **Not built yet**: can't be turned on (see below)              | #211         |
+| `BUSINESS_OWNERS_ENABLED` | `business_owners` | no    | off     | Does nothing: inviting another owner is built and comes with `business`                          | #211         |
 | `CAMPAIGN_PAGES_ENABLED`  | `campaign_pages`  | no    | off     | A campaign link's own page (headline, description, cover) above the same tip area                | #220         |
+
+#### Developer API (December 2026)
+
+Four switches, none with a variable, all off by default. Each changes on its own.
+
+| Switch key            | Money | What it does                                                                                                                                                                                                                          |
+| --------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `developer_api`       | no    | The live side of `open.usetipme.xyz`. Off, every call with a live key is refused as not open yet. The website reads it from `/health/release` (`developerApi`), and What's new on the docs site says "isn't open yet" while it is off |
+| `developer_test_mode` | no    | Test keys, test checkouts and the pretend pay page, on test tables only. Off, every call with a test key is refused                                                                                                                   |
+| `oauth_apps`          | no    | Connect with TipMe: the Apps tab, the consent page, app tokens, Connected apps in Settings and the Ops review queue. Off, all of it is hidden and every app token is refused                                                          |
+| `developer_app_fees`  | yes   | A connected app's own fee on top of a tip, You collect only. It can't be turned on until staff set the app fee cap in Ops → Developers (`APP_FEE_CAP_NOT_SET`). Off, no new checkout carries one                                      |
+
+**The docs site doesn't read the last two.** The guides "Connect with TipMe" and "App fees" say "Not open yet" in
+their own text, and so do "What is coming" on the first page and the rate limits guide. On the day a switch goes on,
+change those pages (their tests in `apps/docs/test` name each line) and run Deploy docs (`docs-site.md`).
+
+#### Checking bank names already saved (9 Dec 2026)
+
+`bank_name_backfill` (not money, off by default) makes the worker compare the bank names You collect recipients saved
+before the check existed with their legal names, and send the ones that don't match to staff. Off, only banks added
+from now on are checked. Before turning it on: `bank-name-check.md`.
 
 #### Buying Business Pro (22 Dec 2026)
 
@@ -195,6 +216,35 @@ Off, new tips open the partner's page as before. A payment already opened on our
 tip that had not opened its payment yet gets the partner's page. The live payments hold still closes new
 payments, the ones not opened yet included. Design: `docs/superpowers/specs/2026-12-22-own-checkout-design.md`.
 
+#### Paying a gift on TipMe's own page (28 Dec 2026)
+
+`own_checkout_gifts` (money, off by default, no variable) does the same for a gift: the giver goes to
+`/give/pay/<gift>` on TipMe instead of the payment partner's page. Only gifts TipMe collects use it. A gift paid
+straight to an organisation's own partner account keeps the partner's page, switch on or off. It is apart from
+`own_checkout`: tips and gifts go on and off separately. **Turn it on in production only after `own_checkout` is on and
+settled there** (owner, 28 Dec 2026).
+
+The payment is opened when that page asks for it, not when the gift is made. Everything that can refuse a new gift is
+checked again at that moment: the live payments hold, Giving itself, the organisation (paused, closed or not taking
+gifts), the branch and purpose, the amount limits, and the gift's 30 minutes. A gift has one payment: the first page it
+was opened for, ours or the partner's, is the one it keeps. A gift nobody opened becomes "not paid" after 30 minutes as
+before; one opened here has 30 minutes from when it was opened.
+
+The page is always drawn in the redesigned look, whatever `public_redesign` says: no other look was drawn. The email
+typed for the receipt is already in the field: it stays in the giver's own browser tab and goes from there to the
+partner. No TipMe request, table or log has it beside the payment.
+
+Turning it on, and off, takes two people, as for `own_checkout`. **Check it on staging first**, on an organisation TipMe
+collects for: go through the same steps as for tips (card, code, declined, transfer, reload during a transfer, Back,
+blocked script, switch off in the middle), starting from the organisation's page and ending on the gift's receipt. Then:
+
+1. **Gift with an email for the receipt.** It is already in the payment page's field, and the receipt email still arrives.
+2. **Hold.** Start a gift, turn the live payments hold on, then open its payment page: "Gifts can’t be taken right now".
+3. **An organisation on its own account.** Its gifts still open the partner's page.
+
+To stop new payments at once with one person, use the live payments hold. Off, new gifts open the partner's page; a
+gift already open on our page finishes there, and one not opened yet gets the partner's page.
+
 #### Redesigned dashboard (24 Dec 2026)
 
 `dashboard_redesign` (not money, off by default, no variable) draws the redesigned version of each dashboard screen
@@ -204,8 +254,9 @@ the trial's new group (below). The website reads it from `/health/release` (`das
 a read fails, the website keeps the last answer it had; a web server that has had none yet treats it as off. It covers the signed-in dashboard only, the welcome included.
 
 `public_redesign` (not money, off by default, no variable) draws the redesigned pages anyone can open without signing
-in: tip pages, payment and receipt pages, people and business pages, sign in and sign up, account recovery and the
-page-not-found screen. Turning it on takes a second person, since it changes what every supporter sees; turning it off
+in: tip pages, payment and receipt pages, people and business pages, giving pages and the giver's receipt, sign in
+and sign up, account recovery, the page-not-found screen, the website's pages beside Home (Pro, For creators, For
+businesses, Careers, Privacy, Terms) and the tip card on other people's websites. Turning it on takes a second person, since it changes what every supporter sees; turning it off
 takes one. The website reads it from `/health/release` (`publicRedesign`) and keeps the answer for 15 seconds.
 
 - **A failed read keeps the last answer.** Once it is on, public pages stay redesigned while the API can't answer within
@@ -220,6 +271,13 @@ need `dashboard_redesign`, as before.
 The rebuilt screens are listed in `apps/web/src/lib/dashboard-redesign.ts` (`REBUILT`). A screen joins the list in the
 pull request that builds it, once the owner has approved it on the review board. **Keep it off in production until every
 batch is approved** (owner, 24 Dec 2026).
+
+`ops_redesign` (not money, off by default, no variable) draws Ops itself in the redesigned dashboard's look (27 Dec
+2026). It needs no other switch, and one person can turn it on or off. The website reads it from `/health/release`
+(`opsRedesign`) on each page opened; if it can't be read, Ops shows today's look. Every page and action is today's. The
+difference in use: nothing is held any more. A press opens "Are you sure?" or the sheet that asks why, and a written
+reason, a fresh code and a second person are asked exactly where they are today. If anything looks wrong, turn it off on
+Ops → Switches and reload.
 
 Tests draw it in one browser without the switch: `DASHBOARD_REDESIGN_PREVIEW=1` on the web server (set only by
 `playwright.config.ts`, never in a deploy file) and the cookie `tm-redesign=1`. Without the setting the cookie does
@@ -259,6 +317,45 @@ one.
 - **Before turning it on:** send a test of each on staging to a real inbox, and be sure someone reads the replies:
   "Ideas for a first tip" invites them.
 - **The username isn't held.** If someone takes it first, sign-up says so and they pick another.
+
+#### Deleting old data (27 Dec 2026)
+
+Two switches, neither money, both off by default with no variable. **Leave both off until a lawyer has confirmed the
+periods.** Nothing brings deleted data back except a backup, so turning either on takes a second person; turning it off
+takes one and stops the next run. The worker runs them last on the 01:00 Lagos analytics job.
+
+- **`delete_closed_notes`**: closing an account deletes the notes supporters sent with its tips, and each night the notes
+  of accounts closed earlier (the first night after turning it on clears all of those). A developer's checkout loses its
+  copy too. A note stays while its tip has an undecided dispute or refund, or an open issue names the tip.
+- **`delete_expired_records`**, two parts:
+  - Five years after an account closes: its bank rows, bank-name reviews and partner accounts. Its withdrawals stay and
+    name no bank. An account with money still moving is left whole.
+  - From 1 January, eight calendar years on (a 2026 payment: 1 January 2034): supporters' names, dispute evidence, staff's
+    refund reasons and the partner's references go from tips, withdrawals, refunds and Pro payments, whether or not the
+    account is still open. Amounts, dates and results stay. Anything unfinished is left whole.
+
+What can't be deleted: the ledger, the status history and partner events nobody could match refuse every change
+(`0001_invariants.sql`, `0007_unmatched_events_append_only.sql`). They name tips and withdrawals by id, never a person.
+Not covered: a business's or an organisation's own bank, and gifts (Giving has its own periods in the privacy register).
+The log lines are `retention.closed_notes` and `retention.expired_records`, with counts only.
+
+#### Invites to get a tip (28 Dec 2026)
+
+`tip_invites` (not money, off by default, no variable) lets anyone make a link that asks one person who isn't on TipMe to
+make a page. No money is taken, held or promised: once the page is open, the supporter tips from it as today. Turning it
+on takes a second person; turning it off takes one.
+
+- **On:** `/invite` (make one, and see your own) and `/i/<code>` (the person opening it) work. The way in shows at an
+  address nobody has and on a paid tip's receipt, both only with `public_redesign` on as well.
+- **Off:** the way in is gone, `/v1/tip-invites` answers 404, and both pages say "Invites are closed right now". Nothing
+  is deleted: invites work again if it goes back on before their 14 days end. Nobody is told a page is ready while it is
+  off; the next sweep after it goes on tells those still inside their 14 days.
+- **Limits, set in the code** (`TIP_INVITE_*`, `packages/database/src/operations/tip-invites.ts`): 14 days, 10 waiting per
+  supporter.
+- **Emails left by people without an account** are sealed, used once and deleted. The worker's `tip_invites.sweep`, every
+  15 minutes, deletes those of invites that ended, whatever this switch says, and clears the address, words and masked
+  address of the sent email. Its log line `tip_invites.swept` holds counts only.
+- **"I don't know this person"** closes the invite and opens one `invite_reported` issue (issues-inbox.md).
 
 #### Withdrawal PIN (24 Dec 2026)
 
@@ -353,8 +450,8 @@ entries. A failed switch read keeps the last value read, else closed.
 
 ### You collect: turning it on and off
 
-`you_collect` is a money switch (spec §12, ADR-0016 **PROPOSED**). It is off by default and off in every environment
-when its last PR merges. **Production stays off until the owner turns it on**, and only after the preconditions in
+`you_collect` is a money switch (spec §12, ADR-0016 **PROPOSED**). It is off by default, and it was off in every
+environment when its last PR merged (22 Nov 2026); Ops → Switches says what it is now. **Production stays off until the owner turns it on**, and only after the preconditions in
 [`live-activation.md`](live-activation.md#you-collect-before-the-switch-is-turned-on) are met. Nothing here is a
 regulatory approval: D-04, D-06 and D-07 stay open. Who decides: the owner. A change waits for a second person when
 there is one (`feature_switch.set`), like every money switch.
@@ -715,7 +812,7 @@ under "Limits". Each replaced no variable; while unset its default applies. Not 
 | `BREVO_TRANSACTIONAL_SANDBOX`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | on: Brevo checks each code and receipt and delivers nothing                            | A W   | Code default (off), not a deploy setting, like `BREVO_SANDBOX` (announcements). Separate from it so staging can keep announcements dropped while sign-in codes really arrive. Production refuses to start with it on.                                                                                                                                                            |
 | `MAIL_BREAKER_FAILURES`, `MAIL_BREAKER_WINDOW_MS`, `MAIL_BREAKER_REST_MS`, `MAIL_CODE_UNUSED_AFTER_MS`, `MAIL_CODE_WINDOW_MS`, `MAIL_CODE_MIN_SAMPLES`, `MAIL_CODE_UNUSED_RATIO`, `MAIL_CODE_TRIAL_CODES`, `MAIL_RESEND_WINDOW_MS`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Automatic email failover's numbers                                                     | A W   | Code defaults (owner, 23 Nov 2026): 3 send failures in 300000 ms rest a provider for 900000 ms; a code unused after 180000 ms counts as unused; at least 5 addresses given codes in 600000 ms with 0.6 of them using none rest it; 3 trial codes; an unused code asked for again within 600000 ms goes through the other provider. Read only with `MAIL_FALLBACK_PROVIDERS` set. |
 | `LIVE_MAX_STREAMS`, `LIVE_HEARTBEAT_MS`, `LIVE_TIP_LIFETIME_MS`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Open streams per API process; the stream's heartbeat; a receipt stream's life (15 min) | A P S | Per-process capacity, sized to the machine.                                                                                                                                                                                                                                                                                                                                      |
-| `BACHS_RESERVE_ALERT_MINOR`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | When the payment reserve counts as low                                                 | W P S | As the rate limits: code default (₦1,000), overridable.                                                                                                                                                                                                                                                                                                                          |
+| `BACHS_RESERVE_ALERT_MINOR`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | When the payment reserve counts as low                                                 | W P S | Set in code (₦1,000). The Compose file does not pass it, so a value on the server is ignored.                                                                                                                                                                                                                                                                                    |
 | `RECONCILE_INTERVAL_MS`, `RECONCILE_MIN_AGE_MS`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | How often and how late the worker asks about unconfirmed tips                          | W P S | Worker timing, read when its loops start.                                                                                                                                                                                                                                                                                                                                        |
 | `SHUTDOWN_DRAIN_MS`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | How long a stopping API copy drains                                                    | A P S | Tied to the edge's health-check timing.                                                                                                                                                                                                                                                                                                                                          |
 | `BACKUP_RETAIN`, `BASE_BACKUPS`, `BASE_BACKUP_RETAIN`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Staging backups kept                                                                   | S     | Read by the backup loop, which has no admin.                                                                                                                                                                                                                                                                                                                                     |
@@ -751,7 +848,7 @@ under "Limits". Each replaced no variable; while unset its default applies. Not 
 
 ## Counts
 
-Counted on `dev` at 0a490475 (the two variables of open PRs are not on `dev`, so not counted).
+A snapshot from 14 Nov 2026, kept as the record of that change; newer switches have no variable. Counted on `dev` at 0a490475 (the two variables of open PRs are not on `dev`, so not counted).
 
 | Class              | Variables                                                                   |
 | ------------------ | --------------------------------------------------------------------------- |
@@ -789,7 +886,7 @@ history, read on every quote, no cache). They started at Free 500 (5%) and Pro 3
 same numbers) apply. A change is the serious action `plan_fees.change` (permission `fees.manage`, a reason, a
 fresh code and a second person when one exists), audited as `plan_fees.changed` with from, to and approver. It
 applies to new quotes only: a quote already shown keeps the fee it recorded, and paid tips and the ledger are
-never touched. Bounds (owner, 18 Nov 2026): whole basis points 150 to 1000 (1.5% to 10%) on each plan, and Pro never above Free;
+never touched. Bounds: whole basis points 200 to 1000 (2% to 10%) on each plan, and Pro never above Free (`PLAN_FEE_MIN_BPS`; it was 150 until 26 Nov 2026, and a lower rate stored before then still applies until it is changed);
 a move of more than 200 bps on either plan needs the explicit confirm (`confirmLargeChange` in the request, a
 ticked box on the screen). Migration `0118` also cleared per-page deals no longer below the new rate (Free 500 and
 up, Pro 300 and up), one `fee.capped` audit row each. A per-page fee staff set
@@ -872,6 +969,9 @@ refused. Reading needs no fresh code.
   with no wait (the first gifts an organisation receives arrive with no wait; 0 turns it off); and the release
   wait (0 to 168 hours, halved for each clean gift day). Defaults with no row: daily ₦2,000,000, first
   withdrawal ₦500,000, allowance ₦200,000, wait 24 hours.
+- **A business's daily withdrawal limit** (28 Dec 2026) is ₦2,000,000 per Lagos day, in code
+  (`BUSINESS_DAILY_LIMIT_MINOR`), not a setting. Staff give one business a higher limit from its page under
+  Businesses (`business.daily_limit`, `admin-roles.md`). No switch.
 - **Money panel** (`GET /v1/ops/giving/organisations/:id/money`, `giving.manage`). Read-only: the fee in force,
   each partner account apart (kind, status, last six of the reference, balance read from the partner, or
   "couldn't be read"), the bank (name, last four, name-check state), what TipMe holds for the organisation

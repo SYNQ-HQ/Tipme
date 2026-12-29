@@ -260,11 +260,11 @@ test('CI gives @alone jobs of their own in the matrix, not behind a shard', () =
     job('e2e'),
     /test:e2e tests\/e2e\/studio-styles-random\.spec\.ts --grep @studio-lab/,
   );
-  // scripts/test-integration.mjs only takes numbered shards; four of them.
-  assert.match(job('integration'), /shard: \[1, 2, 3, 4\]/);
+  // scripts/test-integration.mjs only takes numbered shards; eight of them.
+  assert.match(job('integration'), /shard: \[1, 2, 3, 4, 5, 6, 7, 8\]/);
   assert.match(
     job('integration'),
-    /TEST_SHARD: \$\{\{ matrix\.shard \}\}\/4\n/,
+    /TEST_SHARD: \$\{\{ matrix\.shard \}\}\/8\n/,
   );
   assert.match(job('integration'), /timeout-minutes: 20\n/);
   assert.match(ci, /fail-fast: false/);

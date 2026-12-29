@@ -16,6 +16,7 @@ import {
   phoneRecoveries,
   profiles,
   tips,
+  users,
   withdrawalHolds,
   type IssueKind,
   type IssueSeverity,
@@ -116,6 +117,7 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   pending_recovery: 'account',
   message_reported: 'account',
   profile_reported: 'account',
+  invite_reported: 'account',
   staff_acted_alone: 'account',
   staff_approval_pending: 'info',
   staff_last_approver_removed: 'account',
@@ -123,6 +125,7 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   username_take_back_overdue: 'account',
   business_waiting: 'info',
   business_note_reported: 'account',
+  business_bank_name: 'account',
   share_report: 'account',
   balance_below_zero: 'money',
   pro_amount_mismatch: 'money',
@@ -252,7 +255,11 @@ function summaryOf(
       return `${page} reported a supporter’s message. Reveal it (with a reason) to review it.`;
     case 'profile_reported':
       return `Visitors reported ${page} (impersonation, a scam or abuse). Check the page, and pause it if needed.`;
+    case 'invite_reported':
+      return `Someone who opened an invite to get a tip said they don’t know who sent it (${handle ? `sent by ${page}` : subject.userId ? 'sent by an account without a page' : 'sent without an account'}). The invite is closed. Read the names with Reveal, and pause the page if needed.`;
     case 'account_takeover_reported':
+      if (!subject.profileId)
+        return 'Someone reported that an account with no page was taken over. Staff froze its withdrawals, including its businesses’ and any it asks for at an organisation; the audit log has why. Once the real owner has it back, resolve this to release them.';
       return `Someone reported that ${page}’s account was taken over. Staff froze its withdrawals; the audit log has why. Once the real owner has it back, resolve this to release them.`;
     case 'staff_acted_alone':
       return 'A staff member took a serious action without a second person, because none was available.';
@@ -270,6 +277,8 @@ function summaryOf(
       return 'An organisation is waiting to be verified. Check its documents and contact before its giving page goes live.';
     case 'business_note_reported':
       return 'A note a supporter wrote about someone at a business was reported. Read it only through Reveal.';
+    case 'business_bank_name':
+      return 'A business’s bank account name didn’t match the business’s name. Its withdrawals wait until staff approve or refuse it.';
     case 'share_report':
       return 'Someone who works at a business reported it over a share of their tips. The business is never told.';
     case 'balance_below_zero':
@@ -289,6 +298,8 @@ function summaryOf(
         return `An automatic Pro renewal for ${page} was sent to the partner 23 hours ago or more and still isn't settled: no clear answer came, or the partner has the charge and hasn't said paid or failed. The card may have been charged. TipMe won't charge it again, and nothing else can be bought until this is settled. Look for reference ${subject.chargePurchaseId} in the partner dashboard.`;
       return `A Pro payment from ${page}'s TipMe balance got no clear answer from the partner and none was found when read back. Its amount stays reserved; nothing was booked. Check the partner dashboard for a transfer from their account before releasing it.`;
     case 'pro_refund_failed':
+      if (subject.unansweredRefundId)
+        return `A Pro refund for ${page} was sent to the partner a day or more ago and got no clear answer, so the money may already have gone back. Nothing was booked and TipMe won't send it again. Look for reference tipme-pro-refund-${subject.unansweredRefundId} in the partner dashboard before doing anything else.`;
       return `The partner could not refund a Pro card payment for ${page}. Their Pro month is unchanged and nothing was booked. A failed refund doesn't count, so it can be asked again.`;
     case 'pro_reversed':
       return `The partner reported a refund or dispute on a Pro payment for ${page}. A paid refund or a lost dispute ends that Pro month; nothing else was changed.`;
@@ -828,7 +839,53 @@ export async function markResolved(
       staffUserId: input.staffUserId,
       now: input.now,
     });
+  // A takeover reported for an account with no page holds the account, not a page.
+  else if (closed.severity === 'money' && closed.subject.userId)
+    await releaseAccountFreeze(tx, {
+      userId: closed.subject.userId,
+      staffUserId: input.staffUserId,
+      now: input.now,
+    });
   return true;
+}
+
+/**
+ * Ends an account's own takeover hold once its report has closed as "the owner has the account back".
+ * The account's row makes this and a new report take turns (`freezeWithdrawals`).
+ */
+async function releaseAccountFreeze(
+  tx: Tx,
+  input: { userId: string; staffUserId: string | null; now: Date },
+): Promise<void> {
+  await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.id, input.userId))
+    .for('update');
+  const released = await tx
+    .update(withdrawalHolds)
+    .set({ releasedAt: sql`clock_timestamp()`, releasedBy: input.staffUserId })
+    .where(
+      and(
+        eq(withdrawalHolds.userId, input.userId),
+        isNull(withdrawalHolds.releasedAt),
+        sql`EXISTS (
+          SELECT 1 FROM issues i
+           WHERE i.id = ${withdrawalHolds.issueId} AND i.status <> 'open'
+             AND i.resolution_outcome = 'account_secured')`,
+      ),
+    )
+    .returning({ id: withdrawalHolds.id });
+  if (released.length > 0)
+    await recordAudit(tx, {
+      staffUserId: input.staffUserId,
+      action: 'withdrawals.released',
+      permission: input.staffUserId ? 'payouts.resolve' : undefined,
+      subjectType: 'user',
+      subjectId: input.userId,
+      reason: 'The report that held this account’s withdrawals is closed.',
+      now: input.now,
+    });
 }
 
 /**
@@ -1204,6 +1261,9 @@ export function withdrawalHoldPins(
   db: Database,
   input: { profileId: string },
 ): Promise<IssueView[]> {
+  // The page's holds, and one placed on the account before it had this page.
+  const heldFor = sql`(h.profile_id = ${input.profileId} OR h.user_id = (
+    SELECT p.user_id FROM profiles p WHERE p.id = ${input.profileId}))`;
   return guarded(async () => {
     const rows = await db
       .select()
@@ -1213,14 +1273,14 @@ export function withdrawalHoldPins(
           eq(issues.status, 'open'),
           sql`EXISTS (
             SELECT 1 FROM withdrawal_holds h
-             WHERE h.profile_id = ${input.profileId} AND h.released_at IS NULL)`,
+             WHERE ${heldFor} AND h.released_at IS NULL)`,
           sql`(
             (${issues.kind} IN (${HOLD_KINDS_SQL})
               AND ${issues.subject}->>'profileId' = ${input.profileId})
             OR EXISTS (
               SELECT 1 FROM withdrawal_holds h
                WHERE h.issue_id = ${issues.id}
-                 AND h.profile_id = ${input.profileId}
+                 AND ${heldFor}
                  AND h.released_at IS NULL))`,
         ),
       )
@@ -1313,8 +1373,15 @@ export function resolveIssue(
       if (current.status === 'open' && current.kind === 'collect_same_bank')
         throw new OperationError('INVALID_INPUT', 'use_same_bank_clear');
       // Spec 2026-12-09 §3.4: a bank-name review is decided only by staff approving it (a second
-      // person) or refusing it. Closed here, its `bank_name` hold would stay with no way out.
-      if (current.status === 'open' && current.kind === 'collect_bank_name')
+      // person) or refusing it. Closed here, its `bank_name` hold would stay with no way out, or a
+      // business's or an organisation's withdrawals would stay held with nothing in the inbox to
+      // say so.
+      if (
+        current.status === 'open' &&
+        (current.kind === 'collect_bank_name' ||
+          current.kind === 'business_bank_name' ||
+          current.kind === 'giving_bank_name')
+      )
         throw new OperationError('INVALID_INPUT', 'use_bank_name_decide');
       // Releasing a freeze sends the next withdrawal to the current bank, which may be the thief's.
       const takeover = current.kind === 'account_takeover_reported';
@@ -1363,7 +1430,16 @@ export function resolveIssue(
       if (!resolved) throw new OperationError('ISSUE_RESOLVED');
       if (!takeover) return {};
       // Closing it doesn't lift a hold another open issue placed, and staff must not say it does.
-      const { profileId } = current.subject;
+      const { userId } = current.subject;
+      let { profileId } = current.subject;
+      // Reported before the account had a page: a page made since may be held by something else.
+      if (!profileId && userId) {
+        const [page] = await tx
+          .select({ id: profiles.id })
+          .from(profiles)
+          .where(eq(profiles.userId, userId));
+        profileId = page?.id;
+      }
       const [held] = profileId
         ? await tx
             .select({ id: withdrawalHolds.id })

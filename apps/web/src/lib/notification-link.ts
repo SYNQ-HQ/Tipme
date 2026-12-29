@@ -5,6 +5,10 @@ import {
   REFERRAL_NOTICE_COPY,
   REFERRAL_NOTIFICATION_KINDS,
 } from '@tipme/contracts/copy';
+import {
+  notificationKindIsTipInvite,
+  TIP_INVITE_NOTICE,
+} from '@tipme/contracts/tip-invite';
 
 const REFERRAL_KINDS: readonly string[] = REFERRAL_NOTIFICATION_KINDS;
 
@@ -24,6 +28,9 @@ export function notificationLink(
       href: '/dashboard/referrals',
       label: REFERRAL_NOTICE_COPY.seeReferrals,
     };
+  // Someone they invited has a page now: their invites, where the tip starts.
+  if (notificationKindIsTipInvite(kind))
+    return { href: '/invite', label: TIP_INVITE_NOTICE.see };
   switch (kind) {
     // A business invitation is answered on the Work page.
     case 'business_invitation':
@@ -36,6 +43,15 @@ export function notificationLink(
         ? {
             href: `/dashboard/business?business=${encodeURIComponent(businessId)}#plan`,
             label: 'See the plan',
+          }
+        : null;
+    // Staff decided the name check on a business's bank (27 Dec 2026): that business's bank account.
+    case 'business_bank_approved':
+    case 'business_bank_refused':
+      return businessId
+        ? {
+            href: `/dashboard/business?business=${encodeURIComponent(businessId)}#business-bank`,
+            label: 'See the bank account',
           }
         : null;
     // Bank-name check (spec 2026-12-09 BC-9): staff refused the bank, so they add one in their name.

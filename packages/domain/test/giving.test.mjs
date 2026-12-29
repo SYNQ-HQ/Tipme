@@ -134,6 +134,8 @@ test('the owner may do every action, with or without a branch', () => {
 test('organisation slugs: Business’s charset, 3 to 40, never a reserved word', () => {
   assert.equal(organisationSlugProblem('give'), 'reserved');
   assert.equal(organisationSlugProblem('gift'), 'reserved');
+  // /give/pay/<gift> is TipMe's own payment page.
+  assert.equal(organisationSlugProblem('pay'), 'reserved');
   assert.equal(organisationSlugProblem('ab'), 'too_short');
   assert.equal(organisationSlugProblem('grace-assembly'), null);
   assert.equal(organisationSlugProblem('Grace'), 'characters');

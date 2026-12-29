@@ -41,6 +41,10 @@ export interface DayBar {
   text?: string;
 }
 
+/** What a bar is called: its full name, always with the words under it, for voice control. */
+export const barName = ({ label, name }: DayBar) =>
+  !name || name.includes(label) ? (name ?? label) : `${label}, ${name}`;
+
 /**
  * The reference's bars(): one per day, labelled with the short weekday ("Mon"), "Today" for today
  * in Lagos; the height against the week's highest, at least a sliver; the first highest is the best.

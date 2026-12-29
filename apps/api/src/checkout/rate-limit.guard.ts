@@ -8,6 +8,7 @@ import {
   type CanActivate,
   type ExecutionContext,
 } from '@nestjs/common';
+import { createHmac } from 'node:crypto';
 import { isIPv4, isIPv6 } from 'node:net';
 import { Reflector } from '@nestjs/core';
 import type { Logger } from '@tipme/observability';
@@ -43,11 +44,15 @@ type RateLimitedRoute =
   | 'live_connect_user'
   | 'tip_live_connect'
   | 'tip_payment'
+  | 'gift_payment'
   | 'business_public'
   | 'business_note'
   | 'business_apply'
   | 'giving_apply'
   | 'giving_document_read'
+  | 'giving_reports'
+  | 'business_report'
+  | 'photo_png'
   | 'changelog_ingest'
   | 'username_claims'
   | 'plan_fees'
@@ -66,7 +71,12 @@ type RateLimitedRoute =
   | 'developer_test_events'
   | 'oauth_authorize'
   | 'developer_apps'
-  | 'withdrawal_pin';
+  | 'withdrawal_pin'
+  | 'tip_invites_read'
+  | 'tip_invites_make'
+  | 'tip_invites_act'
+  | 'tip_invite_joins'
+  | 'tip_invite_email';
 
 // Looking up a bank account reveals a stranger's name, so one person gets few, on any address.
 const BANK_RESOLVES_PER_USER_PER_DAY = 10;
@@ -98,6 +108,14 @@ const GIVING_REGISTRATIONS_PER_USER_PER_HOUR = 10;
 // An owner's own saved documents, read back as previews (final review, 10 Dec), per signed-in
 // person: each page load reads a few, so 120 an hour is far past real use and still stops a script.
 const GIVING_DOCUMENT_READS_PER_USER_PER_HOUR = 120;
+// Giving reports and the gifts file (audit fix, 28 Dec 2026), per signed-in person: each is read and
+// drawn on demand. Every kind for several branches in one sitting fits; a script stops here.
+const GIVING_REPORTS_PER_USER_PER_HOUR = 60;
+// Reporting a business you work at, per signed-in person: each one opens an issue for TipMe staff.
+const BUSINESS_REPORTS_PER_USER_PER_HOUR = 10;
+// A page photo redrawn as PNG for share cards, per address per minute. The website asks for them all
+// from one address, so this is large.
+const PHOTO_PNGS_PER_MIN = 600;
 // A referral link's device marks per address per day (spec §5): a BRM's drive on one carrier
 // address needs far more than a household's 20 (owner, 9 Dec: 500), and a script inventing devices
 // to pre-claim referrals still stops here.
@@ -129,6 +147,17 @@ const CHANGELOG_INGEST_PER_MIN = 60;
  * lever to raise.
  */
 const SIGN_IN_CODE_WIDE_RATIO = 10;
+
+// Invites to get a tip (28 Dec 2026), per address, which is counted by a keyed hash and never as it is.
+// A browser can drop the ten-waiting limit by clearing its cookies; this is what stops it then. Carriers
+// put many people behind one address, so reading (a link sent to a group) gets far more than making.
+const TIP_INVITE_READS_PER_MIN = 300;
+const TIP_INVITES_MADE_PER_HOUR = 40;
+const TIP_INVITE_ACTS_PER_HOUR = 200;
+// Per account and per email address left, a day: using an invite may send its supporter one email, so
+// nobody can turn a page and a pile of their own invites into a stream of mail to someone else.
+const TIP_INVITE_JOINS_PER_USER_PER_DAY = 10;
+const TIP_INVITE_EMAILS_PER_ADDRESS_PER_DAY = 10;
 
 type LimitedRequest = Request & { auth?: { userId: string } };
 
@@ -222,8 +251,14 @@ export class RateLimitGuard implements CanActivate {
     if (
       route === 'tip_live_connect' ||
       route === 'tip_payment' ||
+      route === 'gift_payment' ||
       // Counted by consumeForPerson, only for a withdrawal that carries a PIN.
-      route === 'withdrawal_pin'
+      route === 'withdrawal_pin' ||
+      // Counted by consumePhotoPng, only for the redrawn kind.
+      route === 'photo_png' ||
+      // Counted by consumeTipInvite.
+      route === 'tip_invite_joins' ||
+      route === 'tip_invite_email'
     )
       return true;
     if (route === 'business_apply')
@@ -359,6 +394,14 @@ export class RateLimitGuard implements CanActivate {
         limit: GIVING_DOCUMENT_READS_PER_USER_PER_HOUR,
         windowMs: 3_600_000,
       },
+      giving_reports: {
+        limit: GIVING_REPORTS_PER_USER_PER_HOUR,
+        windowMs: 3_600_000,
+      },
+      business_report: {
+        limit: BUSINESS_REPORTS_PER_USER_PER_HOUR,
+        windowMs: 3_600_000,
+      },
       // Counted before the signature check, so a flood of unsigned calls stops here too.
       changelog_ingest: {
         limit: CHANGELOG_INGEST_PER_MIN,
@@ -419,6 +462,12 @@ export class RateLimitGuard implements CanActivate {
         limit: REFERRAL_MARKS_PER_IP_PER_DAY,
         windowMs: DAY_MS,
       },
+      tip_invites_read: { limit: TIP_INVITE_READS_PER_MIN, windowMs: 60_000 },
+      tip_invites_make: {
+        limit: TIP_INVITES_MADE_PER_HOUR,
+        windowMs: 3_600_000,
+      },
+      tip_invites_act: { limit: TIP_INVITE_ACTS_PER_HOUR, windowMs: 3_600_000 },
       auth_code: {
         limit: this.config.RATE_LIMIT_AUTH_PER_HOUR,
         windowMs: 3_600_000,
@@ -435,20 +484,24 @@ export class RateLimitGuard implements CanActivate {
       },
     }[route];
     // Counted per signed-in person: see ops_code, ops_request, ops_read, qr_thumb,
-    // giving_document_read, referral_me and the developer routes.
+    // giving_document_read, giving_reports, business_report, referral_me and the developer routes.
     const subject =
       (route === 'ops_code' ||
         route === 'ops_request' ||
         route === 'ops_read' ||
         route === 'qr_thumb' ||
         route === 'giving_document_read' ||
+        route === 'giving_reports' ||
+        route === 'business_report' ||
         route === 'referral_me' ||
         route === 'developer_keys' ||
         route === 'developer_test_events' ||
         route === 'developer_apps') &&
       request.auth
         ? `user:${request.auth.userId}`
-        : ip;
+        : route.startsWith('tip_invites_')
+          ? this.hashed(ip)
+          : ip;
     return this.count(route, subject, window);
   }
 
@@ -476,6 +529,27 @@ export class RateLimitGuard implements CanActivate {
       },
     }[route];
     await this.count(route, `user:${userId}`, window);
+  }
+
+  /** An address (network or email) as a counter's key: a keyed hash, so Redis never holds it. */
+  private hashed(value: string): string {
+    return `h:${createHmac('sha256', this.config.AUTH_CODE_SECRET)
+      .update(`rate-limit:${value}`)
+      .digest('base64url')}`;
+  }
+
+  /** Using an invite, per account, and leaving an email on one, per address left. Fail open. */
+  async consumeTipInvite(
+    route: 'tip_invite_joins' | 'tip_invite_email',
+    subject: string,
+  ): Promise<void> {
+    await this.count(route, this.hashed(subject.trim().toLowerCase()), {
+      limit:
+        route === 'tip_invite_joins'
+          ? TIP_INVITE_JOINS_PER_USER_PER_DAY
+          : TIP_INVITE_EMAILS_PER_ADDRESS_PER_DAY,
+      windowMs: DAY_MS,
+    });
   }
 
   /**
@@ -512,6 +586,14 @@ export class RateLimitGuard implements CanActivate {
     }
   }
 
+  /** A photo about to be redrawn as PNG, for this address. Fails open, as count() does. */
+  async consumePhotoPng(ip: string | undefined): Promise<void> {
+    await this.count('photo_png', rateLimitSubject(ip), {
+      limit: PHOTO_PNGS_PER_MIN,
+      windowMs: 60_000,
+    });
+  }
+
   /**
    * A receipt's stream connect, counted per tip after its status token checked out (so only a
    * token holder can use up a tip's allowance). Fails open, as count() does (threat model X5).
@@ -526,6 +608,14 @@ export class RateLimitGuard implements CanActivate {
   /** Reading or opening a tip's payment, counted as consumeForTip counts a stream connect. */
   async consumeTipPayment(tipId: string): Promise<void> {
     await this.count('tip_payment', `tip:${tipId}`, {
+      limit: TIP_PAYMENT_PER_MIN,
+      windowMs: 60_000,
+    });
+  }
+
+  /** The same for a gift's payment, counted apart. */
+  async consumeGiftPayment(giftId: string): Promise<void> {
+    await this.count('gift_payment', `gift:${giftId}`, {
       limit: TIP_PAYMENT_PER_MIN,
       windowMs: 60_000,
     });

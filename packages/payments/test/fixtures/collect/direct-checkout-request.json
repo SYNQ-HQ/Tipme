@@ -1,5 +1,5 @@
 {
-  "_source": "Recorded from today's initializePayment (branch feat/you-collect-4-adapter at cb3dc7ec, before any Task 4 change) with a faked fetchImpl; the authorization header is left out. The direct-checkout request must stay byte-identical.",
+  "_source": "Recorded from today's initializePayment (branch feat/you-collect-4-adapter at cb3dc7ec, before any Task 4 change) with a faked fetchImpl; the authorization header is left out. The direct-checkout request must stay byte-identical. Changed once on purpose, 28 Dec 2026: expires_in_minutes, the time limit every payment page now has.",
   "method": "POST",
   "url": "https://sandbox-api.bachs.io/v1/checkout-sessions",
   "headers": {
@@ -19,6 +19,7 @@
     "cancel_url": "https://usetipme.xyz/checkout/cancel",
     "customer_creation": "if_required",
     "payment_method_types": ["NGN_CARD", "NGN_BANK_TRANSFER"],
+    "expires_in_minutes": 30,
     "platform_fee": "500.00"
   }
 }

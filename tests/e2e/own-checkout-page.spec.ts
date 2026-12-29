@@ -223,7 +223,8 @@ test.describe('PY1: choose how to pay', () => {
     await expect(emailField(page)).toHaveValue('ada@example.com');
     await expect(page.getByText('From your TipMe account.')).toBeVisible();
     await emailField(page).fill(EMAIL);
-    await expect(page.getByText('TipMe doesn’t keep it.')).toBeVisible();
+    await expect(page.getByText('From your TipMe account.')).toHaveCount(0);
+    await expect(emailField(page)).toHaveAccessibleDescription('');
     await emailField(page).fill('');
     await expect(emailField(page)).toHaveValue('');
   });

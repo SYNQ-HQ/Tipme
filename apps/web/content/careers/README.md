@@ -31,13 +31,14 @@ employmentType: Contract, renewable every 3 months
 location: Uyo, Nigeria / Remote
 interviewsBegin: 2026-12-07
 closesOn:
+filled:
 datePosted: 2026-12-01
 applyEmail: hr@usetipme.xyz
 applySubject: "BRM Application – "
 ---
 ```
 
-- Every line is required except `closesOn`. No other names are allowed.
+- Every line is required except `closesOn` and `filled`. No other names are allowed.
 - Dates are written year-month-day: `2026-12-07`.
 - `applySubject` is the start of the email subject; the candidate adds their name. Keep the quotes when the value ends with a space.
 - Do not use square brackets `[ ]` for anything unfinished (like `[salary]`). The checks refuse them so a placeholder never goes live. Square brackets are only for links.
@@ -55,17 +56,17 @@ Below the details is the role's text.
 
 Only these. Anything else shows as plain text.
 
-| You write | The page shows |
-| --- | --- |
-| `**Find and win.**` | **Find and win.** (bold) |
-| `*early-stage*` | *early-stage* (italic) |
-| `- An item` on its own line | a bullet point (`* An item` works too) |
-| `1. A step` on its own line | a numbered step |
-| `## What we offer` | a section heading |
-| `### A smaller heading` | a smaller heading inside a section |
+| You write                              | The page shows                                                              |
+| -------------------------------------- | --------------------------------------------------------------------------- |
+| `**Find and win.**`                    | **Find and win.** (bold)                                                    |
+| `*early-stage*`                        | _early-stage_ (italic)                                                      |
+| `- An item` on its own line            | a bullet point (`* An item` works too)                                      |
+| `1. A step` on its own line            | a numbered step                                                             |
+| `## What we offer`                     | a section heading                                                           |
+| `### A smaller heading`                | a smaller heading inside a section                                          |
 | `[our site](https://www.usetipme.xyz)` | a link: only `https://`, `mailto:` or a page on this site starting with `/` |
-| a blank line between lines | a new paragraph |
-| two spaces at the end of a line | a line break inside a paragraph |
+| a blank line between lines             | a new paragraph                                                             |
+| two spaces at the end of a line        | a line break inside a paragraph                                             |
 
 A table is written with `|` between the columns, a header row, then a row of dashes:
 
@@ -108,5 +109,11 @@ You do not write these; the page makes them from the details at the top:
 ## Close a role
 
 Set `closesOn` to the last day people can apply, for example `closesOn: 2026-12-20`. The role stays open until the end of that day (Lagos time). After that the page hides the Apply button and the How to apply section and says "Applications for this role have closed.", and the role leaves the Careers list and Google's job search, within 15 minutes.
+
+## Mark a role as filled
+
+When the interviews are done and the person or people have joined, set `filled: yes`. The Apply button and the How to apply steps go, and the role leaves Google's job search. The role stays at the bottom of the Careers list, and its page and its row say "This role is filled. The interviews are done and our new team members have joined." instead of the interview date.
+
+## Take a role off the site
 
 To take a role off the site completely, delete its file (in the same way, as a pull request).

@@ -235,6 +235,96 @@ test('one tip is asked about at most 30 times a minute; another tip is not held 
   assert.equal((await read(other.tipId, other.statusToken)).status, 200);
 });
 
+test('what TipMe keeps of a refund: its whole fee on that tip, and nothing said when there is none', async () => {
+  const kept = async () => {
+    const tip = await newTip();
+    return (await (await read(tip.tipId, tip.statusToken)).json()).data
+      .refundFeeMinor;
+  };
+  const plan = (value) =>
+    database.pool.query('UPDATE profiles SET plan = $2 WHERE id = $1', [
+      TOBI.id,
+      value,
+    ]);
+  const { rows } = await database.pool.query(
+    'SELECT plan FROM profiles WHERE id = $1',
+    [TOBI.id],
+  );
+  try {
+    await plan('free');
+    assert.equal(await kept(), '10000');
+    await plan('pro');
+    assert.equal(await kept(), '6000');
+    // One tip staff gave free of our fee: all of it goes back, so the page has nothing to say.
+    await database.pool.query(
+      `INSERT INTO fee_free_credits (profile_id, remaining) VALUES ($1, 1)
+         ON CONFLICT (profile_id) DO UPDATE SET remaining = 1`,
+      [TOBI.id],
+    );
+    assert.equal(await kept(), undefined);
+  } finally {
+    await database.pool.query(
+      'DELETE FROM fee_free_credits WHERE profile_id = $1',
+      [TOBI.id],
+    );
+    await plan(rows[0].plan);
+  }
+});
+
+test('the tip page says our fee only when the tip is not paid on TipMe’s page, and a fee is taken', async () => {
+  const bps = async () => {
+    const page = await fetch(`${stack.api}/v1/profiles/tobi`);
+    assert.equal(page.status, 200);
+    return (await page.json()).data.refundFeeBps;
+  };
+  const set = (column, value) =>
+    database.pool.query(`UPDATE profiles SET ${column} = $2 WHERE id = $1`, [
+      TOBI.id,
+      value,
+    ]);
+  const { rows } = await database.pool.query(
+    'SELECT plan, custom_fee_bps FROM profiles WHERE id = $1',
+    [TOBI.id],
+  );
+  try {
+    await set('plan', 'free');
+    assert.equal(await bps(), undefined);
+    await setSwitch(database.pool, 'own_checkout', false);
+    assert.equal(await until(bps, 500), 500);
+    await set('plan', 'pro');
+    assert.equal(await bps(), 300);
+    await set('custom_fee_bps', 250);
+    assert.equal(await bps(), 250);
+    await set('custom_fee_bps', 0);
+    assert.equal(await bps(), undefined);
+    await set('custom_fee_bps', null);
+    const { rows: held } = await database.pool.query(
+      `SELECT count(*)::int AS n FROM tip_quotes
+         WHERE profile_id = $1 AND waived_platform_fee_minor > 0`,
+      [TOBI.id],
+    );
+    // A tip free of our fee is spoken for by a quote still open; the next one says no fee.
+    for (const [spare, fee] of [
+      [0, 300],
+      [1, undefined],
+    ]) {
+      await database.pool.query(
+        `INSERT INTO fee_free_credits (profile_id, remaining) VALUES ($1, $2)
+           ON CONFLICT (profile_id) DO UPDATE SET remaining = $2`,
+        [TOBI.id, held[0].n + spare],
+      );
+      assert.equal(await bps(), fee);
+    }
+  } finally {
+    await database.pool.query(
+      'DELETE FROM fee_free_credits WHERE profile_id = $1',
+      [TOBI.id],
+    );
+    await set('plan', rows[0].plan);
+    await set('custom_fee_bps', rows[0].custom_fee_bps);
+  }
+});
+
 test('a developer’s checkout: Pay goes to TipMe’s page, stays paying, and an unopened one fails', async () => {
   const { key } = await createApiKey(database.db, {
     userId: TOBI.userId,

@@ -25,7 +25,30 @@ export interface GiftVerified {
   chargeReference?: string;
 }
 
+/** What a gift's checkout is asked for, on either page. */
+export type GiftCheckoutInput = Parameters<GiftCollection['start']>[0];
+
+/** A gift's payment as a page needs it. The secret lets a browser pay it: never stored or logged. */
+export type GiftPaymentSession = { expiresAt: Date | null } & (
+  | { ui: 'hosted'; checkoutUrl: string; open: boolean }
+  | { ui: 'embedded'; clientSecret: string; open: true }
+  | { ui: 'embedded'; clientSecret: null; open: false }
+);
+
+/** Opening a gift's payment for TipMe's own page (own_checkout_gifts): only You collect gifts have it. */
+export interface GiftOwnPage {
+  /** The partner's browser script; null when it has none. */
+  readonly scriptUrl: string | null;
+  open(
+    input: GiftCheckoutInput & { ui: 'embedded' | 'hosted' },
+  ): Promise<{ providerReference: string; session: GiftPaymentSession }>;
+  /** The payment as the partner has it now. */
+  read(providerReference: string): Promise<GiftPaymentSession>;
+}
+
 export interface GiftCollection {
+  /** Absent where a gift can only be paid on the partner's page. */
+  readonly ownPage?: GiftOwnPage;
   /** Recorded on the gift as `provider`; reconciliation reads back only its own gifts. */
   readonly name: string;
   /**
@@ -122,6 +145,9 @@ export interface CollectGiftProvider {
     checkoutUrl: string;
     expiresAt: Date;
   }>;
+  /** Own checkout: the payment opened for TipMe's page, read back, and the script that page runs. */
+  readCheckoutSession?(providerReference: string): Promise<GiftPaymentSession>;
+  checkoutScriptUrl?: string | null;
   verifyTransaction(providerReference: string): Promise<{
     status: string;
     amountMinor: bigint;
@@ -157,6 +183,46 @@ export function giftVerifiedOf(
   };
 }
 
+/** The same partner call as `start`, for the page named; `ui` is only sent for TipMe's own. */
+function giftOwnPage(provider: CollectGiftProvider): GiftOwnPage | undefined {
+  if (!provider.readCheckoutSession) return undefined;
+  const read = (reference: string) => provider.readCheckoutSession!(reference);
+  // Typed by what a provider answers for each page (packages/payments OpenCollectCheckout, by shape).
+  const begin = provider.initializeCollectCheckout.bind(provider) as (
+    input: Parameters<CollectGiftProvider['initializeCollectCheckout']>[0] & {
+      ui?: 'embedded';
+    },
+  ) => Promise<{
+    providerReference: string;
+    checkoutUrl: string | null;
+    clientSecret?: string;
+    expiresAt: Date | null;
+  }>;
+  return {
+    scriptUrl: provider.checkoutScriptUrl ?? null,
+    read,
+    async open(input) {
+      const { providerReference, checkoutUrl, clientSecret, expiresAt } =
+        await begin({
+          attemptId: input.giftId,
+          amountMinor: input.amountMinor,
+          currency: input.currency,
+          successUrl: input.successUrl,
+          cancelUrl: input.cancelUrl,
+          idempotencyKey: input.idempotencyKey,
+          paymentMethods: input.paymentMethods,
+          ...(input.ui === 'embedded' ? { ui: input.ui } : {}),
+        });
+      const session: GiftPaymentSession = clientSecret
+        ? { ui: 'embedded', clientSecret, open: true, expiresAt }
+        : checkoutUrl
+          ? { ui: 'hosted', checkoutUrl, open: true, expiresAt }
+          : await read(providerReference);
+      return { providerReference, session };
+    },
+  };
+}
+
 /**
  * You collect (spec §5.3): the gift is charged on TipMe's own account, the gift's id as the
  * partner's reference. The collection's name is the one recorded on the gift (`bachs` for either
@@ -165,7 +231,9 @@ export function giftVerifiedOf(
 export function collectGiftCollection(
   provider: CollectGiftProvider,
 ): GiftCollection {
+  const ownPage = giftOwnPage(provider);
   return {
+    ...(ownPage ? { ownPage } : {}),
     name: recordedProviderName(provider.name),
     environment: bachsEnvironment(provider.name) ?? undefined,
     start: (input) =>

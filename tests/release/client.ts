@@ -9,6 +9,7 @@ import {
   type Page,
 } from '@playwright/test';
 import type { AxeViolation } from '../e2e/helpers';
+import { askForCode } from '../shared/sign-in-steps';
 
 // Shared helpers for the release check (PR-010). Settings come from scripts/release-check.mjs.
 export const env = {
@@ -102,7 +103,14 @@ const hintOf = (email: string) => {
   return `${local.slice(0, 1)}•••@${domain}`;
 };
 
-const codeMessages = async (page: Page, email: string): Promise<Message[]> => {
+const SIGN_IN_CODE = /Your TipMe sign-in code/;
+const CLOSING_CODE = /Confirm closing your TipMe account/;
+
+const codeMessages = async (
+  page: Page,
+  email: string,
+  subject = SIGN_IN_CODE,
+): Promise<Message[]> => {
   const inbox =
     await // On a preview copy the inbox also needs the release token.
     (
@@ -115,8 +123,7 @@ const codeMessages = async (page: Page, email: string): Promise<Message[]> => {
       )
     ).json();
   return (inbox.data as Message[]).filter(
-    (m) =>
-      m.to === hintOf(email) && /Your TipMe sign-in code/.test(m.subject ?? ''),
+    (m) => m.to === hintOf(email) && subject.test(m.subject ?? ''),
   );
 };
 
@@ -125,10 +132,11 @@ export async function readCode(
   page: Page,
   email: string,
   seen: Set<string>,
+  subject = SIGN_IN_CODE,
 ): Promise<string> {
   let code = '';
   await expect(async () => {
-    const fresh = (await codeMessages(page, email)).find(
+    const fresh = (await codeMessages(page, email, subject)).find(
       (m) => !seen.has(m.id),
     );
     code = /\b(\d{6})\b/.exec(fresh?.body ?? '')?.[1] ?? '';
@@ -138,24 +146,25 @@ export async function readCode(
   return code;
 }
 
+/** Asks for the code that closes this account, and reads it. */
+export async function closingCode(page: Page, email: string): Promise<string> {
+  const seen = new Set(
+    (await codeMessages(page, email, CLOSING_CODE)).map((m) => m.id),
+  );
+  const asked = await apiCall(
+    page.request,
+    'POST',
+    '/v1/me/account/close-code',
+  );
+  expect(asked.status()).toBe(202);
+  return readCode(page, email, seen, CLOSING_CODE);
+}
+
 export async function signIn(page: Page, email: string, start = '/sign-in') {
   await page.goto(start);
   // Codes from earlier runs to the same address are not this sign-in's code.
   const seen = new Set((await codeMessages(page, email)).map((m) => m.id));
-  // With the business_signup switch on, /sign-up first asks "What brings you to TipMe?". The
-  // release check takes the personal path, "Get tipped", as the e2e helpers do.
-  const emailField = page.getByLabel('Email address');
-  const fork = page.getByRole('radiogroup', {
-    name: 'What brings you to TipMe?',
-  });
-  await expect(emailField.or(fork)).toBeVisible();
-  if (await fork.isVisible()) {
-    await fork.getByRole('radio', { name: /^Get tipped/ }).check();
-    await page.getByRole('button', { name: 'Continue' }).click();
-  }
-  await emailField.fill(email);
-  await page.getByRole('button', { name: 'Send code' }).click();
-  await expect(page.getByLabel('6-digit code')).toBeVisible();
+  await askForCode(page, email);
   await page.getByLabel('6-digit code').fill(await readCode(page, email, seen));
   await page.getByRole('button', { name: 'Continue' }).click();
 }

@@ -1,4 +1,5 @@
 import { getPlanFees } from '@/lib/plan-fees-api';
+import { CREATORS, creatorsReady } from '@/lib/landing/creators';
 import { LANDING_HEAD_SCRIPT } from '@/lib/landing/head-script';
 import { BusinessBand } from './business-band';
 import { BusinessCtaLink } from './business-cta';
@@ -29,7 +30,7 @@ const businessCta = (label: string) => <BusinessCtaLink label={label} />;
  * The home page (the approved prototype, ported). The head script comes first so the theme, time
  * of day and lite mode are on <html> before first paint. One .lp wrapper holds the nav, <main
  * id="main"> (the shared skip link's target) and the footer, so the landmarks stay right. Section
- * order follows DESIGN §8, ending with the final CTA.
+ * order follows DESIGN §8, ending with the final CTA. The creator strip waits for real people.
  */
 export function LandingPage() {
   // The live plan rates (a cached server read that falls back to the starting rates), not awaited
@@ -58,7 +59,7 @@ export function LandingPage() {
           <LiveTips />
           <MoneyJourney />
           <WhoCarousel />
-          <CreatorStrip />
+          {creatorsReady(CREATORS) && <CreatorStrip />}
           <BusinessBand businessCta={businessCta} />
           <Pricing businessCta={businessCta} fees={fees} />
           <Faq fees={fees} />

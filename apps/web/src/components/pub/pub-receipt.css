@@ -95,6 +95,12 @@
   font-size: 14px;
   font-weight: 600;
 }
+.pub[data-pub='gift'] .pub-card > .tm-hint {
+  margin-top: 12px;
+}
+.pub[data-pub='gift'] .pub-acts + .tm-hint {
+  margin-top: 4px;
+}
 .pub .pub-card .tm-field-error {
   margin-top: 6px;
   color: var(--pub-bad) !important;
@@ -106,6 +112,12 @@
   margin-top: 9px;
   color: var(--pub-quiet);
   font-size: 14px;
+}
+.pub-else {
+  margin-top: 16px;
+}
+.pub-else > .pub-lede {
+  margin-top: 0;
 }
 .pub-choices {
   margin-top: 16px !important;
@@ -146,17 +158,6 @@
 .pub textarea.tm-input {
   min-height: 92px;
   resize: vertical;
-}
-.pub-pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-top: 18px;
-}
-@media (max-width: 420px) {
-  .pub-pair {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* "Get your own page" is offered only to someone whose tip arrived. */

@@ -318,6 +318,7 @@ const HIDDEN_LABELS: [keyof OpsIssueEvidence['private'], string][] = [
   ['supporterLabel', 'Supporter’s name'],
   ['phone', 'Phone'],
   ['email', 'Email'],
+  ['inviteNames', 'Names on the invite'],
 ];
 
 /**
@@ -877,6 +878,31 @@ export function IssueDetail({
         </Section>
       )}
 
+      {/* A reported invite to get a tip: its two names are private, read by Reveal below. */}
+      {evidence.invite !== undefined && (
+        <Section title="Invite">
+          {evidence.invite ? (
+            <Facts
+              rows={[
+                [
+                  'Amount named',
+                  <Money key="amount" minor={evidence.invite.amountMinor} />,
+                ],
+                ['Made', when(evidence.invite.createdAt)],
+                [
+                  'Made by',
+                  evidence.invite.signedIn
+                    ? 'Someone signed in'
+                    : 'Someone without an account',
+                ],
+              ]}
+            />
+          ) : (
+            <p>This invite has been deleted.</p>
+          )}
+        </Section>
+      )}
+
       {page && (
         <Section title="Page">
           <Facts
@@ -954,6 +980,8 @@ export function IssueDetail({
                 ['Supporter’s name', revealed.supporterLabel ?? null],
                 ['Phone', revealed.phone ?? null],
                 ['Email', revealed.email ?? null],
+                ['Invite from', revealed.inviteNames?.supporterName ?? null],
+                ['Invite to', revealed.inviteNames?.recipientName ?? null],
               ]}
             />
           ) : sheet ? (

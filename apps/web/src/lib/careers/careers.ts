@@ -18,10 +18,24 @@ export function lagosDay(now: Date): string {
   return now.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
 }
 
-/** Open until the end of the closing day (Lagos); a role with no closing date stays open. */
+/** Open until it is filled or its closing day ends (Lagos); with no closing date it stays open. */
 export function isOpen(role: CareerRole, now: Date): boolean {
+  if (role.filled) return false;
   return role.closesOn === undefined || lagosDay(now) <= role.closesOn;
 }
+
+const FILLED = 'This role is filled.';
+/** What a role that takes no more applications says in place of the way to apply (owner, 27 Dec 2026). */
+export const closedWords = (role: CareerRole): string =>
+  role.filled
+    ? `${FILLED} The interviews are done and our new team members have joined.`
+    : 'Applications for this role have closed.';
+
+/** The interviews' line in a role's facts: when they begin, or that they are done. */
+export const interviewsFact = (role: CareerRole): [string, string] =>
+  role.filled
+    ? ['Interviews', 'Done']
+    : ['Interviews begin', longDate(role.interviewsBegin)];
 
 export function openRoles(
   now: Date,
@@ -83,5 +97,5 @@ export function roleDescription(role: CareerRole, open: boolean): string {
   const facts = `${role.title}, ${role.team}. ${role.employmentType}. ${role.location}.`;
   return open
     ? `${facts} Apply by email.`
-    : `${facts} Applications for this role have closed.`;
+    : `${facts} ${role.filled ? FILLED : closedWords(role)}`;
 }

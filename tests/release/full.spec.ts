@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { makePageLive } from '../shared/make-live';
-import { startTip, tipFromProfile } from '../shared/tip-flow';
-import { apiCall, env, newVisitor, signIn } from './client';
+import { expectTipPaid, startTip, tipFromProfile } from '../shared/tip-flow';
+import { apiCall, closingCode, env, newVisitor, signIn } from './client';
 
 // The full release check (PR-010): the whole story on a `test` copy, as a tagged rehearsal.
 // Everything it creates is hidden from totals and lists; the account is deleted at the end and
@@ -122,7 +122,9 @@ test('the whole story works together, and leaves nothing visible behind', async 
         // Without it, a new page cannot take tips until its owner completes Bachs' own identity
         // form, so the new page says so before a supporter starts, and its owner is told.
         await expect(
-          visitor.getByRole('heading', { name: /can’t receive tips just yet/ }),
+          visitor.getByRole('heading', {
+            name: /can’t (receive|take) tips just yet/,
+          }),
         ).toBeVisible();
         await expect(
           visitor.getByRole('button', { name: /^Tip ₦/ }),
@@ -147,11 +149,7 @@ test('the whole story works together, and leaves nothing visible behind', async 
     } else {
       // A supporter scans the QR code and tips; the payment is confirmed.
       await tip(visitor, handle, 'Pay', 'Release check: thank you');
-      await expect(
-        visitor
-          .getByRole('heading', { name: /paid|got your tip|thank/i })
-          .first(),
-      ).toBeVisible({ timeout: 30_000 });
+      await expectTipPaid(visitor);
 
       // The recipient sees it, with a notification, and withdraws everything.
       await recipient.goto('/dashboard');
@@ -243,10 +241,13 @@ test('the whole story works together, and leaves nothing visible behind', async 
       // confirming, and the deliberately misreported tip never confirms (by design), so then the
       // page is taken offline instead: synthetic, tagged and hidden from every view.
       let deleted = 0;
+      // One code for every try: a refused closing leaves it good.
+      const emailCode = await closingCode(recipient, email);
       await expect(async () => {
         deleted = (
           await apiCall(recipient.request, 'DELETE', '/v1/me/account', {
             confirm: 'DELETE',
+            emailCode,
           })
         ).status();
         expect([200, 204, 404, 409]).toContain(deleted);

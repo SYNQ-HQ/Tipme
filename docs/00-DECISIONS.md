@@ -1,5 +1,7 @@
 # Decisions and unknowns
 
+> **How to read this (28 December 2026).** Entries are kept as they were written, so an older one may give a fee, price or setting that has changed since. What is in force is in the code and in Ops: TipMe's fee per plan and the prices of Pro and Business Pro are set by staff ([settings and switches](runbooks/settings-and-switches.md)), and the smallest tip and withdrawal come from `packages/domain/src/fees.ts`. A variable named here that became a switch is in the same page. OPEN and PROPOSED items stay so until the owner changes them.
+
 ## LOCKED (confirmed)
 - Appreciation-first TipMe identity, not general money movement.
 - Public recipient profile, sharable link/QR and fast voluntary guest tipping.
@@ -10,8 +12,8 @@
 ## PROPOSED (technical; review before first major code)
 - **One repository** with `apps/web`, `apps/api`, `apps/worker`, `packages/ui`, `packages/contracts`, `packages/config`.
 - pnpm workspaces + Turborepo; Next.js App Router; NestJS; Postgres; Redis; TypeScript strict.
-- SQL ORM: Prisma (exact release and migration semantics to verify) or Drizzle, choose once in ADR-0002.
-- Auth provider or self-hosted sessions, to select based on security and cost.
+- SQL ORM: Drizzle (decided, ADR-0002).
+- Sessions: TipMe's own (decided, ADR-0003).
 - Playwright, Vitest/Jest as appropriate, ESLint, Prettier, GitHub Actions.
 - OpenTelemetry + error monitoring and privacy-conscious product analytics.
 
@@ -24,7 +26,7 @@
 | D-02 | Company registration, legal agreements and regulator interpretation | Legal opinion | Founder | OPEN (does not block launch, owner's decision, 1 Nov 2026) |
 | D-03 | Payment processor permits tipping, split and settlement flow | Written provider confirmation | Payments | OPEN (does not block launch, owner's decision, 1 Nov 2026) |
 | D-04 | Custody/non-custody and settlement account ownership | Signed funds-flow diagram | Finance/Legal | OPEN (does not block launch, owner's decision, 1 Nov 2026) |
-| D-05 | Fee policy incl. processing, refunds, chargebacks, net recipient | Approved pricing | Product/Finance | PARTLY DECIDED: plan-based TipMe fee from the next production release (owner, 12 Nov 2026): Free 7%, Pro 5%, processing paid from it (before: flat 10%, ADR-0014; see the 12 Nov block); refunds and chargebacks OPEN; Pro refunds: see the Pro billing block (9 Nov 2026) |
+| D-05 | Fee policy incl. processing, refunds, chargebacks, net recipient | Approved pricing | Product/Finance | PARTLY DECIDED: a TipMe fee per plan, processing paid from it. Since 18 Nov 2026 staff set both rates in Ops, starting at Free 5%, Pro 3% (12 Nov 2026: Free 7%, Pro 5%; before that a flat 10%, ADR-0014); refunds and chargebacks OPEN; Pro refunds: see the Pro billing block (9 Nov 2026) |
 | D-06 | Recipient verification, payout holds and support model | Provider policy and risk plan | Risk | OPEN (does not block launch, owner's decision, 1 Nov 2026) |
 | D-07 | Fraud, sanctions/AML and regional privacy obligations | Compliance assessment | Legal/Risk | OPEN (does not block launch, owner's decision, 1 Nov 2026) |
 | D-08 | Hosting, monitoring budget and supported response coverage | Cost model + staffing | Engineering | OPEN |
@@ -57,7 +59,11 @@
 
 > **When Business Pro ends: the owner's decision, 24 Dec 2026.** Everyone stays on the team, but only what Business Free covers can take tips there: 3 staff at 1 location. This replaces "a limit never stops a tip" (14 Nov 2026) for a business whose Business Pro has ended, once `business_free_limits` is on; one always on Free, and everyone's own page, are untouched. Owners choose who (one open location, up to 3 staff there), freely until it starts and then once every 30 days; without a choice it is the staff who joined first at the oldest open location with staff. It starts when the grace days end if the reminder said so, and otherwise 7 days after owners are told. Staff whose tips will pause are emailed 3 days before too, and told if it is called off (owner, 25 Dec 2026). A tip already started is never refused, held back or refunded because of it. Behind the money switch `business_free_limits`, off everywhere and not yet turnable on (its screens are next). How it works: `docs/runbooks/settings-and-switches.md`. This is a product decision, not a legal, regulatory or payment-partner approval.
 >
+> **Deleting old data: the owner's decision, 27 Dec 2026.** Build it now and keep it off until a lawyer answers. Closing an account deletes the notes supporters sent (`delete_closed_notes`). Bank and identity checks go five years after closing, and payment records lose every name and partner reference six years after the year they are assessed in (`delete_expired_records`); amounts stay, because the ledger can't be changed. Details: `docs/runbooks/settings-and-switches.md`. This is a product decision, not legal advice: **D-07 stays OPEN.**
+
 > **Withdrawal PIN: the owner's decision, 24 Dec 2026.** A person enters a 4-digit PIN each time they withdraw their own balance, or pay for Pro from it (added the same day); a business's withdrawals and an app's earnings ask for the acting owner's own PIN too (added the same day); Giving withdrawals are unchanged. It is set with an emailed code, and easy PINs are refused. Five wrong tries lock withdrawals until a new PIN is set; a replaced PIN makes withdrawals wait 24 hours; the person is emailed each time. Behind the money switch `withdrawal_pin`, off everywhere. Details and the engineering choices: ADR-0017. This is a product and security decision, not a legal, regulatory or payment-partner approval: **D-04 and D-06 stay OPEN.**
+>
+> **Businesses' daily withdrawal limit: the owner's decision, 28 Dec 2026.** A business can withdraw up to ₦2,000,000 in a Lagos day, all its owners together, the transfer fee included, as an organisation can. TipMe staff can give one business a higher limit (up to ₦50,000,000) or put it back, with a reason and a second person. No switch: it applies once released. This is a product and risk decision, not a legal, regulatory or payment-partner approval: **D-04 and D-06 stay OPEN.**
 
 > **PR-011 notes (21 Oct 2026), all PROPOSED:**
 > - **Numbering fix:** earlier documents called messaging providers "D-08". D-08 is the hosting and monitoring budget; messaging providers are **D-11**.
@@ -253,7 +259,7 @@ Native apps, multi-currency routing, stored-value wallets, internal custody, cry
 > - **The person's own copy:** the tips file (`/v1/me/exports/tips.csv`) names the business and location a tip was made at and carries the note written about them (a note TipMe removed reads "Removed by TipMe"); the work file (`/v1/me/exports/work.csv`) lists every membership, left ones included.
 
 > **Business Pro (owner, 14 Nov 2026).** The owner's product decision, not legal or regulatory approval: no D-item changes, and nothing here touches tips, fees, checkout or payouts. Board `BusinessPro.dc.html`, plan `docs/superpowers/plans/2026-11-14-business-pro-and-signup.md`, behind the `business_pro` switch on top of `business` (admin, `/ops/switches`; it replaced `BUSINESS_PRO_ENABLED` in merge train 2), off by default.
-> - **Prices:** personal Pro stays ₦5,000 a month. **Business Pro is ₦7,000 a month**, set by staff with `pro.price` exactly like personal Pro (₦100 to ₦1,000,000, whole naira, with a reason; a second person approves, a lone admin acts alone with an alert; history kept; a change applies to new months only, and a shown price is honoured).
+> - **Prices** (as decided that day; staff set both in Ops): personal Pro stays ₦5,000 a month. **Business Pro is ₦7,000 a month**, set by staff with `pro.price` exactly like personal Pro (₦100 to ₦1,000,000, whole naira, with a reason; a second person approves, a lone admin acts alone with an alert; history kept; a change applies to new months only, and a shown price is honoured).
 > - **Limits:** Business Free has 3 staff and 1 location; Business Pro has 25 staff and 25 locations, and above that "Talk to us". Owners never count toward the staff limit. A business already above a limit keeps everyone and everything it has and can't add more; a limit never removes or blocks anyone already there, and never stops a tip (changed on 24 Dec 2026 for a business whose Business Pro has ended: see "When Business Pro ends" above).
 > - **Fees:** each staff member's tip fee stays their own plan rate (Free 7%, Pro 5%). Business Pro does not give the owner personal Pro.
 > - **Built so far (Phase A):** the plan, the price and the limits. Buying Business Pro, its mail and its features come in later phases. `subscription_revenue` and `platform_clearing` still need finance sign-off (ADR-0006, ADR-0015).
@@ -294,7 +300,7 @@ Native apps, multi-currency routing, stored-value wallets, internal custody, cry
 >
 > **Builder's note (15 Nov 2026, #193 updated from dev):** the decisions above are unchanged. Only where the settings live changed (owner, 14 Nov 2026: fewer variables): `REFUND_FEE_RETURN` and `BUSINESS_SHARES_ENABLED` are now the admin switches `refund_fee_return` and `business_shares` at `/ops/switches` (`docs/runbooks/settings-and-switches.md`), read by the API and the worker alike, both money switches and off by default; `BUSINESS_SHARE_SETTLE_HOURS` is a code value (48 hours). A final refund still needs two staff while `refund_fee_return` is off (the open question above). Since `fix/chargeback-fee-always` (15 Nov 2026) the switch gates only that: a chargeback returns TipMe's fee for every tip, shared or not, whatever the switches, as the owner decided, and the worker always moves those fee returns. #193 had tied it to the switch for a tip with no business share, which contradicted the decision.
 
-> **Pricing: Free 7%, Pro 5%, Pro ₦5,000 a month (owner, 12 Nov 2026).** The owner's pricing decision. It is not legal advice, and it is not regulatory or payment-partner approval (D-02, D-03 and D-05 stay as listed).
+> **Pricing: Free 7%, Pro 5%, Pro ₦5,000 a month (owner, 12 Nov 2026).** (The rates changed on 18 Nov 2026, D-05 above; staff set the price in Ops.) The owner's pricing decision. It is not legal advice, and it is not regulatory or payment-partner approval (D-02, D-03 and D-05 stay as listed).
 > - **TipMe Free:** 7% of each successful tip, no subscription. **TipMe Pro:** ₦5,000 a month plus 5% of each successful tip. Both rates include processing (TipMe pays processing out of its share; the supporter still pays exactly the tip). This replaces the flat 10% (D-05, ADR-0014) and an earlier "flat 5%" instruction the same day.
 > - **When:** from the next production release. A new fee policy (`v2-free-7pct`, `v2-pro-5pct`) applies to quotes created after deploy. A quote already shown (15-minute life) is charged as shown. Tips before keep their recorded 10% (`proposed-v1.1`). Nothing is retroactive.
 > - **Which rate:** the recipient's plan when the quote is made (`profiles.plan`: a staff grant or a paid Pro month, grace included). The rate is recorded on the quote in its version and amounts, so a later plan change never alters a recorded tip. When Pro lapses, the next quotes are 7%. Business tips use the staff member's own plan.

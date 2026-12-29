@@ -40,6 +40,11 @@ before(async () => {
   database = await openTestDatabase();
   await database.reset();
   await seedDemoProfiles(database.db);
+  // The emailed code for live endpoints goes to a proven address.
+  await database.pool.query(
+    `UPDATE users SET email = 'ada@webhooks.example', email_verified_at = now() WHERE id = $1`,
+    [ADA.userId],
+  );
   await setSwitch(database.pool, 'developer_api', true);
   await setSwitch(database.pool, 'developer_test_mode', true);
   stack = await startStack({
@@ -75,6 +80,46 @@ async function refused(response, status, code) {
   const { error } = await response.json();
   assert.equal(error.code, code);
   return error;
+}
+
+/** A fresh live key code for Ada, read from the sent email. */
+const sentCodes = new Set();
+async function liveCode() {
+  // Each test's codes stand alone: three an hour is this person's allowance.
+  await database.pool.query('DELETE FROM email_codes');
+  assert.equal(
+    (await call('POST', '/v1/me/developer/keys/code', { body: {} })).status,
+    202,
+  );
+  for (let i = 0; i < 100; i++) {
+    const { data } = await (await fetch(`${stack.api}/v1/dev/inbox`)).json();
+    const mail = data.find(
+      (m) =>
+        m.subject === 'Confirm your live key or webhook' &&
+        !sentCodes.has(m.id),
+    );
+    if (mail) {
+      sentCodes.add(mail.id);
+      return /\b(\d{6})\b/.exec(mail.body)[1];
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error('no live key code arrived');
+}
+async function told(words) {
+  for (let i = 0; i < 100; i++) {
+    const { data } = await (await fetch(`${stack.api}/v1/dev/inbox`)).json();
+    if (
+      data.some(
+        (m) =>
+          m.subject === 'A live webhook changed on your account' &&
+          m.body.includes(words),
+      )
+    )
+      return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(`no notice saying "${words}" arrived`);
 }
 
 const create = (body, cookie) =>
@@ -184,12 +229,97 @@ test('a URL that is not https is a validation error; a local, private or metadat
 });
 
 test('live endpoints follow the plan (Free: 1); a mode whose switch is off is unknown', async () => {
-  assert.equal((await create({ mode: 'live' })).status, 201);
-  await refused(await create({ mode: 'live' }), 409, 'WEBHOOK_ENDPOINT_LIMIT');
+  assert.equal(
+    (await create({ mode: 'live', emailCode: await liveCode() })).status,
+    201,
+  );
+  // A full account keeps its code: it still works once there is room.
+  const emailCode = await liveCode();
+  await refused(
+    await create({ mode: 'live', emailCode }),
+    409,
+    'WEBHOOK_ENDPOINT_LIMIT',
+  );
+  await database.pool.query('DELETE FROM webhook_endpoints');
+  assert.equal((await create({ mode: 'live', emailCode })).status, 201);
   await setSwitch(database.pool, 'developer_api', false);
   await refused(await call('GET', `${BASE}?mode=live`), 404, 'NOT_FOUND');
   await refused(await create({ mode: 'live' }), 404, 'NOT_FOUND');
   assert.equal((await create({ mode: 'test' })).status, 201);
+});
+
+test('a live endpoint is added, moved or given a new secret with the emailed code, and a notice goes out', async () => {
+  const other = 'https://93.184.215.15/tipme';
+  await refused(await create({ mode: 'live' }), 400, 'CODE_INVALID');
+  await refused(
+    await create({ mode: 'live', emailCode: '000000' }),
+    400,
+    'CODE_INVALID',
+  );
+  const made = await create({ mode: 'live', emailCode: await liveCode() });
+  assert.equal(made.status, 201);
+  const { data: hook } = await made.json();
+  const path = `${BASE}/${hook.id}`;
+  const listed = async () =>
+    (await (await call('GET', `${BASE}?mode=live`)).json()).data[0];
+
+  // Moving it needs one; the same address with other changes, and turning it off or on, don't.
+  await refused(
+    await call('PATCH', path, { body: { url: other } }),
+    400,
+    'CODE_INVALID',
+  );
+  assert.equal((await listed()).url, PUBLIC_URL);
+  for (const body of [
+    { url: PUBLIC_URL, events: ['tip.paid'] },
+    { enabled: false },
+    { enabled: true },
+  ])
+    assert.equal((await call('PATCH', path, { body })).status, 200);
+  assert.equal(
+    (
+      await call('PATCH', path, {
+        body: { url: other, emailCode: await liveCode() },
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await listed()).url, other);
+
+  await refused(
+    await call('POST', `${path}/roll-secret`, { body: {} }),
+    400,
+    'CODE_INVALID',
+  );
+  assert.equal((await listed()).secretLast4, hook.secretLast4);
+  const rolled = await call('POST', `${path}/roll-secret`, {
+    body: { emailCode: await liveCode() },
+  });
+  assert.equal(rolled.status, 200);
+  const { data: fresh } = await rolled.json();
+  assert.notEqual(fresh.secret, hook.secret);
+
+  await told('93.184.215.14 was added');
+  await told('changed to 93.184.215.15');
+  await told(`new secret ends ${fresh.secretLast4}`);
+
+  // Held for 72 hours after the sign-in email changes, and it says until when; deleting never is.
+  const emailCode = await liveCode();
+  await database.pool.query(
+    'UPDATE users SET email_changed_at = now() WHERE id = $1',
+    [ADA.userId],
+  );
+  const held = await refused(
+    await call('POST', `${path}/roll-secret`, { body: { emailCode } }),
+    409,
+    'LIVE_KEY_HELD',
+  );
+  assert.ok(new Date(held.availableFrom) > new Date(Date.now() + 71 * 3.6e6));
+  assert.equal((await call('DELETE', path)).status, 204);
+  await database.pool.query(
+    'UPDATE users SET email_changed_at = NULL WHERE id = $1',
+    [ADA.userId],
+  );
 });
 
 test('update, roll, log and delete are the owner’s only', async () => {
@@ -343,7 +473,9 @@ test('send a test event: one ping to that test endpoint, in its log; live endpoi
     (await (await call('GET', `${BASE}/${other.id}/deliveries`)).json()).data,
     [],
   );
-  const { data: live } = await (await create({ mode: 'live' })).json();
+  const { data: live } = await (
+    await create({ mode: 'live', emailCode: await liveCode() })
+  ).json();
   await refused(
     await call('POST', `${BASE}/${live.id}/test-event`),
     409,

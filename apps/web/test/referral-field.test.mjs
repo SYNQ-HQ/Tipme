@@ -13,6 +13,8 @@ import {
   settlePending,
   referralVerifyFields,
   REFERRAL_CALL_TIMEOUT_MS,
+  referralQuestion,
+  forgetReferral,
   runReferralVisit,
 } from '../src/lib/referral-flow.ts';
 
@@ -415,6 +417,84 @@ test('/r never leaves the site: a bad next lands on /', async () => {
     });
     assert.deepEqual(went, ['/'], next);
   }
+});
+
+// Approved 27 Dec 2026 (board batch 16): the redesigned page asks before anything is saved.
+test('/r asks unless referrals are off or a link is already saved', async () => {
+  const asked = async (answer) => {
+    const { api, calls } = recorder({ '/v1/referrals/config': answer });
+    const found = await referralQuestion(api);
+    // Reading what is on is all it does before the answer: no visit, no signals.
+    assert.deepEqual(
+      calls.map((call) => call.path),
+      ['/v1/referrals/config'],
+    );
+    return found;
+  };
+  assert.deepEqual(await asked(ok({ deviceMatch: false })), {
+    ask: true,
+    config: { state: 'on', config: { deviceMatch: false } },
+  });
+  assert.equal((await asked(ok({ deviceMatch: true }))).ask, true);
+  assert.equal((await asked(fail(404))).ask, false);
+  assert.equal(
+    (await asked(ok({ deviceMatch: true, savedUntil: '2027-01-26T10:00:00Z' })))
+      .ask,
+    false,
+  );
+  // Not known: asked all the same, and Yes then goes through the API's own link.
+  const unknown = await asked(fail(0, 'NETWORK'));
+  assert.equal(unknown.ask, true);
+  assert.deepEqual(unknown.config, { state: 'failed' });
+});
+
+test('/r after Yes: the settings already read are used, not read again', async () => {
+  const { api, calls } = recorder({ '/v1/referrals/visit': ok({ ok: true }) });
+  const went = [];
+  const yes = (config) =>
+    runReferralVisit({
+      code: 'K7M3PQ2',
+      next: '/pro',
+      through: THROUGH,
+      config,
+      api,
+      collect,
+      replace: (to) => went.push(to),
+    });
+  await yes({ state: 'on', config: { deviceMatch: true } });
+  assert.deepEqual(calls, [
+    {
+      path: '/v1/referrals/visit',
+      method: 'POST',
+      body: { code: 'K7M3PQ2', signals: SIGNALS },
+    },
+  ]);
+  await yes({ state: 'failed' });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(went, ['/pro', THROUGH]);
+});
+
+test('removing it sends the signals only with device matching, and says when it failed', async () => {
+  for (const [deviceMatch, body] of [
+    [true, { signals: SIGNALS }],
+    [false, {}],
+  ]) {
+    const { api, calls } = recorder({
+      '/v1/referrals/forget': ok({ ok: true }),
+    });
+    assert.equal(
+      await forgetReferral({ api, config: { deviceMatch }, collect }),
+      true,
+    );
+    assert.deepEqual(calls, [
+      { path: '/v1/referrals/forget', method: 'POST', body },
+    ]);
+  }
+  const { api } = recorder({ '/v1/referrals/forget': fail(0, 'NETWORK') });
+  assert.equal(
+    await forgetReferral({ api, config: { deviceMatch: false }, collect }),
+    false,
+  );
 });
 
 test('every referral call carries a short time limit, whatever else it sends', () => {

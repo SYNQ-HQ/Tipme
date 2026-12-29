@@ -61,6 +61,11 @@ const developerAppRateChange = acting<{
 }>({
   name: DEVELOPER_APP_RATE_CHANGE_ACTION,
   permission: 'fees.manage',
+  // The rate is TipMe's own share of the owner's app: they don't decide it.
+  interested: async (payload, db) => {
+    const { appId } = checkedAppRatePayload(payload);
+    return (await appRateOf(db, appId))?.owners ?? [];
+  },
   target: (payload) => `oauth_app:${String(payload.appId)}`,
   current: async (tx, payload) => {
     const { appId } = checkedAppRatePayload(payload);

@@ -64,12 +64,12 @@ export class GivingPublicController {
     org: string,
     path: string[],
   ): Promise<ApiDataResponse<PublicGivingPage>> {
-    const page = await publicGivingPage(
-      this.database.db,
-      org,
-      path,
-      await givingReadinessNow(this.database.db, this.collections),
-    );
+    const page = await publicGivingPage(this.database.db, org, path, {
+      ...(await givingReadinessNow(this.database.db, this.collections)),
+      ownPage:
+        this.collections.collect.ownPage !== undefined &&
+        (await featureOn(this.database.db, 'own_checkout_gifts')),
+    });
     // Its own code, unlike the switch's plain NOT_FOUND: the web page then shows "We can't find
     // that organisation." only while Giving is on, and the site's generic not-found otherwise.
     if (!page)

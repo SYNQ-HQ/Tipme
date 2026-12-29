@@ -4,6 +4,7 @@ import type {
   BachsPaymentAccountStatus,
   CollectStatusView,
   MyProfile,
+  RecoveryEmailStatus,
 } from '@tipme/contracts';
 
 export type AttentionItem = {
@@ -315,6 +316,10 @@ export const homeReminders = (items: AttentionItem[] | null): AttentionItem[] =>
       (item.id === 'add_bank' && item.paused !== true) ||
       item.id === 'add_recovery_email',
   );
+
+/** Nothing to ask for while a recent email change keeps it as it is: it can't be added yet. */
+export const recoveryEmailWanted = (status: RecoveryEmailStatus) =>
+  !status.confirmed && !status.changesFrom;
 
 /** Fired after the recovery email changes, so the reminders update without navigating. */
 export const RECOVERY_EMAIL_CHANGED = 'tipme:recovery-email-changed';

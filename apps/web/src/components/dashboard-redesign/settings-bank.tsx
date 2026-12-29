@@ -23,7 +23,11 @@ export const savedRow: SavedBankRow = (bank, change) => {
           {holder && <small>{holder}</small>}
         </span>
         {bank.status && (
-          <span className="dr-tag dr-tag--good">{bank.status}</span>
+          <span
+            className={`dr-tag ${bank.waiting ? 'dr-tag--wait' : 'dr-tag--good'}`}
+          >
+            {bank.status}
+          </span>
         )}
       </div>
       {change && (
@@ -43,8 +47,12 @@ export const savedRow: SavedBankRow = (bank, change) => {
  * Where withdrawals go. Everything about the bank (the forms, the name check, the codes, the waits,
  * the direct page's three steps) is today's own cards, only styled here: money logic stays put.
  */
-export function SettingsBank() {
-  const { collect, known, failed, reload } = useCollectStatus();
+export function SettingsBank({
+  status: { collect, known, failed, reload },
+}: {
+  /** Read once for all of Settings: opening this part asks for nothing twice. */
+  status: ReturnType<typeof useCollectStatus>;
+}) {
   return (
     <div className="dr-panel dr-bankset">
       <h2>Your bank account</h2>

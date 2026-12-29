@@ -164,7 +164,10 @@ function controllerFor(provider, logs = []) {
 /** A direct page saves its bank through PUT /v1/me/payout-destination, with a fresh email code. */
 async function saveDirect(controller, profile, number = SHARED) {
   await q(`DELETE FROM email_codes`);
-  await controller.requestCode({ userId: profile.userId });
+  await controller.requestCode(
+    { userId: profile.userId },
+    { bankCode: '058', accountNumber: number },
+  );
   const mails = await queuedMail(database.db, sealing, { limit: 50 });
   const code = mails.find(
     (mail) =>

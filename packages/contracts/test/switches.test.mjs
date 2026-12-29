@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   FEATURE_SWITCHES,
@@ -31,6 +32,8 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'campaign_pages',
     'dashboard_poster',
     'dashboard_redesign',
+    'delete_closed_notes',
+    'delete_expired_records',
     'developer_api',
     'developer_app_fees',
     'developer_test_mode',
@@ -39,7 +42,9 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'giving_collect',
     'live_payments',
     'oauth_apps',
+    'ops_redesign',
     'own_checkout',
+    'own_checkout_gifts',
     'page_studio',
     'pro_auto_renew',
     'pro_billing',
@@ -52,6 +57,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'sign_in_bot_check',
     'supporter_recognition',
     'team_tips',
+    'tip_invites',
     'tip_refunds',
     'withdrawal_pin',
     'you_collect',
@@ -63,7 +69,8 @@ test('the registered switches, page_studio and refund_fee_return included for th
     // live_payments replaced no variable (spec 2026-12-14): it has none.
     // developer_api and developer_test_mode (spec 2026-12-16) replaced none either, nor oauth_apps,
     // nor business_pro_billing, own_checkout or sign_in_bot_check (owner, 22 Dec 2026), nor
-    // dashboard_redesign and business_free_limits (owner, 24 Dec 2026), nor public_redesign (25 Dec).
+    // dashboard_redesign and business_free_limits (owner, 24 Dec 2026), nor public_redesign (25 Dec), nor
+    // ops_redesign (27 Dec).
     if (
       key === 'sign_in_bot_check' ||
       key === 'business_pro_billing' ||
@@ -72,9 +79,14 @@ test('the registered switches, page_studio and refund_fee_return included for th
       key === 'developer_test_mode' ||
       key === 'oauth_apps' ||
       key === 'own_checkout' ||
+      key === 'own_checkout_gifts' ||
       key === 'dashboard_redesign' ||
       key === 'public_redesign' ||
+      key === 'ops_redesign' ||
       key === 'getting_started_emails' ||
+      key === 'delete_closed_notes' ||
+      key === 'delete_expired_records' ||
+      key === 'tip_invites' ||
       key === 'withdrawal_pin' ||
       key === 'business_free_limits' ||
       key === 'developer_app_fees'
@@ -98,6 +110,7 @@ test('money switches are exactly the owner’s list (and team tips), and none de
     'giving_collect',
     'live_payments',
     'own_checkout',
+    'own_checkout_gifts',
     'pro_auto_renew',
     'pro_billing',
     'pro_pay_from_balance',
@@ -498,11 +511,19 @@ test('live_payments is a money switch, seeded on, closed by default, with no var
   assert.doesNotMatch(entry.description, /bachs/i);
 });
 
-test('only live_payments, public_redesign and getting_started_emails close alone, and every switch but live_payments seeds at its default', async () => {
+test('only live_payments, public_redesign, getting_started_emails, tip_invites and the two deletion switches close alone, and every switch but live_payments seeds at its default', async () => {
   const { featureSwitchSeed } = await import('../dist/index.js');
   for (const key of FEATURE_SWITCHES) {
     if (key === 'live_payments') continue;
-    if (!['public_redesign', 'getting_started_emails'].includes(key))
+    if (
+      ![
+        'public_redesign',
+        'getting_started_emails',
+        'delete_closed_notes',
+        'delete_expired_records',
+        'tip_invites',
+      ].includes(key)
+    )
       assert.equal(FEATURE_SWITCH_CATALOGUE[key].closesAlone, undefined, key);
     assert.equal(
       featureSwitchSeed(key),
@@ -550,6 +571,23 @@ test('own_checkout is a money switch, off by default, with no variable, and neve
   assert.doesNotMatch(entry.description, /bachs/i);
 });
 
+// The same for gifts (owner, 28 Dec 2026): a switch of its own, so tips can settle there first.
+test('own_checkout_gifts is a money switch, off by default, with no variable, and says which gifts', () => {
+  const entry = FEATURE_SWITCH_CATALOGUE.own_checkout_gifts;
+  assert.equal(entry.label, 'Paying a gift on TipMe’s own page');
+  assert.equal(entry.money, true);
+  assert.equal(entry.default, false);
+  assert.equal(entry.env, null);
+  assert.equal(entry.notBuilt, undefined);
+  assert.equal(
+    entry.closesAlone,
+    FEATURE_SWITCH_CATALOGUE.own_checkout.closesAlone,
+  );
+  assert.match(entry.description, /Gifts that TipMe collects/);
+  assert.match(entry.description, /already opened/);
+  assert.doesNotMatch(entry.description, /bachs/i);
+});
+
 // The redesigned dashboard (owner, 24 Dec 2026: "the new screens should be under a new flag too").
 test('dashboard_redesign is a non-money switch of its own, off by default, with no variable', () => {
   const entry = FEATURE_SWITCH_CATALOGUE.dashboard_redesign;
@@ -580,26 +618,63 @@ test('public_redesign is its own switch, off by default, moves no money, and nee
   assert.equal(featureSwitchBuilt('public_redesign'), true);
   assert.equal(featureSwitchNeeds('public_redesign'), null);
   assert.deepEqual(featureSwitchNeededBy('public_redesign'), []);
-  for (const page of [/tip/, /campaign/, /business/, /payment/, /receipt/])
+  for (const page of [
+    /tip/,
+    /campaign/,
+    /business/,
+    /giving/,
+    /payment/,
+    /receipt/,
+  ])
     assert.match(entry.description, page);
   assert.match(entry.description, /sign in, sign up/);
   assert.match(entry.description, /Off,/);
 });
 
-test('a second person: money switches, and public_redesign and getting_started_emails to turn on only', async () => {
+// The admin in the redesigned dashboard's look (owner, 27 Dec 2026). Staff only, so one person's.
+test('ops_redesign is its own switch, off by default, moves no money, and one person may turn it on', async () => {
+  const { featureSwitchNeeds, featureSwitchNeededBy, featureSwitchBuilt } =
+    await import('../dist/index.js');
+  const entry = FEATURE_SWITCH_CATALOGUE.ops_redesign;
+  assert.equal(entry.label, 'Redesigned admin');
+  assert.equal(entry.money, false);
+  assert.equal(entry.secondPerson, undefined);
+  assert.equal(entry.default, false);
+  assert.equal(entry.seed, undefined);
+  assert.equal(entry.env, null);
+  assert.equal(featureSwitchBuilt('ops_redesign'), true);
+  assert.equal(featureSwitchNeeds('ops_redesign'), null);
+  assert.deepEqual(featureSwitchNeededBy('ops_redesign'), []);
+  // Staff must know it is only their own pages, and that nothing they can do changes.
+  assert.match(entry.description, /Staff/);
+  assert.match(entry.description, /Nobody else/);
+});
+
+test('a second person: money switches, and public_redesign, getting_started_emails, tip_invites and the two deletion switches to turn on only', async () => {
   const { featureSwitchNeedsSecondPerson: needs } =
     await import('../dist/index.js');
   assert.equal(needs('public_redesign', true), true);
   assert.equal(needs('public_redesign', false), false);
   assert.equal(needs('getting_started_emails', true), true);
   assert.equal(needs('getting_started_emails', false), false);
+  assert.equal(needs('delete_closed_notes', true), true);
+  assert.equal(needs('delete_closed_notes', false), false);
+  assert.equal(needs('delete_expired_records', true), true);
+  assert.equal(needs('delete_expired_records', false), false);
+  assert.equal(needs('tip_invites', true), true);
+  assert.equal(needs('tip_invites', false), false);
   assert.equal(needs('live_payments', true), true);
   assert.equal(needs('live_payments', false), false);
   for (const key of FEATURE_SWITCHES) {
     if (
-      ['public_redesign', 'getting_started_emails', 'live_payments'].includes(
-        key,
-      )
+      [
+        'public_redesign',
+        'getting_started_emails',
+        'delete_closed_notes',
+        'delete_expired_records',
+        'tip_invites',
+        'live_payments',
+      ].includes(key)
     )
       continue;
     const { money } = FEATURE_SWITCH_CATALOGUE[key];
@@ -626,6 +701,26 @@ test('getting_started_emails is off by default, moves no money, and says who it 
     /Off, none is sent/,
   ])
     assert.match(entry.description, words);
+});
+
+// Deleting old data (owner, 27 Dec 2026): nothing brings it back, so turning either on takes a second
+// person, and stopping takes one. Off everywhere until a lawyer has answered.
+test('the two deletion switches are off by default, move no money, and say it cannot be undone', () => {
+  for (const [key, label] of [
+    ['delete_closed_notes', 'Delete notes when an account closes'],
+    ['delete_expired_records', 'Delete records when their time is up'],
+  ]) {
+    const entry = FEATURE_SWITCH_CATALOGUE[key];
+    assert.equal(entry.label, label);
+    assert.equal(entry.money, false);
+    assert.equal(entry.secondPerson, true);
+    assert.equal(entry.closesAlone, true);
+    assert.equal(entry.default, false);
+    assert.equal(entry.seed, undefined);
+    assert.equal(entry.env, null);
+    assert.match(entry.description, /can’t be undone/);
+    assert.match(entry.description, /lawyer/);
+  }
 });
 
 // The withdrawal PIN (owner, 24 Dec 2026; ADR-0017).
@@ -664,4 +759,16 @@ test('business_free_limits is a money switch, off by default, and needs the rede
   assert.match(entry.description, /Needs Business Pro on/);
   assert.match(entry.description, /Nobody is removed/);
   assert.match(entry.description, /already started still complete/);
+});
+
+// Staff read the runbook before they turn anything on, so a switch with no words there is a gap.
+test('the runbook covers every switch', () => {
+  const runbook = readFileSync(
+    new URL('../../../docs/runbooks/settings-and-switches.md', import.meta.url),
+    'utf8',
+  );
+  assert.deepEqual(
+    FEATURE_SWITCHES.filter((key) => !runbook.includes(`\`${key}\``)),
+    [],
+  );
 });

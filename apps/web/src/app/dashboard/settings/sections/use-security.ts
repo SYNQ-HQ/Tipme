@@ -2,8 +2,8 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type {
+  EmailChangeCodesSent,
   MyProfile,
-  PendingEmailRecovery,
   RecoveryEmailStatus,
   SessionView,
 } from '@tipme/contracts';
@@ -13,6 +13,7 @@ import { usePosterCodes } from '@/components/dashboard-poster/settings/poster-co
 import { useLiveEvents } from '@/components/live/live-provider';
 import {
   CODE_EXPIRED_WORDS,
+  TWO_CODES_WRONG_WORDS,
   codeRequestRefusal,
   lockedWords,
   recoveryCheckWords,
@@ -50,34 +51,6 @@ export function useNumberMove() {
     setRound((n) => n + 1);
   };
   return { pending, cancel };
-}
-
-/** A recovery of this account is waiting out its 24 hours: the owner can stop it. */
-export function useEmailMove() {
-  const [pending, setPending] = useState<PendingEmailRecovery[]>([]);
-  const [failed, setFailed] = useState(false);
-  const [round, setRound] = useState(0);
-  // Changed on another tab or device (live updates): read again. Not on a resync: settings.
-  useLiveEvents(ACCOUNT_CHANGED, async () => setRound((n) => n + 1), {
-    resync: false,
-  });
-  useEffect(() => {
-    void apiFetch<PendingEmailRecovery[]>('/v1/me/email-recoveries').then(
-      (result) => {
-        if (result.ok) setPending(result.data);
-      },
-    );
-  }, [round]);
-  const first = pending[0];
-  const cancel = async () => {
-    const result = await apiFetch('/v1/me/recovery/cancel', {
-      method: 'POST',
-      body: {},
-    });
-    if (result.ok) setRound((n) => n + 1);
-    else setFailed(true);
-  };
-  return { first, failed, cancel };
 }
 
 /** Taking the way back in away needs the sign-in email too, not just a session. */
@@ -133,7 +106,7 @@ export function useRemoveRecovery(onRemoved: () => void) {
   };
 }
 
-/** The second address: reading it, and confirming a new one with a code to it (and to the first, to replace one). */
+/** The second address: reading it, and confirming one with a code to it and to the sign-in email. */
 export function useRecoveryEmail() {
   // After a removal the button and its sheet unmount: focus goes to the line that says it worked.
   const noteRef = useRef<HTMLParagraphElement>(null);
@@ -195,33 +168,23 @@ export function useRecoveryEmail() {
           setNote(recoveryCodeRequestWords(result));
           return;
         }
-        if (replacing) {
-          const owner = await apiFetch('/v1/me/recovery-email/change-code', {
-            method: 'POST',
-            body: {},
-          });
-          if (!owner.ok) {
-            if (again) setRefused(true);
-            setNote(recoveryCodeRequestWords(owner));
-            return;
-          }
+        const owner = await apiFetch('/v1/me/recovery-email/change-code', {
+          method: 'POST',
+          body: {},
+        });
+        if (!owner.ok) {
+          if (again) setRefused(true);
+          setNote(recoveryCodeRequestWords(owner));
+          return;
         }
         setStep('code');
         setSheet(true);
-        setNote(
-          replacing
-            ? 'We sent a code to each address.'
-            : `We sent a code to ${address.trim()}.`,
-        );
+        setNote('We sent a code to each address.');
         return;
       }
       const result = await apiFetch('/v1/me/recovery-email', {
         method: 'POST',
-        body: {
-          email: address.trim(),
-          code,
-          ...(replacing ? { signInCode } : {}),
-        },
+        body: { email: address.trim(), code, signInCode },
       });
       if (result.ok) {
         setStep('idle');
@@ -244,7 +207,7 @@ export function useRecoveryEmail() {
         setNote('Use a different address from your sign-in email.');
       } else {
         setRefused(true);
-        setNote(recoveryCheckWords(result, { two: replacing }));
+        setNote(recoveryCheckWords(result, { two: true }));
       }
     } finally {
       setBusy(false);
@@ -275,7 +238,7 @@ export function useRecoveryEmail() {
   };
 }
 
-/** Changing the sign-in email with a code to the new one, and showing it on the page. */
+/** Changing the sign-in email with a code to each address, and showing it on the page. */
 export function useEmailChange() {
   // With a page, its own read; with none (business sign-up), the login's.
   const recipient = useContext(RecipientContext);
@@ -290,6 +253,9 @@ export function useEmailChange() {
   const [email, setEmail] = useState('');
   const [emailNote, setEmailNote] = useState('');
   const [code, setCode] = useState('');
+  // The current address is confirmed: it got a code too, and both are needed.
+  const [both, setBoth] = useState(false);
+  const [signInCode, setSignInCode] = useState('');
   const [emailStep, setEmailStep] = useState<'idle' | 'code'>('idle');
   // The poster's code sheet: opens when the code is sent; closing it keeps the digits.
   const poster = usePosterCodes();
@@ -303,14 +269,19 @@ export function useEmailChange() {
     if (poster && emailStep === 'code' && !sheet) return setSheet(true);
     setRefused(false);
     if (emailStep === 'idle' || again) {
-      const result = await apiFetch('/v1/me/email/code', {
+      const result = await apiFetch<EmailChangeCodesSent>('/v1/me/email/code', {
         method: 'POST',
         body: { email: email.trim() },
       });
       if (result.ok) {
         setEmailStep('code');
         setSheet(true);
-        setEmailNote(`We sent a code to ${email.trim()}.`);
+        setBoth(result.data.signInCode);
+        setEmailNote(
+          result.data.signInCode
+            ? 'We sent a code to each address.'
+            : `We sent a code to ${email.trim()}.`,
+        );
       } else {
         if (again) setRefused(true);
         setEmailNote(
@@ -324,7 +295,11 @@ export function useEmailChange() {
     }
     const result = await apiFetch<{ email: string }>('/v1/me/email/confirm', {
       method: 'POST',
-      body: { email: email.trim(), code },
+      body: {
+        email: email.trim(),
+        code,
+        ...(both ? { signInCode } : {}),
+      },
     });
     if (result.ok) {
       if (recipient && profile)
@@ -337,6 +312,7 @@ export function useEmailChange() {
       setEmailStep('idle');
       setEmail('');
       setCode('');
+      setSignInCode('');
       setEmailNote(
         'Your email was changed. We told the old address, and other devices were signed out.',
       );
@@ -345,6 +321,7 @@ export function useEmailChange() {
       if (result.code === 'EMAIL_TAKEN') {
         setEmailStep('idle');
         setCode('');
+        setSignInCode('');
       } else setRefused(true);
       setEmailNote(
         result.code === 'EMAIL_TAKEN'
@@ -355,7 +332,9 @@ export function useEmailChange() {
               ? lockedWords()
               : result.code === 'CODE_EXPIRED'
                 ? CODE_EXPIRED_WORDS
-                : 'That code isn’t right or has expired.',
+                : both
+                  ? TWO_CODES_WRONG_WORDS
+                  : 'That code isn’t right or has expired.',
       );
     }
   };
@@ -378,6 +357,9 @@ export function useEmailChange() {
     setEmailNote,
     code,
     setCode,
+    both,
+    signInCode,
+    setSignInCode,
     emailStep,
     setEmailStep,
     poster,

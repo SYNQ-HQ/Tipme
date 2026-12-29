@@ -100,6 +100,33 @@ test('a tip’s notification is new, opens that tip, and is read the next time @
   ).not.toContainText(', new');
 });
 
+test('a tip that arrives while the bell is open joins the list, and is read by the next time', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const { handle } = await signUpRecipient(page, testInfo);
+  await redesignOn(page);
+  await page.goto('/dashboard/withdraw');
+  const bell = await openBell(page);
+  await expect(bell).toContainText('Nothing yet.');
+  await tipAsVisitor(browser, handle, { name: 'Bola T' });
+  const row = bell.getByRole('link', { name: /You got a tip/ });
+  await expect(row).toContainText('from Bola T', { timeout: 20_000 });
+  await expect(row).toContainText(', new');
+  await expect(bell).not.toContainText('Nothing yet.');
+  await expect(row).toHaveCount(1);
+  // On the screen, so read: the count goes, and the row stays.
+  await expect(
+    page.getByRole('button', { name: 'Notifications, none unread' }),
+  ).toBeVisible();
+  await expect(row).toBeVisible();
+  await page.goto('/dashboard/withdraw');
+  const again = await openBell(page);
+  await expect(
+    again.getByRole('link', { name: /You got a tip/ }),
+  ).not.toContainText(', new');
+});
+
 test('with amounts hidden no notification shows one', async ({
   page,
   browser,
@@ -110,6 +137,10 @@ test('with amounts hidden no notification shows one', async ({
   await page.goto('/dashboard');
   await page.evaluate(() => localStorage.setItem('tm-hide-balance', '1'));
   await page.reload();
+  // The list is read as the bell opens: the tip's notice must be there by then.
+  await expect(
+    page.getByRole('button', { name: 'Notifications, 2 unread' }),
+  ).toBeVisible({ timeout: 20_000 });
   const bell = await openBell(page);
   await expect(bell.getByRole('link', { name: /You got a tip/ })).toBeVisible();
   await expect(bell).not.toContainText(/₦\s?\d/);

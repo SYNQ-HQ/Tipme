@@ -15,6 +15,10 @@ export const metadata = previewMetadata(
   '/legal/terms',
 );
 
+// The page waits for the public_redesign switch (kept 15 seconds per web instance), so it is rendered
+// for each visit rather than from a shell that would pick a look before it knows.
+export const instant = false;
+
 export default async function TermsPlaceholder() {
   // The live rates, the ones new quotes use, and the example nets worked from them by the same pricing.
   const fees = termsFeeFigures(await getPlanFees());

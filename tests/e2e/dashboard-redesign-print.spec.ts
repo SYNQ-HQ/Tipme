@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { signUpRecipient } from './helpers';
 import { sql } from './ops-helpers';
-import { PAPER, printedPages } from './printed-pages';
+import { PAPER, expectPrinted } from './printed-pages';
 import { redesignOn } from './redesign-preview';
 import { WEB_ORIGIN } from './stack';
 
@@ -78,7 +78,7 @@ test('a free style prints in three shapes, each alone on one page of its size', 
   ] as const) {
     await shape(page, name).click();
     await expect(page.getByText(words)).toBeVisible();
-    expect(await printedPages(page), name).toEqual([size]);
+    await expectPrinted(page, [size], name);
     expect(await readOnPaper(page), name).toBe(
       `${WEB_ORIGIN}/@${handle}?src=qr`,
     );
@@ -123,13 +123,17 @@ test('a Pro design prints in nine shapes, each one page that still reads', async
   ).toHaveText(names);
   for (const name of names) {
     await shape(page, name).click();
-    expect(await printedPages(page), name).toEqual([
-      name === 'Round sticker'
-        ? PAPER.sticker
-        : name === 'Business card'
-          ? PAPER.card
-          : PAPER.A6,
-    ]);
+    await expectPrinted(
+      page,
+      [
+        name === 'Round sticker'
+          ? PAPER.sticker
+          : name === 'Business card'
+            ? PAPER.card
+            : PAPER.A6,
+      ],
+      name,
+    );
     expect(await readOnPaper(page), name).toBe(
       `${WEB_ORIGIN}/@${handle}?src=qr`,
     );

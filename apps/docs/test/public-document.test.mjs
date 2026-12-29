@@ -100,3 +100,38 @@ test('the balance reference says what held counts, and What’s new says it chan
   assert.match(news, /`held`[^\n]*dispute/);
   assert.deepEqual(forbiddenIn(JSON.stringify(balance) + news), []);
 });
+
+// A key works for its owner's one creator page (ownPageOf in api-keys.ts), never "any public page".
+test('the reference says which page a key can read', () => {
+  const words = JSON.stringify(OPERATION_TEXT);
+  assert.doesNotMatch(words, /your own pages|a public tip page/i);
+  assert.match(OPERATION_TEXT['Pages.page'].summary, /your tip page/i);
+});
+
+// The API file marks it x-tipme-idempotency-key, which no tool reads: without a real header the
+// example request on the page, and any client made from /openapi.json, was refused.
+test('every POST shows the Idempotency-Key header it needs', () => {
+  const shown = publicDocument(source());
+  for (const item of Object.values(shown.paths)) {
+    const header = item.post?.parameters?.find(
+      (p) => p.name === 'Idempotency-Key',
+    );
+    if (!item.post) continue;
+    assert.equal(header?.in, 'header');
+    assert.equal(header.required, true);
+    assert.equal(header.schema.type, 'string');
+  }
+  assert.ok(shown.paths['/v1/checkouts'].post.parameters);
+});
+
+// "Try it" and every code sample start from this: the library's own guess sends "string" as the amount,
+// which the API refuses.
+test('the checkout example is one the API takes, once the page is yours', () => {
+  const { example, schema } =
+    publicDocument(source()).paths['/v1/checkouts'].post.requestBody.content[
+      'application/json'
+    ];
+  assert.deepEqual(Object.keys(example ?? {}), schema.required);
+  assert.match(example.amount, new RegExp(schema.properties.amount.pattern));
+  assert.equal(example.currency, schema.properties.currency.const);
+});

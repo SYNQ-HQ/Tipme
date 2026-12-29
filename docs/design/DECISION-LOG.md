@@ -429,7 +429,7 @@ the appreciation moment) is unchanged.
 ## 2026-11-06 — TipMe for businesses: the verified badge and the business header
 
 - **Owner direction, 6 Nov 2026** (board `redesign/boards/Business.dc.html`). A product and visual decision, not a regulatory approval.
-- **Badge copy.** "Verified business", with the line "TipMe checked this business's name, address and contact." It never says approved, licensed or regulated.
+- **Badge copy.** "Verified business", with the line "TipMe checked this business's name, address and contact when it joined." ("when it joined" since 28 Dec 2026: places can be added or renamed later). It never says approved, licensed or regulated.
 - **The business header is always above the people list** on a location page and a staff tip page (business initial, name, location, the verified line), so a sticker that leads somewhere else is easy to spot (QR-sticker fraud). It is never scrolled away on the list.
 
 ## 2026-11-06 — What's new in the dashboard (changelog plan)
@@ -907,3 +907,41 @@ Settings"; sound and light or dark are set only in Settings; Business has eight 
 new, that a business was sent to TipMe, and that a place isn't taking tips, never on a failed payment or withdrawal. The
 same withdrawal PIN covers business and app withdrawals. When Business Pro ends everyone stays on the team, and the owner
 picks who Business Free lets take tips; a customer reads only that the person isn't taking tips there right now.
+
+## 2026-12-27 — The website's other pages, the tip card and the admin
+
+The owner asked for everything not redesigned yet to be built and drawn, then kept for review: "adapt them to use the
+landing page style" for the website's pages, "the dashboard style" for the ones in the dashboard. Built without a board
+first, on that request only; nothing is merged or switched on until the owner has looked.
+
+- **Pro, For creators, For businesses, Careers, a role, Privacy and Terms** take Home's own sheets, menu, footer and
+  moments, behind `public_redesign`. Home itself is unchanged. Facts, prices and rules are today's; the legal words are
+  word for word today's.
+- **The tip card on other people's websites** takes the redesigned tip page's lilac tray, behind the same switch. The
+  button and badge stay as they are. It is never taller than the 330px frame people have already pasted.
+- **The admin** takes the redesigned dashboard's frame, cards and sheets, behind its own switch, `ops_redesign`. Every page
+  and action is today's. Nothing is held any more: a press opens "Are you sure?" or the sheet that asks why. A second
+  person, a fresh code and a written reason are asked exactly where they are today. Light only, as today's admin is.
+- **Careers:** the Business Relationship Manager role is filled (owner, 27 Dec: the interviews were done and people have
+  joined). `filled: yes` in a role's file takes away the way to apply and says the interviews are done, in both looks.
+
+## 2026-12-27 — What a refund gives back, said before paying
+
+The owner approved the drawing (review board, batch 16) and said to build it. A copy decision; refunds themselves are unchanged.
+
+1. By card, on TipMe's own payment page: "If this tip is refunded, you get back ₦4,750. TipMe keeps its ₦250 fee." An app's own fee: ", and Lagos Creators keep theirs". Nothing when no fee is taken.
+2. **No line about refunds on bank transfer**, on any page.
+3. Before the payment partner's own page, the person presses "Go there and pay" instead of being taken there.
+4. On a tip page whose tips aren't paid on TipMe's own page: "If it’s refunded, TipMe keeps its 5% fee.", at the page's real rate.
+
+## 2026-12-27 — An invite link asks before it is remembered
+
+The owner approved the drawing (review board, batch 16) and said to build it. A design decision, not a legal approval; D-07 stays open.
+
+1. "You opened someone’s invite link. Can we remember it, so they get the credit if you join?", what Yes saves and that No saves nothing, then **Yes, remember it** and **No, don’t**, which look alike. Either one goes on.
+2. The same for every code, so the page never says whether one is real.
+3. A browser that holds one can remove it. On the Privacy page until there is a Cookies page.
+
+## 2026-12-28 — Approve your own switch where you asked for it, on staging
+
+The owner asked for it. On Switches, under a change you asked for: "This is staging, so you can approve it yourself. The live site won’t let you.", then **Approve it myself**. The redesigned admin asks "Are you sure?" first, as it does in Approvals. Production is unchanged: two people.

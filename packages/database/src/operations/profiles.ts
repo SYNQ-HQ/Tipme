@@ -58,6 +58,7 @@ import {
   emailRecoveries,
   mailPreferences,
   phoneRecoveries,
+  proAutoRenew,
   profiles,
   sessions,
   emailCodeLockouts,
@@ -78,6 +79,7 @@ import {
   myAfterReset,
   useFreeRenameAfterReset,
 } from './account-reset.js';
+import { refuseOwnRecord } from './own-record.js';
 import { recordAudit } from './audit.js';
 import { isOpenReleaseRun } from './release-runs.js';
 import { endBusinessRolesForDeletion } from './business-members.js';
@@ -94,6 +96,9 @@ import { mailOwner } from './account-mail.js';
 import { legacySocials } from './legacy-socials.js';
 import { proStatusOf, setStaffPro } from './pro-periods.js';
 import { coverWidthsOf, removeObjects } from './page-images.js';
+import { deletePageNotesIn } from './record-retention.js';
+import { refuseWhileAppsHoldMoney } from './oauth-apps.js';
+import { refuseWhileGivingHoldsMoney } from './giving-withdraw-limits.js';
 import { erasePageContent, refuseWhileMoneyIsTheirs } from './page-erase.js';
 import { wipeAccountNamesIn } from './bank-account-names.js';
 
@@ -109,6 +114,7 @@ import { publicCelebration } from './moments.js';
 import { publicStudioFor, studioPageFacts } from './studio.js';
 import { readyForNewTips, type TipReadiness } from './payment-accounts.js';
 import { signUpCollectionMode } from './collection-mode.js';
+import { eraseTipInvitesOf, queueTipInviteCheck } from './tip-invites.js';
 import { queueReferralCheck } from './referral-check.js';
 
 export const HANDLE_HOLD_MS = 90 * 24 * 60 * 60 * 1000;
@@ -503,6 +509,12 @@ export function setPagePlan(
         )
         .for('update');
       if (!current) throw new OperationError('NO_PAGE');
+      if (input.plan === 'pro')
+        await refuseOwnRecord(tx, {
+          staffUserId: input.staffUserId,
+          owners: [current.userId],
+          permission: 'pages.plan',
+        });
       const now = input.now ?? new Date();
       // Paid Pro (ADR-0015): staff set their grant; a paid month keeps Pro on whatever it says.
       const { changed, grantChanged } = await setStaffPro(
@@ -767,6 +779,13 @@ export function setPageState(
           { profileId: row.profile.id },
           'published',
         );
+      // Invites to get a tip (28 Dec 2026): someone may be waiting to hear this page is open.
+      if (state === 'live' && written.length > 0)
+        await queueTipInviteCheck(tx, {
+          profileId: row.profile.id,
+          userId,
+          now,
+        });
       return written;
     });
     return {
@@ -969,6 +988,11 @@ export function grantHandleChanges(
     const page = await opsPageByHandle(db, input.handle);
     if (!page) throw new OperationError('NO_PAGE');
     return db.transaction(async (tx) => {
+      await refuseOwnRecord(tx, {
+        staffUserId: input.staffId,
+        owners: [page.userId],
+        permission: 'pages.plan',
+      });
       const [row] = await tx
         .update(profiles)
         .set({
@@ -1080,6 +1104,8 @@ export function publicProfile(
     requiredAccount?: TipReadiness['requiredAccount'];
     /** You collect: the mode a quote would fix now; a collect recipient needs no account of their own. */
     modeOf?: TipReadiness['modeOf'];
+    /** TipMe's fee to say beside the Tip button, or null for none (`refundFeeBps`). */
+    refundFeeBps?: (profileId: string) => Promise<number | null>;
     /** False while ADULT_PLATFORM_LINKS is off: OnlyFans and Fansly links don't show. */
     adultLinks?: boolean;
     /** True while SUPPORTER_RECOGNITION is on: a Pro page then offers the recognition tick box. */
@@ -1114,6 +1140,9 @@ export function publicProfile(
     });
     const celebration = await publicCelebration(db, profile.id);
     const acceptingTips = await readyForNewTips(db, profile.id, options);
+    const refundFeeBps = acceptingTips
+      ? await options.refundFeeBps?.(profile.id)
+      : null;
     const studio = options.studio
       ? await publicStudioFor(db, studioPageFacts(profile))
       : undefined;
@@ -1133,6 +1162,7 @@ export function publicProfile(
       ...(celebration ? { celebration } : {}),
       tipAmounts: tipAmountsOf(profile),
       acceptingTips,
+      ...(refundFeeBps ? { refundFeeBps } : {}),
       cover: resolveCover({
         ...profile,
         ...(profile.coverPath ? await coverWidthsOf(db, profile.id) : {}),
@@ -1164,6 +1194,8 @@ export function deleteAccount(
      * doesn't block deletion (nothing is unbooked), and nobody is emailed.
      */
     rehearsalCleanup?: boolean;
+    /** Delete the notes supporters sent with their tips too (`delete_closed_notes`); the tips stay. */
+    deleteNotes?: boolean;
   },
 ): Promise<{ handle: string }> {
   const now = input.now ?? new Date();
@@ -1222,14 +1254,22 @@ export function deleteAccount(
           now,
         });
       }
+      if (!input.rehearsalCleanup) {
+        if (row && row.pageState !== 'deleted')
+          await refuseWhileMoneyIsTheirs(tx, row.id);
+        await refuseWhileAppsHoldMoney(tx, input.userId);
+        await refuseWhileGivingHoldsMoney(tx, input.userId);
+      }
       if (row && row.pageState !== 'deleted') {
-        if (!input.rehearsalCleanup) await refuseWhileMoneyIsTheirs(tx, row.id);
         photoKeys.push(
           ...(await erasePageContent(tx, { profileId: row.id, now })),
         );
         // The bank holder's name is the person's own: it goes with the account. The bank rows stay
         // for the payouts that name them.
         await wipeAccountNamesIn(tx, row.id);
+        // The card saved for Pro is forgotten, so a closed account is never charged for another month.
+        await tx.delete(proAutoRenew).where(eq(proAutoRenew.profileId, row.id));
+        if (input.deleteNotes) await deletePageNotesIn(tx, row.id);
         await tx
           .update(profiles)
           .set({
@@ -1359,6 +1399,8 @@ export function deleteAccount(
       await tx
         .delete(withdrawalPins)
         .where(eq(withdrawalPins.userId, input.userId));
+      // Invites to get a tip: the ones they made, and their place on the ones they used.
+      await eraseTipInvitesOf(tx, input.userId);
       return { handle: row?.handleLower ?? '' };
     });
     // After the commit: an account's photos must not outlive it in the bucket.
@@ -1385,10 +1427,16 @@ export function setPageSuspension(
   return guarded(() =>
     db.transaction(async (tx) => {
       const [before] = await tx
-        .select({ status: profiles.status })
+        .select({ status: profiles.status, userId: profiles.userId })
         .from(profiles)
         .where(eq(profiles.id, input.profileId))
         .for('update');
+      if (!input.suspend && before)
+        await refuseOwnRecord(tx, {
+          staffUserId: input.staffUserId,
+          owners: [before.userId],
+          permission: 'pages.suspend',
+        });
       const [row] = await tx
         .update(profiles)
         .set(

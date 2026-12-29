@@ -20,6 +20,7 @@ import type { Database, Tx } from '../client.js';
 import { businesses, proPeriods, proPurchases, proRefunds } from '../schema.js';
 import { guarded, OperationError } from './errors.js';
 import { activeTraceId, newId } from './ids.js';
+import { openIssue } from './issues.js';
 import { postLedgerTransaction } from './ledger.js';
 import { enqueueOutbox } from './outbox.js';
 import {
@@ -272,7 +273,8 @@ async function failRefund(
 /**
  * Sends approved refunds to the partner (with reconciliation, every run): each REQUESTED one once,
  * claimed before the call; one whose answer was lost (UNKNOWN) again with the same key, for 24
- * hours. A definite refusal fails it (Pro unchanged, a money issue). Its outcome comes by webhook.
+ * hours, then one money issue for staff. A definite refusal fails it (Pro unchanged, a money issue).
+ * Its outcome comes by webhook.
  */
 export async function sendProRefunds(
   db: Database,
@@ -307,12 +309,26 @@ export async function sendProRefunds(
   let sent = 0;
   let failed = 0;
   for (const { refund: row, purchase } of rows) {
-    // Never past the partner's 24 hours for the same key: the webhook still settles it.
+    // Never past the partner's 24 hours for the same key: the webhook still settles it, and staff
+    // are told once, to look it up at the partner.
     if (
       row.sentAt &&
       now.getTime() - row.createdAt.getTime() > RESEND_WITHIN_MS
-    )
+    ) {
+      await guarded(() =>
+        openIssue(db, {
+          dedupeKey: `pro_refund_unknown.${row.id}`,
+          kind: 'pro_refund_failed',
+          subject: {
+            ...(purchase.profileId ? { profileId: purchase.profileId } : {}),
+            ...(purchase.businessId ? { businessId: purchase.businessId } : {}),
+            unansweredRefundId: row.id,
+          },
+          now,
+        }),
+      );
       continue;
+    }
     if (!purchase.chargeReference) continue;
     // Claim the one call before making it.
     const claimed = await guarded(() =>
@@ -432,6 +448,8 @@ export async function applyProRefundEvent(
     partnerRefundId: string | null;
     /** The reference TipMe sent (`tipme-pro-refund-<id>`), when the event repeats it. */
     operationReference: string | null;
+    /** The currency a paid refund's event names; null when it names none: the purchase's own. */
+    currency: string | null;
     refundedMinor: bigint | null;
     refundFeeMinor: bigint | null;
     now: Date;
@@ -471,8 +489,13 @@ export async function applyProRefundEvent(
         ) ??
         candidates.find((c) => c.status !== 'FAILED' && c.status !== 'PAID') ??
         null;
+      // Paid in another currency than the purchase: never booked, and staff are told as well.
+      const otherCurrency =
+        input.refundState === 'paid' &&
+        Boolean(input.currency) &&
+        input.currency !== purchase.currency;
       // A refund TipMe didn't ask for (made on the partner's dashboard): staff are told.
-      if (!row && input.refundState !== 'failed')
+      if (otherCurrency || (!row && input.refundState !== 'failed'))
         await enqueueOutbox(tx, {
           eventType: 'pro.reversed',
           aggregateId: purchase.id,
@@ -499,6 +522,7 @@ export async function applyProRefundEvent(
         await failRefund(tx, row, purchase, now, 'provider_event');
         return result('failed');
       }
+      if (otherCurrency) return result('noted');
       // Paid: final. Booked once per payment (the partner allows one refund per payment).
       const refunded =
         input.refundedMinor ?? row?.amountMinor ?? purchase.amountMinor;

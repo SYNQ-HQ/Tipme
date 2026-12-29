@@ -1,32 +1,53 @@
-# TipMe — coding-agent launch kit
+# TipMe
 
-**Status:** planning and scaffolding instructions, not an implemented fintech system. **Date:** 18 October 2026.
+TipMe lets people receive tips through a personal page, a link or a QR code. Supporters need no app and no account. The site is [usetipme.xyz](https://www.usetipme.xyz) and the developer docs are at [docs.usetipme.xyz](https://docs.usetipme.xyz).
 
-TipMe is an appreciation-first product: people receive voluntary tips through personal profiles, links and QR codes; payers can tip without registering. The design uses `#7A32F9`, `#FFFFFF`, `#000000`. Real-money payments are **blocked** until legal/entity, processor, region, and settlement decisions are approved. The first working vertical slice uses a **mock provider**.
+This repository holds everything: the website, the APIs, the background worker, the developer docs, the shared packages and the deploy files.
 
-## Bootstrap implementation
+## What is where
 
-PR-001/002 tooling and minimal development shells are now present. Start with [the executable bootstrap setup](docs/BOOTSTRAP-SETUP.md), [selected versions](docs/adr/ADR-0001-monorepo-and-tooling.md), and [verification evidence](docs/BOOTSTRAP-VERIFICATION.md). The original kit instructions below remain for context. No payment or database domain is implemented.
+| Folder                   | What it is                                                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `apps/web`               | The website: marketing pages, tip pages, checkout, the dashboard and the admin (Next.js)                         |
+| `apps/api`               | The API the website uses, and the public developer API (`src/public`), which runs as its own process (NestJS)    |
+| `apps/worker`            | Background jobs: emails, transfers, reconciliation, reports (BullMQ)                                             |
+| `apps/docs`              | The developer docs site                                                                                          |
+| `packages/contracts`     | Shapes, limits and feature switches shared by the apps                                                           |
+| `packages/domain`        | Money, fees, the ledger and state machines, with no framework or database                                        |
+| `packages/database`      | The schema, migrations and every database operation (Drizzle, Postgres)                                          |
+| `packages/payments`      | The payment provider adapters, the pretend one included                                                          |
+| `packages/mail`          | Email templates and mail providers                                                                               |
+| `packages/observability` | Logs, traces, metrics and error reports                                                                          |
+| `packages/ui`, `config`  | Shared interface parts, and lint and TypeScript settings                                                         |
+| `deploy`                 | Dockerfiles, Compose files, the edge proxy and the server scripts                                                |
+| `docs`                   | Decisions, architecture, runbooks and security notes                                                             |
 
-## Reading order (coding model)
+## Run it on your computer
 
-1. `AGENTS.md` — root obligations, decision taxonomy, safety and workflow.
-2. `docs/00-DECISIONS.md` — confirmed, proposed, unknown.
-3. `docs/01-LOCAL-SETUP.md` — computer prerequisites, commands and setup order.
-4. `docs/02-ARCHITECTURE.md` and `docs/03-DOMAIN-AND-PAYMENTS.md` — hard boundaries.
-5. `docs/04-DESIGN-AND-FRONTEND.md`, `docs/05-SECURITY.md`, `docs/06-QUALITY-GATES.md`.
-6. `docs/07-OBSERVABILITY-AND-SEO.md`, `docs/08-DELIVERY-PLAN.md`.
-7. `prompts/00-BOOTSTRAP-AGENT.md` — paste into coding model to start.
+You need Node (the version in `.nvmrc`), pnpm through Corepack, and Docker.
 
-## Deliverables
+```sh
+corepack enable
+pnpm install --frozen-lockfile
+cp .env.example .env
+pnpm infra:up
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
 
-This kit includes governance (`AGENTS.md`, scoped AGENTS.md, editor rules), architecture and implementation guides, ADR template, issue templates, CI examples, Docker Compose for local dependencies, `.env.example`, a minimal bootstrap script, and task-by-task prompts.
+Then open http://localhost:3000. Local runs use a pretend payment provider and a pretend inbox (`/dev/inbox`), so no money moves and no email is sent. More: [local setup](docs/01-LOCAL-SETUP.md).
 
-## Starting now
+## Read first
 
-1. Create a new private repository `tipme` locally.
-2. Put these kit files at its root (do not put kit folder inside repo); copy PRD into `docs/reference/` if available.
-3. Have the coding agent read `prompts/00-BOOTSTRAP-AGENT.md` and make the first scaffold-only PR.
-4. Complete financial blockers in `docs/00-DECISIONS.md` before connecting any live provider.
+1. `AGENTS.md`, then the nearest `AGENTS.md` to the files you will change: the rules everyone, person or agent, works by.
+2. `docs/00-DECISIONS.md`: what is decided, what is only proposed and what is still open. Nothing in this repository is a legal, regulatory or payment-partner approval.
+3. `docs/02-ARCHITECTURE.md` and `docs/03-DOMAIN-AND-PAYMENTS.md`: the hard boundaries.
+4. `docs/agent/ACTIVE_TASK.md` and `docs/agent/HANDOFF.md`: what is being worked on.
 
-**Do not interpret this kit as proof that repositories, apps, accounts, credentials or payment integrations already exist.**
+## Day to day
+
+- Branch from `dev` and open the pull request into `dev`, which deploys to staging. `main` is what production deploys, by hand, with the owner's approval.
+- Before pushing: `pnpm build`, then `git push`; the hook runs the format check, lint, type check and unit tests. How the tests are laid out: [test plan](docs/quality/test-plan.md).
+- Features are turned on and off by staff in the admin, not in code: [settings and switches](docs/runbooks/settings-and-switches.md).
+- Deploying: [production](docs/runbooks/production.md), [staging](docs/runbooks/deploy-and-rollback.md), [developer docs](docs/runbooks/docs-site.md).

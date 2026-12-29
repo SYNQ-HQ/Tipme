@@ -46,7 +46,8 @@
 .lp .links a {
   text-decoration: none;
 }
-.lp .links a:hover {
+/* The plain links only: the purple button beside them keeps its white words. */
+.lp .links .hide-s:hover {
   color: var(--p);
 }
 .lp .theme {

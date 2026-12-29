@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   buyProByCheckout,
   confirmProCheckout,
+  deleteAccount,
   DEMO_PROFILES,
   expireDuePeriods,
   mailSealing,
@@ -757,6 +758,81 @@ test('turned off, or its card replaced, between reading the page and charging it
       how,
     );
   }
+});
+
+// 27 Dec 2026: closing an account left auto-renew on, and the card was charged for another month.
+const closeAda = async (db, now = NOW) => {
+  const [{ user_id: userId }] = await q(
+    db,
+    `SELECT user_id FROM profiles WHERE id = $1`,
+    [ADA],
+  );
+  await deleteAccount(db.db, { userId, sealing, now });
+};
+
+test('closing the account forgets the saved card, and nothing is charged', async (t) => {
+  const db = await setup(t);
+  const fake = partner();
+  const { period } = await optedIn(db, fake);
+  await closeAda(db);
+  assert.deepEqual(await q(db, `SELECT 1 FROM pro_auto_renew`), []);
+  // The partner's "card saved" event, sent again or late, brings nothing back.
+  await recordSavedCard(db.db, {
+    provider: 'bachs',
+    customerReference: 'cust_1',
+    paymentMethodReference: 'pm_1',
+    now: NOW,
+  });
+  assert.deepEqual(await renew(db, fake, DAY_BEFORE(period)), {
+    charged: 0,
+    retried: 0,
+  });
+  assert.equal(fake.charges.length, 0);
+});
+
+test('an account closed while its card was still kept is never charged', async (t) => {
+  const db = await setup(t);
+  const fake = partner();
+  const { period } = await optedIn(db, fake);
+  await q(db, `UPDATE profiles SET page_state = 'deleted' WHERE id = $1`, [
+    ADA,
+  ]);
+  assert.deepEqual(await renew(db, fake, DAY_BEFORE(period)), {
+    charged: 0,
+    retried: 0,
+  });
+  assert.equal(fake.charges.length, 0);
+});
+
+test('closed between reading the page and charging it: nothing is charged', async (t) => {
+  const db = await setup(t);
+  const fake = partner();
+  const { period } = await optedIn(db, fake);
+  const result = await renewWith(db, fake, DAY_BEFORE(period), {
+    mayCharge: async () => {
+      await closeAda(db);
+      return true;
+    },
+  });
+  assert.deepEqual(result, { charged: 0, retried: 0 });
+  assert.equal(fake.charges.length, 0);
+});
+
+test('a lost charge is not sent again once the account is closed', async (t) => {
+  const db = await setup(t);
+  const fake = partner();
+  const { period } = await optedIn(db, fake);
+  fake.chargeAnswer = 'lost';
+  const at = DAY_BEFORE(period);
+  await renew(db, fake, at);
+  assert.equal(fake.charges.length, 1);
+  // Closing waits for that charge now; an account closed before it did is still never charged.
+  await assert.rejects(closeAda(db, at), { code: 'PRO_PAYMENT_IN_PROGRESS' });
+  await q(db, `UPDATE profiles SET page_state = 'deleted' WHERE id = $1`, [
+    ADA,
+  ]);
+  await renew(db, fake, new Date(at.getTime() + HOUR));
+  assert.equal(fake.charges.length, 1);
 });
 
 test('switches gone off mid-sweep stop the next charge and the next retry', async (t) => {

@@ -61,7 +61,6 @@ export function PosterWaivers() {
           approvedByWords(rule),
         ],
         onOpen: () => setOpened({ rule, upcoming }),
-        openLabel: `${who}, ${C.fees[rule.fee]}. Open`,
       };
     });
 

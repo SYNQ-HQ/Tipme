@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { allowClipboard, readClipboard } from './helpers';
 import {
   copyThenSave,
   endpoint,
@@ -261,11 +262,13 @@ test.describe('developer dashboard', () => {
     await sheet.getByLabel('Code', { exact: true }).fill('123456');
     await sheet.getByRole('button', { name: 'Make live key' }).click();
     await expect(sheet).toContainText(
-      /Live keys can be made from .+, 72 hours after your email changed\./,
+      /Live keys and webhooks can be set up from .+, 72 hours after your email changed\./,
     );
     // Back on the form, the refusal takes focus rather than leaving it on the page (re-review N2).
     await expect(
-      sheet.getByRole('alert').filter({ hasText: 'Live keys can be made' }),
+      sheet
+        .getByRole('alert')
+        .filter({ hasText: 'Live keys and webhooks can be set up' }),
     ).toBeFocused();
   });
 
@@ -308,10 +311,9 @@ test.describe('developer dashboard', () => {
   });
 
   test('D2: Close anyway closes before a copy; once copied, Escape and the backdrop close it', async ({
-    context,
     page,
   }, testInfo) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await allowClipboard(page);
     let n = 10;
     const api: Api = { keys: [] };
     api.on = {
@@ -355,7 +357,7 @@ test.describe('developer dashboard', () => {
     await make();
     await sheet.getByRole('button', { name: 'Copy' }).click();
     await expect(sheet.getByRole('button', { name: 'Copied' })).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    expect(await readClipboard(page)).toBe(
       'tm_test_sk_aaaaaaaaaaaaaaaaaaaaZx12',
     );
     await page.keyboard.press('Escape');
@@ -543,6 +545,11 @@ test.describe('developer dashboard', () => {
     await expect(
       page.getByRole('button', { name: 'Send a test event' }),
     ).toHaveCount(0);
+    // Its new secret takes the emailed code first.
+    await page.getByRole('button', { name: 'Roll secret' }).click();
+    await page.getByRole('button', { name: 'Yes, roll it' }).click();
+    await expect(page.getByLabel('Code', { exact: true })).toBeFocused();
+    expect(api.seen).toContain('POST /keys/code');
   });
 
   test('D2: a live roll asks for the emailed code first', async ({
@@ -683,6 +690,34 @@ test.describe('developer dashboard', () => {
     await page.goto(`/dashboard/developers/webhooks?id=${ID('we', 2)}`);
     await expect(card).toContainText('tm_whsec_••••s002');
     await expect(card.getByText('Turned off', { exact: true })).toHaveCount(0);
+  });
+
+  test('D3: a webhook switched off by a recovery says so', async ({
+    page,
+  }, testInfo) => {
+    const api: Api = {
+      endpoints: [
+        endpoint(1, {
+          enabled: false,
+          disabledReason: 'recovered',
+          disabledAt: new Date().toISOString(),
+        }),
+      ],
+    };
+    await stub(page, api);
+    await signedIn(page, testInfo);
+    await page.goto(`/dashboard/developers/webhooks?id=${ID('we', 1)}`);
+    await expect(
+      page.getByText('TipMe turned this off when your account was recovered.'),
+    ).toBeVisible();
+    await expect(
+      page.getByText('Check the address is yours before you turn it on again.'),
+    ).toBeVisible();
+    await expect(page.getByText('Turned off by you')).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Turn it back on' }),
+    ).toBeVisible();
+    await expectDevelopersAccessible(page);
   });
 
   test('D3: an edit can clear the description', async ({ page }, testInfo) => {

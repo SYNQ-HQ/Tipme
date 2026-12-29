@@ -17,7 +17,7 @@ A new page starts not live. Put your page live with **Make my page live** in you
 
 ### Add a tip button
 
-In your dashboard, open **Developers → Button & links**, pick a style and copy the snippet onto your site. It draws a button that opens your TipMe page, so card details are always entered on TipMe's checkout, never on your site. You need no key for it.
+In your dashboard, open **Developers → Button & links** (**Tip button** in some dashboards), pick a style and copy the snippet onto your site. It draws a button that opens your TipMe page, so card details are never entered on your site. You need no key for it.
 
 ```html
 <a
@@ -29,13 +29,13 @@ In your dashboard, open **Developers → Button & links**, pick a style and copy
 >
 <script
   src="https://www.usetipme.xyz/embed/v1.js"
-  integrity="sha384-…"
+  integrity="sha384-PTBLVnvxAYH9wXZxttV/ido8qVdjzfNuOyMjvgB5y9nK7Ep8H5hQGTMm6ffT5Uqn"
   crossorigin="anonymous"
   async
 ></script>
 ```
 
-Copy the exact snippet, with its integrity hash, from your dashboard. See [Tip button and widget](/guides/button-and-widget).
+Change `yourhandle` to your own, or copy the finished snippet from your dashboard. See [Tip button and widget](/guides/button-and-widget).
 
 </Step>
 <Step>
@@ -51,12 +51,12 @@ In your dashboard, under Developers, make a **test** secret key. Test keys start
 
 Keep the key out of your code: put it in an environment variable, `TIPME_SECRET_KEY`, on your server. Then check it works and see your account, plan, mode and limits:
 
-```bash tab="curl"
+```bash tab="curl" tab-group="language"
 curl https://open.usetipme.xyz/v1/me \
   -H "Authorization: Bearer $TIPME_SECRET_KEY"
 ```
 
-```js tab="JavaScript"
+```js tab="JavaScript" tab-group="language"
 // Node 18 or later.
 const response = await fetch('https://open.usetipme.xyz/v1/me', {
   headers: { Authorization: `Bearer ${process.env.TIPME_SECRET_KEY}` },
@@ -64,7 +64,7 @@ const response = await fetch('https://open.usetipme.xyz/v1/me', {
 console.log(await response.json());
 ```
 
-```python tab="Python"
+```python tab="Python" tab-group="language"
 import os
 
 import requests
@@ -77,7 +77,7 @@ response = requests.get(
 print(response.json())
 ```
 
-```php tab="PHP"
+```php tab="PHP" tab-group="language"
 <?php
 $ch = curl_init('https://open.usetipme.xyz/v1/me');
 curl_setopt_array($ch, [
@@ -91,6 +91,148 @@ if ($raw === false) {
 }
 curl_close($ch);
 echo $raw;
+```
+
+```go tab="Go" tab-group="language"
+package main
+
+import (
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"time"
+)
+
+func main() {
+	req, err := http.NewRequest("GET", "https://open.usetipme.xyz/v1/me", nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+os.Getenv("TIPME_SECRET_KEY"))
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	res, err := client.Do(req)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer res.Body.Close()
+
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(string(body))
+}
+```
+
+```java tab="Java" tab-group="language"
+// Java 17 or later. Save it as Me.java and run: java Me.java
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+
+public class Me {
+  public static void main(String[] args) throws Exception {
+    HttpRequest request = HttpRequest.newBuilder(URI.create("https://open.usetipme.xyz/v1/me"))
+        .header("Authorization", "Bearer " + System.getenv("TIPME_SECRET_KEY"))
+        .timeout(Duration.ofSeconds(10))
+        .build();
+    HttpResponse<String> response = HttpClient.newHttpClient()
+        .send(request, HttpResponse.BodyHandlers.ofString());
+    System.out.println(response.body());
+  }
+}
+```
+
+```csharp tab="C#" tab-group="language"
+// .NET 8 or later, in Program.cs.
+using System.Net.Http.Headers;
+
+using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+    "Bearer", Environment.GetEnvironmentVariable("TIPME_SECRET_KEY"));
+
+using var response = await client.GetAsync("https://open.usetipme.xyz/v1/me");
+Console.WriteLine(await response.Content.ReadAsStringAsync());
+```
+
+```ruby tab="Ruby" tab-group="language"
+require 'net/http'
+
+uri = URI('https://open.usetipme.xyz/v1/me')
+request = Net::HTTP::Get.new(uri)
+request['Authorization'] = "Bearer #{ENV.fetch('TIPME_SECRET_KEY')}"
+
+response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 10, read_timeout: 10) do |http|
+  http.request(request)
+end
+puts response.body
+```
+
+```rust tab="Rust" tab-group="language"
+// cargo add reqwest --features blocking,json
+use std::{env, error::Error, time::Duration};
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()?;
+    let body = client
+        .get("https://open.usetipme.xyz/v1/me")
+        .bearer_auth(env::var("TIPME_SECRET_KEY")?)
+        .send()?
+        .text()?;
+    println!("{body}");
+    Ok(())
+}
+```
+
+```swift tab="Swift" tab-group="language"
+import Foundation // on Linux, also: import FoundationNetworking
+
+let key = ProcessInfo.processInfo.environment["TIPME_SECRET_KEY"] ?? ""
+var request = URLRequest(url: URL(string: "https://open.usetipme.xyz/v1/me")!)
+request.timeoutInterval = 10
+request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+
+let (data, _) = try await URLSession.shared.data(for: request)
+print(String(decoding: data, as: UTF8.self))
+```
+
+```kotlin tab="Kotlin" tab-group="language"
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse.BodyHandlers
+import java.time.Duration
+
+fun main() {
+    val request = HttpRequest.newBuilder(URI("https://open.usetipme.xyz/v1/me"))
+        .timeout(Duration.ofSeconds(10))
+        .header("Authorization", "Bearer " + System.getenv("TIPME_SECRET_KEY"))
+        .build()
+    println(HttpClient.newHttpClient().send(request, BodyHandlers.ofString()).body())
+}
+```
+
+```dart tab="Dart" tab-group="language"
+// dart pub add http
+import 'dart:io';
+import 'package:http/http.dart' as http;
+
+Future<void> main() async {
+  final response = await http
+      .get(
+        Uri.parse('https://open.usetipme.xyz/v1/me'),
+        headers: {'Authorization': 'Bearer ${Platform.environment['TIPME_SECRET_KEY']}'},
+      )
+      .timeout(const Duration(seconds: 10));
+  print(response.body);
+}
 ```
 
 Then read your own tip page, enough to draw your own button:

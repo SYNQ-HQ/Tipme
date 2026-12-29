@@ -65,6 +65,26 @@ match (for example the same name with a branch added, or initials such as RCCG) 
 - Both routes are `POST /v1/ops/giving/bank-name-reviews/:reviewId/approve|refuse` and work on organisation rows only.
   A page's review keeps its own routes under `/v1/ops/collect/bank-names/`.
 
+### Business rows
+
+A business's bank is checked too (owner, 27 Dec 2026), against the **business's name** as people see it on TipMe. That is
+the name it trades under: TipMe holds no registered name for a business. A match (filler words such as Ltd and Nigeria
+are ignored) can be withdrawn to at once. Anything else, partial **or nothing in common**, is saved and waits here as a
+row marked **Business**, because the account may be in the company's or the owner's name. Withdrawals wait until staff
+decide. If the bank gives no name for the account, nothing is saved.
+
+- Before approving, check that the account belongs to the business: its registration, or its owner's name against what
+  the business gave when it was verified. Ask through the contact on the business's page, never one given on the request.
+- **Approve** is the serious action `business_bank_name.approve` (`bank_names.review`): a second staff member, and never
+  one of the business's own managers. It is refused if the bank or the business's name changed since the check.
+- **Refuse** is one person, with a reason and a fresh code. The bank is removed and every owner is told in the app.
+- Both routes are `POST /v1/ops/businesses/bank-name-reviews/:reviewId/approve|refuse` and work on business rows only.
+- A bank that **replaces** another also waits 24 hours before withdrawals go to it, even when its name matches or staff
+  approved it. The first bank has no wait. Every owner is emailed when the bank changes. If an owner says they didn't
+  change it, pause the business from its page under Businesses.
+- If the business's name changes after the check (only possible before it is verified), an owner has to add the bank again.
+- Banks saved before 27 Dec 2026 keep working and are checked the next time the bank is saved.
+
 ## The one-off check of existing banks (`bank_name_backfill`)
 
 People who already had a bank on You collect before this check existed have no stored result. The switch
@@ -153,7 +173,7 @@ If the API logs `payout_account_name.unreadable`, a kept name could not be opene
 
 ## Open questions only the owner can answer
 
-From spec §7: whether direct pages and businesses get the same check; whether approval needs one person or two; who
+From spec §7: whether direct pages get the same check (businesses do since 27 Dec 2026); whether approval needs one person or two; who
 besides the owner holds `bank_names.review`; whether the owner accepts that the check proves the bank matches the
 typed name and not the person's identity until KYC exists; and whether staff may turn on `bank_name_backfill` in
 production after the sandbox read.

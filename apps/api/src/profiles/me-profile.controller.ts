@@ -34,6 +34,7 @@ import {
   type TipAmountsRequest,
 } from '@tipme/contracts';
 import {
+  checkAccountCloseCode,
   claimHandle,
   deleteAccount,
   getMyProfile,
@@ -41,6 +42,7 @@ import {
   getNotificationPrefs,
   setNotificationPrefs,
   renameHandle,
+  requestAccountCloseCode,
   setMyLinks,
   setTipAmounts,
   setPageState,
@@ -58,6 +60,8 @@ import {
   type AuthContext,
 } from '../auth/session.guard.js';
 import { API_CONFIG, type ApiConfig } from '../config.js';
+import { RateLimit } from '../checkout/rate-limit.guard.js';
+import { CodedHttpException, codeRefused } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
@@ -304,17 +308,52 @@ export class MeProfileController {
     };
   }
 
+  /**
+   * The code that closes the account, to its own proven address. An account without one has nowhere
+   * to send it (409 EMAIL_VERIFICATION_REQUIRED) and closes without a code.
+   */
+  @Post('account/close-code')
+  @HttpCode(202)
+  @RateLimit('auth_code')
+  async closeCode(
+    @CurrentUser() auth: AuthContext,
+  ): Promise<ApiDataResponse<{ sent: true }>> {
+    const answer = await requestAccountCloseCode(
+      this.database.db,
+      this.sealing,
+      { userId: auth.userId, secret: this.config.AUTH_CODE_SECRET },
+    );
+    if (answer.status === 'no_email')
+      throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
+    const refused = codeRefused(answer);
+    if (refused) throw refused;
+    return { data: { sent: true } };
+  }
+
+  /** Needs the emailed code. A refused closing (money on its way, say) leaves the code to use again. */
   @Delete('account')
   @HttpCode(204)
+  @RateLimit('auth_verify')
   async remove(
     @CurrentUser() auth: AuthContext,
     @Body(new ZodValidationPipe(deleteAccountSchema))
-    _body: z.infer<typeof deleteAccountSchema>,
+    body: z.infer<typeof deleteAccountSchema>,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
+    const checked = await checkAccountCloseCode(this.database.db, {
+      userId: auth.userId,
+      code: body.emailCode ?? null,
+      secret: this.config.AUTH_CODE_SECRET,
+    });
+    const locked = codeRefused(checked);
+    if (locked) throw locked;
+    if (checked === 'expired')
+      throw new CodedHttpException(400, 'CODE_EXPIRED');
+    if (checked !== 'ok') throw new CodedHttpException(400, 'CODE_INVALID');
     const { handle } = await deleteAccount(this.database.db, {
       sealing: this.sealing,
       userId: auth.userId,
+      deleteNotes: await featureOn(this.database.db, 'delete_closed_notes'),
       ...(this.photos ? { photos: this.photos } : {}),
     });
     this.revalidator.revalidate(handle);

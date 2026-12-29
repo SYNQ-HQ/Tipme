@@ -107,7 +107,7 @@ Pro is bought on TipMe's **own** partner account, not a recipient's. To try a wh
 2. Only then switch the sandbox webhook endpoint to `event_source=all` (see above), and subscribe it to `collection.succeeded`, `checkout.completed`, `collection.failed` and the refund events.
 3. Signed in as a recipient, `POST /v1/me/pro/purchases` with `{"expectedAmountMinor":"250000"}` and an `Idempotency-Key` (there is no buy screen yet). Open the returned `checkoutUrl` and pay with the partner's sandbox test card, or by sandbox bank transfer.
 4. Expect, within seconds: the purchase `PAID`, one `pro.<purchaseId>` ledger transaction, a Pro month in `pro_periods`, the page on Pro, and a `pro_receipt` email. Coming back from the checkout alone changes nothing; only the partner's confirmed payment does.
-5. `scripts/pro-sandbox-check.mjs --sandbox` opens one ₦2,500 sandbox checkout through TipMe's adapter and prints it, without the database or the webhook: a quick check of the partner side only.
+5. `scripts/pro-sandbox-check.mjs --sandbox` opens one sandbox checkout through TipMe's adapter and prints it, without the database or the webhook: a quick check of the partner side only.
 
 The image runs as uid 1000 and writes backups into `/srv/tipme/backups` (hence the `chown` above; `deploy.sh` checks it).
 

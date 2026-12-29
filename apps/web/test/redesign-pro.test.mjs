@@ -97,6 +97,19 @@ test('the purchase is named for what it does', () => {
   assert.equal(payWords(true, true), 'Pay to keep Pro');
 });
 
+test('nothing is sold that isn’t built', () => {
+  for (const list of [
+    PRO_LIST.flatMap((group) => group.items),
+    proFeatureGroups('₦2,000').flatMap((group) => group.items),
+  ]) {
+    assert.deepEqual(
+      list.filter((item) => item.coming),
+      [],
+    );
+    assert.ok(!list.some((item) => /early access/i.test(item.name)));
+  }
+});
+
 test('the list says what /pro says is still coming, and its counts are the code’s', () => {
   const items = PRO_LIST.flatMap((group) => group.items);
   const coming = (list) => list.filter((item) => item.coming).length;

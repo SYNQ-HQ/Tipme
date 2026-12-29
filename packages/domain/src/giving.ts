@@ -67,7 +67,11 @@ export type GivingRoute = (typeof GIVING_ROUTES)[number];
 export const GIVING_DEFAULT_ROUTE: GivingRoute = 'collect';
 
 export type GivingNotTakingReason =
-  'not_verified' | 'collect_off' | 'route_unavailable' | 'account_not_ready';
+  | 'not_verified'
+  | 'collect_off'
+  | 'route_unavailable'
+  | 'owner_closed'
+  | 'account_not_ready';
 
 /** What a copy of the API can do: which routes have a chosen collection, and the collect switch. */
 export interface GivingReadiness {
@@ -102,7 +106,7 @@ export function givingReadiness(
   return { takingGifts: reason === null, reason };
 }
 
-/** The error a refused gift answers: not_verified, collect_off and account_not_ready are one; an unchosen route is the other. */
+/** The error a refused gift answers: not_verified, collect_off, owner_closed and account_not_ready are one; an unchosen route is the other. */
 export function givingRefusalCode(
   reason: GivingNotTakingReason | null,
 ): 'GIVING_NOT_TAKING_GIFTS' | 'GIVING_COLLECTION_NOT_CHOSEN' | null {
