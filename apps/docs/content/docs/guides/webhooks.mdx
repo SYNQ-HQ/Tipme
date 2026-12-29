@@ -147,6 +147,35 @@ export function verifyTipMeSignature(
 }
 ```
 
+```ts tab="TypeScript" tab-group="language"
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+// rawBody: the request body exactly as received (a string), before any JSON parsing.
+export function verifyTipMeSignature(
+  rawBody: string,
+  header: string | undefined,
+  secret: string,
+  now: number = Date.now(),
+): boolean {
+  if (!header) return false;
+  let t = Number.NaN;
+  const given: Buffer[] = [];
+  for (const part of header.split(',')) {
+    const [key, value = ''] = part.trim().split('=');
+    if (key === 't' && value) t = Number(value);
+    // While a secret is rolling, a delivery carries two v1 values: keep them all.
+    if (key === 'v1' && /^[0-9a-f]{64}$/.test(value))
+      given.push(Buffer.from(value, 'hex'));
+  }
+  if (!Number.isInteger(t) || given.length === 0) return false;
+  if (Math.abs(now / 1000 - t) > 300) return false;
+  const wanted = createHmac('sha256', secret)
+    .update(`${t}.${rawBody}`)
+    .digest();
+  return given.some((v1) => timingSafeEqual(v1, wanted));
+}
+```
+
 ```python tab="Python" tab-group="language"
 import hashlib
 import hmac

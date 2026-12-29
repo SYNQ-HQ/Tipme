@@ -1,0 +1,173 @@
+---
+title: Build with AI
+description: Prompts and a skill file, so your coding assistant builds with TipMe the right way.
+---
+
+Using Claude Code, Cursor, GitHub Copilot, Codex or another coding assistant? Copy a prompt below, or add the skill file once and ask in your own words.
+
+- **Never paste your secret key into a chat.** Put it in your project's environment as `TIPME_SECRET_KEY` and let the code read it from there.
+- **Build with a [test key](/guides/test-mode).** It moves no money.
+- **Read what it wrote** before you go live. The [last prompt](#review-before-going-live) helps with that.
+
+## Add the skill
+
+A skill is a file your assistant reads when a job needs it. This one holds the rules for keys, amounts, checkouts and webhooks. Run the line for your assistant from your project's folder:
+
+```bash tab="Claude Code" tab-group="assistant"
+curl -fsSL --create-dirs -o .claude/skills/tipme/SKILL.md https://docs.usetipme.xyz/skills/tipme/SKILL.md
+```
+
+```bash tab="Cursor" tab-group="assistant"
+curl -fsSL --create-dirs -o .cursor/skills/tipme/SKILL.md https://docs.usetipme.xyz/skills/tipme/SKILL.md
+```
+
+```bash tab="GitHub Copilot" tab-group="assistant"
+curl -fsSL --create-dirs -o .github/skills/tipme/SKILL.md https://docs.usetipme.xyz/skills/tipme/SKILL.md
+```
+
+```bash tab="Codex" tab-group="assistant"
+curl -fsSL --create-dirs -o .agents/skills/tipme/SKILL.md https://docs.usetipme.xyz/skills/tipme/SKILL.md
+```
+
+Then ask for what you want, such as "Add a TipMe tip button to my site". With another assistant, give it the [skill file](https://docs.usetipme.xyz/skills/tipme/SKILL.md) or use the prompts below.
+
+## Prompts
+
+Each prompt works without the skill. Change the words in [brackets] first.
+
+### Add a tip button
+
+No key and no server code. It opens your real tip page, so tips through it are real.
+
+```txt title="Add a tip button"
+Add a TipMe tip button to this site. My TipMe handle is [yourhandle]. Put it [at the end of each article].
+
+Read https://docs.usetipme.xyz/guides/button-and-widget.md first and use the script snippet from that page.
+
+- Copy the script address and the integrity hash exactly. Don't write or change a hash.
+- Keep the plain link inside the snippet, so it works when scripts are blocked.
+- If this site has a Content-Security-Policy, the button won't show until the policy allows it. Show me the change that page asks for, and make it only if I agree. If this site can't have scripts at all, use the iframe snippet.
+- Use "Tip [your name]" as the button's words.
+- Load the script once per page, however many buttons there are.
+- Don't build a payment form, and don't ask for card details. Tipping opens TipMe.
+- The tipme:paid browser message can show a thank you. It is not proof of payment.
+
+Match the site's code style. When you finish, tell me which files you changed and how to see the button.
+```
+
+### Take a tip through checkout
+
+For a set amount, or a payment you need to match to an order. You need a test secret key with `checkouts:write`, and your return address listed on it. Follow it with [Handle webhooks](#handle-webhooks), so an order is marked paid even when the supporter closes the tab.
+
+```txt title="Take a tip through checkout"
+Add a TipMe checkout to this project, so a supporter can tip [a set amount] for [what the tip is for]. My TipMe handle is [yourhandle].
+
+Read these first and use only what they describe. If something isn't there, don't invent an address, field or library: ask me.
+- https://docs.usetipme.xyz/guides/checkouts.md
+- https://docs.usetipme.xyz/guides/idempotency.md
+- https://docs.usetipme.xyz/errors.md
+
+Rules:
+- Read the secret key from the environment variable TIPME_SECRET_KEY, on the server only. It is a test key and starts with tm_test_sk_. Don't ask me to paste it here, and don't log it.
+- Amounts are in kobo, as a string of digits. Take the amount from the order on the server, never from the browser.
+- Make an Idempotency-Key for each attempt and save it on the order before calling POST /v1/checkouts. A retry sends the same key and body.
+- Save the checkout's id on the order, then send the supporter to its url. Don't put it in a frame.
+- The return page is not proof of payment. When the supporter comes back, find the order from their session and read GET /v1/checkouts/{id} on the server, with the checkout id saved on the order. It is paid only if the id matches, status is paid, and amount and currency are what the order costs.
+- Show a separate message for paying: the payment is being checked, not paid and not failed.
+- If the checkout doesn't match the order, don't mark it paid and don't make another. Tell the supporter to contact me, and log both ids.
+- Before a second checkout for the same order, read the first. If it is paid, stop. If it is paying, wait. If it is pending, reuse its url. Only if it failed or expired, make a new one with a new key.
+
+Use this project's own framework, database and test tools. Write tests for paid, failed, expired, paying, a return with nothing paid, an amount that doesn't match, and a request that times out and is sent again. Test mode can't make paying or expired on demand, so use a pretend TipMe in the tests for those. Then try one real test checkout.
+
+When you finish, tell me what you tested, what you didn't, and what I must set up in my TipMe dashboard, including the exact return address to list on the key.
+```
+
+### Handle webhooks
+
+So your server hears about a payment even when the supporter closes the tab.
+
+```txt title="Handle webhooks"
+Add a TipMe webhook endpoint to this project that marks an order paid.
+
+Read these first and use only what they describe. If something isn't there, don't invent it: ask me.
+- https://docs.usetipme.xyz/guides/webhooks.md
+- https://docs.usetipme.xyz/guides/checkouts.md
+
+Rules:
+- Read the raw body exactly as it arrived, before any JSON parsing. Check that this framework hasn't already parsed it.
+- Check the TipMe-Signature header the way the webhooks guide shows, with the signing secret from the environment variable TIPME_WEBHOOK_SECRET. Compare in constant time, refuse a timestamp more than five minutes from now, and accept a header with two v1 values if either matches.
+- If the type is ping, answer 200 and stop. It has no object.
+- Skip an event id you have already handled. The same event can arrive twice, and events can arrive out of order.
+- Mark an order paid on checkout.paid only, once per checkout id. The same payment also sends tip.paid: don't count it again.
+- Before you mark it, read GET /v1/checkouts/{id} on the server with the key in TIPME_SECRET_KEY, and check that the id is the one saved on the order, status is paid, and amount and currency are what the order costs.
+- If the return page also marks orders paid, both must use the same function, which marks an order once.
+- Save the event id, with a unique index, and the order's change in one database transaction, so two deliveries at once can't both count.
+- Answer within 10 seconds and do slow work afterwards:
+  - answer 400 to a wrong signature or an old timestamp;
+  - answer 200 once it is handled, and when it is a repeat, an event you don't use, or a checkout with no order or that doesn't match its order. Sending those again won't help, so log them;
+  - answer 500 when the checkout can't be read, doesn't read as paid yet, or saving fails. TipMe sends it again.
+- Never log the secrets.
+
+TipMe can't reach this computer, so sign your own deliveries in the tests. Write tests for a good delivery, a wrong signature, an old timestamp, two v1 values, the same event twice, checkout.paid and tip.paid for one payment, an amount that doesn't match, and ping.
+
+When you finish, tell me what you tested, what you didn't, and which address and events to add in my TipMe dashboard.
+```
+
+### Show my tips
+
+To thank people on your own site. You need a test secret key with `tips:read`. If you'd rather keep names private, change the last bracket to "don't show supporters' names".
+
+```txt title="Show my tips"
+Show my [10] newest TipMe tips [on my thank-you page] in this project, with the amount and the date each was paid, and [show supporters' names].
+
+Read these first and use only what they describe. If something isn't there, don't invent it: ask me.
+- https://docs.usetipme.xyz/guides/reading-tips.md
+- https://docs.usetipme.xyz/guides/rate-limits.md
+
+Rules:
+- Call GET /v1/tips on the server, with the secret key from the environment variable TIPME_SECRET_KEY. Never send the key to the browser, don't ask me to paste it here, and don't log it.
+- Send only what the page shows to the browser. Never show messages.
+- Amounts are in kobo, as a string of digits. Turn them into naira without floating point.
+- If names are shown: supporter_name can be null, and it is text a stranger typed. Escape it, and show "Someone" when it is empty.
+- Leave out tips whose status is refunded or reversed.
+- Keep the answer for a minute or more, so each visit doesn't call the API. If TipMe can't be reached, show the last good list or nothing, never an error page.
+- Ask for only as many tips as the page needs. If that takes more than one page, send next_cursor back as cursor, and stop when you have enough or it is null.
+
+Write tests for no tips, a tip with no name, a refunded tip, a second page and TipMe being unreachable.
+
+When you finish, tell me what you tested and what you didn't.
+```
+
+### Review before going live
+
+Run this on finished code, whoever wrote it. It reads and reports.
+
+```txt title="Review before going live"
+Review the TipMe code in this project before I switch to a live key. Don't change any code. Give me a list of problems.
+
+Read these first and check the code against them:
+- https://docs.usetipme.xyz/guides/going-live.md
+- https://docs.usetipme.xyz/guides/checkouts.md
+- https://docs.usetipme.xyz/guides/idempotency.md
+- https://docs.usetipme.xyz/guides/webhooks.md
+- https://docs.usetipme.xyz/guides/api-keys.md
+
+Look for:
+- a secret key or signing secret in the code, the git history, the logs, a web page or an app. Give me the place, never the value;
+- an order marked paid because of the return page, a browser message or tip.paid, instead of the checkout read on the server;
+- an amount or an order id taken from the browser and trusted;
+- a missing check on the checkout's id, status, amount or currency;
+- an Idempotency-Key made fresh on each retry, or not saved before the request;
+- a second checkout made without reading the first;
+- paying treated as paid or as failed;
+- a webhook that parses the body before checking the signature, skips the timestamp, or can mark one order paid twice;
+- amounts kept as decimals, and any address, field, status or event that isn't in the docs.
+
+For each problem give the file and line, what could go wrong in real use, and the fix. Put the ones that could lose money first. Then list what you checked and found right, and what you couldn't check.
+```
+
+## Good to know
+
+- Every page here is also plain Markdown for assistants: add `.md` to its address, such as `https://docs.usetipme.xyz/guides/checkouts.md`. The full list is [llms.txt](https://docs.usetipme.xyz/llms.txt), and every route is in [openapi.json](https://docs.usetipme.xyz/openapi.json).
+- [Connect with TipMe](/guides/connect-with-tipme) is not open yet, so there is no prompt for it.
+- An assistant can be wrong. Pay a test checkout and fail one yourself before you [go live](/guides/going-live).

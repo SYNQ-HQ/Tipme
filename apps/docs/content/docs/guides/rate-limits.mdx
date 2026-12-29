@@ -88,6 +88,30 @@ async function callTipMe(url, init, tries = 3) {
 }
 ```
 
+```ts tab="TypeScript" tab-group="language"
+const maxWait = 60; // seconds: longer than this, try later from a queue
+
+async function callTipMe(
+  url: string,
+  init: RequestInit,
+  tries = 3,
+): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch(url, init);
+    if (response.status !== 429 || attempt === tries) return response;
+    const { error } = (await response.clone().json()) as {
+      error?: { code: string };
+    };
+    if (error?.code !== 'RATE_LIMITED') return response;
+    const wait = Number(response.headers.get('Retry-After') ?? '1');
+    if (wait > maxWait) return response;
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.min(wait, maxWait) * 1000),
+    );
+  }
+}
+```
+
 ```python tab="Python" tab-group="language"
 import time
 

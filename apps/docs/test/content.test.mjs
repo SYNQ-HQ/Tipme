@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
@@ -23,6 +24,7 @@ const page = (slug) => readFileSync(join(content, `${slug}.mdx`), 'utf8');
 export const PAGES = [
   'index',
   'quick-start',
+  'build-with-ai',
   'errors',
   'reference/index',
   'guides/button-and-widget',
@@ -51,9 +53,10 @@ for (const slug of PAGES) {
 // Open in production (owner, 22 Dec 2026: "remove 'Not open yet'"): the developer API, test mode,
 // keys, checkouts, reads, webhooks, the button and tip links. These pages carry no not-open wording.
 // Connect with TipMe (oauth_apps is off) and app fees (step 9, not released) keep their callouts; What's new is generated and says it with
-// its own line.
+// its own line. Build with AI is open too, and says in one line why it has no prompt for Connect.
 export const OPEN_PAGES = PAGES.filter(
   (s) =>
+    s !== 'build-with-ai' &&
     s !== 'guides/connect-with-tipme' &&
     s !== 'guides/app-fees' &&
     s !== 'whats-new',
@@ -256,4 +259,37 @@ test('the first page lists what is open as open', () => {
   assert.match(today, /\(\/guides\/reading-tips\)/);
   assert.doesNotMatch(coming, /What's new/);
   assert.match(coming, /\(\/guides\/app-fees\)/);
+});
+
+test('Build with AI is in the menu after the quick start, and the front page leads to it', () => {
+  const menu = JSON.parse(readFileSync(join(content, 'meta.json'), 'utf8'));
+  assert.equal(
+    menu.pages[menu.pages.indexOf('quick-start') + 1],
+    'build-with-ai',
+  );
+  assert.match(
+    page('index'),
+    /<Card title="Build with AI" href="\/build-with-ai">/,
+  );
+});
+
+// A site with a Content-Security-Policy needs three things allowed. The styles' hash is worked out
+// from the frozen script itself, so the guide can't carry a wrong one.
+test('the button guide says what a Content-Security-Policy must allow', () => {
+  const script = readFileSync(
+    join(content, '../../../web/public/embed/v1.js'),
+    'utf8',
+  );
+  const [css] = /var CSS =[\s\S]*?;\n/.exec(script);
+  const styles = new Function(`${css} return CSS;`)();
+  const hash = createHash('sha256').update(styles).digest('base64');
+  const text = page('guides/button-and-widget');
+  assert.match(text, /^## If your site has a Content-Security-Policy$/m);
+  assert.ok(text.includes(`style-src 'sha256-${hash}'`), hash);
+  assert.match(text, /script-src https:\/\/www\.usetipme\.xyz/);
+  assert.match(text, /frame-src https:\/\/www\.usetipme\.xyz/);
+});
+
+test('the checkout guide names the scope a key needs', () => {
+  assert.match(page('guides/checkouts'), /`checkouts:write` scope/);
 });

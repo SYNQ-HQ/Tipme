@@ -216,6 +216,7 @@ test('the reading guide names every status, source, scope and page rule there is
 const LANGUAGES = [
   'curl',
   'JavaScript',
+  'TypeScript',
   'Python',
   'PHP',
   'Go',
