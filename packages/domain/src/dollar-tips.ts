@@ -197,40 +197,133 @@ export function buildDollarExchangePostings(input: {
   };
 }
 
-/** Dollars given back to the supporter (USD). A fee the refund carries is TipMe's expense. */
+/**
+ * Dollars given back to the supporter (USD). What the tip still held pays for them; `absorbedMinor`
+ * (more than that went back) and a fee the refund carries are TipMe's expense.
+ */
 export function buildDollarRefundPosting(input: {
   refundedMinor: bigint;
+  absorbedMinor?: bigint;
   refundFeeMinor?: bigint;
 }): LedgerLine[] {
+  const { refundedMinor } = input;
+  const absorbed = input.absorbedMinor ?? 0n;
   const fee = input.refundFeeMinor ?? 0n;
-  if (input.refundedMinor <= 0n || fee < 0n)
+  if (
+    refundedMinor <= 0n ||
+    absorbed < 0n ||
+    absorbed > refundedMinor ||
+    fee < 0n
+  )
     throw new RangeError('refund out of range');
   return posted([
-    own('currency_exchange', 'debit', input.refundedMinor),
+    own('currency_exchange', 'debit', refundedMinor - absorbed),
+    own('refund_loss_expense', 'debit', absorbed),
     own('provider_fee_expense', 'debit', fee),
-    own('platform_clearing', 'credit', input.refundedMinor + fee),
+    own('platform_clearing', 'credit', refundedMinor + fee),
   ]);
 }
 
 /**
- * The creator's side of a refund (NGN). Before the exchange no naira ever arrived, so the net only
- * stops being owed. After it the naira is TipMe's, against the dollars it paid back.
+ * Naira promised for dollars that went back (NGN). The creator gives back `netMinor`: before the exchange
+ * no naira ever arrived, so it only stops being owed; after it the naira is TipMe's, against the dollars
+ * it paid. TipMe bears `borneMinor`, as `expense`.
  */
+const givenBack = (
+  i: { netMinor: bigint; profileId: string; exchanged: boolean },
+  borneMinor: bigint,
+  expense: 'refund_loss_expense' | 'dispute_loss_expense',
+): LedgerLine[] =>
+  posted([
+    theirs('recipient_payable', 'debit', i.netMinor, i.profileId),
+    theirs(
+      i.exchanged ? 'held_for_recipients' : 'awaiting_exchange',
+      'credit',
+      i.netMinor,
+      i.profileId,
+    ),
+    own('platform_clearing', 'debit', i.exchanged ? i.netMinor : 0n),
+    own(expense, 'debit', borneMinor),
+    own(
+      'currency_exchange',
+      'credit',
+      borneMinor + (i.exchanged ? i.netMinor : 0n),
+    ),
+  ]);
+
+/** The naira side of a refund. `absorbedMinor`: what couldn't be taken back from the creator. */
 export function buildDollarTipRefundPosting(input: {
   netMinor: bigint;
+  absorbedMinor?: bigint;
   profileId: string;
   exchanged: boolean;
 }): LedgerLine[] {
-  const { netMinor, profileId, exchanged } = input;
-  if (netMinor <= 0n) throw new RangeError('refund out of range');
-  return [
-    theirs('recipient_payable', 'debit', netMinor, profileId),
-    ...(exchanged
-      ? [
-          theirs('held_for_recipients', 'credit', netMinor, profileId),
-          own('platform_clearing', 'debit', netMinor),
-          own('currency_exchange', 'credit', netMinor),
-        ]
-      : [theirs('awaiting_exchange', 'credit', netMinor, profileId)]),
-  ];
+  const absorbed = input.absorbedMinor ?? 0n;
+  if (input.netMinor < 0n || absorbed < 0n || input.netMinor + absorbed === 0n)
+    throw new RangeError('refund out of range');
+  return givenBack(input, absorbed, 'refund_loss_expense');
+}
+
+/**
+ * What a lost dispute undoes of a tip, at most what is left of it: its dollars (rounded down) and the
+ * naira promised for them (rounded up, so the creator's part, rounded up too, always fits in it).
+ */
+export function dollarLoss(input: {
+  disputedMinor: bigint;
+  tipMinor: bigint;
+  totalMinor: bigint;
+  nairaTipMinor: bigint;
+  /** Of the tip, not given back yet: cents, and the kobo promised for them. */
+  left: { dollarsMinor: bigint; promisedMinor: bigint };
+}): { dollarsMinor: bigint; promisedMinor: bigint } {
+  const { disputedMinor, tipMinor, totalMinor, nairaTipMinor, left } = input;
+  if (disputedMinor <= 0n || tipMinor <= 0n || totalMinor < tipMinor)
+    throw new RangeError('dispute out of range');
+  const dollars = (tipMinor * disputedMinor) / totalMinor;
+  // Every dollar gone: so is all that was promised for them, roundings included.
+  if (dollars >= left.dollarsMinor)
+    return {
+      dollarsMinor: left.dollarsMinor,
+      promisedMinor: left.promisedMinor,
+    };
+  const promised =
+    (nairaTipMinor * disputedMinor + totalMinor - 1n) / totalMinor;
+  return {
+    dollarsMinor: dollars,
+    promisedMinor:
+      promised < left.promisedMinor ? promised : left.promisedMinor,
+  };
+}
+
+/**
+ * A lost dispute. The disputed dollars left TipMe's balance: what the tip still held pays for its part,
+ * and TipMe bears the rest (the card fee). In naira the creator gives back `netMinor` of what was
+ * promised for those dollars, and TipMe bears its own fee and whatever they could not give back. `ngn`
+ * is empty when nothing of the tip was left.
+ */
+export function buildDollarLossPostings(input: {
+  disputedMinor: bigint;
+  dollarsMinor: bigint;
+  promisedMinor: bigint;
+  netMinor: bigint;
+  profileId: string;
+  exchanged: boolean;
+}): { usd: LedgerLine[]; ngn: LedgerLine[] } {
+  const { disputedMinor, dollarsMinor, promisedMinor, netMinor } = input;
+  if (
+    disputedMinor <= 0n ||
+    dollarsMinor < 0n ||
+    dollarsMinor > disputedMinor ||
+    netMinor < 0n ||
+    netMinor > promisedMinor
+  )
+    throw new RangeError('dispute loss out of range');
+  return {
+    usd: posted([
+      own('currency_exchange', 'debit', dollarsMinor),
+      own('dispute_loss_expense', 'debit', disputedMinor - dollarsMinor),
+      own('platform_clearing', 'credit', disputedMinor),
+    ]),
+    ngn: givenBack(input, promisedMinor - netMinor, 'dispute_loss_expense'),
+  };
 }

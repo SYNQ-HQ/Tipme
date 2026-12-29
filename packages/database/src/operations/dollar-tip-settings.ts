@@ -3,6 +3,7 @@ import type { Database, Tx } from '../client.js';
 import { approvalRequests, dollarTipSettings } from '../schema.js';
 import { capWords } from './app-fee-settings.js';
 import { recordAudit } from './audit.js';
+import { dollarsText } from './dollar-charge.js';
 import { OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { withAuditChange } from './staff.js';
@@ -26,15 +27,18 @@ export interface DollarTipSettings {
 
 export type DollarTipSettingsRow = typeof dollarTipSettings.$inferSelect;
 
-/** The settings in force at `at`: the latest row with `effective_from` ≤ `at`; null when none. */
+/**
+ * The settings in force at `at`: the latest row with `effective_from` ≤ `at`; null when none. Rows are
+ * stamped by the database's clock, so leave `at` out to read one just stored.
+ */
 export async function dollarTipSettingsInForce(
   db: Database | Tx,
-  at: Date,
+  at?: Date,
 ): Promise<DollarTipSettingsRow | null> {
   const [row] = await db
     .select()
     .from(dollarTipSettings)
-    .where(lte(dollarTipSettings.effectiveFrom, at))
+    .where(lte(dollarTipSettings.effectiveFrom, at ?? sql`now()`))
     .orderBy(
       desc(dollarTipSettings.effectiveFrom),
       desc(dollarTipSettings.createdAt),
@@ -107,12 +111,8 @@ export function checkedDollarTipsPayload(payload: {
   return { cardRateBps, cardFixedMinor, minMinor, cushionBps };
 }
 
-/** "$5.43": cents as staff read them. */
-const dollars = (minor: bigint) =>
-  `$${minor / 100n}.${String(minor % 100n).padStart(2, '0')}`;
-
 const words = (s: DollarTipSettings) =>
-  `card cost ${capWords(s.cardRateBps)} + ${dollars(s.cardFixedMinor)}, smallest tip ${dollars(s.minMinor)}, ${capWords(s.cushionBps)} off the rate`;
+  `card cost ${capWords(s.cardRateBps)} + ${dollarsText(s.cardFixedMinor)}, smallest tip ${dollarsText(s.minMinor)}, ${capWords(s.cushionBps)} off the rate`;
 
 /** The approval's summary: from what to what. */
 export async function describeDollarTipsChange(

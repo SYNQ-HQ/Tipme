@@ -41,6 +41,7 @@ import { creditDisputeHolds } from './dispute-hold.js';
 import { unsettledDisputeSql } from './dispute-state.js';
 import { collectSettingsInForce } from './collect-settings.js';
 import { collectAllowanceUsedMinor, tipWaitHours } from './collect-trust.js';
+import { dollarTipState } from './dollar-state.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { markResolved, openIssue } from './issues.js';
@@ -1897,6 +1898,8 @@ export type SharePosition =
   | { state: 'held'; row: TipRow }
   | { state: 'moved'; row: TipRow }
   | { state: 'in_flight'; row: TipRow }
+  /** A tip from abroad whose dollars aren't exchanged: no transfer exists, and none can yet. */
+  | { state: 'awaiting'; row: null; awaitingMinor: bigint }
   | { state: 'gone'; row: TipRow | null };
 
 /**
@@ -1922,7 +1925,16 @@ export async function sharePosition(
         isNull(collectTransfers.oauthAppId),
       ),
     );
-  if (!row) return { state: 'gone', row: null };
+  if (!row) {
+    const dollars = await dollarTipState(tx, tipId);
+    return dollars && !dollars.exchanged && dollars.awaitingMinor > 0n
+      ? {
+          state: 'awaiting',
+          row: null,
+          awaitingMinor: dollars.awaitingMinor,
+        }
+      : { state: 'gone', row: null };
+  }
   const share = tipRowOf(row);
   if (share.status === 'paid') return { state: 'moved', row: share };
   if (share.status === 'cancelled') return { state: 'gone', row: share };

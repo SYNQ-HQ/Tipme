@@ -1,6 +1,11 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { profiles } from '../schema.js';
+import { unsettledDisputeSql } from './dispute-state.js';
+import {
+  awaitingOnTipsSql,
+  unfinishedDollarRefundSql,
+} from './dollar-state.js';
 import { guarded } from './errors.js';
 
 /**
@@ -17,7 +22,8 @@ export const HELD_ACCOUNTS = sql.raw(
  * "on its way" to them: a share still held for its refund (in review, reason `refund`), and what a
  * tip's refunds took back (paid transfers back, net of returns) until the refund is booked or a
  * lost dispute used it (either is the tip's `reversal`). `profile` is the profile id as SQL (a
- * parameter, or a column of the outer query).
+ * parameter, or a column of the outer query). A dollar tip not exchanged yet has no share to hold: what
+ * waits of it counts here while a refund of it is unfinished, or a dispute closed for one.
  */
 export function refundHeldSql(profile: SQL): SQL {
   return sql`(
@@ -31,19 +37,30 @@ export function refundHeldSql(profile: SQL): SQL {
              AND c.kind IN ('back', 'return') AND c.status = 'paid'
              AND NOT EXISTS (SELECT 1 FROM ledger_transactions lt
                               WHERE lt.tip_id = c.tip_id AND lt.operation_type = 'reversal')
-           GROUP BY c.tip_id) k))`;
+           GROUP BY c.tip_id) k)
+      + ${awaitingOnTipsSql(
+        profile,
+        (tipId) => sql`(${unfinishedDollarRefundSql(tipId)}
+            OR (${unsettledDisputeSql(tipId, { closed: 'unsettled' })}
+                AND NOT ${unsettledDisputeSql(tipId, { closed: 'ignored' })}))`,
+      )})`;
 }
 
 /**
  * RM11 (Task 14): the part of a person's `held_for_recipients` in shares held in review for a
  * dispute on their tip (never moved, so no dispute hold on their balance names it). The recipient
  * reads it in the dispute notice, never as kept or on its way. A share has one review reason, so
- * this never overlaps the refund's part.
+ * this never overlaps the refund's part. What waits of a disputed dollar tip counts the same way.
  */
 export function disputeReviewSql(profile: SQL): SQL {
-  return sql`(SELECT COALESCE(SUM(s.amount_minor), 0) FROM collect_transfers s
+  return sql`((SELECT COALESCE(SUM(s.amount_minor), 0) FROM collect_transfers s
         WHERE s.profile_id = ${profile} AND s.kind = 'share' AND s.status = 'review'
-          AND s.review_reason = 'dispute')`;
+          AND s.review_reason = 'dispute')
+      + ${awaitingOnTipsSql(
+        profile,
+        (tipId) => sql`(${unsettledDisputeSql(tipId, { closed: 'ignored' })}
+            AND NOT ${unfinishedDollarRefundSql(tipId)})`,
+      )})`;
 }
 
 /** At least nothing, and at most what is left. */

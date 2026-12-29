@@ -449,6 +449,8 @@ export async function applyProRefundEvent(
     partnerRefundId: string | null;
     /** The reference TipMe sent (`tipme-pro-refund-<id>`), when the event repeats it. */
     operationReference: string | null;
+    /** The currency a paid refund's event names; absent, the purchase's own. */
+    currency?: string | null;
     refundedMinor: bigint | null;
     refundFeeMinor: bigint | null;
     now: Date;
@@ -488,8 +490,13 @@ export async function applyProRefundEvent(
         ) ??
         candidates.find((c) => c.status !== 'FAILED' && c.status !== 'PAID') ??
         null;
+      // Paid in another currency than the purchase: never booked, and staff are told as well.
+      const otherCurrency =
+        input.refundState === 'paid' &&
+        Boolean(input.currency) &&
+        input.currency !== purchase.currency;
       // A refund TipMe didn't ask for (made on the partner's dashboard): staff are told.
-      if (!row && input.refundState !== 'failed')
+      if (otherCurrency || (!row && input.refundState !== 'failed'))
         await enqueueOutbox(tx, {
           eventType: 'pro.reversed',
           aggregateId: purchase.id,
@@ -516,6 +523,7 @@ export async function applyProRefundEvent(
         await failRefund(tx, row, purchase, now, 'provider_event');
         return result('failed');
       }
+      if (otherCurrency) return result('noted');
       // Paid: final. Booked once per payment (the partner allows one refund per payment).
       const refunded =
         input.refundedMinor ?? row?.amountMinor ?? purchase.amountMinor;

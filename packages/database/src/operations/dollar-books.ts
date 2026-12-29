@@ -3,18 +3,28 @@ import {
   buildDollarPaymentPosting,
   buildDollarTipPosting,
 } from '@tipme/domain';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
+  disputes,
   dollarExchanges,
   dollarExchangeTips,
   profiles,
   tipDollarPayments,
   tips,
 } from '../schema.js';
-import { scheduleCollectTransfer } from './collect-transfers.js';
+import {
+  scheduleCollectTransfer,
+  sharePosition,
+  takeUnsentShare,
+} from './collect-transfers.js';
+import { unsettledDisputeSql } from './dispute-state.js';
 import type { DollarChargeRow } from './dollar-charge.js';
-import { dollarTipState, exchangeableDollarTips } from './dollar-state.js';
+import {
+  dollarTipState,
+  exchangeableDollarTips,
+  unfinishedDollarRefundSql,
+} from './dollar-state.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { postLedgerTransaction } from './ledger.js';
@@ -88,6 +98,37 @@ export async function bookDollarPayment(
     feeMinor: i.actualFeeMinor,
     paidAt: i.paidAt,
   });
+}
+
+/**
+ * A refund or dispute that began while the exchange was being made: the share it would have held is held
+ * for it from the start, as `askCollectRefund` and `holdShare` hold one that exists.
+ */
+async function holdNewShare(tx: Tx, tipId: string, now: Date): Promise<void> {
+  const [held] = (
+    await tx.execute<{
+      refund: boolean;
+      dispute: boolean;
+      closed: boolean;
+    }>(sql`
+      SELECT ${unfinishedDollarRefundSql(sql`${tipId}::uuid`)} AS refund,
+             ${unsettledDisputeSql(sql`${tipId}::uuid`, { closed: 'ignored' })} AS dispute,
+             ${unsettledDisputeSql(sql`${tipId}::uuid`, { closed: 'unsettled' })} AS closed`)
+  ).rows;
+  if (!held?.refund && !held?.closed) return;
+  const position = await sharePosition(tx, tipId);
+  if (position.state !== 'held')
+    throw new Error('a share just scheduled is held');
+  await takeUnsentShare(tx, {
+    transferId: position.row.id,
+    to: 'review',
+    reviewReason: !held.refund && held.dispute ? 'dispute' : 'refund',
+    now,
+  });
+  await tx
+    .update(disputes)
+    .set({ shareStep: 'held', updatedAt: now })
+    .where(and(eq(disputes.tipId, tipId), isNull(disputes.settledAt)));
 }
 
 export interface DollarExchangeBatch {
@@ -269,7 +310,7 @@ export function recordDollarExchange(
         traceId: null,
         lines: ngn,
       });
-      for (const share of shares)
+      for (const share of shares) {
         await scheduleCollectTransfer(tx, {
           tipId: share.tipId,
           profileId: share.profileId,
@@ -280,6 +321,8 @@ export function recordDollarExchange(
           settledAt: i.exchangedAt,
           environment: share.environment,
         });
+        await holdNewShare(tx, share.tipId, i.now);
+      }
       return { exchangeId, created: true };
     }),
   );

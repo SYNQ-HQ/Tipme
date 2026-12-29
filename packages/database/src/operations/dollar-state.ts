@@ -82,16 +82,45 @@ export async function dollarTipState(
 }
 
 /**
+ * A refund's booking (the refund's id as SQL): both its postings, or for a tip whose naira had all gone
+ * back already, the one in dollars.
+ */
+export const refundBookedSql = (refundId: SQL): SQL =>
+  sql`EXISTS (SELECT 1 FROM ledger_transactions b
+    WHERE b.operation_key IN ('collect_refund.' || ${refundId}::text, 'collect_refund.' || ${refundId}::text || '.usd'))`;
+
+/** A refund of the dollar tip that may still give dollars back, or did and isn't booked. */
+export function unfinishedDollarRefundSql(tipId: SQL): SQL {
+  return sql`EXISTS (
+    SELECT 1 FROM tip_refunds r
+     WHERE r.tip_id = ${tipId}
+       AND (r.status <> 'FAILED' OR r.dollar_refunded_minor IS NOT NULL)
+       AND NOT ${refundBookedSql(sql`r.id`)})`;
+}
+
+/**
+ * A person's kobo still waiting as dollars, on the tips `when` keeps (it is given the tip's id): the parts
+ * the balance shows as held for a refund or a dispute instead of on its way.
+ */
+export function awaitingOnTipsSql(
+  profile: SQL,
+  when: (tipId: SQL) => SQL,
+): SQL {
+  return sql`(SELECT COALESCE(SUM(CASE w.side WHEN 'debit' THEN w.amount_minor ELSE -w.amount_minor END), 0)
+     FROM ledger_accounts wa
+     JOIN ledger_entries w ON w.account_id = wa.id
+     JOIN ledger_transactions wt ON wt.id = w.transaction_id
+    WHERE wa.code = 'awaiting_exchange' AND wa.profile_id = ${profile} AND wt.tip_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM dollar_exchange_tips wx WHERE wx.tip_id = wt.tip_id)
+      AND ${when(sql`wt.tip_id`)})`;
+}
+
+/**
  * Paid dollar tips an exchange may take now, oldest first, on `p`: not exchanged, and with nothing
  * about to give some of their dollars back (a refund not finished, or a dispute not settled).
  */
 const exchangeableSql = sql`x.tip_id IS NULL
-  AND NOT EXISTS (
-    SELECT 1 FROM tip_refunds r
-     WHERE r.tip_id = p.tip_id
-       AND (r.status <> 'FAILED' OR r.dollar_refunded_minor IS NOT NULL)
-       AND NOT EXISTS (SELECT 1 FROM ledger_transactions b
-                        WHERE b.operation_key = 'collect_refund.' || r.id::text))
+  AND NOT ${unfinishedDollarRefundSql(sql`p.tip_id`)}
   AND NOT ${unsettledDisputeSql(sql`p.tip_id`, { closed: 'unsettled' })}`;
 
 export async function exchangeableDollarTips(

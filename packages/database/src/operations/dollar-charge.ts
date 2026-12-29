@@ -26,6 +26,10 @@ export function dollarsOf(
     : null;
 }
 
+/** "$9.50": cents as staff read them. */
+export const dollarsText = (minor: bigint): string =>
+  `$${minor / 100n}.${String(minor % 100n).padStart(2, '0')}`;
+
 /** The same as the wire shows it. */
 export const dollarChargeView = (charge: DollarChargeRow): DollarCharge => ({
   currency: charge.currency,

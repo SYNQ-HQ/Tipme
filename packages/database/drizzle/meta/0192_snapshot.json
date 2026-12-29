@@ -7243,7 +7243,7 @@
         },
         "disputes_held": {
           "name": "disputes_held",
-          "value": "held_minor >= 0 AND held_minor <= amount_minor"
+          "value": "held_minor >= 0 AND (currency <> 'NGN' OR held_minor <= amount_minor)"
         },
         "disputes_share_step": {
           "name": "disputes_share_step",

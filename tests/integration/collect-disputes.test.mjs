@@ -1721,7 +1721,7 @@ test('M1: an account whose only money is held from their balance by an open disp
  * the money, so the dispute held only what was left. When the withdrawal fails, the money that comes
  * back is held for the dispute (up to what it still needs), once, and a loss takes it back.
  */
-async function disputeWhileWithdrawing() {
+async function disputeWhileWithdrawing(over = {}) {
   await verified(TOBI);
   const { provider, state } = partner();
   const tip = await movedTip(TOBI, provider);
@@ -1732,7 +1732,7 @@ async function disputeWhileWithdrawing() {
     [payoutId, TOBI.id, NET, randomUUID()],
   );
   assert.equal(await available(TOBI), 0n);
-  await apply(disputeEvent(tip));
+  await apply(disputeEvent(tip, over));
   const opened = await disputeOf(tip.disputeRef);
   assert.equal(opened.share_step, 'balance');
   assert.equal(opened.held, '0');
@@ -1808,6 +1808,18 @@ test('I1: a withdrawal failing during an open dispute comes back held for it, an
   assert.equal(await heldNet(), '0');
   assert.equal(await ops.heldTotal(database.db, 'NGN'), 0n);
   assert.equal(await tipNet(tip.tipId), '0');
+});
+
+test('a dispute in another currency than the tip holds the whole share: its number means nothing in naira', async () => {
+  const over = { currency: 'USD', amountMinor: 1_000n };
+  // disputeWhileWithdrawing checks that what comes back is held in full, not up to 1,000 kobo.
+  await disputeWhileWithdrawing(over);
+  await verified(ADA);
+  const { provider } = partner();
+  const moved = await movedTip(ADA, provider);
+  await apply(disputeEvent(moved, over));
+  assert.equal((await disputeOf(moved.disputeRef)).held, String(NET));
+  assert.equal(await available(ADA), 0n);
 });
 
 test('I1: a withdrawal failing during an open dispute that is then won is theirs again', async () => {

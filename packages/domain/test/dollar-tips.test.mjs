@@ -3,12 +3,14 @@ import { test } from 'node:test';
 import {
   buildDollarExchangePostings,
   buildDollarPaymentPosting,
+  buildDollarLossPostings,
   buildDollarRefundPosting,
   buildDollarTipPosting,
   buildDollarTipRefundPosting,
   dollarAmounts,
   dollarCardFee,
   dollarDisputeHold,
+  dollarLoss,
   dollarRefund,
   dollarTipValue,
   isBalanced,
@@ -224,4 +226,104 @@ test('a refund in dollars, and the creator’s side before and after the exchang
   assert.equal(sum(after, 'held_for_recipients', 'credit'), 1_410_750n);
   assert.equal(sum(after, 'platform_clearing', 'debit'), 1_410_750n);
   assert.equal(sum(after, 'currency_exchange', 'credit'), 1_410_750n);
+});
+
+test('a refund TipMe pays for in part, or whole, never takes that part from the creator', () => {
+  const usd = buildDollarRefundPosting({
+    refundedMinor: 1100n,
+    absorbedMinor: 150n,
+  });
+  assert.ok(isBalanced(usd));
+  assert.equal(sum(usd, 'currency_exchange', 'debit'), 950n);
+  assert.equal(sum(usd, 'refund_loss_expense', 'debit'), 150n);
+  assert.equal(sum(usd, 'platform_clearing', 'credit'), 1100n);
+  const ngn = buildDollarTipRefundPosting({
+    netMinor: 1_000_000n,
+    absorbedMinor: 410_750n,
+    profileId: 'p1',
+    exchanged: true,
+  });
+  assert.ok(isBalanced(ngn));
+  assert.equal(sum(ngn, 'recipient_payable', 'debit'), 1_000_000n);
+  assert.equal(sum(ngn, 'platform_clearing', 'debit'), 1_000_000n);
+  assert.equal(sum(ngn, 'refund_loss_expense', 'debit'), 410_750n);
+  assert.equal(sum(ngn, 'currency_exchange', 'credit'), 1_410_750n);
+  assert.throws(
+    () => buildDollarRefundPosting({ refundedMinor: 1n, absorbedMinor: 2n }),
+    RangeError,
+  );
+});
+
+test('what a lost dispute undoes: its part of the tip’s dollars and of the naira promised for them', () => {
+  const tip = {
+    tipMinor: 1000n,
+    totalMinor: 1116n,
+    nairaTipMinor: 1_485_000n,
+  };
+  const whole = { dollarsMinor: 1000n, promisedMinor: 1_485_000n };
+  const lost = (disputedMinor, left = whole) =>
+    dollarLoss({ ...tip, disputedMinor, left });
+  assert.deepEqual(lost(1116n), whole);
+  // Half: the dollars rounded down, the naira up, so a creator's part always fits in it.
+  assert.deepEqual(lost(558n), {
+    dollarsMinor: 500n,
+    promisedMinor: 742_500n,
+  });
+  assert.deepEqual(lost(1n), { dollarsMinor: 0n, promisedMinor: 1331n });
+  assert.deepEqual(lost(9999n), whole);
+  // After a refund, only the rest is left; after everything went back, nothing.
+  const rest = { dollarsMinor: 50n, promisedMinor: 74_250n };
+  assert.deepEqual(lost(1116n, rest), rest);
+  const none = { dollarsMinor: 0n, promisedMinor: 0n };
+  assert.deepEqual(lost(1116n, none), none);
+});
+
+test('a lost dispute: the dollars leave, the creator gives back their part, TipMe bears the rest', () => {
+  const lost = {
+    disputedMinor: 1116n,
+    dollarsMinor: 1000n,
+    promisedMinor: 1_485_000n,
+    netMinor: 1_410_750n,
+    profileId: 'p1',
+  };
+  const before = buildDollarLossPostings({ ...lost, exchanged: false });
+  assert.ok(isBalanced(before.usd));
+  assert.ok(isBalanced(before.ngn));
+  assert.equal(sum(before.usd, 'platform_clearing', 'credit'), 1116n);
+  assert.equal(sum(before.usd, 'currency_exchange', 'debit'), 1000n);
+  assert.equal(sum(before.usd, 'dispute_loss_expense', 'debit'), 116n);
+  assert.equal(sum(before.ngn, 'recipient_payable', 'debit'), 1_410_750n);
+  assert.equal(sum(before.ngn, 'awaiting_exchange', 'credit'), 1_410_750n);
+  assert.equal(sum(before.ngn, 'currency_exchange', 'credit'), 74_250n);
+  assert.equal(sum(before.ngn, 'dispute_loss_expense', 'debit'), 74_250n);
+  // After the exchange, with a creator who can give back only a part.
+  const { ngn } = buildDollarLossPostings({
+    ...lost,
+    netMinor: 1_000_000n,
+    exchanged: true,
+  });
+  assert.ok(isBalanced(ngn));
+  assert.equal(sum(ngn, 'held_for_recipients', 'credit'), 1_000_000n);
+  assert.equal(sum(ngn, 'platform_clearing', 'debit'), 1_000_000n);
+  assert.equal(sum(ngn, 'dispute_loss_expense', 'debit'), 485_000n);
+  assert.equal(sum(ngn, 'currency_exchange', 'credit'), 1_485_000n);
+  // Nothing of the tip left: only dollars move.
+  const late = buildDollarLossPostings({
+    ...lost,
+    dollarsMinor: 0n,
+    promisedMinor: 0n,
+    netMinor: 0n,
+    exchanged: true,
+  });
+  assert.deepEqual(late.ngn, []);
+  assert.equal(sum(late.usd, 'dispute_loss_expense', 'debit'), 1116n);
+  assert.throws(
+    () =>
+      buildDollarLossPostings({
+        ...lost,
+        promisedMinor: 1_410_749n,
+        exchanged: false,
+      }),
+    RangeError,
+  );
 });

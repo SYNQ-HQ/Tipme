@@ -161,6 +161,30 @@ test('only the exact dollars with a dollar fee are booked; naira for a dollar ti
   }
 });
 
+test('an event books nothing by itself: the partner’s own answer does, about a payment that is ours', async () => {
+  const setup = dollarSetup(database);
+  const tip = await openedDollarTip(database, setup);
+  const says = tip.event({ status: 'succeeded' });
+  // It says paid, whoever sent it; the partner, asked, says it isn't.
+  await webhooks(database).applyBachs(says, tip.reads({ status: 'pending' }));
+  assert.deepEqual(await booksOf(database, tip.tipId), {});
+  assert.notEqual(await statusOf(tip.tipId), 'SUCCEEDED');
+  // It names a payment nobody here started.
+  const stranger = await webhooks(database).applyBachs(
+    tip.event({
+      status: 'succeeded',
+      providerReference: 'platform:cs_nobody',
+      operationReference: randomUUID(),
+      chargeReference: 'ch_nobody',
+    }),
+    tip.reads(),
+  );
+  assert.equal(stranger, 'unmatched');
+  assert.equal((await q(`SELECT 1 FROM tip_dollar_payments`)).length, 0);
+  assert.equal(await tip.pay(), 'confirmed');
+  assert.deepEqual(await booksOf(database, tip.tipId), PAYMENT(tip));
+});
+
 test('collected but not final: held, never booked, never cancelled', async () => {
   const setup = dollarSetup(database);
   const tip = await openedDollarTip(database, setup);
