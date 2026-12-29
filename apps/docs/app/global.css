@@ -103,6 +103,16 @@ h2 {
   }
 }
 
+/* The link to a page's plain Markdown copy, under the page. */
+.tm-markdown a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.875rem;
+  color: var(--color-fd-muted-foreground);
+  text-decoration: underline;
+}
+
 .tm-nav-title {
   display: inline-flex;
   align-items: center;

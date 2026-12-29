@@ -3,6 +3,8 @@
 // field or rule: the public host, a plain title and description per route (the API file's own words
 // win when it has them), and only the /v1 routes (the health checks are for monitoring, not callers).
 
+import { errorResponses } from './operation-errors.mjs';
+
 export const PUBLIC_HOST = 'https://open.usetipme.xyz';
 
 /** Plain words per operation id; a route missing here still shows, titled by its method and path. */
@@ -70,6 +72,17 @@ const METHODS = [
   'trace',
 ];
 
+/** The API file only marks the routes that need it; tools and examples need the header itself. */
+const IDEMPOTENCY_KEY = {
+  name: 'Idempotency-Key',
+  in: 'header',
+  required: true,
+  description:
+    'Your own key for this request, up to 255 characters. Send the same one when you try again.',
+  schema: { type: 'string', minLength: 1, maxLength: 255 },
+  example: 'order-1042-1',
+};
+
 /** A copy of `doc` ready for the reference; `doc` itself is not changed. */
 export function publicDocument(doc) {
   const out = structuredClone(doc);
@@ -90,6 +103,16 @@ export function publicDocument(doc) {
       const words = OPERATION_TEXT[operation.operationId] ?? {};
       operation.summary ??= words.summary ?? `${method.toUpperCase()} ${route}`;
       operation.description ??= words.description ?? operation.summary;
+      // Its own refusals by status, in place of the file's one "default".
+      if (out.components?.schemas?.ErrorResponse && operation.responses) {
+        delete operation.responses.default;
+        Object.assign(operation.responses, errorResponses(operation));
+      }
+      if (operation['x-tipme-idempotency-key'] === 'required')
+        operation.parameters = [
+          ...(operation.parameters ?? []),
+          structuredClone(IDEMPOTENCY_KEY),
+        ];
     }
   }
   return out;

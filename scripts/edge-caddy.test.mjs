@@ -293,6 +293,7 @@ before(async () => {
     '<!doctype html>quick start',
   );
   writeFileSync(join(release, '404.html'), '<!doctype html>docs not found');
+  writeFileSync(join(release, 'quick-start.md'), '# Quick start');
   writeFileSync(join(release, 'api', 'search'), '{"type":"advanced"}');
   symlinkSync('releases/abcdef1', join(docsRoot, 'current'));
   const run = docker([
@@ -927,6 +928,13 @@ test(
     const search = await get(DOCS_HOST, '/api/search');
     assert.equal(search.status, 200);
     assert.equal(search.body, '{"type":"advanced"}');
+    // Its Markdown copy opens in the browser rather than downloading: nosniff needs a named type.
+    const markdown = await get(DOCS_HOST, '/quick-start.md');
+    assert.equal(markdown.body, '# Quick start');
+    assert.equal(
+      markdown.headers['content-type'],
+      'text/markdown; charset=utf-8',
+    );
   },
 );
 

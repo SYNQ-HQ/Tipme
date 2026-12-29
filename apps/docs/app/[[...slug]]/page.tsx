@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { OpenAPIPage } from '@/components/api-page';
 import { getMDXComponents } from '@/components/mdx';
+import { DOCS_HOST, markdownUrl } from '@/lib/llms';
 import { source } from '@/lib/source';
 
 type Props = { params: Promise<{ slug?: string[] }> };
@@ -32,6 +33,7 @@ export default async function Page({ params }: Props) {
           </Callout>
           <OpenAPIPage {...page.data.getOpenAPIPageProps()} />
         </DocsBody>
+        <MarkdownLink url={page.url} />
       </DocsPage>
     );
   }
@@ -46,7 +48,16 @@ export default async function Page({ params }: Props) {
           components={getMDXComponents({ a: createRelativeLink(source, page) })}
         />
       </DocsBody>
+      <MarkdownLink url={page.url} />
     </DocsPage>
+  );
+}
+
+function MarkdownLink({ url }: { url: string }) {
+  return (
+    <p className="tm-markdown">
+      <a href={markdownUrl(url)}>View this page as Markdown</a>
+    </p>
   );
 }
 
@@ -58,5 +69,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const page = source.getPage(slug);
   if (!page) notFound();
-  return { title: page.data.title, description: page.data.description };
+  return {
+    title: page.data.title,
+    description: page.data.description,
+    alternates: {
+      types: { 'text/markdown': `${DOCS_HOST}${markdownUrl(page.url)}` },
+    },
+  };
 }

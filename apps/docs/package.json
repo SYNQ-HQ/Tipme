@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 3002",
-    "build": "node scripts/whats-new.mjs && next build",
+    "build": "node scripts/whats-new.mjs && next build && node scripts/place-markdown.mjs",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
+    "samples": "node scripts/check-samples.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {

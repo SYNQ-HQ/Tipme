@@ -219,6 +219,9 @@ www.{$STAGING_WEB_HOST} {
 	# The search index is a file with no extension (written by the build): say it is JSON.
 	@search path /api/search
 	header @search Content-Type "application/json; charset=utf-8"
+	# The Markdown copy of each page: said out loud, so a browser shows it instead of downloading it.
+	@markdown path *.md
+	header @markdown Content-Type "text/markdown; charset=utf-8"
 	# /quick-start and /quick-start/ both answer out/quick-start/index.html.
 	try_files {path} {path}/index.html {path}.html
 	file_server
