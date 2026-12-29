@@ -163,9 +163,9 @@ function Paying({
       <div className="tpr-plive" aria-live="polite">
         {form && note === 'declined' && (
           <Note tone="bad" title="This payment was declined">
-            {abroad
-              ? 'Your tip wasn’t sent. Try again, or use another card.'
-              : 'Your tip wasn’t sent. Try again, use another card, or pay by bank transfer.'}
+            Your tip wasn’t sent.
+            {!abroad &&
+              ' Try again, use another card, or pay by bank transfer.'}
           </Note>
         )}
         {step && state.refused && (

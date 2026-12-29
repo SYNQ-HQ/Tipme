@@ -66,6 +66,14 @@ async function send(page: Page, number?: string) {
 }
 /** Dollars only, nothing sideways at any width, 44px to press, no partner named, and axe. */
 async function sound(page: Page, name: string) {
+  const pictures = process.env.ABROAD_PAY_SCREENS;
+  for (const width of pictures ? [390, 1280] : []) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.screenshot({
+      path: `${pictures}/${name}-${width}.png`,
+      animations: 'disabled',
+    });
+  }
   const words = (await page.locator('body').innerText()).toLowerCase();
   for (const no of ['₦', 'naira', 'bank transfer', 'partner', 'bachs'])
     expect(words, name).not.toContain(no);
@@ -113,6 +121,12 @@ test('a card from abroad: the dollars, the fee said once, one box, and declined 
   await expect(page.locator('iframe[title="Card"]')).toHaveCount(1);
   await expect(page.locator('iframe[title="Card number"]')).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Card' })).toBeVisible();
+  // The partner's box has its own heading, so ours is only read out.
+  await expect(card(page).getByText('Card information')).toBeVisible();
+  const ours = page
+    .locator('.pub-pay__card')
+    .getByText('Card', { exact: true });
+  await expect(ours).toHaveClass('sr-only');
   await expect(pay(page)).toBeEnabled();
   await sound(page, 'form');
 
@@ -132,8 +146,11 @@ test('a card from abroad: the dollars, the fee said once, one box, and declined 
   await fill(page, '4000 0000 0000 0002');
   await pay(page).click();
   await expect(page.locator('.pub').getByRole('alert')).toHaveText(
-    'This payment was declinedYour tip wasn’t sent. Try again, or use another card.',
+    'This payment was declinedYour tip wasn’t sent.',
   );
+  // What to do next is said once, by the partner's box, until another card is typed.
+  const why = card(page).getByText('Try again, contact them');
+  await expect(why).toBeVisible();
   // The payment keeps the email it was given: still in its box, and it can't be changed.
   await expect(emailField(page)).toHaveValue(EMAIL);
   await expect(emailField(page)).toHaveAttribute('readonly', '');
@@ -141,6 +158,7 @@ test('a card from abroad: the dollars, the fee said once, one box, and declined 
   await sound(page, 'declined');
 
   await fill(page);
+  await expect(why).toHaveCount(0);
   await pay(page).click();
   await expect(h1(page, 'Confirming your tip')).toBeFocused();
   await expect(page.getByText('$10 to Ada', { exact: true })).toBeAttached();

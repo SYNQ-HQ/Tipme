@@ -15,6 +15,9 @@ export const MOCK_FRAME_PARTS = [
 ] as const;
 export type MockFramePart = (typeof MOCK_FRAME_PARTS)[number];
 
+const DECLINED =
+  'Your bank or wallet provider declined this payment. Try again, contact them, or use another payment method.';
+
 const FIELD: Partial<
   Record<MockFramePart, { label: string; hint: string; autocomplete: string }>
 > = {
@@ -31,11 +34,14 @@ const FIELD: Partial<
   cardCvc: { label: 'Security code', hint: 'CVC', autocomplete: 'cc-csc' },
 };
 
-/** The one box for dollars: number, expiry and code in a row, on two rows where it is narrow. */
-const ONE_BOX = `<div id="box"><input id="n" aria-label="Card number" inputmode="numeric" autocomplete="cc-number" placeholder="Card number"><input id="e" aria-label="Expiry date" inputmode="numeric" autocomplete="cc-exp" placeholder="MM / YY"><input id="c" aria-label="Security code" inputmode="numeric" autocomplete="cc-csc" placeholder="CVC"></div>`;
+/**
+ * The one box for dollars: number, expiry and code in a row, on two rows where it is narrow. Like the
+ * partner's (its sandbox, 29 Dec 2026) it draws its own heading, and why a card was refused.
+ */
+const ONE_BOX = `<div id="all"><b>Card information</b><div id="box"><input id="n" aria-label="Card number" inputmode="numeric" autocomplete="cc-number" placeholder="Card number"><input id="e" aria-label="Expiry date" inputmode="numeric" autocomplete="cc-exp" placeholder="MM / YY"><input id="c" aria-label="Security code" inputmode="numeric" autocomplete="cc-csc" placeholder="CVC"></div><p id="no" role="alert"></p></div>`;
 const oneBoxCss = (fill: string, edge: string) => `
 #box{display:flex;flex-wrap:wrap;padding:0 6px;border:1.5px solid ${edge};border-radius:14px;background:${fill}}
-body{padding:2px 4px}#box input{flex:1 1 58px;width:0;min-width:58px;padding:0 5px;font-weight:500;border:0;border-radius:10px;background:transparent}#box #n{flex:4 1 150px}#box #e{min-width:72px}
+body{padding:2px 4px}#all b{display:block;margin-bottom:6px;font-weight:700;font-size:14.5px}#no{margin:6px 0 0;font-size:14.5px}#no:empty{display:none}#box input{flex:1 1 58px;width:0;min-width:58px;padding:0 5px;font-weight:500;border:0;border-radius:10px;background:transparent}#box #n{flex:4 1 150px}#box #e{min-width:72px}
 #box input:focus{outline-offset:-3px}#box[data-bad]{border-color:#e5484d}
 `;
 
@@ -96,13 +102,14 @@ window.ask = function (type, done) {
 
 /** It tells the page how tall it is, as the partner's does; never what is typed in it. */
 const CARD = `
-var box = document.getElementById('box');
+var box = document.getElementById('box'), all = document.getElementById('all');
 window.bad = function (on) { if (on) box.setAttribute('data-bad', ''); else box.removeAttribute('data-bad'); };
-box.oninput = function () { bad(false); };
-new ResizeObserver(function () { parent.postMessage({ pretend: 'height', height: Math.ceil(box.getBoundingClientRect().height) + 4 }, __WEB__); }).observe(box);`;
+window.no = function (why) { document.getElementById('no').textContent = why; };
+box.oninput = function () { bad(false); no(''); };
+new ResizeObserver(function () { parent.postMessage({ pretend: 'height', height: Math.ceil(all.getBoundingClientRect().height) + 4 }, __WEB__); }).observe(all);`;
 
 const CONTROLLER = `
-var WEB = __WEB__;
+var WEB = __WEB__, DECLINED = ${JSON.stringify(DECLINED)};
 function part(name) {
   for (var i = 0; i < parent.length; i++) {
     try { if (parent[i].location.search.indexOf('part=' + name) > -1) return parent[i]; } catch (e) { /* another site's frame */ }
@@ -119,7 +126,7 @@ function card() {
   if (n.length < 12 || value('cardExpiry').length < 4 || value('cardCvc').length < 3) { var o = one(); if (o) o.bad(true); return null; }
   return { '0002': 'declined', '0101': 'pin', '3184': 'otp' }[n.slice(-4)] || 'ok';
 }
-function empty() { var o = one(); if (o) Object.keys(IN).forEach(function (p) { o.document.getElementById(IN[p]).value = ''; }); ['cardNumber', 'cardExpiry', 'cardCvc'].forEach(function (p) { var f = part(p); if (f) f.document.getElementById('v').value = ''; }); }
+function empty(why) { var o = one(); if (o) { Object.keys(IN).forEach(function (p) { o.document.getElementById(IN[p]).value = ''; }); o.no(why); } ['cardNumber', 'cardExpiry', 'cardCvc'].forEach(function (p) { var f = part(p); if (f) f.document.getElementById('v').value = ''; }); }
 function post(action, body) {
   return fetch('/v1/mock-provider/browser/' + action, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error('refused'); return j.data; }); });
@@ -132,12 +139,12 @@ var actions = {
   cancel: function (d) { return post('cancel', d); },
   confirm: function (d) {
     return post('confirm', d).then(function (r) {
-      if (r.result === 'declined') empty();
+      if (r.result === 'declined') empty(DECLINED);
       if (r.result === 'pin' || r.result === 'otp') {
         var f = part('verification');
         if (f) f.ask(r.result, function (code) {
           tell({ pretend: 'event', result: 'checking' });
-          post('verify', { secret: d.secret, code: code }).then(function (v) { if (v.result === 'declined') empty(); tell({ pretend: 'event', result: v.result }); }, function () { tell({ pretend: 'event', result: 'error' }); });
+          post('verify', { secret: d.secret, code: code }).then(function (v) { if (v.result === 'declined') empty(DECLINED); tell({ pretend: 'event', result: v.result }); }, function () { tell({ pretend: 'event', result: 'error' }); });
         });
       }
       return r;
@@ -156,7 +163,7 @@ export const mockPaymentScript = `(function () {
 'use strict';
 var ORIGIN = new URL(document.currentScript.src).origin;
 var MISSING = 'Complete the payment details first';
-var DECLINED = 'Your bank or wallet provider declined this payment. Try again, contact them, or use another payment method.';
+var DECLINED = ${JSON.stringify(DECLINED)};
 var TITLES = { card: 'Card', cardNumber: 'Card number', cardExpiry: 'Expiry date', cardCvc: 'Security code', verification: 'Your bank’s step', controller: 'Payment' };
 function frame(part, look) {
   var vars = look.variables || {}, fill = ((look.rules || {})['.Input'] || {}).backgroundColor;
@@ -164,7 +171,7 @@ function frame(part, look) {
   f.src = ORIGIN + '/v1/mock-provider/browser/frame?part=' + part + '&color=' + encodeURIComponent(vars.colorPrimary || '#7a32f9');
   if (fill) f.src += '&fill=' + encodeURIComponent(fill) + '&text=' + encodeURIComponent(vars.colorText) + '&edge=' + encodeURIComponent(vars.colorTextPlaceholder);
   f.title = TITLES[part];
-  f.style.cssText = 'display:block;width:100%;border:0;height:' + (part === 'verification' ? 0 : part === 'card' ? 52 : 73) + 'px';
+  f.style.cssText = 'display:block;width:100%;border:0;height:' + (part === 'verification' ? 0 : part === 'card' ? 78 : 73) + 'px';
   return f;
 }
 function initCheckout(options) {

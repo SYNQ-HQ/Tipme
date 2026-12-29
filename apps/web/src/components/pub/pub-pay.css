@@ -108,16 +108,11 @@
 .pub-pay__card[hidden] {
   display: none;
 }
-.pub-pay__card > b {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 14.5px;
-}
 .pub-pay__card > .pub-pay__boxes {
   margin-top: 0;
 }
 .pub-pay__boxes[data-one] > div {
-  min-height: 52px;
+  min-height: 78px;
 }
 
 /* ---------- how to pay ---------- */

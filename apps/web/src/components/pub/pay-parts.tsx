@@ -173,10 +173,9 @@ export function Paying<V extends PayView>({
     <>
       {form && note === 'declined' && (
         <PubNote tone="bad" title="This payment was declined">
-          {words.declined}{' '}
-          {abroad
-            ? 'Try again, or use another card.'
-            : 'Try again, use another card, or pay by bank transfer.'}
+          {/* From abroad, the partner's box says what to do next itself. */}
+          {words.declined}
+          {!abroad && ' Try again, use another card, or pay by bank transfer.'}
         </PubNote>
       )}
       {step && refused && (
@@ -274,7 +273,10 @@ export function Paying<V extends PayView>({
           aria-describedby={badCard ? `${id}-card-bad` : undefined}
           hidden={step}
         >
-          <b id={`${id}-card`}>Card</b>
+          {/* The box has its own heading. */}
+          <span className="sr-only" id={`${id}-card`}>
+            Card
+          </span>
           <div
             className="pub-pay__boxes"
             data-one
