@@ -70,6 +70,15 @@ The website's redesigned dashboard, drawn by the phone. The board: `.claude/skil
   it large. What stands on an empty search goes at the top, clear of the keyboard.
 - A menu in the bar is `menu` on `Screen`; the one a held row opens is `Hold`; a question is `Alert.alert`. All are
   the phone's own. Tests stand in for the held menu and the swipe (`test/setup.ts`), so try both on a phone too.
+- The buttons at the right of a bar are `act` (with `main`, the purple tick that saves) and `menu`, either or both.
+  A page that changes something and is kept by the tick is an `EditPage` (`~/page/edit`): it asks before going back.
+- A row that opens a menu is a `PullRow`; one that can be dragged or swiped says so with `acts` too. A row of
+  pictures or colours is `TileRow` or `Dots` (`~/ui/tiles`): it opens on the one chosen.
+- No box around a page's scroll: with one more than the phone expects, large names stop shrinking.
+- `Press` has a box of its own outside its `style`: to share a row's width, give each a `View` with `flex: 1`.
+- The purple in what the phone draws itself (questions, date pickers) comes from `plugins/accent.js`: seen only
+  after a native build.
+- Design's preview is the real page, drawn smaller and without its pinned bar (`LOW`, `studio/preview-bridge.ts`).
 - `npm run typecheck` reads the app twice, once as each phone (`tsconfig.ios.json`). Tests run as both; one for
   a single phone is `x.ios.test.tsx` or `x.android.test.tsx`.
 - A `View` around a field whose style comes and goes (`busy ? styles.dim : null`) needs `collapsable={false}`: without it the phone takes the field out and puts it back, and the keyboard closes.

@@ -92,7 +92,7 @@ test('a site without scripts gets another code; just a link can start at an amou
     screen.getByLabelText('Name for this place'),
     'website',
   );
-  await fireEvent.changeText(screen.getByLabelText('Start at'), '2000');
+  await fireEvent.changeText(screen.getByLabelText('Start at, in ₦'), '2000');
   expect(await copied('Copy link')).toMatch(/@adaeze\?.*src=website/);
   expect(mockCopied.mock.lastCall?.[0]).toContain('2000');
 });

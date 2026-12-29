@@ -155,8 +155,7 @@ function Make({ start, handle }: { start: How; handle: string }) {
           bad={Boolean(errors.amount ?? errors.tag)}
         >
           <ListField
-            label="Start at"
-            lead="₦"
+            label="Start at, in ₦"
             keyboardType="number-pad"
             autoComplete="off"
             placeholder="Any amount"
