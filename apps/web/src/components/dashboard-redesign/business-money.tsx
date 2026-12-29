@@ -25,7 +25,7 @@ import { DigitsField, PinPanel } from './withdraw-pin';
  * request is useBusinessMoney()'s, which today's Business calls too.
  */
 export function BusinessMoney({ business }: { business: BusinessDetail }) {
-  const money = useBusinessMoney(business.id);
+  const money = useBusinessMoney(business.id, business.suspendedReason);
   const online = useOnline();
   const [withdrawing, setWithdrawing] = useState(false);
   const { loaded, state, load, payoutSteps } = money;

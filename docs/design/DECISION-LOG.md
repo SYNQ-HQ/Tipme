@@ -429,7 +429,7 @@ the appreciation moment) is unchanged.
 ## 2026-11-06 — TipMe for businesses: the verified badge and the business header
 
 - **Owner direction, 6 Nov 2026** (board `redesign/boards/Business.dc.html`). A product and visual decision, not a regulatory approval.
-- **Badge copy.** "Verified business", with the line "TipMe checked this business's name, address and contact." It never says approved, licensed or regulated.
+- **Badge copy.** "Verified business", with the line "TipMe checked this business's name, address and contact when it joined." ("when it joined" since 28 Dec 2026: places can be added or renamed later). It never says approved, licensed or regulated.
 - **The business header is always above the people list** on a location page and a staff tip page (business initial, name, location, the verified line), so a sticker that leads somewhere else is easy to spot (QR-sticker fraud). It is never scrolled away on the list.
 
 ## 2026-11-06 — What's new in the dashboard (changelog plan)

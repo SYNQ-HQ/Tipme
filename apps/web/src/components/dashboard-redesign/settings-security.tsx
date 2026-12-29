@@ -1,5 +1,6 @@
 'use client';
 import { useContext, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import type { ConnectedAppView } from '@tipme/contracts';
 import { useConnectedApps } from '@/app/dashboard/settings/sections/use-connected-apps';
 import {
@@ -9,6 +10,7 @@ import {
   type useRecoveryEmail,
 } from '@/app/dashboard/settings/sections/use-security';
 import { RecipientContext } from '@/components/account/recipient-context';
+import { recoveryHeldWords } from '@/lib/email-code-words';
 import { whenUsed } from '@/lib/developers/developer-words';
 import { APP_NEVER, SCOPE_WORDS, siteLabel } from '@/lib/oauth/scope-words';
 import type { SettingsSheet } from '@/lib/redesign-settings';
@@ -70,7 +72,10 @@ export function SettingsSecurity({
                   ? (status.hint ?? 'Added')
                   : 'None. Add one, in case you lose the first'
             }
-            after={status?.confirmed === false && <i className="dr-need" />}
+            after={
+              status?.confirmed === false &&
+              !status.changesFrom && <i className="dr-need" />
+            }
             onClick={() => open('recovery')}
           />
           {profile?.emailVerified && (
@@ -143,31 +148,57 @@ function EmailSheet({
   const back = () => {
     email.setEmailStep('idle');
     email.setCode('');
+    email.setSignInCode('');
     email.setEmailNote('');
   };
   if (email.emailStep === 'code')
     return (
-      <SetSheet title="Check your new email" busy={busy} onClose={onClose}>
+      <SetSheet
+        title={email.both ? 'Check both emails' : 'Check your new email'}
+        busy={busy}
+        onClose={onClose}
+      >
         <p className="dr-soft" role="status">
-          {email.refused
-            ? `We sent a code to ${email.email.trim()}.`
-            : email.emailNote}
+          {email.both
+            ? 'We sent a code to each address, so we know it’s you.'
+            : email.refused
+              ? `We sent a code to ${email.email.trim()}.`
+              : email.emailNote}
         </p>
         <form onSubmit={(event) => void run(event)} noValidate>
           <DigitsField
-            label="6-digit code"
+            label={email.both ? 'Code from your new email' : '6-digit code'}
             length={6}
             value={email.code}
             onChange={(digits) => {
               email.setCode(digits);
               email.setRefused(false);
             }}
-            problem={email.refused ? email.emailNote : ''}
+            problem={!email.both && email.refused ? email.emailNote : ''}
           />
-          <Main busy={busy} disabled={email.code.length !== 6}>
+          {email.both && (
+            <DigitsField
+              label="Code from your current email"
+              length={6}
+              value={email.signInCode}
+              onChange={(digits) => {
+                email.setSignInCode(digits);
+                email.setRefused(false);
+              }}
+              problem={email.refused ? email.emailNote : ''}
+            />
+          )}
+          <Main
+            busy={busy}
+            disabled={
+              email.code.length !== 6 ||
+              (email.both && email.signInCode.length !== 6)
+            }
+          >
             Change email
           </Main>
         </form>
+        {email.both && <LostInbox />}
         <div className="dr-pairbtns">
           <Quiet disabled={busy} onClick={() => void run(undefined, true)}>
             New code
@@ -199,15 +230,26 @@ function EmailSheet({
         {hasPage && (
           <p className="dr-slip">
             <b>For 72 hours after</b>
-            You can’t change your bank or your withdrawal PIN. Withdrawals to
-            your current bank carry on.
+            You can’t change your bank, your withdrawal PIN or your recovery
+            email. Withdrawals to your current bank carry on.
           </p>
         )}
         <Main busy={busy} disabled={!email.email.trim()}>
-          Send a code to it
+          {email.emailVerified ? 'Send a code to each' : 'Send a code to it'}
         </Main>
       </form>
+      {email.emailVerified && <LostInbox />}
     </SetSheet>
+  );
+}
+
+/** The way out for someone whose current inbox is gone. */
+function LostInbox() {
+  return (
+    <p className="dr-fine">
+      Can’t open your current email?{' '}
+      <Link href="/recover">Recover your account</Link> instead.
+    </p>
   );
 }
 
@@ -247,13 +289,23 @@ function RecoverySheet({
     if (await recovery.submit(undefined, again))
       done('Your recovery email is confirmed');
   };
+  if (status?.changesFrom)
+    return (
+      <SetSheet title="Recovery email" onClose={onClose}>
+        <p className="dr-soft">
+          {status.confirmed && `Set to ${status.hint}. `}
+          {recoveryHeldWords(whenAt(status.changesFrom))}
+        </p>
+        <Main type="button" onClick={onClose}>
+          OK
+        </Main>
+      </SetSheet>
+    );
   if (step === 'code')
     return (
-      <SetSheet title="Check your email" busy={busy} onClose={onClose}>
+      <SetSheet title="Check both emails" busy={busy} onClose={onClose}>
         <p className="dr-soft" role="status">
-          {replacing
-            ? 'We sent a code to each address, so we know it’s you.'
-            : `We sent a code to ${recovery.address.trim()}.`}
+          We sent a code to each address, so we know it’s you.
         </p>
         <form onSubmit={(event) => void run(event)} noValidate>
           <DigitsField
@@ -264,25 +316,22 @@ function RecoverySheet({
               recovery.setCode(digits);
               recovery.setRefused(false);
             }}
-            problem={!replacing && refused ? note : ''}
+            problem=""
           />
-          {replacing && (
-            <DigitsField
-              label="Code from your sign-in email"
-              length={6}
-              value={recovery.signInCode}
-              onChange={(digits) => {
-                recovery.setSignInCode(digits);
-                recovery.setRefused(false);
-              }}
-              problem={refused ? note : ''}
-            />
-          )}
+          <DigitsField
+            label="Code from your sign-in email"
+            length={6}
+            value={recovery.signInCode}
+            onChange={(digits) => {
+              recovery.setSignInCode(digits);
+              recovery.setRefused(false);
+            }}
+            problem={refused ? note : ''}
+          />
           <Main
             busy={busy}
             disabled={
-              recovery.code.length !== 6 ||
-              (replacing && recovery.signInCode.length !== 6)
+              recovery.code.length !== 6 || recovery.signInCode.length !== 6
             }
           >
             Confirm recovery email
@@ -327,7 +376,7 @@ function RecoverySheet({
           error={note}
         />
         <Main busy={busy} disabled={!recovery.address.trim()}>
-          {replacing ? 'Change it' : 'Send a code to it'}
+          Send a code to each
         </Main>
       </form>
       {replacing && (

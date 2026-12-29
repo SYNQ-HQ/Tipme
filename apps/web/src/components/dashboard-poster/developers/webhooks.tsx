@@ -45,6 +45,8 @@ import {
   Tag,
   useStepFocus,
 } from './parts';
+import { CodeStep } from './key-sheets';
+import { isCodeRefusal, useAppCode } from './use-emailed-code';
 import { EndpointPage } from './webhook-endpoint';
 
 // D3 Webhooks (board D3, approved 18 Dec 2026): L1 calm, a list of endpoints; an endpoint's own page
@@ -67,8 +69,7 @@ type Read<T> =
 
 /** An endpoint's state tag (board epRow). */
 export function EndpointState({ e }: { e: WebhookEndpointView }) {
-  if (e.disabledReason === 'failing')
-    return <Tag tone="bad">Turned off by TipMe</Tag>;
+  if (e.disabledReason) return <Tag tone="bad">Turned off by TipMe</Tag>;
   return e.enabled ? (
     <Tag tone="ok">On</Tag>
   ) : (
@@ -116,15 +117,18 @@ function Webhooks({ ctx }: { ctx: DevContext }) {
   }, [mode, open, round]);
 
   const [sheet, setSheet] = useState<
-    null | 'add' | { made: WebhookEndpointWithSecret }
+    null | 'add' | 'code' | { made: WebhookEndpointWithSecret }
   >(null);
   const [form, setForm] = useState<EndpointForm>(blankEndpoint());
   const [errors, setErrors] = useState<EndpointErrors>({});
   const [addRefusal, setAddRefusal] = useState('');
   const [busy, setBusy] = useState(false);
+  const emailed = useAppCode();
   // What opened the sheet, for focus to go back to (fix round 1, I2).
   const opener = useRef<HTMLElement | null>(null);
-  useStepFocus(sheet === null ? null : sheet === 'add' ? 'add' : 'secret');
+  useStepFocus(
+    sheet === null ? null : typeof sheet === 'string' ? sheet : 'secret',
+  );
   const openAdd = useCallback(() => {
     opener.current = document.activeElement as HTMLElement | null;
     setForm(blankEndpoint());
@@ -148,7 +152,7 @@ function Webhooks({ ctx }: { ctx: DevContext }) {
   const proCap = usage?.plans.pro.webhook_endpoints ?? 5;
 
   const hold = useRevealHold(
-    sheet !== null && sheet !== 'add' ? sheet.made.secret : null,
+    sheet !== null && typeof sheet !== 'string' ? sheet.made.secret : null,
   );
   const closeSheet = () => {
     setSheet(null);
@@ -159,16 +163,36 @@ function Webhooks({ ctx }: { ctx: DevContext }) {
     });
   };
 
-  const add = async () => {
+  /** A live one takes the emailed code first; anything else refused goes back to the form. */
+  const submitAdd = async () => {
+    if (mode === 'test') return add();
+    setBusy(true);
+    setErrors({});
+    setAddRefusal('');
+    const refused = await emailed.ask();
+    setBusy(false);
+    if (refused) setAddRefusal(refused);
+    else setSheet('code');
+  };
+  const add = async (emailCode?: string) => {
     setBusy(true);
     setAddRefusal('');
-    const r = await developerApi.addEndpoint({ mode, ...endpointBody(form) });
+    const r = await developerApi.addEndpoint({
+      mode,
+      ...endpointBody(form),
+      ...(emailCode ? { emailCode } : {}),
+    });
     setBusy(false);
     if (r.ok) {
       setSheet({ made: r.data });
       reload();
       return;
     }
+    if (emailCode && isCodeRefusal(r))
+      return emailed.setError(
+        refusal(r.code === 'VALIDATION_FAILED' ? { code: 'CODE_INVALID' } : r),
+      );
+    setSheet('add');
     const fields = endpointErrors(r);
     if (fields) return setErrors(fields);
     setErrors({});
@@ -302,9 +326,11 @@ function Webhooks({ ctx }: { ctx: DevContext }) {
         title={
           sheet === 'add'
             ? `Add a ${mode} endpoint`
-            : sheet
-              ? 'Endpoint added'
-              : ''
+            : sheet === 'code'
+              ? 'Check your email'
+              : sheet
+                ? 'Endpoint added'
+                : ''
         }
         testId="dpd-ep-sheet"
       >
@@ -336,11 +362,28 @@ function Webhooks({ ctx }: { ctx: DevContext }) {
             submit="Add endpoint"
             disabled={full}
             busy={busy}
-            onSubmit={() => void add()}
+            onSubmit={() => void submitAdd()}
             onCancel={closeSheet}
           />
         )}
-        {sheet && sheet !== 'add' && (
+        {sheet === 'code' && (
+          <CodeStep
+            email={emailed.email}
+            purpose="webhook"
+            submit="Add endpoint"
+            code={emailed.code}
+            setCode={emailed.setCode}
+            error={emailed.error}
+            note={emailed.note}
+            busy={busy}
+            onSubmit={() => {
+              const code = emailed.ready();
+              if (code) void add(code);
+            }}
+            onResend={() => void emailed.resend()}
+          />
+        )}
+        {sheet && typeof sheet !== 'string' && (
           <>
             <p className="dpd-p">
               <b>{hostPath(sheet.made.url)}</b> · {modeName(sheet.made.mode)} ·{' '}

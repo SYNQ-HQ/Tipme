@@ -118,6 +118,7 @@ export type OperationErrorCode =
   // owner's sign-in email changed (`detail`: until when).
   | 'OWNER_INVITE_CODE_NEEDED'
   | 'OWNER_INVITE_HELD'
+  | 'RECOVERY_EMAIL_HELD'
   | 'OWNER_INVITE_OPEN'
   | 'PHONE_TAKEN'
   | 'ENROLMENT_INVALID'
@@ -253,6 +254,7 @@ export type OperationErrorCode =
   // An owner tried to end another owner's seat: TipMe staff do that (interim lock, 14 Nov 2026).
   | 'OWNER_REMOVAL_NEEDS_TIPME'
   | 'BUSINESS_NOT_VERIFIED'
+  | 'BUSINESS_SUSPENDED'
   // Business Pro (plan Task A4).
   | 'BUSINESS_STAFF_LIMIT'
   | 'BUSINESS_LOCATION_LIMIT'

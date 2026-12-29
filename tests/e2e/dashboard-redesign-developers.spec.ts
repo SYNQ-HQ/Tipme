@@ -221,6 +221,96 @@ const delivery = (
   ...over,
 });
 
+test('a live webhook is added and given a new secret with the emailed code', async ({
+  page,
+}, info) => {
+  const id = ID('we', 1);
+  const live = endpoint(1, { mode: 'live' });
+  const bodies: unknown[] = [];
+  const made = (route: Parameters<typeof ok>[0], body: unknown) => {
+    bodies.push(body);
+    api.endpoints = [live];
+    return ok(route, { ...live, secret: 'tm_whsec_dddddddddddddddddddd' });
+  };
+  const api: Api = {
+    endpoints: [],
+    on: {
+      'POST /webhook-endpoints': made,
+      [`POST /webhook-endpoints/${id}/roll-secret`]: made,
+    },
+  };
+  await open(page, info, api, '/webhooks');
+  await main(page)
+    .getByRole('group', { name: 'Test or live' })
+    .getByRole('button', { name: 'Live' })
+    .click();
+  await main(page).getByRole('button', { name: 'Add a webhook' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Add a live webhook' });
+  await sheet.getByLabel('Address').fill('https://shop.example.com/hooks/1');
+  await sheet.getByRole('button', { name: 'Add it' }).click();
+  const code = page.getByRole('dialog', { name: 'Check your email' });
+  await code.getByLabel('The 6-digit code').fill('123456');
+  await code.getByRole('button', { name: 'Add it' }).click();
+  const once = page.getByTestId('dr-once');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await once.getByRole('button', { name: 'Copy secret' }).click();
+  await once.getByRole('button', { name: 'I’ve saved it' }).click();
+  await main(page)
+    .getByRole('link', { name: /shop\.example\.com/ })
+    .click();
+  await main(page)
+    .getByRole('button', { name: /^Signing secret/ })
+    .click();
+  await page.getByRole('button', { name: 'Make a new one' }).click();
+  await code.getByLabel('The 6-digit code').fill('654321');
+  await code.getByRole('button', { name: 'Make a new one' }).click();
+  await expect(once).toBeVisible();
+  expect(bodies).toEqual([
+    expect.objectContaining({ mode: 'live', emailCode: '123456' }),
+    { emailCode: '654321' },
+  ]);
+});
+
+test('a webhook switched off by a recovery says so, and can be turned on @mobile', async ({
+  page,
+}, info) => {
+  const off = endpoint(1, {
+    enabled: false,
+    disabledReason: 'recovered',
+    disabledAt: NOW,
+  });
+  const patches: unknown[] = [];
+  const api: Api = {
+    endpoints: [off],
+    on: {
+      [`PATCH /webhook-endpoints/${ID('we', 1)}`]: (route, body) => {
+        patches.push(body);
+        api.endpoints = [endpoint(1)];
+        return ok(route, endpoint(1));
+      },
+    },
+  };
+  await open(page, info, api, '/webhooks');
+  await expect(main(page).getByText('Turned off by TipMe')).toBeVisible();
+  await main(page)
+    .getByRole('link', { name: /shop\.example\.com/ })
+    .click();
+  const why = main(page).getByText(
+    'TipMe turned this off when your account was recovered.',
+  );
+  await expect(why).toBeVisible();
+  await expect(
+    main(page).getByText(
+      'Check the address is yours before you turn it on again.',
+    ),
+  ).toBeVisible();
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+  await main(page).getByRole('switch', { name: 'On' }).click();
+  await expect(why).toHaveCount(0);
+  expect(patches).toEqual([{ enabled: true }]);
+});
+
 test('a webhook is added, and one that failed is sent again @mobile', async ({
   page,
 }, info) => {
@@ -332,6 +422,25 @@ test('the tip button’s code follows what is chosen', async ({ page }, info) =>
     .getByRole('button', { name: 'Link' })
     .click();
   await expect(at.getByLabel('Start at, in naira, if you like')).toBeVisible();
+});
+
+test('an app whose secret a recovery stopped says there is none', async ({
+  page,
+}, info) => {
+  const api: Api = {
+    overview: overview({}, true, true),
+    on: {
+      [`GET /apps/${CLIENT}`]: (route) =>
+        ok(route, app({ secretLast4: null, secretMadeAt: null })),
+    },
+  };
+  await open(page, info, api, `/apps/${CLIENT}?tab=credentials`);
+  await expect(
+    main(page).getByRole('button', {
+      name: /^Client secret\s*None\. Make one\./,
+    }),
+  ).toBeEnabled();
+  await expectAccessible(page);
 });
 
 test('an app is sent for review only with a note', async ({ page }, info) => {

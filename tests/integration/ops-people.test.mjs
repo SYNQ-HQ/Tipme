@@ -12,6 +12,7 @@ import {
   OPS_TOTP_KEY,
   WEB,
   browserHeaders,
+  closeAccount,
   opsSignIn,
   phoneCodeFrom,
   startStack,
@@ -1145,10 +1146,14 @@ async function recoveryInHold(email, newAddress) {
   await call('POST', '/v1/me/recovery-email/code', session.cookie, {
     email: recovery,
   });
+  await call('POST', '/v1/me/recovery-email/change-code', session.cookie, {});
   const set = await call('POST', '/v1/me/recovery-email', session.cookie, {
     email: recovery,
     code: /\b(\d{6})\b/.exec(
       (await inboxMail(recovery, 'recovery email')).body,
+    )[1],
+    signInCode: /\b(\d{6})\b/.exec(
+      (await inboxMail(email, 'change to your TipMe recovery email')).body,
     )[1],
   });
   assert.equal(set.status, 200);
@@ -1360,14 +1365,7 @@ test('an owner who never enrolled does not count: grant-owner --role release_che
 
 test('a staff account cannot be deleted, and a deleted account never counts as an owner', async () => {
   const someone = await enrolled();
-  const refused = await call(
-    'DELETE',
-    '/v1/me/account',
-    someone.cookie.split('; ')[0],
-    {
-      confirm: 'DELETE',
-    },
-  );
+  const refused = await closeAccount(stack.api, someone.cookie.split('; ')[0]);
   const attemptBody = await refused.text();
   assert.equal(refused.status, 409, attemptBody);
   assert.equal(JSON.parse(attemptBody).error.code, 'STAFF_CANNOT_DELETE');
@@ -1726,10 +1724,14 @@ test('a recovery proposed before someone became staff cannot be confirmed afterw
   await call('POST', '/v1/me/recovery-email/code', session.cookie, {
     email: recovery,
   });
+  await call('POST', '/v1/me/recovery-email/change-code', session.cookie, {});
   await call('POST', '/v1/me/recovery-email', session.cookie, {
     email: recovery,
     code: /\b(\d{6})\b/.exec(
       (await inboxMail(recovery, 'recovery email')).body,
+    )[1],
+    signInCode: /\b(\d{6})\b/.exec(
+      (await inboxMail(email, 'change to your TipMe recovery email')).body,
     )[1],
   });
   await call('POST', '/v1/auth/email-recovery/start', undefined, { email });
@@ -1917,9 +1919,7 @@ test('an invited person can delete their account, which ends their staff access'
   const email = newEmail();
   const session = await emailSignIn(email);
   const { userId } = await person(auditRole.id, email);
-  const removed = await call('DELETE', '/v1/me/account', session.cookie, {
-    confirm: 'DELETE',
-  });
+  const removed = await closeAccount(stack.api, session.cookie);
   assert.equal(removed.status, 204);
   const [row] = await rows(
     `SELECT s.revoked_at, u.deleted_at, u.email FROM staff s JOIN users u ON u.id = s.user_id WHERE s.user_id = $1`,
@@ -2371,9 +2371,7 @@ test('a reset person cannot delete their account', async () => {
     reason: REASON,
     sealing,
   });
-  const refused = await call('DELETE', '/v1/me/account', session, {
-    confirm: 'DELETE',
-  });
+  const refused = await closeAccount(stack.api, session);
   assert.equal(refused.status, 409);
   assert.equal(await errorCode(refused), 'STAFF_CANNOT_DELETE');
   const [row] = await rows(
@@ -2405,11 +2403,7 @@ test('a sole owner re-enrolling through grant-owner cannot decline or delete', a
       (await call('POST', '/v1/ops/decline', session, {})).status,
       409,
     );
-    assert.equal(
-      (await call('DELETE', '/v1/me/account', session, { confirm: 'DELETE' }))
-        .status,
-      409,
-    );
+    assert.equal((await closeAccount(stack.api, session)).status, 409);
     assert.equal(await ops.staffRole(database.db, someone.userId), 'owner');
     await confirmAuthenticator(someone.userId, enrolmentCode);
   });
@@ -2457,11 +2451,7 @@ test('a phone change is refused for active staff, and a reset person still canno
     ).status,
     409,
   );
-  assert.equal(
-    (await call('DELETE', '/v1/me/account', session, { confirm: 'DELETE' }))
-      .status,
-    409,
-  );
+  assert.equal((await closeAccount(stack.api, session)).status, 409);
   assert.equal(await ops.staffRole(database.db, someone.userId), 'owner');
   await ops.removeStaff(database.db, {
     actorId: ownerId,
@@ -2542,14 +2532,7 @@ test('declining tells the inviter, owners and the person, masked', async () => {
     reason: REASON,
     sealing,
   });
-  assert.equal(
-    (
-      await call('DELETE', '/v1/me/account', session.cookie, {
-        confirm: 'DELETE',
-      })
-    ).status,
-    204,
-  );
+  assert.equal((await closeAccount(stack.api, session.cookie)).status, 204);
   assert.equal(
     (await sealedMail(boss, 'staff_invitation_declined')).personHint,
     `a•••@${second.split('@')[1]}`,

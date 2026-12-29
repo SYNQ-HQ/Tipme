@@ -28,8 +28,10 @@ const BANK = '#business-bank';
  */
 export function businessMoneyState(
   quote: WithdrawalQuoteResponse | null,
+  /** Staff's reason, when TipMe has suspended the business. */
+  suspendedReason?: string,
 ): BusinessMoneyState {
-  const decided = decide(quote);
+  const decided = decide(quote, suspendedReason);
   const limit = dailyLimitWords(quote);
   return {
     ...decided,
@@ -76,7 +78,10 @@ function bankWord(quote: WithdrawalQuoteResponse | null): string | null {
 
 type Decided = Omit<BusinessMoneyState, 'extraNotices' | 'bankWord'>;
 
-function decide(quote: WithdrawalQuoteResponse | null): Decided {
+function decide(
+  quote: WithdrawalQuoteResponse | null,
+  suspendedReason?: string,
+): Decided {
   const no = (notice: BusinessMoneyState['notice']): Decided => ({
     canWithdraw: false,
     withdrawableMinor: BigInt(0),
@@ -93,6 +98,11 @@ function decide(quote: WithdrawalQuoteResponse | null): Decided {
         return no({
           title: 'Withdrawals are paused',
           body: 'Withdrawals are paused for now. The business’s balance is safe.',
+        });
+      if (quote.reason === 'business_suspended')
+        return no({
+          title: 'TipMe paused this business',
+          body: `Money can’t be withdrawn and the bank account can’t be changed for now. The balance is safe.${suspendedReason ? ` TipMe’s reason: ${suspendedReason.replace(/[.\s]+$/, '')}.` : ''} Questions: support@usetipme.xyz`,
         });
       if (quote.reason === 'reversal')
         return no({

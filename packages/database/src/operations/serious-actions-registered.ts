@@ -246,6 +246,15 @@ const payoutOwners = async (
   return managers.map(({ userId }) => userId);
 };
 
+/** Everyone who runs or ran the business that shared in this tip, if one did. */
+const sharingBusiness = async (db: Database | Tx, tipId: string) => {
+  const [share] = await db
+    .select({ businessId: tipBusinessShares.businessId })
+    .from(tipBusinessShares)
+    .where(eq(tipBusinessShares.tipId, tipId));
+  return share ? payoutOwners(db, { businessId: share.businessId }) : [];
+};
+
 /** A business's open owners (Business Pro, ruling R22: a refund's subjects). */
 const openBusinessOwners = async (db: Database | Tx, businessId: string) => {
   const owners = await db
@@ -495,7 +504,7 @@ const payoutSettle = acting<SettlePayload>({
  * outcome is in the payload and the words, so the approver agrees to that one.
  */
 /**
- * Someone releasing the freeze on their own page. A second person who could do it means they can't;
+ * Someone releasing the freeze on their own page or account. A second person who could do it means they can't;
  * with nobody else it goes the alone way, so the log and alert say so (the owner's ruling).
  */
 export async function freezeReleaseBySubject(
@@ -507,8 +516,12 @@ export async function freezeReleaseBySubject(
       .select({ subject: issues.subject })
       .from(issues)
       .where(eq(issues.id, input.issueId));
-    const { profileId } = issue?.subject ?? {};
-    const owners = profileId ? await pageOwner(db, profileId) : [];
+    const { profileId, userId } = issue?.subject ?? {};
+    const owners = [
+      ...(profileId ? await pageOwner(db, profileId) : []),
+      // Reported for an account with no page.
+      ...(userId ? [userId] : []),
+    ];
     const mine = await readMailboxes(db, input.actorId);
     let subject = false;
     for (const owner of owners)
@@ -860,6 +873,13 @@ const feeWaiverSet = acting<FeeWaiverSetPayload>({
       return ownerId === null ? [] : [ownerId];
     }
     return [];
+  },
+  // Nor can anyone else who gives it access.
+  interested: (raw, db) => {
+    const organisationId = feeWaiverPayloadOrNull(raw)?.organisationId;
+    return organisationId === undefined
+      ? []
+      : payoutOwners(db, { organisationId });
   },
   target: (raw) => {
     const payload = feeWaiverPayloadOrNull(raw);
@@ -1251,6 +1271,7 @@ const tipRefund = acting<{ tipId: string }>({
     const facts = await tipRefundFacts(db, tipId);
     return facts.profileId ? pageOwner(db, facts.profileId) : [];
   },
+  interested: ({ tipId }, db) => sharingBusiness(db, tipId),
   target: ({ tipId }) => tipId,
   current: async (tx, { tipId }) => {
     const facts = await tipRefundFacts(tx, tipId);
@@ -1296,6 +1317,7 @@ const tipRefundAbsorbGap = acting<{ tipId: string }>({
     const facts = await tipRefundFacts(db, tipId);
     return facts.profileId ? pageOwner(db, facts.profileId) : [];
   },
+  interested: ({ tipId }, db) => sharingBusiness(db, tipId),
   target: ({ tipId }) => tipId,
   current: async (tx, { tipId }) => {
     const facts = await tipRefundFacts(tx, tipId);
@@ -1338,6 +1360,7 @@ const tipRefundReturn = acting<{ tipId: string }>({
     const facts = await tipRefundFacts(db, tipId);
     return facts.profileId ? pageOwner(db, facts.profileId) : [];
   },
+  interested: ({ tipId }, db) => sharingBusiness(db, tipId),
   target: ({ tipId }) => tipId,
   current: async (tx, { tipId }) => {
     const facts = await tipRefundFacts(tx, tipId);
@@ -1627,6 +1650,7 @@ const tipRefundRecordPaid = acting<{ tipId: string }>({
     const facts = await tipRefundFacts(db, tipId);
     return facts.profileId ? pageOwner(db, facts.profileId) : [];
   },
+  interested: ({ tipId }, db) => sharingBusiness(db, tipId),
   target: ({ tipId }) => tipId,
   current: async (tx, { tipId }) => {
     const facts = await tipRefundFacts(tx, tipId);

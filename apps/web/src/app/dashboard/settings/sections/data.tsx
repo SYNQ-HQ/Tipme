@@ -1,11 +1,12 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Button, Card, InputField } from '@tipme/ui';
+import { CodeField } from '@/components/account/code-field';
 import {
+  accountEndProblem,
   DELETE_PAGE_WORDS,
-  accountEndRefusal,
   type AccountEndWords,
 } from '@/lib/account-end-words';
 import { loadBusinessRoles } from '@/lib/business/roles-api';
@@ -93,28 +94,75 @@ export function WorkExport() {
   );
 }
 
-/** Ending the account once the word is typed; the server refuses while money or a business is theirs. */
+/**
+ * Ending the account: the word is typed, then the code from the account's own email. An account with
+ * no confirmed email has nowhere to send one, and closes on the word. The server refuses while money
+ * or a business is theirs; the code still works once that is settled.
+ */
 export function useCloseAccount(words: AccountEndWords) {
   const router = useRouter();
   const [confirm, setConfirm] = useState('');
+  const [step, setStep] = useState<'word' | 'code'>('word');
+  const [code, setCode] = useState('');
   const [error, setError] = useState('');
-  const remove = async (event: FormEvent) => {
-    event.preventDefault();
-    if (confirm !== words.word) {
-      setError(words.mismatch);
-      return;
-    }
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const codeInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (step === 'code') codeInput.current?.focus();
+  }, [step]);
+
+  const end = async (emailCode?: string) => {
     const result = await apiFetch('/v1/me/account', {
       method: 'DELETE',
-      body: { confirm: 'DELETE' },
+      body: { confirm: 'DELETE', ...(emailCode ? { emailCode } : {}) },
+    });
+    if (result.ok) router.replace('/');
+    else setError(accountEndProblem(words, result));
+  };
+  const sendCode = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setNote('');
+    const result = await apiFetch('/v1/me/account/close-code', {
+      method: 'POST',
     });
     if (result.ok) {
-      router.replace('/');
-      return;
-    }
-    setError(accountEndRefusal(words, result.code));
+      if (step === 'code') setNote('We’ve sent a new code.');
+      setCode('');
+      setStep('code');
+    } else if (result.code === 'EMAIL_VERIFICATION_REQUIRED') await end();
+    else setError(accountEndProblem(words, result));
+    setBusy(false);
   };
-  return { confirm, setConfirm, error, remove };
+  const remove = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    if (step === 'word') {
+      if (confirm !== words.word) return setError(words.mismatch);
+      return sendCode();
+    }
+    if (code.length !== 6)
+      return setError('Enter the 6-digit code from your email.');
+    setBusy(true);
+    setError('');
+    await end(code);
+    setBusy(false);
+  };
+  return {
+    confirm,
+    setConfirm,
+    step,
+    code,
+    setCode,
+    codeInput,
+    error,
+    note,
+    busy,
+    remove,
+    sendCode,
+  };
 }
 
 /**
@@ -125,23 +173,62 @@ export function DeletePage({
   words = DELETE_PAGE_WORDS,
 }: { words?: AccountEndWords } = {}) {
   const id = useId();
-  const { confirm, setConfirm, error, remove } = useCloseAccount(words);
+  const {
+    confirm,
+    setConfirm,
+    step,
+    code,
+    setCode,
+    codeInput,
+    error,
+    note,
+    busy,
+    remove,
+    sendCode,
+  } = useCloseAccount(words);
   return (
     <Card className="settings-section settings-section--danger">
       <h3>{words.heading}</h3>
       <p>{words.body}</p>
       <form onSubmit={remove} noValidate className="settings-form">
-        <InputField
-          id={`${id}-confirm`}
-          label={words.label}
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          error={error || undefined}
-          autoComplete="off"
-        />
-        <Button type="submit" variant="secondary">
+        {step === 'word' ? (
+          <InputField
+            id={`${id}-confirm`}
+            label={words.label}
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            error={error || undefined}
+            autoComplete="off"
+          />
+        ) : (
+          <>
+            <p className="tm-hint">{words.codeNote}</p>
+            <CodeField
+              ref={codeInput}
+              id={`${id}-code`}
+              label="6-digit code"
+              value={code}
+              onChange={setCode}
+              error={error || undefined}
+            />
+          </>
+        )}
+        <Button type="submit" variant="secondary" disabled={busy}>
           {words.submit}
         </Button>
+        {step === 'code' && (
+          <Button
+            type="button"
+            variant="quiet"
+            disabled={busy}
+            onClick={() => void sendCode()}
+          >
+            Send a new code
+          </Button>
+        )}
+        <p role="status" className="tm-hint">
+          {note}
+        </p>
       </form>
     </Card>
   );

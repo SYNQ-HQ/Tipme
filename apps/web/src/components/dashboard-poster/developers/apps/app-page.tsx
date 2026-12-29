@@ -1,15 +1,8 @@
 'use client';
 import { useRouter, useSearchParams } from 'next/navigation';
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { OAuthAppSaved, OAuthAppView } from '@tipme/contracts';
-import { AccountContext } from '@/components/account/account-context';
-import { developerApi, developerAppsApi } from '@/lib/developers/developer-api';
+import { developerAppsApi } from '@/lib/developers/developer-api';
 import { developerHref } from '@/lib/developers/developer-paths';
 import { madeOn, refusal } from '@/lib/developers/developer-words';
 import {
@@ -43,6 +36,7 @@ import {
   Word,
 } from '../parts';
 import { CodeStep } from '../key-sheets';
+import { isCodeRefusal, useAppCode } from '../use-emailed-code';
 import { AppFormBody, LOGO_REFUSED } from './app-form';
 import { feeRaisedLine } from '@/lib/developers/app-fee-words';
 import { AppEarnings, AppFeeLines } from './app-earnings';
@@ -127,59 +121,6 @@ const TABS = [
   ['earnings', 'App earnings'],
 ] as const;
 type AppTab = (typeof TABS)[number][0];
-
-/** A refusal the code step shows under its field (the live key gates, fix round 1, I-1). */
-const CODE_CODES = new Set(['CODE_INVALID', 'CODE_EXPIRED', 'SIGN_IN_LOCKED']);
-const isCodeRefusal = (r: { code: string; fields?: string[] }) =>
-  CODE_CODES.has(r.code) ||
-  (r.code === 'VALIDATION_FAILED' && Boolean(r.fields?.includes('emailCode')));
-
-/**
- * The emailed code's state (fix round 1, I-1): asked for before a server app's secret is made or
- * rolled, as a live key's is, since one secret works live.
- */
-function useAppCode() {
-  const email = useContext(AccountContext)?.account?.email ?? null;
-  const [open, setOpen] = useState(false);
-  const [code, setCode] = useState('');
-  const [error, setError] = useState('');
-  const [note, setNote] = useState('');
-  const ask = async (): Promise<string | null> => {
-    const r = await developerApi.keyCode();
-    if (!r.ok) return refusal(r);
-    setCode('');
-    setError('');
-    setNote('');
-    setOpen(true);
-    return null;
-  };
-  const resend = async () => {
-    setNote('');
-    const r = await developerApi.keyCode();
-    setNote(r.ok ? 'We sent a new code.' : refusal(r));
-  };
-  return {
-    email,
-    open,
-    close: () => setOpen(false),
-    code,
-    setCode: (next: string) => {
-      setCode(next);
-      setError('');
-    },
-    error,
-    setError,
-    note,
-    ask,
-    resend,
-    /** The code typed, or null with the field marked. */
-    ready: (): string | null => {
-      if (/^\d{6}$/.test(code)) return code;
-      setError('Enter the 6-digit code we emailed you.');
-      return null;
-    },
-  };
-}
 
 /**
  * Fix round 2 (N-1 ruling): a picked logo goes up only now, right before the app is made or saved, so an
@@ -909,7 +850,11 @@ function Credentials({
                   <span className="dpd-txt">
                     <b>Client secret</b>
                     <small>
-                      <code>tm_cs_••••{app.secretLast4 ?? ''}</code>
+                      {app.secretLast4 ? (
+                        <code>tm_cs_••••{app.secretLast4}</code>
+                      ) : (
+                        'None. Roll it to make one.'
+                      )}
                       {app.secretMadeAt
                         ? ` · Made ${madeOn(app.secretMadeAt)}`
                         : ''}

@@ -273,7 +273,7 @@ export class CollectBankController {
     );
     if (!resolved || nameWords(resolved.accountName).length === 0)
       throw new CodedHttpException(422, 'BANK_NAME_UNKNOWN');
-    await this.spendCode(auth.userId, body.emailCode);
+    await this.spendCode(auth.userId, body);
 
     // A refusal by name is an answer, so the code stays spent. Nothing has reached the partner's
     // account yet, so there is no name to restore and nothing is saved.
@@ -565,11 +565,19 @@ export class CollectBankController {
     }
   }
 
-  private async spendCode(userId: string, code: string): Promise<void> {
+  private async spendCode(
+    userId: string,
+    body: { emailCode: string; bankCode: string; accountNumber: string },
+  ): Promise<void> {
     const checked = await spendPayoutDestinationCode(this.database.db, {
       userId,
-      code,
+      code: body.emailCode,
       secret: this.config.AUTH_CODE_SECRET,
+      bank: {
+        owner: 'me',
+        bankCode: body.bankCode,
+        accountNumber: body.accountNumber,
+      },
     });
     // With when the lock ends, as the 429 on a code request (review of #550, m2).
     const locked = codeRefused(checked);

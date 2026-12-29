@@ -28,6 +28,8 @@ export function bankFormMessage(
       return 'Confirm your email first: we send a code there before saving a bank account.';
     case 'BANK_CHANGE_HELD':
       return 'Your sign-in email changed recently, so your bank account can’t be added or changed yet.';
+    case 'BUSINESS_SUSPENDED':
+      return 'TipMe has paused this business, so its bank account can’t be changed for now. Questions: support@usetipme.xyz';
     case 'PAYOUT_SETUP_NEEDED':
       return 'Set up your payment account first, then add your bank account.';
     case 'PAYOUT_DESTINATION_REFUSED':

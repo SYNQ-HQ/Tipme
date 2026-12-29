@@ -6,7 +6,6 @@ import {
   collectBankNameReviews,
   givingAdmins,
   givingOrganisations,
-  profiles,
   withdrawalHolds,
 } from '../schema.js';
 import { OperationError } from './errors.js';
@@ -153,7 +152,7 @@ export async function mayWithdrawUnderLock(
 }
 
 /**
- * Whether the person asking has a reported account takeover open on any page of theirs
+ * Whether the person asking has a reported account takeover open, on their account or its page
  * (`withdrawal_holds`, reason `account_takeover`, not released). As a business's withdrawals stop
  * when an owner's account is frozen (R2-B), an organisation's withdrawal by that person waits:
  * whoever holds the account may be the one who took it. Refused as `WITHDRAWALS_PAUSED`.
@@ -165,11 +164,11 @@ export async function refuseAskerUnderTakeover(
   const [held] = await tx
     .select({ id: withdrawalHolds.id })
     .from(withdrawalHolds)
-    .innerJoin(profiles, eq(profiles.id, withdrawalHolds.profileId))
     .where(
       and(
-        eq(profiles.userId, userId),
         eq(withdrawalHolds.reason, 'account_takeover'),
+        sql`(${withdrawalHolds.userId} = ${userId} OR ${withdrawalHolds.profileId} IN (
+          SELECT p.id FROM profiles p WHERE p.user_id = ${userId}))`,
         isNull(withdrawalHolds.releasedAt),
       ),
     )

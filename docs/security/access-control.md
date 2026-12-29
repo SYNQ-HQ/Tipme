@@ -84,7 +84,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `pages.suspend` | GET `/v1/ops/pages/{profileId}/images/{image}`<br>POST `/v1/ops/pages/{profileId}/images/{image}/remove`<br>GET `/v1/ops/pages/{profileId}/studio-images/{imageId}`<br>POST `/v1/ops/pages/{profileId}/studio-images/{imageId}/remove`<br>POST `/v1/ops/pages/{profileId}/suspend`<br>POST `/v1/ops/pages/{profileId}/unsuspend` |
 | `payments.recheck` | POST `/v1/ops/recheck` |
 | `payments.repair` | POST `/v1/ops/bachs/account-recovery`<br>POST `/v1/ops/bachs/checkout-recovery`<br>POST `/v1/ops/bachs/fee-bearer-confirmation`<br>POST `/v1/ops/collect-transfers/pause`<br>POST `/v1/ops/collect-transfers/resume`<br>POST `/v1/ops/issues/{id}/reverse-tip`<br>GET `/v1/ops/pro/businesses/{businessId}/payments`<br>GET `/v1/ops/pro/pages/{profileId}/payments`<br>POST `/v1/ops/pro/purchases/{purchaseId}/refund`<br>GET `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund/absorb-gap`<br>POST `/v1/ops/tips/{tipId}/refund/return` |
-| `payouts.resolve` | POST `/v1/ops/issues/{id}/payout-apply`<br>POST `/v1/ops/issues/{id}/payout-mark-failed`<br>POST `/v1/ops/issues/{id}/payout-read`<br>POST `/v1/ops/issues/{id}/payout-resume`<br>GET `/v1/ops/pages/{profileId}/withdrawal-freeze`<br>POST `/v1/ops/pages/{profileId}/withdrawal-freeze`<br>GET `/v1/ops/withdrawals-switch`<br>POST `/v1/ops/withdrawals-switch` |
+| `payouts.resolve` | POST `/v1/ops/issues/{id}/payout-apply`<br>POST `/v1/ops/issues/{id}/payout-mark-failed`<br>POST `/v1/ops/issues/{id}/payout-read`<br>POST `/v1/ops/issues/{id}/payout-resume`<br>GET `/v1/ops/pages/{profileId}/withdrawal-freeze`<br>POST `/v1/ops/pages/{profileId}/withdrawal-freeze`<br>GET `/v1/ops/users/{id}/withdrawal-freeze`<br>POST `/v1/ops/users/{id}/withdrawal-freeze`<br>GET `/v1/ops/withdrawals-switch`<br>POST `/v1/ops/withdrawals-switch` |
 | `private.view` | POST `/v1/ops/business-notes/{tipId}/reveal`<br>POST `/v1/ops/businesses/{id}/reveal`<br>POST `/v1/ops/email/messages/{id}/reveal-recipient`<br>POST `/v1/ops/giving/organisations/{id}/documents/{docId}/open`<br>POST `/v1/ops/giving/organisations/{id}/reveal`<br>POST `/v1/ops/issues/{id}/reveal`<br>POST `/v1/ops/providers/suppressions/lookup`<br>POST `/v1/ops/users/{id}/reveal` |
 | `pro.price` | GET `/v1/ops/business-pro-price`<br>POST `/v1/ops/business-pro-price`<br>GET `/v1/ops/giving-pro-price`<br>POST `/v1/ops/giving-pro-price`<br>GET `/v1/ops/pro-price`<br>POST `/v1/ops/pro-price` |
 | `providers.manage` | GET `/v1/ops/providers/mail`<br>POST `/v1/ops/providers/mail/{provider}/health/clear`<br>POST `/v1/ops/providers/mail/{provider}/test`<br>POST `/v1/ops/providers/mail/active`<br>POST `/v1/ops/providers/mail/failover`<br>POST `/v1/ops/providers/overrides`<br>POST `/v1/ops/providers/overrides/remove`<br>GET `/v1/ops/providers/payments/retire`<br>POST `/v1/ops/providers/suppressions/remove`<br>POST `/v1/ops/providers/tests/confirm` |
@@ -242,11 +242,12 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/giving/organisations/{organisationId}/settlement/withdrawals` | n/a (read) | – | – |
 | POST | `/v1/giving/organisations/{organisationId}/settlement/withdrawals` | yes | `auth_verify` | – |
 | POST | `/v1/giving/organisations/{organisationId}/settlement/withdrawals/code` | yes | `auth_code` | – |
-| DELETE | `/v1/me/account` | yes | – | – |
+| DELETE | `/v1/me/account` | yes | `auth_verify` | – |
 | GET | `/v1/me/account` | n/a (read) | – | – |
 | POST | `/v1/me/account-reset/confirm` | yes | `auth_verify` | – |
 | POST | `/v1/me/account-reset/decline` | yes | `auth_verify` | – |
 | POST | `/v1/me/account-reset/preview` | yes | `auth_verify` | – |
+| POST | `/v1/me/account/close-code` | yes | `auth_code` | – |
 | GET | `/v1/me/activity` | n/a (read) | – | – |
 | DELETE | `/v1/me/avatar` | yes | – | – |
 | PUT | `/v1/me/avatar` | yes | `avatars` | – |
@@ -382,7 +383,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/giving/organisations/{id}/cover` | n/a (read) | – | – |
 | PUT | `/v1/me/giving/organisations/{id}/cover` | yes | `avatars` | – |
 | GET | `/v1/me/giving/organisations/{id}/gifts` | n/a (read) | – | – |
-| GET | `/v1/me/giving/organisations/{id}/gifts.csv` | n/a (read) | – | – |
+| GET | `/v1/me/giving/organisations/{id}/gifts.csv` | n/a (read) | `giving_reports` | – |
 | GET | `/v1/me/giving/organisations/{id}/gifts/{giftId}` | n/a (read) | – | – |
 | GET | `/v1/me/giving/organisations/{id}/gifts/{giftId}/receipt` | n/a (read) | – | – |
 | GET | `/v1/me/giving/organisations/{id}/invitations` | n/a (read) | – | – |
@@ -396,7 +397,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/giving/organisations/{id}/pro/keep` | n/a (read) | – | – |
 | POST | `/v1/me/giving/organisations/{id}/pro/keep` | yes | – | – |
 | POST | `/v1/me/giving/organisations/{id}/pro/purchases` | yes | – | – |
-| GET | `/v1/me/giving/organisations/{id}/reports/{file}` | n/a (read) | – | – |
+| GET | `/v1/me/giving/organisations/{id}/reports/{file}` | n/a (read) | `giving_reports` | – |
 | GET | `/v1/me/giving/organisations/{id}/route` | n/a (read) | – | – |
 | POST | `/v1/me/giving/organisations/{id}/route/direct-account` | yes | `intents` | – |
 | POST | `/v1/me/giving/organisations/{id}/route/direct-account/refresh` | yes | – | – |
@@ -483,7 +484,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/work` | n/a (read) | – | – |
 | PATCH | `/v1/me/work/{memberId}` | yes | – | – |
 | POST | `/v1/me/work/{memberId}/leave` | yes | – | – |
-| POST | `/v1/me/work/{memberId}/report-business` | yes | – | – |
+| POST | `/v1/me/work/{memberId}/report-business` | yes | `business_report` | – |
 | PATCH | `/v1/me/work/{memberId}/share-amounts` | yes | – | – |
 | POST | `/v1/me/work/{memberId}/shift/end` | yes | – | – |
 | POST | `/v1/me/work/{memberId}/shift/start` | yes | – | – |
@@ -748,6 +749,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/ops/usernames/take-backs/{id}/cancel` | `usernames.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/users` | `search.view` | n/a (read) | – | – |
 | POST | `/v1/ops/users/{id}/reveal` | `private.view` | yes | – | – |
+| GET | `/v1/ops/users/{id}/withdrawal-freeze` | `payouts.resolve` | n/a (read) | – | – |
+| POST | `/v1/ops/users/{id}/withdrawal-freeze` | `payouts.resolve` | yes | – | – |
 | POST | `/v1/ops/users/{userId}/cancel-recovery` | `recoveries.cancel` | yes | – | – |
 | GET | `/v1/ops/withdrawals-switch` | `payouts.resolve` | n/a (read) | – | – |
 | POST | `/v1/ops/withdrawals-switch` | `payouts.resolve` | yes | – | – |

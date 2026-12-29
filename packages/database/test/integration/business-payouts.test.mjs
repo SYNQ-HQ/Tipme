@@ -12,16 +12,19 @@ import {
   mailForDomainEvent,
   mailSealing,
   markAttemptInitiated,
+  readPayoutForAction,
   recordPayoutOutcome,
   recordProviderEvent,
   requestBusinessWithdrawal,
   requestWithdrawal,
   requestWithdrawalPinCode,
+  restoreBusiness,
   reverseTip,
   setBusinessBank,
   setWithdrawalPin,
   setWithdrawalsPaused,
   startPayout,
+  suspendBusiness,
   withdrawalPinState,
   withdrawalQuote,
 } from '../../dist/index.js';
@@ -844,6 +847,74 @@ test('a business balance and its withdrawals', async (t) => {
         ),
         'WITHDRAWALS_PAUSED',
       );
+    },
+  );
+
+  await t.test(
+    'a suspended business can’t withdraw or change its bank, and a payout waiting to start is kept, until it is restored',
+    async () => {
+      await database.fresh();
+      const shared = await atBusiness();
+      await paidTip(shared);
+      const queued = await withdraw(shared.businessId, 500000n);
+      const staff = { staffUserId: STAFF, businessId: shared.businessId };
+      await suspendBusiness(db, {
+        ...staff,
+        reason: 'Its documents don’t match its name.',
+      });
+      assert.equal(
+        await codeOf(withdraw(shared.businessId, 500000n)),
+        'WITHDRAWALS_PAUSED',
+      );
+      const quote = () =>
+        businessWithdrawalQuote(db, {
+          businessId: shared.businessId,
+          providers: { active: provider(), withdrawOnly: [] },
+        });
+      // The owner is told it is the business that is paused, never "support is checking".
+      assert.deepEqual(await quote(), {
+        state: 'paused',
+        reason: 'business_suspended',
+      });
+      const saveBank = () =>
+        setBusinessBank(db, {
+          businessId: shared.businessId,
+          userId: OWNER,
+          provider: 'mock',
+          destinationRef: 'mock_dest_1',
+          bankCode: '058',
+          bankName: 'Pretend Guaranty Bank',
+          last4: '1234',
+          status: 'usable',
+          bankAccountName: 'THE YELLOW CHILLI',
+          sealing,
+        });
+      assert.equal(await codeOf(saveBank()), 'BUSINESS_SUSPENDED');
+      // Asked for before the suspension: it waits for staff, as an organisation's does.
+      const fake = provider();
+      assert.equal(
+        await startPayout(db, { payoutId: queued.payoutId, provider: fake }),
+        'held',
+      );
+      assert.equal(fake.calls.creates, 0);
+      const [held] = await q(
+        `SELECT id FROM issues WHERE status = 'open' AND kind = 'payout_held' AND subject->>'payoutId' = $1`,
+        [queued.payoutId],
+      );
+      const waiting = async () =>
+        (
+          await readPayoutForAction(db, {
+            issueId: held.id,
+            staffUserId: STAFF,
+            provider: provider(),
+          })
+        ).view.holdActive;
+      assert.equal(await waiting(), true);
+
+      await restoreBusiness(db, { ...staff, reason: 'Its documents are in.' });
+      assert.equal(await waiting(), false);
+      assert.equal((await quote()).state, 'ready');
+      assert.equal(await codeOf(saveBank()), null);
     },
   );
 

@@ -32,7 +32,7 @@ Rules for this page:
 Each of these is open. Each has a line in the acceptance.
 
 - [ ] **BLOCKING, the stolen inbox:** someone who controls a recipient's email inbox can sign in by email, receive the bank-change code at the same inbox, and add their own bank at once. Nothing blocks this until staff are told and freeze the account. **Accept it for the pilot, or ask for a cooldown or second factor first.**
-- [ ] **BLOCKING, a stolen session:** a stolen session can move the sign-in email, then add a bank with a code sent to the new address. Moving the email starts the 72-hour bank-change wait for an existing bank, and the recipient's notice doesn't mention that window. A thief can add a bank at hour 72. **Accept it, or ask for a cooldown.**
+- [ ] **BLOCKING, a stolen session:** moving the sign-in email takes a code from the current address and one from the new address, so a session alone can't do it (28 Dec 2026). A move starts a 72-hour wait for bank changes, the withdrawal PIN and the recovery email. Someone with the session and the current inbox can still add a bank at hour 72. **Accept it, or ask for more.**
 - [ ] **BLOCKING, slow recovery:** an owner recovering by email waits 24 hours and then the 72-hour bank wait. **Accept it.**
 - [ ] **BLOCKING, the limits of the takeover freeze:** it stops withdrawals not yet started and bank changes. It can't recall a withdrawal already with the provider, it depends on someone reporting the takeover, and checking the bank is by hand. Practise it once: Pages → the page → **Freeze withdrawals…**, **End all sessions…**, then resolve the issue. **Accept the limits.**
 - [ ] **BLOCKING, a public hint:** `/health/payments` tells anyone whether the reserve is low, whether the live record matches, and whether the job queue is nearly full. It shows no amount or size. **Accept it.**
@@ -244,7 +244,7 @@ Stops new tips. **It doesn't stop withdrawals;** for that see the next section. 
 4. Checkout closes. `/health/release` says `paymentsLive: false`, and the Overview says **off**.
 5. Tips already started finish through reconciliation, and payouts in flight finish. **Don't** cut the provider key: the worker needs it to finish them. Watch the issues inbox until they have ended.
 
-**To stop one account at once:** freeze it (Pages), rather than switching everyone off.
+**To stop one account at once:** freeze it (Pages, or People for someone with no page), rather than switching everyone off.
 
 ## Stopping withdrawals
 

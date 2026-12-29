@@ -2701,6 +2701,13 @@ body > .coming-soon-page {
   background: var(--surface-raised);
 }
 
+/* The table can be wider than the screen: the card stays in view, whole. */
+.ops-people__freeze {
+  position: sticky;
+  left: var(--space-3);
+  max-width: 44rem;
+}
+
 .ops-people__who {
   display: flex;
   align-items: center;

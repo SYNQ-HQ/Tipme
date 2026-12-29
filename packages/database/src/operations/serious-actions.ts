@@ -185,6 +185,15 @@ export interface SeriousActionDefinition<Payload> {
    */
   subjects?(payload: Payload, db: Database | Tx): string[] | Promise<string[]>;
   /**
+   * Others with a stake, by user id: they can't decide it either, so someone else does while anyone
+   * else can. Unlike a subject they may ask, and with nobody else able to decide it goes the alone
+   * way with its alert, so a small team is never stuck (audit fix, 28 Dec 2026).
+   */
+  interested?(
+    payload: Payload,
+    db: Database | Tx,
+  ): string[] | Promise<string[]>;
+  /**
    * A subject may still ask, and run it alone when nobody else qualifies. Only for an action whose
    * documented rule allows it, such as releasing a freeze on your own page when nobody else can.
    */
@@ -373,7 +382,7 @@ async function canEnterCode(tx: Database | Tx, id: string): Promise<boolean> {
 
 /**
  * Reads that don't depend on who is deciding, kept for one walk over many deciders or requests:
- * each person's mailboxes, and each action's subjects for a payload. Without it, a list of requests
+ * each person's mailboxes, and each action's subjects (and others with a stake) for a payload. Without it, a list of requests
  * read the same people again for every person and every request.
  */
 interface DecideMemo {
@@ -402,7 +411,10 @@ function decideMemo(db: Database | Tx, roster?: ApproverRoster): DecideMemo {
       const key = `${action.name}.${JSON.stringify(payload)}`;
       let known = subjects.get(key);
       if (!known) {
-        known = Promise.resolve(action.subjects?.(payload, db) ?? []);
+        known = Promise.all([
+          action.subjects?.(payload, db) ?? [],
+          action.interested?.(payload, db) ?? [],
+        ]).then((people) => people.flat());
         subjects.set(key, known);
       }
       return known;

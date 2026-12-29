@@ -135,7 +135,7 @@ const server = http.createServer((req, res) => {
     return setTimeout(() => res.end('<p>end</p>'), 800);
   }
   // A page of this build: its assets exist only on this copy (as a Next build's hashed chunks).
-  if (req.url === '/page') {
+  if (req.url === '/page' || req.url === '/embed/ada') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end('<!doctype html><script src="/_next/static/build-' + name + '/app.js"></script>' +
       '<link rel="stylesheet" href="/_next/static/build-' + name + '/app.css">' + name);
@@ -573,6 +573,41 @@ async function visit(jar, failures) {
       );
   }
 }
+
+// The tip box on someone else's website: no cookie for their visitors, from its page or its assets,
+// and still the assets of its own build while two colours run.
+test(
+  'the embedded tip box sets no cookie, and gets its own build’s assets without one',
+  { skip },
+  async () => {
+    const pages = new Set();
+    for (let i = 0; i < 20; i += 1) {
+      const page = await get(WEB_HOST, '/embed/ada');
+      assert.equal(page.status, 200);
+      assert.deepEqual(cookieOf(page.headers), []);
+      pages.add(page.body.slice(-9));
+      for (const [, asset] of page.body.matchAll(
+        /(?:src|href)="(\/_next\/static\/[^"]+)"/g,
+      )) {
+        const answer = await get(WEB_HOST, asset);
+        assert.equal(answer.status, 200, asset);
+        assert.match(answer.body, /^asset of web-/);
+        assert.match(answer.headers['cache-control'], /immutable/);
+        assert.deepEqual(cookieOf(answer.headers), []);
+      }
+    }
+    assert.equal(pages.size, 2, 'both colours served the box');
+    // An asset neither build has is still a 404, and an ordinary page still pins its browser.
+    assert.equal(
+      (await get(WEB_HOST, '/_next/static/build-gone/app.js')).status,
+      404,
+    );
+    assert.match(
+      cookieOf((await get(WEB_HOST, '/page')).headers).join(),
+      /^tipme_web=/,
+    );
+  },
+);
 
 test(
   "during a website switch every page gets its own build's assets, and a stopped colour's visitors move",

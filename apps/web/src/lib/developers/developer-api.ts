@@ -62,10 +62,11 @@ export const developerApi = {
   updateEndpoint: (id: string, body: WebhookEndpointUpdateRequest) =>
     apiFetch<WebhookEndpointView>(ep(id), { method: 'PATCH', body }),
   deleteEndpoint: (id: string) => apiFetch<void>(ep(id), { method: 'DELETE' }),
-  rollSecret: (id: string) =>
+  /** `emailCode` for a live one. */
+  rollSecret: (id: string, emailCode?: string) =>
     apiFetch<WebhookEndpointWithSecret>(`${ep(id)}/roll-secret`, {
       method: 'POST',
-      body: {},
+      body: emailCode ? { emailCode } : {},
     }),
   deliveries: (id: string) =>
     apiFetch<WebhookDeliveryView[]>(`${ep(id)}/deliveries`),

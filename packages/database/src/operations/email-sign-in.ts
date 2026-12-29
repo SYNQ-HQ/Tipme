@@ -27,6 +27,7 @@ import { recordAudit } from './audit.js';
 import {
   emailChangedAtFor,
   maskEmail,
+  maskEmailInWords,
   normaliseEmail,
   mailboxKey,
   normaliseStaffEmail,
@@ -479,38 +480,102 @@ export function verifyEmailSignInCode(
   );
 }
 
-/** A code to the new address. The caller answers the same whether or not it is in use. */
+/** The proven address a move to `email` leaves, which has to agree to it; null when there is none. */
+const leftAddress = (
+  me: { email: string | null; verifiedAt: Date | null } | undefined,
+  email: string,
+): string | null => {
+  const current = me?.verifiedAt ? me.email?.toLowerCase() : null;
+  return current && current !== email ? current : null;
+};
+
+type CodeRefused = Exclude<IssuedEmailCode, { status: 'sent' }>;
+
+/** One of the two codes can't be sent: rolls the other back, so neither counts. */
+class ChangeCodeRefused extends Error {
+  constructor(readonly answer: CodeRefused) {
+    super('email change code refused');
+  }
+}
+
+/**
+ * A code to the new address, and one to the current address that names it: both are needed to move.
+ * `signInCode` says whether there was a current address to ask. The caller answers the same whether
+ * or not the new address is in use.
+ */
 export function requestEmailChangeCode(
   db: Database,
   sealing: MailSealing,
   input: { userId: string; email: string; secret: string; now?: Date },
-): Promise<IssuedEmailCode | { status: 'staff_account' }> {
+): Promise<
+  | { status: 'sent'; signInCode: boolean }
+  | CodeRefused
+  | { status: 'staff_account' }
+> {
   const email = normaliseEmail(input.email);
-  if (!email) return Promise.resolve({ status: 'sent' });
+  if (!email) return Promise.resolve({ status: 'sent', signInCode: false });
   const now = input.now ?? new Date();
   return guarded(() =>
-    db.transaction(async (tx) =>
-      (await isActiveStaff(tx, input.userId))
-        ? { status: 'staff_account' as const }
-        : issueEmailCode(tx, sealing, {
+    db
+      .transaction(async (tx) => {
+        if (await isActiveStaff(tx, input.userId))
+          return { status: 'staff_account' as const };
+        const [me] = await tx
+          .select({ email: users.email, verifiedAt: users.emailVerifiedAt })
+          .from(users)
+          .where(eq(users.id, input.userId));
+        const current = leftAddress(me, email);
+        const common = {
+          purpose: 'email_change' as const,
+          secret: input.secret,
+          userId: input.userId,
+          now,
+        };
+        const answers = [
+          await issueEmailCode(tx, sealing, {
+            ...common,
             email,
-            purpose: 'email_change',
             mailType: 'email_change_code',
-            secret: input.secret,
-            userId: input.userId,
-            now,
           }),
-    ),
+          ...(current
+            ? [
+                await issueEmailCode(tx, sealing, {
+                  ...common,
+                  email: current,
+                  mailType: 'email_change_approval_code',
+                  approves: email,
+                  mailData: { newEmailHint: maskEmailInWords(email) },
+                }),
+              ]
+            : []),
+        ];
+        for (const answer of answers)
+          if (answer.status !== 'sent') throw new ChangeCodeRefused(answer);
+        return { status: 'sent' as const, signInCode: current !== null };
+      })
+      .catch((error: unknown) => {
+        if (error instanceof ChangeCodeRefused) return error.answer;
+        throw error;
+      }),
   );
 }
 
 export type EmailChangeResult =
   | { status: 'ok'; email: string; handle: string | null }
-  | { status: 'invalid' | 'expired' | 'taken' | 'staff_account' }
+  | {
+      status:
+        | 'invalid'
+        | 'expired'
+        | 'taken'
+        | 'staff_account'
+        | 'needs_sign_in_code';
+    }
   | EmailCodeLocked;
 
 /**
- * Moves the account to a proven new address: the old address is told and every other session ends.
+ * Moves the account to a proven new address, once the current one has agreed to it with its own code:
+ * the old address is told and every other session ends. Someone who can't read the current address
+ * uses account recovery (email-recovery.ts), which waits 24 hours and tells that address.
  * Refused for active staff: an owner's reset is emailed here, so moving it is a server-side decision.
  */
 export function changeEmail(
@@ -519,7 +584,10 @@ export function changeEmail(
   input: {
     userId: string;
     email: string;
+    /** From the new address. */
     code: string;
+    /** From the current address, when it is proven. */
+    signInCode?: string;
     secret: string;
     keepSessionId: string;
     now?: Date;
@@ -532,20 +600,6 @@ export function changeEmail(
     db.transaction(async (tx): Promise<EmailChangeResult> => {
       if (await lockedActiveStaff(tx, input.userId))
         return { status: 'staff_account' };
-      const checked = await checkEmailCode(tx, {
-        email,
-        purpose: 'email_change',
-        code: input.code,
-        secret: input.secret,
-        now,
-      });
-      if (checked !== 'ok')
-        return typeof checked === 'string' ? { status: checked } : checked;
-      const [owner] = await tx
-        .select({ id: users.id })
-        .from(users)
-        .where(verifiedOwner(email));
-      if (owner && owner.id !== input.userId) return { status: 'taken' };
       const [me] = await tx
         .select({
           email: users.email,
@@ -555,6 +609,33 @@ export function changeEmail(
         .from(users)
         .where(eq(users.id, input.userId))
         .for('update');
+      const current = leftAddress(me, email);
+      if (current && !input.signInCode) return { status: 'needs_sign_in_code' };
+      const checks = [
+        { email, code: input.code },
+        ...(current && input.signInCode
+          ? [{ email: current, code: input.signInCode, approves: email }]
+          : []),
+        // In one order whoever asks, as each takes its address's lock.
+      ].sort((a, b) => (a.email < b.email ? -1 : 1));
+      // Neither code is spent until both are right, so a typo in one doesn't kill the other.
+      for (const keep of [true, false])
+        for (const check of checks) {
+          const checked = await checkEmailCode(tx, {
+            ...check,
+            purpose: 'email_change',
+            secret: input.secret,
+            now,
+            keep,
+          });
+          if (checked !== 'ok')
+            return typeof checked === 'string' ? { status: checked } : checked;
+        }
+      const [owner] = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(verifiedOwner(email));
+      if (owner && owner.id !== input.userId) return { status: 'taken' };
       await tx
         .update(users)
         .set({ email: null })

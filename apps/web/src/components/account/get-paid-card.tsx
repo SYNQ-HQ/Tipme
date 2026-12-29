@@ -228,8 +228,10 @@ export function GetPaidCard({
     }
     setBusy(true);
     setError('');
+    // The email names this account, and the code saves no other.
     const result = await apiFetch(`${destinationPath}/code`, {
       method: 'POST',
+      body: { bankCode, accountNumber },
     });
     setBusy(false);
     if (!result.ok) {

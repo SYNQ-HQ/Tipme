@@ -1,6 +1,11 @@
 // The words of the form that ends an account (DELETE /v1/me/account). Today's Settings says
 // "delete"; the poster Settings says "close" throughout (owner, 13 Dec 2026), so each passes its own.
 // Relative imports only: node --test reads this file.
+import {
+  codeRequestRefusal,
+  signInVerifyWords,
+  type CodeRefusal,
+} from './email-code-words.ts';
 
 /** Money still moving: what to wait for, in the same words on every screen that ends an account. */
 export const MONEY_MOVING_REFUSALS = {
@@ -34,6 +39,8 @@ export type AccountEndWords = {
   label: string;
   mismatch: string;
   submit: string;
+  /** Under the emailed code's step. */
+  codeNote: string;
   refusals: Record<AccountEndRefusal, string>;
 };
 
@@ -55,6 +62,8 @@ export const DELETE_PAGE_WORDS: AccountEndWords = {
   label: 'Type DELETE to confirm',
   mismatch: 'Type DELETE to confirm.',
   submit: 'Delete my page and account',
+  codeNote:
+    'We’ve sent a code to your email. Enter it to delete your page and account.',
   refusals: {
     HAS_BALANCE:
       'You can’t delete your page while money is still confirming or in your balance.',
@@ -66,3 +75,15 @@ export const DELETE_PAGE_WORDS: AccountEndWords = {
     other: 'We couldn’t delete your page. Please try again.',
   },
 };
+
+/** Why the account is still open: the emailed code's own words, then the server's refusal. */
+export function accountEndProblem(
+  words: AccountEndWords,
+  result: CodeRefusal,
+): string {
+  return (
+    codeRequestRefusal(result) ??
+    signInVerifyWords(result) ??
+    accountEndRefusal(words, result.code)
+  );
+}

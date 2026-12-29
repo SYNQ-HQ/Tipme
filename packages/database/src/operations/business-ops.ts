@@ -28,6 +28,7 @@ import { recordAudit } from './audit.js';
 import { maskEmail } from './email-address.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
+import { refuseOwnRecord } from './own-record.js';
 import { resolveIssue } from './issues.js';
 import { businessDailyLimitOf } from './business-daily-limit.js';
 import { businessUsage } from './business-limits.js';
@@ -345,6 +346,11 @@ export function restoreBusiness(
         return { slug: business.slug, changed: false };
       if (business.status !== 'suspended')
         throw new OperationError('BUSINESS_NOT_VERIFIED');
+      await refuseOwnRecord(tx, {
+        staffUserId: input.staffUserId,
+        owners: await businessManagerUsers(tx, input.businessId),
+        permission: 'businesses.manage',
+      });
       await tx
         .update(businesses)
         .set({ status: 'verified', suspendedAt: null, suspendedReason: null })

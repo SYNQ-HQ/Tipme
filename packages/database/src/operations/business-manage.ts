@@ -503,11 +503,15 @@ async function readDetail(
       : {}),
     slugLocked: status !== 'pending',
     ...(business.logoPath ? { logoPath: business.logoPath } : {}),
-    contact: {
-      name: business.contactName,
-      email: business.contactEmail,
-      ...(business.contactPhone ? { phone: business.contactPhone } : {}),
-    },
+    // TipMe's contact at the business is private to its owners; a location manager's is blank.
+    contact:
+      you.role === 'owner'
+        ? {
+            name: business.contactName,
+            email: business.contactEmail,
+            ...(business.contactPhone ? { phone: business.contactPhone } : {}),
+          }
+        : { name: '', email: '' },
     appliedAt: business.createdAt.toISOString(),
     locations: locations.map((location) => ({
       id: location.id,

@@ -50,6 +50,7 @@ import {
   tipBusinessShares,
   tipRefunds,
   tips,
+  users,
   withdrawalHolds,
   type IssueSubject,
 } from '../schema.js';
@@ -62,7 +63,7 @@ import {
 } from './collect-guards.js';
 import { freeFeeCredit } from './fee-credits.js';
 import { feeWaiverFor } from './fee-waivers.js';
-import { managerOf } from './business-access.js';
+import { businessSuspended, managerOf } from './business-access.js';
 import { guarded, OperationError, safeError } from './errors.js';
 import { recordAudit } from './audit.js';
 import {
@@ -134,21 +135,29 @@ export function holdsOf(
   payoutId?: string,
 ): SQL {
   if ('profileId' in owner)
-    return sql`${withdrawalHolds.profileId} = ${owner.profileId}`;
+    return sql`(${withdrawalHolds.profileId} = ${owner.profileId} OR ${withdrawalHolds.userId} = (
+      SELECT p.user_id FROM profiles p WHERE p.id = ${owner.profileId}))`;
   if ('organisationId' in owner) {
     if (payoutId === undefined) return sql`FALSE`;
-    return sql`(${withdrawalHolds.reason} = 'account_takeover' AND ${withdrawalHolds.profileId} IN (
-      SELECT p.id FROM profiles p WHERE p.user_id IN (${organisationAskers(
-        sql`${payoutId}::uuid`,
-        sql`${owner.organisationId}`,
-      )})))`;
+    return takeoverHoldsOf(
+      organisationAskers(sql`${payoutId}::uuid`, sql`${owner.organisationId}`),
+    );
   }
   const removed = ownersSince
     ? sql`(m.removed_at IS NULL OR m.removed_at > ${ownersSince.toISOString()}::timestamptz)`
     : sql`m.removed_at IS NULL`;
-  return sql`(${withdrawalHolds.reason} = 'account_takeover' AND ${withdrawalHolds.profileId} IN (
-    SELECT p.id FROM profiles p JOIN business_managers m ON m.user_id = p.user_id
-     WHERE m.business_id = ${owner.businessId} AND m.role = 'owner' AND ${removed}))`;
+  return takeoverHoldsOf(sql`SELECT m.user_id FROM business_managers m
+     WHERE m.business_id = ${owner.businessId} AND m.role = 'owner' AND ${removed}`);
+}
+
+/**
+ * The takeover holds of these accounts (`users` selects their ids): on their page, or on the account
+ * itself when it had no page as it was reported.
+ */
+export function takeoverHoldsOf(users: SQL): SQL {
+  return sql`(${withdrawalHolds.reason} = 'account_takeover' AND (
+    ${withdrawalHolds.profileId} IN (SELECT p.id FROM profiles p WHERE p.user_id IN (${users}))
+    OR ${withdrawalHolds.userId} IN (${users})))`;
 }
 
 /**
@@ -166,6 +175,24 @@ function organisationAskers(payoutRef: SQL, organisationRef: SQL): SQL {
              OR part.withdrawal_group_id = (
                   SELECT asked.withdrawal_group_id FROM payouts asked
                    WHERE asked.id = ${payoutRef}))`;
+}
+
+/**
+ * Whether TipMe has suspended this owner, so its money waits until staff lift it: a business, or an
+ * organisation that isn't verified (call S12). A person's page has its own holds instead.
+ */
+export async function ownerSuspended(
+  db: Database | Tx,
+  owner: PayoutOwner,
+): Promise<boolean> {
+  switch (ownerKind(owner)) {
+    case 'organisation':
+      return !(await organisationMayPayOut(db, ownerId(owner)));
+    case 'business':
+      return businessSuspended(db, ownerId(owner));
+    case 'person':
+      return false;
+  }
 }
 
 /** Rows of `table` that belong to the owner. */
@@ -230,22 +257,27 @@ async function ownerBalance(
 /** Why a payout failed, as allowlisted by the payments package. */
 export type PayoutFailure = 'in_debt' | 'destination' | 'other';
 
-/** Pauses a recipient's withdrawals, once per issue. Requests check this under the profile lock. */
+/**
+ * Pauses a recipient's withdrawals, once per issue. Requests check this under the profile lock. Only
+ * a reported takeover can name an account instead of a page.
+ */
 export async function holdWithdrawals(
   tx: Tx,
-  input: {
-    profileId: string;
-    reason:
-      | 'reversal'
-      | 'in_debt'
-      | 'unexpected_payout'
-      | 'account_takeover'
-      // Spec 2026-12-05 §4.5: a direct page that saved a bank account another page already uses.
-      | 'same_bank'
-      // Bank-name check (spec 2026-12-09): the bank's account name did not match the legal name.
-      | 'bank_name';
-    issueId: string;
-  },
+  input: { issueId: string } & (
+    | {
+        profileId: string;
+        reason:
+          | 'reversal'
+          | 'in_debt'
+          | 'unexpected_payout'
+          | 'account_takeover'
+          // Spec 2026-12-05 §4.5: a direct page that saved a bank account another page already uses.
+          | 'same_bank'
+          // Bank-name check (spec 2026-12-09): the bank's account name did not match the legal name.
+          | 'bank_name';
+      }
+    | { userId: string; reason: 'account_takeover' }
+  ),
 ): Promise<void> {
   // A redelivered cause finds its issue closed: staff already settled it, and nothing would ever
   // release a hold placed now.
@@ -268,6 +300,14 @@ export async function holdWithdrawals(
   // Each payout not yet started is a person's to decide from now on, and they need its issue to do
   // it: while withdrawals are switched off no job runs to raise it. The start job's own check is
   // what stops the money, including for a request that raced this.
+  const account =
+    'userId' in input
+      ? sql`${input.userId}::uuid`
+      : sql`(SELECT p.user_id FROM profiles p WHERE p.id = ${input.profileId})`;
+  const own =
+    'userId' in input
+      ? sql`FALSE`
+      : sql`${payouts.profileId} = ${input.profileId}`;
   const unstarted = await tx
     .select({ id: payouts.id })
     .from(payouts)
@@ -276,13 +316,12 @@ export async function holdWithdrawals(
         // A takeover also stops the businesses this person owns (R2-B, `holdsOf`), and the
         // organisation withdrawals they asked for (Task 18).
         input.reason === 'account_takeover'
-          ? sql`(${payouts.profileId} = ${input.profileId} OR ${payouts.businessId} IN (
-              SELECT m.business_id FROM business_managers m JOIN profiles p ON p.user_id = m.user_id
-               WHERE p.id = ${input.profileId} AND m.role = 'owner')
-              OR (${payouts.organisationId} IS NOT NULL AND (
-                SELECT p.user_id FROM profiles p WHERE p.id = ${input.profileId}
-              ) IN (${organisationAskers(sql`${payouts.id}`, sql`${payouts.organisationId}`)})))`
-          : eq(payouts.profileId, input.profileId),
+          ? sql`(${own} OR ${payouts.businessId} IN (
+              SELECT m.business_id FROM business_managers m
+               WHERE m.user_id = ${account} AND m.role = 'owner')
+              OR (${payouts.organisationId} IS NOT NULL AND ${account}
+                IN (${organisationAskers(sql`${payouts.id}`, sql`${payouts.organisationId}`)})))`
+          : own,
         eq(payouts.status, 'REQUESTED'),
         isNull(payouts.providerReference),
         isNull(payouts.startStep),
@@ -298,8 +337,57 @@ export async function holdWithdrawals(
     });
 }
 
+/** Who a freeze is about: a page, or an account (which its page stands for once it has one). */
+export type FreezeSubject = { profileId: string } | { userId: string };
+
+/** A page's own takeover holds, or an account's: its page's, and any placed before it had one. */
+const freezeHolds = (subject: FreezeSubject): SQL =>
+  'userId' in subject
+    ? takeoverHoldsOf(sql`${subject.userId}::uuid`)
+    : sql`(${withdrawalHolds.reason} = 'account_takeover' AND ${holdsOf(subject)})`;
+
 /**
- * Staff freeze a recipient's withdrawals after a reported account takeover, from the Pages screen.
+ * The page a freeze goes on, locked, or the account itself when it has none. An account with a page
+ * is always frozen by its page, so one takeover never has two holds.
+ */
+async function lockFreezeSubject(
+  tx: Tx,
+  subject: FreezeSubject,
+): Promise<FreezeSubject> {
+  let profileId = 'profileId' in subject ? subject.profileId : null;
+  if ('userId' in subject) {
+    const [page] = await tx
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(eq(profiles.userId, subject.userId));
+    profileId = page?.id ?? null;
+  }
+  let userId = 'userId' in subject ? subject.userId : null;
+  if (profileId !== null) {
+    const [page] = await tx
+      .select({ userId: profiles.userId })
+      .from(profiles)
+      .where(eq(profiles.id, profileId))
+      .for('update');
+    if (!page) throw new OperationError('PROFILE_NOT_FOUND');
+    userId = page.userId;
+  }
+  // The account too, after the page: a freeze placed before the page was made is released under it.
+  if (userId !== null) {
+    const [account] = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, userId))
+      .for('update');
+    if (!account) throw new OperationError('ACCOUNT_NOT_FOUND');
+    userId = account.id;
+  }
+  return profileId !== null ? { profileId } : { userId: userId! };
+}
+
+/**
+ * Staff freeze a recipient's withdrawals after a reported account takeover, from the Pages screen,
+ * or from People for an account with no page.
  * Audited with the written reason, which stays out of the issue's summary and the recipient's view.
  * It stops money leaving and moves none: a payout already with the provider isn't recalled. It ends
  * by its own issue closing as "the owner has the account back", once no other hold's cause is open. Under the profile
@@ -308,8 +396,7 @@ export async function holdWithdrawals(
  */
 export function freezeWithdrawals(
   db: Database,
-  input: {
-    profileId: string;
+  input: FreezeSubject & {
     staffUserId: string;
     reason: string;
     now?: Date;
@@ -318,12 +405,16 @@ export function freezeWithdrawals(
   const now = input.now ?? new Date();
   return guarded(() =>
     db.transaction(async (tx) => {
-      const [profile] = await tx
-        .select({ id: profiles.id })
-        .from(profiles)
-        .where(eq(profiles.id, input.profileId))
-        .for('update');
-      if (!profile) throw new OperationError('PROFILE_NOT_FOUND');
+      const subject = await lockFreezeSubject(
+        tx,
+        'userId' in input
+          ? { userId: input.userId }
+          : { profileId: input.profileId },
+      );
+      const [subjectType, subjectId] =
+        'userId' in subject
+          ? (['user', subject.userId] as const)
+          : (['profile', subject.profileId] as const);
       // Read under the profile lock, so a close that has committed is seen. One still in flight has
       // the issue row and waits for this lock; locking the issue here would deadlock against it.
       const held = await tx
@@ -334,13 +425,7 @@ export function freezeWithdrawals(
         })
         .from(withdrawalHolds)
         .innerJoin(issues, eq(issues.id, withdrawalHolds.issueId))
-        .where(
-          and(
-            eq(withdrawalHolds.profileId, input.profileId),
-            eq(withdrawalHolds.reason, 'account_takeover'),
-            isNull(withdrawalHolds.releasedAt),
-          ),
-        );
+        .where(and(freezeHolds(subject), isNull(withdrawalHolds.releasedAt)));
       const working = held.find(({ issueStatus }) => issueStatus === 'open');
       if (working) {
         // A second report: its written reason is evidence, though it changes nothing else.
@@ -348,8 +433,8 @@ export function freezeWithdrawals(
           staffUserId: input.staffUserId,
           action: 'withdrawals.freeze_reported_again',
           permission: 'payouts.resolve',
-          subjectType: 'profile',
-          subjectId: input.profileId,
+          subjectType,
+          subjectId,
           reason: input.reason,
           now,
         });
@@ -358,14 +443,14 @@ export function freezeWithdrawals(
       const earlier = held.map(({ issueId }) => issueId).join(', ');
       const issue = await openIssue(tx, {
         // A takeover can be reported again after the last one closed.
-        dedupeKey: `account_takeover.${input.profileId}.${newId()}`,
+        dedupeKey: `account_takeover.${subjectId}.${newId()}`,
         kind: 'account_takeover_reported',
-        subject: { profileId: input.profileId },
+        subject,
         now,
         note: earlier ? `Earlier report, now closed: ${earlier}.` : undefined,
       });
       await holdWithdrawals(tx, {
-        profileId: input.profileId,
+        ...subject,
         reason: 'account_takeover',
         issueId: issue.id,
       });
@@ -388,8 +473,8 @@ export function freezeWithdrawals(
         staffUserId: input.staffUserId,
         action: 'withdrawals.frozen',
         permission: 'payouts.resolve',
-        subjectType: 'profile',
-        subjectId: input.profileId,
+        subjectType,
+        subjectId,
         reason: input.reason,
         now,
       });
@@ -398,8 +483,8 @@ export function freezeWithdrawals(
           staffUserId: input.staffUserId,
           action: 'withdrawals.freeze_reopened',
           permission: 'payouts.resolve',
-          subjectType: 'profile',
-          subjectId: input.profileId,
+          subjectType,
+          subjectId,
           reason: `New report after ${earlier} closed. Issue ${issue.id} now holds withdrawals, frozen until it closes as account_secured.`,
           now,
         });
@@ -407,29 +492,27 @@ export function freezeWithdrawals(
       await enqueueOutbox(tx, {
         eventType: WITHDRAWAL_FREEZE_OPENED_EVENT,
         aggregateId: issue.id,
-        payload: { issueId: issue.id, profileId: input.profileId },
+        payload: {
+          issueId: issue.id,
+          // The page, so the relay can tell its open dashboards; an account with none has no signal.
+          ...('profileId' in subject ? { profileId: subject.profileId } : {}),
+        },
       });
       return { state: 'frozen' as const, issueId: issue.id };
     }),
   );
 }
 
-/** The issue holding this page's takeover freeze, or null when it isn't frozen. */
+/** The issue holding this page's (or account's) takeover freeze, or null when it isn't frozen. */
 export function withdrawalFreezeIssue(
   db: Database | Tx,
-  input: { profileId: string },
+  input: FreezeSubject,
 ): Promise<string | null> {
   return guarded(async () => {
     const [row] = await db
       .select({ issueId: withdrawalHolds.issueId })
       .from(withdrawalHolds)
-      .where(
-        and(
-          eq(withdrawalHolds.profileId, input.profileId),
-          eq(withdrawalHolds.reason, 'account_takeover'),
-          isNull(withdrawalHolds.releasedAt),
-        ),
-      );
+      .where(and(freezeHolds(input), isNull(withdrawalHolds.releasedAt)));
     return row?.issueId ?? null;
   });
 }
@@ -440,20 +523,14 @@ export function withdrawalFreezeIssue(
  */
 export function withdrawalFreezeState(
   db: Database | Tx,
-  input: { profileId: string },
+  input: FreezeSubject,
 ): Promise<{ issueId: string | null; issueOpen: boolean }> {
   return guarded(async () => {
     const rows = await db
       .select({ issueId: withdrawalHolds.issueId, status: issues.status })
       .from(withdrawalHolds)
       .innerJoin(issues, eq(issues.id, withdrawalHolds.issueId))
-      .where(
-        and(
-          eq(withdrawalHolds.profileId, input.profileId),
-          eq(withdrawalHolds.reason, 'account_takeover'),
-          isNull(withdrawalHolds.releasedAt),
-        ),
-      );
+      .where(and(freezeHolds(input), isNull(withdrawalHolds.releasedAt)));
     const row = rows.find(({ status }) => status === 'open') ?? rows[0];
     return {
       issueId: row?.issueId ?? null,
@@ -462,10 +539,10 @@ export function withdrawalFreezeState(
   });
 }
 
-/** Whether a reported takeover has this page's withdrawals, and so its bank, frozen. */
+/** Whether a reported takeover has this page's (or account's) withdrawals, and so its bank, frozen. */
 export async function withdrawalsFrozen(
   db: Database | Tx,
-  input: { profileId: string },
+  input: FreezeSubject,
 ): Promise<boolean> {
   return (await withdrawalFreezeIssue(db, input)) !== null;
 }
@@ -1184,7 +1261,9 @@ export type WithdrawalQuoteResult =
         | 'in_debt'
         | 'unexpected_payout'
         | 'review'
-        | 'switched_off';
+        | 'switched_off'
+        // TipMe suspended the business itself: its page gives staff's reason.
+        | 'business_suspended';
     }
   | { state: 'provider_unavailable' };
 
@@ -1818,6 +1897,8 @@ async function quoteGate(
       return { block: { state: 'paused', reason: 'reversal' } };
     return guarded(() => organisationAnchor(db, organisationId, active, now));
   }
+  if (await guarded(() => ownerSuspended(db, owner)))
+    return { block: { state: 'paused', reason: 'business_suspended' } };
   const { hold, route } = await guarded(async () => ({
     hold: await activeHold(db, owner),
     route: await payoutRoute(db, { owner, provider: active, recheck: true }),
@@ -2636,6 +2717,9 @@ async function requestFor(
         await managerOf(reader, actingUserId, ownerId(owner), {
           owner: true,
         });
+        // As a suspended organisation's: the money waits until staff restore the business.
+        if (await ownerSuspended(reader, owner))
+          throw new OperationError('WITHDRAWALS_PAUSED');
         return;
       case 'organisation':
         if (!actingUserId)

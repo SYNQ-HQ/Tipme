@@ -103,7 +103,14 @@ const hintOf = (email: string) => {
   return `${local.slice(0, 1)}•••@${domain}`;
 };
 
-const codeMessages = async (page: Page, email: string): Promise<Message[]> => {
+const SIGN_IN_CODE = /Your TipMe sign-in code/;
+const CLOSING_CODE = /Confirm closing your TipMe account/;
+
+const codeMessages = async (
+  page: Page,
+  email: string,
+  subject = SIGN_IN_CODE,
+): Promise<Message[]> => {
   const inbox =
     await // On a preview copy the inbox also needs the release token.
     (
@@ -116,8 +123,7 @@ const codeMessages = async (page: Page, email: string): Promise<Message[]> => {
       )
     ).json();
   return (inbox.data as Message[]).filter(
-    (m) =>
-      m.to === hintOf(email) && /Your TipMe sign-in code/.test(m.subject ?? ''),
+    (m) => m.to === hintOf(email) && subject.test(m.subject ?? ''),
   );
 };
 
@@ -126,10 +132,11 @@ export async function readCode(
   page: Page,
   email: string,
   seen: Set<string>,
+  subject = SIGN_IN_CODE,
 ): Promise<string> {
   let code = '';
   await expect(async () => {
-    const fresh = (await codeMessages(page, email)).find(
+    const fresh = (await codeMessages(page, email, subject)).find(
       (m) => !seen.has(m.id),
     );
     code = /\b(\d{6})\b/.exec(fresh?.body ?? '')?.[1] ?? '';
@@ -137,6 +144,20 @@ export async function readCode(
     // The worker sends queued mail every few seconds.
   }).toPass({ timeout: 30_000 });
   return code;
+}
+
+/** Asks for the code that closes this account, and reads it. */
+export async function closingCode(page: Page, email: string): Promise<string> {
+  const seen = new Set(
+    (await codeMessages(page, email, CLOSING_CODE)).map((m) => m.id),
+  );
+  const asked = await apiCall(
+    page.request,
+    'POST',
+    '/v1/me/account/close-code',
+  );
+  expect(asked.status()).toBe(202);
+  return readCode(page, email, seen, CLOSING_CODE);
 }
 
 export async function signIn(page: Page, email: string, start = '/sign-in') {

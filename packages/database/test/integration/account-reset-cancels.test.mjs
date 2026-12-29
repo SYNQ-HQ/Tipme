@@ -340,13 +340,13 @@ const EMAIL_PATHS = [
         ).status,
         'sent',
       );
-      const code = (await queuedMail(db, sealing, { limit: 20 })).find(
-        (mail) => mail.type === 'email_change_code',
-      ).data.code;
+      const queued = await queuedMail(db, sealing, { limit: 20 });
+      const codeOf = (type) => queued.find((mail) => mail.type === type);
       const changed = await changeEmail(db, sealing, {
         userId: ADA_USER,
         email,
-        code,
+        code: codeOf('email_change_code').data.code,
+        signInCode: codeOf('email_change_approval_code')?.data.code,
         secret,
         keepSessionId: '00000000-0000-7000-8000-000000000000',
       });

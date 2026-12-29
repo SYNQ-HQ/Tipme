@@ -1,13 +1,16 @@
 import type {
   BusinessLocationView,
   BusinessShareRow,
+  BusinessWeek,
   MemberRow,
   MemberWeek,
   PlaceWeekMoney,
   Shown,
   TotalShown,
 } from '@tipme/contracts';
+import { lagosWeekRange } from '@tipme/domain';
 import { formatNaira } from './demo-amount.ts';
+import { dateOf, timeOf } from './lagos-time.ts';
 import { tipCountWord } from './poster-tips.ts';
 
 // The poster Business's decisions as pure functions (the reference's #/business on the ink scene).
@@ -198,6 +201,30 @@ export function weekFewerLine(fewer: number): string | null {
   return fewer === 1
     ? 'Plus fewer than 3 at 1 more place.'
     : `Plus fewer than 3 at each of ${fewer} more places.`;
+}
+
+/**
+ * Under the week's naira: when it was last added up, since the counts beside it move with each tip
+ * and it doesn't. Nothing when there is nothing to explain: too few tips to have an amount, a
+ * finished week that is all counted, or an API that doesn't say.
+ */
+export function weekCountedLine(
+  week: BusinessWeek | null | undefined,
+  now: Date = new Date(),
+): string | null {
+  const ends = week && lagosWeekRange(week.week)?.to;
+  if (!ends || week.countedTo === undefined) return null;
+  const { countedTo } = week;
+  const over = now >= ends;
+  if (countedTo === null)
+    return !over && 'hidden' in week.total
+      ? 'Amounts show here after midnight, once there are enough tips to keep each one private.'
+      : null;
+  const at = `${dateOf(countedTo)}, ${timeOf(countedTo)}`;
+  if (!over) return `Amounts last updated ${at}. They update once a day.`;
+  return new Date(countedTo) < ends
+    ? `Amounts counted up to ${at}. Later tips are left out to keep amounts private.`
+    : null;
 }
 
 export type PlaceCard = {

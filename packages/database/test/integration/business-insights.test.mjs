@@ -657,7 +657,7 @@ test('what the business sees', async (t) => {
       };
       const tobi = [
         await pay('tobi', s.tobiMember, '2026-10-12T12:00:00'),
-        await pay('tobi', s.tobiMember, '2026-10-13T12:00:00'),
+        await pay('tobi', s.tobiMember, '2026-10-12T13:00:00'),
       ];
       // 2 tips across the business: "fewer than 3", never naira.
       assert.deepEqual((await week()).total, { fewerThan: 3 });
@@ -665,7 +665,7 @@ test('what the business sees', async (t) => {
       assert.equal('total' in (await insights(s)), false);
 
       // 3 tips, all Tobi's: the total would be Tobi's amount, and Tobi doesn't share.
-      tobi.push(await pay('tobi', s.tobiMember, '2026-10-14T12:00:00'));
+      tobi.push(await pay('tobi', s.tobiMember, '2026-10-12T14:00:00'));
       assert.deepEqual((await week()).total, { hidden: true });
       assert.doesNotMatch(
         JSON.stringify(await week()),
@@ -675,9 +675,9 @@ test('what the business sees', async (t) => {
       // Chioma's 3 too, nobody sharing: two people's amounts in one total, which shows. Ikoyi,
       // with no tips, doesn't hold it back.
       const chioma = [];
-      for (const day of ['12', '13', '14'])
+      for (const hour of ['15', '16', '17'])
         chioma.push(
-          await pay('chioma', s.chiomaMember, `2026-10-${day}T15:00:00`, {
+          await pay('chioma', s.chiomaMember, `2026-10-12T${hour}:00:00`, {
             tipMinor: 350000n,
           }),
         );
@@ -700,7 +700,7 @@ test('what the business sees', async (t) => {
       });
 
       // Emeka's one tip, then Emeka leaves: the rest of the total would be Emeka's, so withheld.
-      const emeka = await pay('emeka', s.emekaMember, '2026-10-15T12:00:00');
+      const emeka = await pay('emeka', s.emekaMember, '2026-10-12T18:00:00');
       await leaveMember(database, s.emekaMember);
       assert.deepEqual((await week()).total, { hidden: true });
       assert.doesNotMatch(
@@ -718,7 +718,7 @@ test('what the business sees', async (t) => {
           shownName: 'Femi',
         })
       ).memberId;
-      await pay('femi', femiMember, '2026-10-15T13:00:00');
+      await pay('femi', femiMember, '2026-10-12T19:00:00');
       assert.deepEqual((await insights(s, WEEK, s.ikoyi)).tips, {
         fewerThan: 3,
       });
@@ -742,15 +742,15 @@ test('what the business sees', async (t) => {
       const s = await setUp();
       const sum = (tips) => tips.reduce((all, tip) => all + tip.net, 0n);
       const vi = [];
-      for (const day of ['12', '13', '14']) {
+      for (const hour of ['10', '11', '12']) {
         vi.push(
-          await paid('tobi', s.tobiMember, lagos(`2026-10-${day}T12:00:00`)),
+          await paid('tobi', s.tobiMember, lagos(`2026-10-12T${hour}:00:00`)),
         );
         vi.push(
           await paid(
             'chioma',
             s.chiomaMember,
-            lagos(`2026-10-${day}T15:00:00`),
+            lagos(`2026-10-12T${hour}:30:00`),
           ),
         );
       }
@@ -786,9 +786,9 @@ test('what the business sees', async (t) => {
             shownName: name,
           })
         ).memberId;
-        for (const day of ['12', '13', '14'])
+        for (const hour of ['18', '19', '20'])
           ikoyi.push(
-            await paid(handle, memberId, lagos(`2026-10-${day}T18:00:00`)),
+            await paid(handle, memberId, lagos(`2026-10-12T${hour}:00:00`)),
           );
       }
       week = await read();
@@ -822,10 +822,10 @@ test('what the business sees', async (t) => {
     async () => {
       const s = await setUp();
       await setShareAmounts(db, TOBI.userId, s.tobiMember, true);
-      for (const day of ['12', '13', '14'])
-        await paid('tobi', s.tobiMember, lagos(`2026-10-${day}T12:00:00`));
-      for (const day of ['12', '13', '14'])
-        await paid('chioma', s.chiomaMember, lagos(`2026-10-${day}T15:00:00`));
+      for (const hour of ['10', '11', '12'])
+        await paid('tobi', s.tobiMember, lagos(`2026-10-12T${hour}:00:00`));
+      for (const hour of ['13', '14', '15'])
+        await paid('chioma', s.chiomaMember, lagos(`2026-10-12T${hour}:00:00`));
       const chiomaIkoyi = (
         await seedMember(database, {
           locationId: s.ikoyi,
@@ -833,13 +833,90 @@ test('what the business sees', async (t) => {
           shownName: 'Chioma',
         })
       ).memberId;
-      await paid('chioma', chiomaIkoyi, lagos('2026-10-15T15:00:00'));
+      await paid('chioma', chiomaIkoyi, lagos('2026-10-12T16:00:00'));
       // Two memberships unshown, one person: the total minus Tobi's is Chioma's whole week.
       assert.deepEqual(
         (await businessWeek(db, ADA.userId, s.businessId, { week: WEEK }))
           .total,
         { hidden: true },
       );
+    },
+  );
+
+  await t.test(
+    'the naira moves once a day, never with a tip, and only by tips that give nobody away',
+    async () => {
+      const s = await setUp();
+      const read = (now) =>
+        businessWeek(
+          db,
+          ADA.userId,
+          s.businessId,
+          { week: WEEK },
+          lagos(`2026-10-${now}`),
+        );
+      const pay = (who, day, hour, tipMinor) =>
+        paid(
+          who,
+          s[`${who}Member`],
+          lagos(`2026-10-${day}T${hour}:00:00`),
+          tipMinor ? { tipMinor } : {},
+        );
+      const sum = (tips) => tips.reduce((all, tip) => all + tip.net, 0n);
+      const money = ({ total, countedTo }) => ({ total, countedTo });
+      const midnight = (day) => lagos(`2026-10-${day}T00:00:00`).toISOString();
+
+      const monday = [
+        await pay('tobi', '12', '10'),
+        await pay('tobi', '12', '11'),
+        await pay('chioma', '12', '12'),
+        await pay('chioma', '12', '13'),
+      ];
+      // The count is live; the naira isn't there until the day is over.
+      const same = await read('12T20:00:00');
+      assert.deepEqual(money(same), {
+        total: { hidden: true },
+        countedTo: null,
+      });
+      assert.deepEqual(same.places.find((p) => p.locationId === s.vi).tips, {
+        n: 4,
+      });
+      const first = {
+        total: { totalMinor: sum(monday).toString() },
+        countedTo: midnight('13'),
+      };
+      assert.deepEqual(money(await read('13T00:00:00')), first);
+
+      // One tip on Tuesday: not as it lands, and not at midnight either, since it is alone.
+      const waiting = [await pay('tobi', '13', '10', 777700n)];
+      assert.deepEqual(money(await read('13T10:00:01')), first);
+      assert.deepEqual(money(await read('14T09:00:00')), first);
+      assert.doesNotMatch(
+        JSON.stringify(await read('14T09:00:00')),
+        new RegExp((sum(monday) + sum(waiting)).toString()),
+      );
+
+      // Two more from someone else on Wednesday: the three are added together.
+      waiting.push(await pay('chioma', '14', '10'));
+      waiting.push(await pay('chioma', '14', '11'));
+      const second = {
+        total: { totalMinor: sum([...monday, ...waiting]).toString() },
+        countedTo: midnight('15'),
+      };
+      assert.deepEqual(money(await read('15T08:00:00')), second);
+
+      // Three on Friday, all Tobi's: that day would be Tobi's own amount, so it never is added,
+      // and the finished week still says what it is counted up to.
+      for (const hour of ['10', '11', '12']) await pay('tobi', '16', hour);
+      assert.deepEqual(money(await read('16T08:00:00')), {
+        ...second,
+        countedTo: midnight('16'),
+      });
+      for (const now of ['17T00:00:00', '19T00:00:00', '25T12:00:00'])
+        assert.deepEqual(money(await read(now)), {
+          ...second,
+          countedTo: midnight('16'),
+        });
     },
   );
 

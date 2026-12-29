@@ -346,7 +346,7 @@
   color: var(--bg);
 }
 .dpst.dp .dpst-pill-danger,
-.dpst.dp .dpst-delete .tm-button {
+.dpst.dp .dpst-delete .tm-button[type='submit'] {
   background: var(--badbg);
   color: var(--bad);
 }

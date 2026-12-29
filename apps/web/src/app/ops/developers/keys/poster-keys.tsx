@@ -60,6 +60,7 @@ const REVOKED_WORDS: Record<string, string> = {
   abuse: 'Abuse',
   other: 'Other',
   github: 'Found in public by GitHub',
+  recovered: 'The account was recovered',
 };
 
 const nf = (n: number) => n.toLocaleString('en');

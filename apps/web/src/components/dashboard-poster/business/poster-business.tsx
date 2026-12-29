@@ -32,6 +32,7 @@ import {
   staffRows,
   tapeWord,
   weekBig,
+  weekCountedLine,
   weekFewerLine,
   weekNaira,
   type WeekAcross,
@@ -426,6 +427,7 @@ function PlaceWeekHead({
   );
   if (!location || !place) return null;
   const head = placeHead(location.name, place.tips, place.amount);
+  const counted = weekCountedLine(money);
   return (
     <div className="dpb-placehd" data-testid="business-place-week">
       <h3 id={PLACE_HEAD} tabIndex={-1}>
@@ -440,6 +442,7 @@ function PlaceWeekHead({
         {head.count}
         {head.note && <> · {head.note}</>}
       </p>
+      {counted && <p>{counted}</p>}
     </div>
   );
 }
@@ -497,6 +500,7 @@ function Home({
   const big = weekBig(headline === 'loading', counted);
   const count = ready ? weekBig(false, ready.total) : null;
   const fewer = ready ? weekFewerLine(ready.fewer) : null;
+  const addedUp = ready ? weekCountedLine(money) : null;
   const owner = business.you.role === 'owner';
   const canPropose = Array.isArray(shares) && shares.length > 0;
   const host = origin.replace(/^https?:\/\//, '');
@@ -548,6 +552,11 @@ function Home({
         {naira !== null && count && (
           <p className="dpb-count dp-rl" data-testid="business-week-count">
             {count.digits} {count.unit}
+          </p>
+        )}
+        {addedUp && (
+          <p className="dpb-note dp-rl" data-testid="business-week-counted">
+            {addedUp}
           </p>
         )}
         <p className="dp-say dp-rl">

@@ -142,7 +142,9 @@ export async function refuseWhileResetBlocked(
       -- A bank-name hold never blocks: the reset replaces that bank and closes its review. (When a
       -- used account keeps the bank, the review and its hold stay as they are.)
       WHEN EXISTS (SELECT 1 FROM withdrawal_holds h
-                    WHERE h.profile_id = ${profileId} AND h.released_at IS NULL
+                    WHERE (h.profile_id = ${profileId} OR h.user_id = (
+                            SELECT hp.user_id FROM profiles hp WHERE hp.id = ${profileId}))
+                      AND h.released_at IS NULL
                       AND h.reason <> 'bank_name')
         THEN 'WITHDRAWAL_HOLD'
       -- It may exist at the partner with no reference here yet.
