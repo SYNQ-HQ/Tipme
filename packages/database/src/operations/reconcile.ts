@@ -539,13 +539,16 @@ export async function reconcilePayouts(input: {
           SELECT 1 FROM withdrawal_holds h
            WHERE h.released_at IS NULL
              AND (h.profile_id = ${payouts.profileId}
-                  OR (h.reason = 'account_takeover' AND h.profile_id IN (
-                        SELECT p.id FROM profiles p JOIN business_managers m ON m.user_id = p.user_id
+                  OR h.user_id = (SELECT p.user_id FROM profiles p WHERE p.id = ${payouts.profileId})
+                  OR (h.reason = 'account_takeover' AND EXISTS (
+                        SELECT 1 FROM business_managers m
                          WHERE m.business_id = ${payouts.businessId} AND m.role = 'owner'
-                           AND (m.removed_at IS NULL OR m.removed_at > ${payouts.createdAt})))))`,
-            // An organisation's held at its start (its asker's hold or its suspension, Task 18):
-            // waiting on purpose, with its held issue open.
-            sql`NOT (${payouts.organisationId} IS NOT NULL AND EXISTS (
+                           AND (m.removed_at IS NULL OR m.removed_at > ${payouts.createdAt})
+                           AND (h.user_id = m.user_id OR h.profile_id IN (
+                                 SELECT p.id FROM profiles p WHERE p.user_id = m.user_id))))))`,
+            // An organisation's held at its start (its asker's hold or its suspension, Task 18), or a
+            // business's (its suspension): waiting on purpose, with its held issue open.
+            sql`NOT (num_nonnulls(${payouts.organisationId}, ${payouts.businessId}) > 0 AND EXISTS (
           SELECT 1 FROM issues i
            WHERE i.status = 'open' AND i.dedupe_key = 'payout_held.' || ${payouts.id}))`,
             sql`NOT EXISTS (

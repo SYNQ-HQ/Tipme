@@ -146,6 +146,10 @@ test('recovery email (signed in): asking for a code says the wait', () => {
     recoveryCodeRequestWords({ code: 'EMAIL_INVALID' }),
     'Check the address and try again.',
   );
+  assert.match(
+    recoveryCodeRequestWords({ code: 'RECOVERY_EMAIL_HELD' }),
+    /stays as it is for 72 hours/,
+  );
   assert.equal(
     recoveryCodeRequestWords({ code: 'NETWORK' }),
     'We couldn’t send a code. Try again in a while.',

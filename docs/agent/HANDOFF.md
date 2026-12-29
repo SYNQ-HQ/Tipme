@@ -1,4 +1,18 @@
-# Current handoff: faint words made readable (29 December 2026)
+# Current handoff: the release of 29 December 2026
+
+- `release/2026-12-29` holds `dev` up to #686, the account changes below, and the three items here. After it is merged, merge `main` back into `dev`.
+- **Refunds and disputes say their currency.** A refund event keeps the currency it names (`provider.ts`), and tips, collect tips and Pro book it only when it is the payment's own. Otherwise an issue opens (`tip_refund_currency.<id>`, or the refund's own `payment_reversed`), what is held stays held, and the tip can't be refunded again while it is open. A dispute in another currency holds the whole share (migration 0194 lets the database keep that; `feat/tips-from-abroad` carries the same change in its own 0192, to drop when it renumbers).
+- **The staging release check** pressed "Make my page live" or the switch, and stopped when Settings showed both. `tests/shared/make-live.ts` now takes the first; `release-steps.spec.ts` tries it with both on screen.
+
+# Earlier handoff: emailed codes, staff and business permissions (28 December 2026)
+
+- An emailed code approves one thing (`approves` in `email-sign-in.ts`): one bank, one withdrawal, one closing. The calls that send those codes now take the details in their body.
+- `refuseOwnRecord` (`own-record.ts`) and `interested` (`serious-actions.ts`) say which staff may decide; both let someone act when nobody else can.
+- The business week's naira is added up at midnight in Lagos (`businessWeek`, `countedTo`); its counts are live.
+- Migration 0192 (a withdrawal hold can name an account instead of a page).
+- The phone app draft has to send the new code requests and show the new answers.
+
+# Earlier handoff: faint words made readable (29 December 2026)
 
 - `--chip` on purple is 0.1 white, not 0.18: white 14px words on it now keep 4.5:1. `--warn` in light is `#a84c08`. Unit tests in `dashboard-poster-shell-css.test.mjs` and `ops-redesign.test.mjs` measure both.
 - Ops tables: a table whose rows don't open can be scrolled with the keyboard, and a row that opens is named by the words it shows. "Hold to…" buttons are named by their visible words, so voice control can press them.
@@ -553,7 +567,7 @@
 
 - Branch `feat/business-b2`, lane 5, committed, not pushed; based on `feat/business-b0`. No migration.
 - Staff see contacts masked (`f•••@domain`, phone last 4). The full contact and managers' emails need `private.view` and a reason, audited as `business.reveal` in the same transaction.
-- Suspend/restore: `businesses.manage`, a reason, fresh code, audited. Suspending a waiting business is `BUSINESS_NOT_VERIFIED`; repeating either is a no-op. Attribution stops because B0's `tippableMember` reads the status; money is untouched.
+- Suspend/restore: `businesses.manage`, a reason, fresh code, audited. Suspending a waiting business is `BUSINESS_NOT_VERIFIED`; repeating either is a no-op. Attribution stops because B0's `tippableMember` reads the status. No money moves, and since 28 Dec 2026 (owner) none leaves either: while suspended the business can't withdraw or change its bank, a withdrawal not yet started waits for staff, and its owners see staff's reason, as for a suspended Giving organisation.
 - `business.verify` is in `SERIOUS_ACTIONS` (count 11) and wired in the gating test. The business's own managers can't decide it. Verifying a business that isn't waiting is refused at asking (`INVALID_INPUT`, on the wire `VALIDATION_FAILED`).
 - Contract additions (additive): `opsBusinessListQuerySchema`, `OpsBusinessContact`. `ProfileRevalidator.revalidateBusiness(slug)`; the web's `/api/revalidate` accepts `{ business }`.
 - Evidence: `.superpowers/program/b2b-report.md` (main checkout).

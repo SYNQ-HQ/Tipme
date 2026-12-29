@@ -937,13 +937,13 @@ export const opsHandleChangesGrantSchema = opsReasonSchema
 export type OpsHandleChangesGrantRequest = z.infer<
   typeof opsHandleChangesGrantSchema
 >;
-/** Staff froze a page's withdrawals after a reported takeover; `issueId` is the case that holds it. */
+/** Staff froze a page's or an account's withdrawals after a reported takeover; `issueId` is the case that holds it. */
 export interface OpsWithdrawalFreeze {
   state: 'frozen' | 'already_frozen';
   issueId: string;
 }
 
-/** Whether a page's withdrawals are frozen now, the issue that holds them, and if it's still open. */
+/** Whether a page's or an account's withdrawals are frozen now, the issue that holds them, and if it's still open. */
 export interface OpsWithdrawalFreezeState {
   issueId: string | null;
   issueOpen: boolean;

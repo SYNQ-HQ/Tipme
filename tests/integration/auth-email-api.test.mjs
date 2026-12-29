@@ -219,18 +219,20 @@ test('the right code after it expired is 400 CODE_EXPIRED; a wrong one stays COD
 });
 
 test('an email change code: CODE_EXPIRED once late, then 429 with the wait after three', async () => {
-  const here = await signIn(unique());
+  const email = unique();
+  const here = await signIn(email);
   const newEmail = unique();
   const ask = () => post('/v1/me/email/code', { email: newEmail }, here.cookie);
   assert.equal((await ask()).status, 202);
   const code = await codeFor(newEmail, 'new tipme email');
+  const signInCode = await codeFor(email, 'change of your tipme sign-in email');
   await database.pool.query(
     `UPDATE email_codes SET expires_at = now() - interval '1 second' WHERE email = $1`,
     [newEmail],
   );
   const late = await post(
     '/v1/me/email/confirm',
-    { email: newEmail, code },
+    { email: newEmail, code, signInCode },
     here.cookie,
   );
   assert.equal(late.status, 400);
@@ -252,12 +254,43 @@ test('an email change confirms by a code to the new address, tells the old one, 
     202,
   );
   const code = await codeFor(newEmail, 'new tipme email');
-  const confirmed = await post(
+  // Without the current address's code the answer says it is missing, and nothing moved.
+  const half = await post(
     '/v1/me/email/confirm',
     { email: newEmail, code },
     here.cookie,
   );
+  assert.equal(half.status, 409);
+  assert.equal((await half.json()).error.code, 'SIGN_IN_CODE_REQUIRED');
+  const confirmed = await post(
+    '/v1/me/email/confirm',
+    {
+      email: newEmail,
+      code,
+      signInCode: await codeFor(oldEmail, 'change of your tipme sign-in email'),
+    },
+    here.cookie,
+  );
   assert.equal(confirmed.status, 200);
+  // The recovery email stays as it is for 72 hours, and says until when.
+  const held = await post(
+    '/v1/me/recovery-email/code',
+    { email: unique() },
+    here.cookie,
+  );
+  assert.equal(held.status, 409);
+  const { error } = await held.json();
+  assert.equal(error.code, 'RECOVERY_EMAIL_HELD');
+  const wait = new Date(error.availableFrom).getTime() - Date.now();
+  assert.ok(Math.abs(wait - 72 * 3_600_000) < 60_000, `${wait} ms`);
+  const status = await fetch(`${stack.api}/v1/me/recovery-email`, {
+    headers: browserHeaders(here.cookie),
+  });
+  assert.deepEqual((await status.json()).data, {
+    confirmed: false,
+    hint: null,
+    changesFrom: error.availableFrom,
+  });
   const me = await fetch(`${stack.api}/v1/me/profile`, {
     headers: browserHeaders(there.cookie),
   });
@@ -287,7 +320,8 @@ async function codeForNotice(email) {
 test('an email already proven on another account cannot be taken, and says so only after the code', async () => {
   const taken = unique();
   await signIn(taken);
-  const other = await signIn(unique());
+  const current = unique();
+  const other = await signIn(current);
   assert.equal(
     (await post('/v1/me/email/code', { email: taken }, other.cookie)).status,
     202,
@@ -295,7 +329,11 @@ test('an email already proven on another account cannot be taken, and says so on
   const code = await codeFor(taken, 'new tipme email');
   const response = await post(
     '/v1/me/email/confirm',
-    { email: taken, code },
+    {
+      email: taken,
+      code,
+      signInCode: await codeFor(current, 'change of your tipme sign-in email'),
+    },
     other.cookie,
   );
   assert.equal(response.status, 409);

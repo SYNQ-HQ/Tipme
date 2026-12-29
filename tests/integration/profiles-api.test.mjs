@@ -9,6 +9,7 @@ import { referralWorld } from '../../packages/database/test/integration/referral
 import {
   WEB,
   browserHeaders,
+  closeCode,
   setSwitch,
   signIn,
   startStack,
@@ -162,6 +163,28 @@ test('deleting needs confirmation and ends the session', async () => {
       .status,
     'taken',
   );
+});
+
+test('an account with a proven email closes with the code sent there', async () => {
+  const phone = '+2348031240007';
+  const { cookie } = await signIn(stack.api, phone);
+  await call('POST', '/v1/me/page', cookie, { handle: 'leaving_code' });
+  await database.pool.query(
+    `UPDATE users SET email = 'leaving@example.com', email_verified_at = now() WHERE phone_e164 = $1`,
+    [phone],
+  );
+  const close = (extra = {}) =>
+    call('DELETE', '/v1/me/account', cookie, { confirm: 'DELETE', ...extra });
+  const code = await closeCode(stack.api, cookie);
+  const wrong = code === '000000' ? '000001' : '000000';
+  for (const extra of [{}, { emailCode: wrong }]) {
+    const refused = await close(extra);
+    assert.equal(refused.status, 400);
+    assert.equal((await refused.json()).error.code, 'CODE_INVALID');
+  }
+  assert.equal((await call('GET', '/v1/me/profile', cookie)).status, 200);
+  assert.equal((await close({ emailCode: code })).status, 204);
+  assert.equal((await call('GET', '/v1/me/profile', cookie)).status, 401);
 });
 
 // Deleting old data (owner, 27 Dec 2026): off everywhere until a lawyer has answered.

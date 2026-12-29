@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { makePageLive } from '../shared/make-live';
 import { expectTipPaid, startTip, tipFromProfile } from '../shared/tip-flow';
-import { apiCall, env, newVisitor, signIn } from './client';
+import { apiCall, closingCode, env, newVisitor, signIn } from './client';
 
 // The full release check (PR-010): the whole story on a `test` copy, as a tagged rehearsal.
 // Everything it creates is hidden from totals and lists; the account is deleted at the end and
@@ -241,10 +241,13 @@ test('the whole story works together, and leaves nothing visible behind', async 
       // confirming, and the deliberately misreported tip never confirms (by design), so then the
       // page is taken offline instead: synthetic, tagged and hidden from every view.
       let deleted = 0;
+      // One code for every try: a refused closing leaves it good.
+      const emailCode = await closingCode(recipient, email);
       await expect(async () => {
         deleted = (
           await apiCall(recipient.request, 'DELETE', '/v1/me/account', {
             confirm: 'DELETE',
+            emailCode,
           })
         ).status();
         expect([200, 204, 404, 409]).toContain(deleted);

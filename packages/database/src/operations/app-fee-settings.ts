@@ -328,16 +328,21 @@ export async function appRateOf(
   name: string;
   customFeeBps: number | null;
   agreement: string | null;
+  /** The user ids of whoever owns the app. */
+  owners: string[];
 } | null> {
   const [row] = await db
     .select({
       name: oauthApps.name,
       customFeeBps: oauthApps.customFeeBps,
       agreement: oauthApps.customFeeAgreement,
+      ownerUserId: oauthApps.ownerUserId,
     })
     .from(oauthApps)
     .where(eq(oauthApps.id, appId));
-  return row ?? null;
+  if (!row) return null;
+  const { ownerUserId, ...rate } = row;
+  return { ...rate, owners: [ownerUserId] };
 }
 
 export async function describeAppRateChange(

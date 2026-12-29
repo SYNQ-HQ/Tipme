@@ -264,6 +264,28 @@ test('a bank with nothing to wait for keeps its own word', () => {
   );
 });
 
+test('a suspended business says TipMe paused it, with staff’s reason, and nothing can be withdrawn', () => {
+  const state = businessMoneyState(
+    { state: 'paused', reason: 'business_suspended', inReview: false },
+    'Its documents don’t match its name.',
+  );
+  assert.equal(state.canWithdraw, false);
+  assert.equal(state.withdrawableMinor, 0n);
+  assert.equal(state.notice.title, 'TipMe paused this business');
+  assert.match(
+    state.notice.body,
+    /can’t be withdrawn and the bank account can’t be changed for now\. The balance is safe\. TipMe’s reason: Its documents don’t match its name\. Questions/,
+  );
+  assert.doesNotMatch(
+    businessMoneyState({
+      state: 'paused',
+      reason: 'business_suspended',
+      inReview: false,
+    }).notice.body,
+    /reason/,
+  );
+});
+
 // Owner, 28 Dec 2026: a business can withdraw up to a limit in a day; the quote is already within it.
 const limited = (leftMinor, over = {}) =>
   ready({

@@ -211,6 +211,42 @@ export async function signIn(api, phone) {
   };
 }
 
+/** The code that closes an account, from its own email; null when it has no proven address. */
+export async function closeCode(api, cookie) {
+  const sent = Date.now();
+  const asked = await fetch(`${api}/v1/me/account/close-code`, {
+    method: 'POST',
+    headers: browserHeaders(cookie),
+  });
+  if (asked.status === 409) return null;
+  if (asked.status !== 202)
+    throw new Error(`closing code request failed: ${asked.status}`);
+  for (let i = 0; i < 100; i++) {
+    const { data } = await (await fetch(`${api}/v1/dev/inbox`)).json();
+    const mail = data.find(
+      (m) =>
+        m.subject === 'Confirm closing your TipMe account' &&
+        Date.parse(m.sentAt) >= sent - 1000,
+    );
+    if (mail) return /\b(\d{6})\b/.exec(mail.body)[1];
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error('no closing code arrived');
+}
+
+/** Closes the account as Settings does: the emailed code, when there is one, then the request. */
+export async function closeAccount(api, cookie) {
+  const emailCode = await closeCode(api, cookie);
+  return fetch(`${api}/v1/me/account`, {
+    method: 'DELETE',
+    headers: browserHeaders(cookie),
+    body: JSON.stringify({
+      confirm: 'DELETE',
+      ...(emailCode ? { emailCode } : {}),
+    }),
+  });
+}
+
 /**
  * Authenticator codes for tests: each call returns a code for a step after the last one used
  * (codes are single-use), waiting for the next 30-second step when the window is used up.

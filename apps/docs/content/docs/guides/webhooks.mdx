@@ -5,7 +5,7 @@ description: Signed messages to your server when something happens, such as a ti
 
 ## Endpoints
 
-You add an endpoint in your dashboard: an `https` address on your server, the events it should get (or every event), and whether it is for test or live. You get a signing secret starting with `tm_whsec_`, shown once.
+You add an endpoint in your dashboard: an `https` address on your server, the events it should get (or every event), and whether it is for test or live. You get a signing secret starting with `tm_whsec_`, shown once. Adding a live endpoint, changing its address or rolling its secret takes a code we email you, as a live key does.
 
 - **Test endpoints get test events only, and live endpoints live events only.** Use a test endpoint while you build with test keys.
 - The address must be `https` on the standard port (443); an address with any other port is refused. It must be reachable on the public internet. Local, private and internal addresses (such as `localhost`, `10.x.x.x` or `192.168.x.x`) are refused, both when you add the endpoint and every time we send. To try webhooks on your own computer, use a tunnel that gives you a public `https` address.

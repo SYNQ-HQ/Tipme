@@ -31,6 +31,7 @@ import {
 import { openIssue } from './issues.js';
 import {
   holdsOf,
+  ownerSuspended,
   holdWithdrawals,
   recordPayoutFee,
   recordPayoutOutcome,
@@ -38,7 +39,6 @@ import {
   type PayoutFailure,
 } from './payouts.js';
 import { ownerId, ownerKind, payoutOwnerOf } from './owner.js';
-import { organisationMayPayOut } from './giving-withdraw-limits.js';
 
 /**
  * How long "the provider has no such payout" stays no proof after a start with no answer. The
@@ -537,9 +537,10 @@ async function claimStart(
         // checked below.
         // An app's App earnings (step 9): its owner's own holds, as for their tips.
         payout.oauthAppId !== null
-          ? sql`${withdrawalHolds.profileId} IN (
+          ? sql`(${withdrawalHolds.profileId} IN (
               SELECT op.id FROM oauth_apps oa JOIN profiles op ON op.user_id = oa.owner_user_id
-               WHERE oa.id = ${payout.oauthAppId})`
+               WHERE oa.id = ${payout.oauthAppId}) OR ${withdrawalHolds.userId} = (
+              SELECT oa.owner_user_id FROM oauth_apps oa WHERE oa.id = ${payout.oauthAppId}))`
           : holdsOf(payoutOwnerOf(payout), payout.createdAt, payout.id),
         or(
           isNull(withdrawalHolds.releasedAt),
@@ -555,13 +556,10 @@ async function claimStart(
       ),
     )
     .limit(1);
-  // Call S12 (Giving slice 3b): a suspended organisation's withdrawals wait, also one it asked for
-  // before the suspension. Staff decide it from the issue, as for a hold.
+  // Call S12 (Giving slice 3b): a suspended organisation's withdrawals wait, and a suspended
+  // business's, also one asked for before the suspension. Staff decide it from the issue, as for a hold.
   const owner = payout.oauthAppId === null ? payoutOwnerOf(payout) : null;
-  const suspended =
-    owner !== null &&
-    ownerKind(owner) === 'organisation' &&
-    !(await organisationMayPayOut(tx, ownerId(owner!)));
+  const suspended = owner !== null && (await ownerSuspended(tx, owner));
   if (hold || suspended) {
     await openIssue(tx, {
       dedupeKey: `payout_held.${payout.id}`,

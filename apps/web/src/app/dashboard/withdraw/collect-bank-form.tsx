@@ -255,6 +255,7 @@ export function CollectBankForm({
     setError('');
     const result = await apiFetch('/v1/me/payout-destination/code', {
       method: 'POST',
+      body: { bankCode, accountNumber },
     });
     if (!result.ok) {
       setStep({ kind: 'confirm', bankName });

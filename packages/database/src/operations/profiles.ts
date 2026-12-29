@@ -79,6 +79,7 @@ import {
   myAfterReset,
   useFreeRenameAfterReset,
 } from './account-reset.js';
+import { refuseOwnRecord } from './own-record.js';
 import { recordAudit } from './audit.js';
 import { isOpenReleaseRun } from './release-runs.js';
 import { endBusinessRolesForDeletion } from './business-members.js';
@@ -508,6 +509,12 @@ export function setPagePlan(
         )
         .for('update');
       if (!current) throw new OperationError('NO_PAGE');
+      if (input.plan === 'pro')
+        await refuseOwnRecord(tx, {
+          staffUserId: input.staffUserId,
+          owners: [current.userId],
+          permission: 'pages.plan',
+        });
       const now = input.now ?? new Date();
       // Paid Pro (ADR-0015): staff set their grant; a paid month keeps Pro on whatever it says.
       const { changed, grantChanged } = await setStaffPro(
@@ -981,6 +988,11 @@ export function grantHandleChanges(
     const page = await opsPageByHandle(db, input.handle);
     if (!page) throw new OperationError('NO_PAGE');
     return db.transaction(async (tx) => {
+      await refuseOwnRecord(tx, {
+        staffUserId: input.staffId,
+        owners: [page.userId],
+        permission: 'pages.plan',
+      });
       const [row] = await tx
         .update(profiles)
         .set({
@@ -1415,10 +1427,16 @@ export function setPageSuspension(
   return guarded(() =>
     db.transaction(async (tx) => {
       const [before] = await tx
-        .select({ status: profiles.status })
+        .select({ status: profiles.status, userId: profiles.userId })
         .from(profiles)
         .where(eq(profiles.id, input.profileId))
         .for('update');
+      if (!input.suspend && before)
+        await refuseOwnRecord(tx, {
+          staffUserId: input.staffUserId,
+          owners: [before.userId],
+          permission: 'pages.suspend',
+        });
       const [row] = await tx
         .update(profiles)
         .set(

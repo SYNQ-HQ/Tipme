@@ -333,6 +333,19 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'Says whether a page is frozen, so a freeze is never shown as absent; changes nothing.',
   },
+  // The same two for an account with no page (28 Dec 2026).
+  'OpsPeopleController.freeze': {
+    verb: 'POST',
+    permission: 'payouts.resolve',
+    reason:
+      'Stopping a takeover must work at once; releasing it goes through a fresh code.',
+  },
+  'OpsPeopleController.freezeState': {
+    verb: 'GET',
+    permission: 'payouts.resolve',
+    reason:
+      'Says whether an account is frozen, so a freeze is never shown as absent; changes nothing.',
+  },
   'OpsAccountRecoveryController.endSessions': {
     verb: 'POST',
     permission: 'recoveries.manage',

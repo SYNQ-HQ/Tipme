@@ -2183,9 +2183,9 @@ export const withdrawalHolds = pgTable(
   'withdrawal_holds',
   {
     id: uuid('id').primaryKey(),
-    profileId: uuid('profile_id')
-      .notNull()
-      .references(() => profiles.id),
+    profileId: uuid('profile_id').references(() => profiles.id),
+    // A reported takeover of an account that had no page when it was reported. Exactly one of the two.
+    userId: uuid('user_id').references(() => users.id),
     reason: text('reason').notNull(),
     issueId: uuid('issue_id')
       .notNull()
@@ -2203,9 +2203,16 @@ export const withdrawalHolds = pgTable(
       'withdrawal_holds_release',
       sql`released_by IS NULL OR released_at IS NOT NULL`,
     ),
+    check(
+      'withdrawal_holds_owner',
+      sql`num_nonnulls(profile_id, user_id) = 1 AND (user_id IS NULL OR reason = 'account_takeover')`,
+    ),
     index('withdrawal_holds_active')
       .on(table.profileId)
       .where(sql`released_at IS NULL`),
+    index('withdrawal_holds_user')
+      .on(table.userId)
+      .where(sql`user_id IS NOT NULL`),
   ],
 );
 
@@ -5477,7 +5484,11 @@ export const disputes = pgTable(
       'disputes_set_aside',
       sql`set_aside_minor IS NULL OR set_aside_minor >= 0`,
     ),
-    check('disputes_held', sql`held_minor >= 0 AND held_minor <= amount_minor`),
+    // Never more than is disputed; in another currency that number says nothing about naira held.
+    check(
+      'disputes_held',
+      sql`held_minor >= 0 AND (currency <> 'NGN' OR held_minor <= amount_minor)`,
+    ),
     check(
       'disputes_share_step',
       sql`share_step IS NULL OR share_step IN ('held', 'balance', 'none')`,
@@ -6803,7 +6814,8 @@ export const apiKeys = pgTable(
     // The key this one was rolled from (step 6a): a roll chain shares its card-testing failures and
     // open checkouts, so rolling never resets a key's limits.
     rolledFrom: uuid('rolled_from').references((): AnyPgColumn => apiKeys.id),
-    // Step 10: who revoked it when its owner didn't (staff, or null for GitHub's report), and why.
+    // Step 10: who revoked it when its owner didn't (staff, or null for GitHub's report and for a
+    // finished account recovery), and why.
     revokedBy: uuid('revoked_by').references(() => users.id),
     revokedReason: text('revoked_reason'),
   },
@@ -6811,7 +6823,7 @@ export const apiKeys = pgTable(
     check('api_keys_mode', sql`${table.mode} IN ('test', 'live')`),
     check(
       'api_keys_revoked_reason',
-      sql`${table.revokedReason} IS NULL OR ${table.revokedReason} IN ('leaked', 'abuse', 'other', 'github')`,
+      sql`${table.revokedReason} IS NULL OR ${table.revokedReason} IN ('leaked', 'abuse', 'other', 'github', 'recovered')`,
     ),
     check('api_keys_kind', sql`${table.kind} IN ('secret', 'publishable')`),
     check('api_keys_name', sql`char_length(${table.name}) BETWEEN 1 AND 60`),
@@ -7322,7 +7334,8 @@ export const webhookEndpoints = pgTable(
     // before migration 0172 (or by the release before it) until the list opens the sealed secret.
     secretLast4: text('secret_last4'),
     enabled: boolean('enabled').notNull().default(true),
-    // 'failing': turned off by TipMe after three days of failures (the owner was emailed).
+    // 'failing': turned off by TipMe after three days of failures. 'recovered': when the account was
+    // recovered. The owner was emailed.
     disabledReason: text('disabled_reason'),
     // When it was last turned off, by its owner or by TipMe; read only while it is off. Null on
     // endpoints turned off before migration 0172 (nothing is shown for them).
@@ -7350,7 +7363,7 @@ export const webhookEndpoints = pgTable(
     ),
     check(
       'webhook_endpoints_disabled',
-      sql`${table.disabledReason} IS NULL OR ${table.disabledReason} = 'failing'`,
+      sql`${table.disabledReason} IS NULL OR ${table.disabledReason} IN ('failing', 'recovered')`,
     ),
     check(
       'webhook_endpoints_secret',

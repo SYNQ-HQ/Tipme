@@ -262,7 +262,7 @@ const base = (org) =>
   `/v1/giving/organisations/${org.organisationId}/settlement`;
 
 /** Asks for a bank code on the stack and reads it from its pretend inbox. */
-async function emailCode(stack, session, org) {
+async function emailCode(stack, session, org, bank) {
   // Each code request is limited per address, and every test here asks for its own.
   await q('DELETE FROM email_codes');
   const inbox = async () =>
@@ -272,6 +272,7 @@ async function emailCode(stack, session, org) {
   const seen = new Set((await inbox()).map((mail) => mail.body));
   const sent = await call(stack, 'POST', `${base(org)}/bank/code`, {
     cookie: session.cookie,
+    body: bank,
   });
   assert.equal(sent.status, 202, JSON.stringify(sent.body));
   for (let i = 0; i < 100; i++) {
@@ -291,7 +292,10 @@ const putBank = async (stack, session, org, accountNumber, bankCode = '058') =>
       bankCode,
       accountNumber,
       accountName: 'ANY NAME THE BROWSER SENDS',
-      emailCode: await emailCode(stack, session, org),
+      emailCode: await emailCode(stack, session, org, {
+        bankCode,
+        accountNumber,
+      }),
     },
   });
 const destinations = (org) =>
@@ -380,7 +384,7 @@ test('without a session every route is 401, and only the owner passes', async ()
         '/bank/resolve',
         { bankCode: '058', accountNumber: '0123456789' },
       ],
-      ['POST', '/bank/code', undefined],
+      ['POST', '/bank/code', { bankCode: '058', accountNumber: '0123456789' }],
       [
         'PUT',
         '/bank',
@@ -394,7 +398,7 @@ test('without a session every route is 401, and only the owner passes', async ()
     ]) {
       const refused = await call(pretend, method, `${base(org)}${path}`, {
         cookie: hqPretend.cookie,
-        body: body ?? {},
+        body,
       });
       assert.equal(refused.status, 403, `${role} ${method} ${path}`);
       assert.equal(refused.body.error.code, 'GIVING_SETTLEMENT_NOT_ALLOWED');

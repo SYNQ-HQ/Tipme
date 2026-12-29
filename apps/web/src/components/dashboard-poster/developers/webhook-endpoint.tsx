@@ -39,6 +39,8 @@ import {
   type EndpointErrors,
   type EndpointForm,
 } from './endpoint-form';
+import { CodeStep } from './key-sheets';
+import { isCodeRefusal, useAppCode } from './use-emailed-code';
 import {
   Card,
   Failed,
@@ -230,14 +232,22 @@ function Endpoint({
     text: '',
   });
   const [sheet, setSheet] = useState<
-    null | 'edit' | { secret: WebhookEndpointWithSecret }
+    | null
+    | 'edit'
+    // A live one's emailed code, before its new address or secret.
+    | 'code-edit'
+    | 'code-roll'
+    | { secret: WebhookEndpointWithSecret }
   >(null);
+  const emailed = useAppCode();
   const [form, setForm] = useState<EndpointForm>(endpointFormOf(e));
   const [errors, setErrors] = useState<EndpointErrors>({});
   const [editRefusal, setEditRefusal] = useState('');
   // What opened a confirm or a sheet, for focus to go back to (fix round 1, I2 and M11).
   const trigger = useRef<HTMLElement | null>(null);
-  useStepFocus(sheet === null ? null : sheet === 'edit' ? 'edit' : 'secret');
+  useStepFocus(
+    sheet === null ? null : typeof sheet === 'string' ? sheet : 'secret',
+  );
   const backToTrigger = () => {
     const back = trigger.current;
     requestAnimationFrame(() => {
@@ -245,7 +255,7 @@ function Endpoint({
     });
   };
   const hold = useRevealHold(
-    sheet && sheet !== 'edit' ? sheet.secret.secret : null,
+    sheet && typeof sheet !== 'string' ? sheet.secret.secret : null,
   );
   const closeSheet = () => {
     setSheet(null);
@@ -265,12 +275,33 @@ function Endpoint({
       setLine({ tone: 'ok', text: '' });
     } else setLine({ tone: 'bad', text: refusal(r) });
   };
-  const rollSecret = async () => {
+  /** A refusal about the code stays under its field; true when it was one. */
+  const codeRefused = (r: { code: string; fields?: string[] }): boolean => {
+    if (!isCodeRefusal(r)) return false;
+    emailed.setError(
+      refusal(r.code === 'VALIDATION_FAILED' ? { code: 'CODE_INVALID' } : r),
+    );
+    return true;
+  };
+  const submitRoll = async () => {
+    if (e.mode === 'test') return rollSecret();
     setBusy(true);
-    const r = await developerApi.rollSecret(e.id);
+    const refused = await emailed.ask();
     setBusy(false);
     setConfirm(null);
-    if (!r.ok) return setLine({ tone: 'bad', text: refusal(r) });
+    if (refused) setLine({ tone: 'bad', text: refused });
+    else setSheet('code-roll');
+  };
+  const rollSecret = async (emailCode?: string) => {
+    setBusy(true);
+    const r = await developerApi.rollSecret(e.id, emailCode);
+    setBusy(false);
+    setConfirm(null);
+    if (!r.ok) {
+      if (emailCode && codeRefused(r)) return;
+      if (emailCode) closeSheet();
+      return setLine({ tone: 'bad', text: refusal(r) });
+    }
     const { secret: _secret, ...view } = r.data;
     void _secret;
     setEndpoint(view);
@@ -303,19 +334,32 @@ function Endpoint({
             : refusal(r),
       });
   };
-  const save = async () => {
+  const submitEdit = async () => {
+    const body = endpointBody(form, { edit: true });
+    if (e.mode === 'test' || body.url === e.url) return save();
+    setBusy(true);
+    setErrors({});
+    setEditRefusal('');
+    const refused = await emailed.ask();
+    setBusy(false);
+    if (refused) setEditRefusal(refused);
+    else setSheet('code-edit');
+  };
+  const save = async (emailCode?: string) => {
     setBusy(true);
     setEditRefusal('');
-    const r = await developerApi.updateEndpoint(
-      e.id,
-      endpointBody(form, { edit: true }),
-    );
+    const r = await developerApi.updateEndpoint(e.id, {
+      ...endpointBody(form, { edit: true }),
+      ...(emailCode ? { emailCode } : {}),
+    });
     setBusy(false);
     if (r.ok) {
       setEndpoint(r.data);
       closeSheet();
       return;
     }
+    if (emailCode && codeRefused(r)) return;
+    setSheet('edit');
     const fields = endpointErrors(r);
     if (fields) return setErrors(fields);
     setErrors({});
@@ -350,11 +394,15 @@ function Endpoint({
         hi={<UrlHead url={e.url} />}
         say={say}
       />
-      {failing && (
+      {e.disabledReason && (
         <>
           <Slip
             tone="error"
-            title="TipMe turned this endpoint off."
+            title={
+              failing
+                ? 'TipMe turned this endpoint off.'
+                : 'TipMe turned this off when your account was recovered.'
+            }
             actions={
               <Pill
                 tone="k"
@@ -366,10 +414,11 @@ function Endpoint({
               </Pill>
             }
           >
-            Every delivery failed for 3 days with no success in between, so
-            TipMe turned this endpoint off and emailed you. Fix your server,
-            then turn it back on. Events from while it was off won’t be sent to
-            it later: read them with <Mono>GET /v1/events</Mono>.
+            {failing
+              ? 'Every delivery failed for 3 days with no success in between, so TipMe turned this endpoint off and emailed you. Fix your server, then turn it back on.'
+              : 'Check the address is yours before you turn it on again.'}{' '}
+            Events from while it was off won’t be sent to it later: read them
+            with <Mono>GET /v1/events</Mono>.
           </Slip>
           <div className="dpd-gap" />
         </>
@@ -503,7 +552,7 @@ function Endpoint({
                         sm
                         autoFocus
                         busy={busy}
-                        onClick={() => void rollSecret()}
+                        onClick={() => void submitRoll()}
                       >
                         Yes, roll it
                       </Pill>
@@ -562,7 +611,13 @@ function Endpoint({
         busy={busy}
         {...hold.sheet}
         title={
-          sheet === 'edit' ? 'Edit endpoint' : sheet ? 'New signing secret' : ''
+          sheet === 'edit'
+            ? 'Edit endpoint'
+            : typeof sheet === 'string'
+              ? 'Check your email'
+              : sheet
+                ? 'New signing secret'
+                : ''
         }
         testId="dpd-ep-sheet"
       >
@@ -581,11 +636,29 @@ function Endpoint({
             }
             submit="Save"
             busy={busy}
-            onSubmit={() => void save()}
+            onSubmit={() => void submitEdit()}
             onCancel={closeSheet}
           />
         )}
-        {sheet && sheet !== 'edit' && (
+        {(sheet === 'code-edit' || sheet === 'code-roll') && (
+          <CodeStep
+            email={emailed.email}
+            purpose="webhook"
+            submit={sheet === 'code-edit' ? 'Save' : 'Roll secret'}
+            code={emailed.code}
+            setCode={emailed.setCode}
+            error={emailed.error}
+            note={emailed.note}
+            busy={busy}
+            onSubmit={() => {
+              const code = emailed.ready();
+              if (code)
+                void (sheet === 'code-edit' ? save(code) : rollSecret(code));
+            }}
+            onResend={() => void emailed.resend()}
+          />
+        )}
+        {sheet && typeof sheet !== 'string' && (
           <Reveal
             label="Signing secret"
             value={sheet.secret.secret}

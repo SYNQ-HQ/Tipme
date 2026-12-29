@@ -26,6 +26,8 @@ import { OperationError, guarded } from './errors.js';
 // - the business's naira total only with at least 3 tips across the business, and never when it
 //   would give one person's amount away by subtraction; no place has a naira total of its own
 //   (owner, 13 Dec 2026), so there is nothing to subtract it from;
+// - the business's naira moves once a day, never with a tip (owner, 28 Dec 2026), and only when the
+//   tips added since the last figure pass the same two rules: two readings give nobody away either;
 // - nothing from a supporter: no name, message, time, single amount or reference;
 // - people who left fold into the location total, with no row, name or notes.
 
@@ -175,10 +177,54 @@ export async function locationInsights(
 ): Promise<LocationInsights> {
   const range = weekOf(q.week);
   await managerOf(db, userId, businessId, { locationId: q.locationId });
-  return guarded(async () => (await weekAt(db, q, range)).insights);
+  return guarded(
+    async () => placeWeek(q, await weekRows(db, q.locationId, range)).insights,
+  );
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A set of tips whose sum says nothing about one tip or one person. */
+type Group = {
+  tips: number;
+  /** The pages (people) with tips here and no amount shown. */
+  unshown: Set<string>;
+  /** The pages (people) with tips here who don't share their amounts, whatever is shown today. */
+  private?: Set<string>;
+};
+const passes = (groups: Group[]): boolean => {
+  const all = (pick: (group: Group) => Iterable<string>) =>
+    new Set(groups.flatMap((group) => [...pick(group)])).size;
+  return (
+    groups.reduce((sum, group) => sum + group.tips, 0) >= MIN_GROUP &&
+    all((group) => group.unshown) !== 1 &&
+    all((group) => group.private ?? []) !== 1
+  );
+};
+
+/**
+ * The days a week's naira may be added up to: each Lagos midnight of the week that has passed, and
+ * its end once it is over.
+ */
+export function weekCuts(range: { from: Date; to: Date }, now: Date): Date[] {
+  const cuts: Date[] = [];
+  for (
+    let at = range.from.getTime() + DAY_MS;
+    at <= Math.min(range.to.getTime(), now.getTime());
+    at += DAY_MS
+  )
+    cuts.push(new Date(at));
+  return cuts;
 }
 
 type PlaceMoney = { totalMinor: string } | { hidden: true };
+
+type PlaceSums = Group & {
+  id: string;
+  net: bigint;
+  /** What each earlier figure added here (once a day, `businessWeek`), oldest first. */
+  steps?: Group[];
+};
 
 /**
  * Which places show their naira (owner, 13 Dec 2026, "build it this way"). A place shows it only:
@@ -189,28 +235,32 @@ type PlaceMoney = { totalMinor: string } | { hidden: true };
  *    then id) hides too, and the hidden group as a whole must pass rules 1 and 2 (3 tips between
  *    them, not exactly one unshown person among them); else the next-smallest hides, and so on;
  * 4. and never when the business total itself is withheld.
+ * Each figure's own tips (`steps`) are held to rules 1 to 3 as well, so a place's naira can't be
+ * worked out by comparing two days; a day that added nothing at a place gives nothing away there.
  * `unshown` holds the pages (people) with tips and no amount shown at that place.
  */
 export function placeAmounts(
   businessShown: boolean,
-  places: { id: string; tips: number; net: bigint; unshown: Set<string> }[],
+  places: PlaceSums[],
 ): Map<string, PlaceMoney> {
   const hidden = new Map<string, PlaceMoney>(
     places.map((place) => [place.id, { hidden: true }]),
   );
   if (!businessShown) return hidden;
-  const passes = (group: typeof places) => {
-    const people = new Set(group.flatMap((place) => [...place.unshown]));
-    return (
-      group.reduce((sum, place) => sum + place.tips, 0) >= MIN_GROUP &&
-      people.size !== 1
-    );
+  const days = Math.max(0, ...places.map((place) => place.steps?.length ?? 0));
+  const safe = (group: PlaceSums[]) => {
+    if (!passes(group)) return false;
+    for (let day = 0; day < days; day += 1) {
+      const added = group.flatMap((place) => place.steps?.[day] ?? []);
+      if (added.some((step) => step.tips > 0) && !passes(added)) return false;
+    }
+    return true;
   };
   const shown = places
-    .filter((place) => passes([place]))
+    .filter((place) => safe([place]))
     .sort((a, b) => a.tips - b.tips || a.id.localeCompare(b.id));
   const kept = places.filter((place) => !shown.includes(place));
-  while (kept.length > 0 && (kept.length === 1 || !passes(kept))) {
+  while (kept.length > 0 && (kept.length === 1 || !safe(kept))) {
     const next = shown.shift();
     if (!next) return hidden;
     kept.push(next);
@@ -224,12 +274,19 @@ export function placeAmounts(
 /**
  * The business's week in naira, over the places the manager sees (an owner: every place; a
  * location manager: their own). Someone who doesn't manage the business: NOT_A_MANAGER (404).
+ *
+ * The naira is added up once a day, at midnight in Lagos (`countedTo`), never as a tip arrives: the
+ * tip counts beside it do move with each tip, so a live total would give that tip's amount away.
+ * For the same reason a day is only added when the tips since the last figure pass `weekTotal`'s
+ * rules by themselves; else they wait and are added with a later day's. Tips still waiting when the
+ * week ends stay out of it, and `countedTo` says so.
  */
 export async function businessWeek(
   db: Database,
   userId: string,
   businessId: string,
   q: { week: string },
+  now: Date = new Date(),
 ): Promise<BusinessWeek> {
   const range = weekOf(q.week);
   const manager = await managerOf(db, userId, businessId);
@@ -244,214 +301,268 @@ export async function businessWeek(
         : manager.locationId
           ? [manager.locationId]
           : [];
-    let tips = 0;
-    let net = 0n;
-    const unshown = new Set<string>();
-    const weeks: {
-      id: string;
-      tips: number;
-      net: bigint;
-      unshown: Set<string>;
-    }[] = [];
-    for (const locationId of places) {
-      const week = await weekAt(db, { locationId, week: q.week }, range);
-      tips += week.tips;
-      net += week.net;
-      for (const profileId of week.unshown) unshown.add(profileId);
-      weeks.push({ id: locationId, ...week });
+    const reads: { id: string; rows: PaidRow[] }[] = [];
+    for (const id of places)
+      reads.push({ id, rows: await weekRows(db, id, range) });
+
+    const at = (rows: PaidRow[], from: Date, to: Date) =>
+      rows.filter((row) => row.at >= from && row.at < to);
+    /** Every place as it stood at `cut`, and what it has gained since `from`. */
+    const standing = (from: Date, cut: Date) =>
+      reads.map(({ id, rows }) => {
+        const before = at(rows, range.from, cut);
+        const { unshown } = placeWeek({ locationId: id, week: q.week }, before);
+        const group = (some: PaidRow[]): Group & { net: bigint } => ({
+          tips: some.length,
+          net: some.reduce((sum, row) => sum + BigInt(row.net), 0n),
+          unshown: new Set(
+            some
+              .map((row) => row.profile_id)
+              .filter((profileId) => unshown.has(profileId)),
+          ),
+          private: new Set(
+            some
+              .filter((row) => !row.share_amounts)
+              .map((row) => row.profile_id),
+          ),
+        });
+        return { id, all: group(before), added: group(at(rows, from, cut)) };
+      });
+    let countedTo: Date | null = null;
+    let sums: PlaceSums[] = [];
+    for (const cut of weekCuts(range, now)) {
+      const next = standing(countedTo ?? range.from, cut);
+      // The week's last day can add nothing and still say the week is all counted.
+      const added = next.map((place) => place.added);
+      const quiet = added.every((step) => step.tips === 0);
+      if (countedTo === null ? !passes(added) : !quiet && !passes(added))
+        continue;
+      const total = weekTotal(totalOf(next.map((place) => place.all)));
+      if (!('totalMinor' in total)) continue;
+      const earlier = sums;
+      sums = next.map((place, index) => ({
+        ...place.all,
+        id: place.id,
+        steps: [...(earlier[index]?.steps ?? []), place.added],
+      }));
+      countedTo = cut;
     }
-    const total = weekTotal({ tips, netMinor: net, unshown: unshown.size });
-    const amounts = placeAmounts('totalMinor' in total, weeks);
+
+    const live = reads.reduce((sum, { rows }) => sum + rows.length, 0);
+    const total: TotalShown =
+      countedTo !== null
+        ? weekTotal(totalOf(sums))
+        : live < MIN_GROUP
+          ? { fewerThan: 3 }
+          : { hidden: true };
+    const amounts = placeAmounts('totalMinor' in total, sums);
     return {
       week: q.week,
       total,
-      places: weeks.map((week) => ({
-        locationId: week.id,
-        tips: shownCount(week.tips),
-        amount: amounts.get(week.id) ?? { hidden: true as const },
+      countedTo: countedTo?.toISOString() ?? null,
+      places: reads.map(({ id, rows }) => ({
+        locationId: id,
+        tips: shownCount(rows.length),
+        amount: amounts.get(id) ?? { hidden: true as const },
       })),
     };
   });
 }
 
-/**
- * One location's week: what its managers see, and for the business's total its tips, their net
- * and the people (by page) with tips and no amount shown.
- */
-async function weekAt(
-  db: Database,
-  q: { locationId: string; week: string },
-  range: { from: Date; to: Date },
-): Promise<{
-  insights: LocationInsights;
+/** Places' sums as one: a person counts once however many places they work at. */
+function totalOf(places: (Group & { net: bigint })[]): {
   tips: number;
-  net: bigint;
-  unshown: Set<string>;
-}> {
-  {
-    const rows = await db.execute<{
-      member_id: string;
-      profile_id: string;
-      active: boolean;
-      shown_name: string;
-      share_amounts: boolean;
-      net: string;
-      dow: number;
-      hour: number;
-      has_note: boolean;
-      tags: string[] | null;
-    }>(sql`
-      SELECT t.business_member_id AS member_id, m.profile_id, m.left_at IS NULL AS active,
-             m.shown_name, m.share_amounts,
-             (SELECT q.recipient_net_minor::text
-                FROM payment_intents i JOIN tip_quotes q ON q.id = i.quote_id
-               WHERE i.id = t.intent_id) AS net,
-             extract(dow FROM t.completed_at AT TIME ZONE ${LAGOS_TIME_ZONE})::int AS dow,
-             extract(hour FROM t.completed_at AT TIME ZONE ${LAGOS_TIME_ZONE})::int AS hour,
-             ${visibleNote} AS has_note, n.tags
-      ${paidAt(q.locationId, range)}`);
+  netMinor: bigint;
+  unshown: number;
+} {
+  return {
+    tips: places.reduce((sum, place) => sum + place.tips, 0),
+    netMinor: places.reduce((sum, place) => sum + place.net, 0n),
+    unshown: new Set(places.flatMap((place) => [...place.unshown])).size,
+  };
+}
 
-    type Person = {
-      profileId: string;
-      shownName: string;
-      share: boolean;
-      tips: number;
-      notes: number;
-      net: bigint;
-      tags: Record<BusinessNoteTag, number>;
-    };
-    const people = new Map<string, Person>();
-    const byHour = new Map<string, number>();
-    const locationTags = Object.fromEntries(
-      TAG_IDS.map((tag) => [tag, 0]),
-    ) as Record<BusinessNoteTag, number>;
-    let visibleNotes = 0;
-    let leftTips = 0;
-    let net = 0n;
-    const leftPeople = new Set<string>();
-    for (const row of rows.rows) {
-      const key = `${row.dow}:${row.hour}`;
-      byHour.set(key, (byHour.get(key) ?? 0) + 1);
-      net += BigInt(row.net);
-      // Someone who left counts in the total and the hours only (M6).
-      if (!row.active) {
-        leftTips += 1;
-        leftPeople.add(row.profile_id);
-        continue;
-      }
-      let person = people.get(row.member_id);
-      if (!person) {
-        person = {
-          profileId: row.profile_id,
-          shownName: row.shown_name,
-          share: row.share_amounts,
-          tips: 0,
-          notes: 0,
-          net: 0n,
-          tags: Object.fromEntries(TAG_IDS.map((tag) => [tag, 0])) as Record<
-            BusinessNoteTag,
-            number
-          >,
-        };
-        people.set(row.member_id, person);
-      }
-      person.tips += 1;
-      person.net += BigInt(row.net);
-      if (row.has_note) {
-        person.notes += 1;
-        visibleNotes += 1;
-        for (const tag of row.tags ?? [])
-          if (tag in person.tags) {
-            person.tags[tag as BusinessNoteTag] += 1;
-            locationTags[tag as BusinessNoteTag] += 1;
-          }
-      }
+/** One paid tip at a location, as the week's figures need it. */
+type PaidRow = {
+  member_id: string;
+  profile_id: string;
+  active: boolean;
+  shown_name: string;
+  share_amounts: boolean;
+  net: string;
+  at: Date;
+  dow: number;
+  hour: number;
+  has_note: boolean;
+  tags: string[] | null;
+};
+
+async function weekRows(
+  db: Database,
+  locationId: string,
+  range: { from: Date; to: Date },
+): Promise<PaidRow[]> {
+  const rows = await db.execute<
+    Omit<PaidRow, 'at'> & { at: Date | string }
+  >(sql`
+    SELECT t.business_member_id AS member_id, m.profile_id, m.left_at IS NULL AS active,
+           m.shown_name, m.share_amounts, t.completed_at AS at,
+           (SELECT q.recipient_net_minor::text
+              FROM payment_intents i JOIN tip_quotes q ON q.id = i.quote_id
+             WHERE i.id = t.intent_id) AS net,
+           extract(dow FROM t.completed_at AT TIME ZONE ${LAGOS_TIME_ZONE})::int AS dow,
+           extract(hour FROM t.completed_at AT TIME ZONE ${LAGOS_TIME_ZONE})::int AS hour,
+           ${visibleNote} AS has_note, n.tags
+    ${paidAt(locationId, range)}`);
+  return rows.rows.map((row) => ({ ...row, at: new Date(row.at) }));
+}
+
+/**
+ * One location's week from its tips: what its managers see, and for the business's total the people
+ * (by page) with tips and no amount shown.
+ */
+function placeWeek(
+  q: { locationId: string; week: string },
+  rows: PaidRow[],
+): { insights: LocationInsights; unshown: Set<string> } {
+  type Person = {
+    profileId: string;
+    shownName: string;
+    share: boolean;
+    tips: number;
+    notes: number;
+    net: bigint;
+    tags: Record<BusinessNoteTag, number>;
+  };
+  const people = new Map<string, Person>();
+  const byHour = new Map<string, number>();
+  const locationTags = Object.fromEntries(
+    TAG_IDS.map((tag) => [tag, 0]),
+  ) as Record<BusinessNoteTag, number>;
+  let visibleNotes = 0;
+  let leftTips = 0;
+  const leftPeople = new Set<string>();
+  for (const row of rows) {
+    const key = `${row.dow}:${row.hour}`;
+    byHour.set(key, (byHour.get(key) ?? 0) + 1);
+    // Someone who left counts in the total and the hours only (M6).
+    if (!row.active) {
+      leftTips += 1;
+      leftPeople.add(row.profile_id);
+      continue;
     }
-
-    const withheld = withheldCounts(
-      [...people.entries()].map(([id, person]) => ({
-        id,
-        name: person.shownName,
-        tips: person.tips,
-        notes: person.notes,
-      })),
-      rows.rows.length,
-      leftTips,
-    );
-    const weekRows: MemberWeek[] = [...people.entries()].map(
-      ([memberId, person]) => ({
-        memberId,
-        shownName: person.shownName,
-        left: false,
-        tips: withheld?.has(memberId)
-          ? { hidden: true as const }
-          : shownCount(person.tips),
-        notes: shownCount(person.notes),
-        tags: Object.fromEntries(
-          TAG_IDS.map((tag) => [tag, shownCount(person.tags[tag])]),
-        ) as Record<BusinessNoteTag, Shown>,
-        // A withheld count's amount is withheld with it.
-        ...(person.share && person.tips >= MIN_GROUP && !withheld?.has(memberId)
-          ? { amountMinor: person.net.toString() }
-          : {}),
-      }),
-    );
-    // Everyone with tips and no amount shown: the whole list when it is withheld, and leavers.
-    const unshown = new Set(leftPeople);
-    for (const [memberId, person] of people)
-      if (
-        withheld === null ||
-        !weekRows.find((week) => week.memberId === memberId)?.amountMinor
-      )
-        unshown.add(person.profileId);
-    // Never order by a count the business can't see: everyone under 3 sorts by name together.
-    weekRows.sort(
-      (a, b) =>
-        rankOf(b.tips) - rankOf(a.tips) ||
-        (a.shownName ?? '').localeCompare(b.shownName ?? '') ||
-        (a.memberId ?? '').localeCompare(b.memberId ?? ''),
-    );
-
-    // The busiest 2-hour window, Monday first; the earliest wins a tie. Day 0 is Sunday.
-    let busiest: LocationInsights['busiest'];
-    let most = MIN_GROUP - 1;
-    for (const day of [1, 2, 3, 4, 5, 6, 0] as const)
-      for (let hour = 0; hour <= 22; hour += 1) {
-        const count =
-          (byHour.get(`${day}:${hour}`) ?? 0) +
-          (byHour.get(`${day}:${hour + 1}`) ?? 0);
-        if (count > most) {
-          most = count;
-          busiest = { day, fromHour: hour, toHour: hour + 2 };
-        }
-      }
-
-    // The most-used tag, as a share of visible notes: at least 3 notes, and the tag on 3 or more.
-    let topTag: LocationInsights['topTag'];
-    if (visibleNotes >= MIN_GROUP) {
-      let best = MIN_GROUP - 1;
-      for (const tag of TAG_IDS)
-        if (locationTags[tag] > best) {
-          best = locationTags[tag];
-          topTag = {
-            tag,
-            percent: Math.round((100 * locationTags[tag]) / visibleNotes),
-          };
+    let person = people.get(row.member_id);
+    if (!person) {
+      person = {
+        profileId: row.profile_id,
+        shownName: row.shown_name,
+        share: row.share_amounts,
+        tips: 0,
+        notes: 0,
+        net: 0n,
+        tags: Object.fromEntries(TAG_IDS.map((tag) => [tag, 0])) as Record<
+          BusinessNoteTag,
+          number
+        >,
+      };
+      people.set(row.member_id, person);
+    }
+    person.tips += 1;
+    person.net += BigInt(row.net);
+    if (row.has_note) {
+      person.notes += 1;
+      visibleNotes += 1;
+      for (const tag of row.tags ?? [])
+        if (tag in person.tags) {
+          person.tags[tag as BusinessNoteTag] += 1;
+          locationTags[tag as BusinessNoteTag] += 1;
         }
     }
-
-    const insights: LocationInsights = {
-      week: q.week,
-      locationId: q.locationId,
-      tips: shownCount(rows.rows.length),
-      ...(withheld === null
-        ? { people: [], peopleHidden: true as const }
-        : { people: weekRows }),
-      ...(busiest ? { busiest } : {}),
-      ...(topTag ? { topTag } : {}),
-    };
-    return { insights, tips: rows.rows.length, net, unshown };
   }
+
+  const withheld = withheldCounts(
+    [...people.entries()].map(([id, person]) => ({
+      id,
+      name: person.shownName,
+      tips: person.tips,
+      notes: person.notes,
+    })),
+    rows.length,
+    leftTips,
+  );
+  const weekRows: MemberWeek[] = [...people.entries()].map(
+    ([memberId, person]) => ({
+      memberId,
+      shownName: person.shownName,
+      left: false,
+      tips: withheld?.has(memberId)
+        ? { hidden: true as const }
+        : shownCount(person.tips),
+      notes: shownCount(person.notes),
+      tags: Object.fromEntries(
+        TAG_IDS.map((tag) => [tag, shownCount(person.tags[tag])]),
+      ) as Record<BusinessNoteTag, Shown>,
+      // A withheld count's amount is withheld with it.
+      ...(person.share && person.tips >= MIN_GROUP && !withheld?.has(memberId)
+        ? { amountMinor: person.net.toString() }
+        : {}),
+    }),
+  );
+  // Everyone with tips and no amount shown: the whole list when it is withheld, and leavers.
+  const unshown = new Set(leftPeople);
+  for (const [memberId, person] of people)
+    if (
+      withheld === null ||
+      !weekRows.find((week) => week.memberId === memberId)?.amountMinor
+    )
+      unshown.add(person.profileId);
+  // Never order by a count the business can't see: everyone under 3 sorts by name together.
+  weekRows.sort(
+    (a, b) =>
+      rankOf(b.tips) - rankOf(a.tips) ||
+      (a.shownName ?? '').localeCompare(b.shownName ?? '') ||
+      (a.memberId ?? '').localeCompare(b.memberId ?? ''),
+  );
+
+  // The busiest 2-hour window, Monday first; the earliest wins a tie. Day 0 is Sunday.
+  let busiest: LocationInsights['busiest'];
+  let most = MIN_GROUP - 1;
+  for (const day of [1, 2, 3, 4, 5, 6, 0] as const)
+    for (let hour = 0; hour <= 22; hour += 1) {
+      const count =
+        (byHour.get(`${day}:${hour}`) ?? 0) +
+        (byHour.get(`${day}:${hour + 1}`) ?? 0);
+      if (count > most) {
+        most = count;
+        busiest = { day, fromHour: hour, toHour: hour + 2 };
+      }
+    }
+
+  // The most-used tag, as a share of visible notes: at least 3 notes, and the tag on 3 or more.
+  let topTag: LocationInsights['topTag'];
+  if (visibleNotes >= MIN_GROUP) {
+    let best = MIN_GROUP - 1;
+    for (const tag of TAG_IDS)
+      if (locationTags[tag] > best) {
+        best = locationTags[tag];
+        topTag = {
+          tag,
+          percent: Math.round((100 * locationTags[tag]) / visibleNotes),
+        };
+      }
+  }
+
+  const insights: LocationInsights = {
+    week: q.week,
+    locationId: q.locationId,
+    tips: shownCount(rows.length),
+    ...(withheld === null
+      ? { people: [], peopleHidden: true as const }
+      : { people: weekRows }),
+    ...(busiest ? { busiest } : {}),
+    ...(topTag ? { topTag } : {}),
+  };
+  return { insights, unshown };
 }
 
 /**

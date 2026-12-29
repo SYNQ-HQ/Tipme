@@ -343,7 +343,9 @@ export type WithdrawalQuote =
         | 'in_debt'
         | 'unexpected_payout'
         | 'review'
-        | 'switched_off';
+        | 'switched_off'
+        /** A business's: TipMe suspended the business. Its own page gives staff's reason. */
+        | 'business_suspended';
     }
   | { state: 'provider_unavailable' };
 

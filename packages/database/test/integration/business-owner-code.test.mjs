@@ -178,6 +178,7 @@ test('the code for inviting an owner', async (t) => {
           userId: TOBI.userId,
           code,
           secret: SECRET,
+          bank: { owner: 'me', bankCode: '058', accountNumber: '0123456789' },
         }),
         'invalid',
       );

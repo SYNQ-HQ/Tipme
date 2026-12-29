@@ -309,7 +309,8 @@ export function MakeKeyForm({
 /**
  * Board D2.7: the code emailed before a live key is made or rolled; also before a server app's client
  * secret is made or rolled (step 8, fix round 1, I-1), as one secret works live; and before an app's
- * live webhook address is set or changed (fix round 2), as it gets connected accounts' live events.
+ * live webhook address is set or changed (fix round 2), as it gets connected accounts' live events; and
+ * before the account's own live webhook is added, moved or given a new secret.
  */
 export function CodeStep({
   email,
@@ -324,7 +325,8 @@ export function CodeStep({
   submit,
 }: {
   email: string | null;
-  purpose: 'make' | 'roll' | 'app_make' | 'app_roll' | 'app_webhook';
+  purpose:
+    'make' | 'roll' | 'app_make' | 'app_roll' | 'app_webhook' | 'webhook';
   /** The button's words when the purpose's own don't fit (an app's Settings: "Save changes"). */
   submit?: string;
   code: string;
@@ -350,7 +352,9 @@ export function CodeStep({
           ? 'A client secret works with real tips on live accounts, so we emailed a code to '
           : purpose === 'app_webhook'
             ? 'A live webhook address gets your connected accounts’ live events, so we emailed a code to '
-            : 'Live keys can take real tips, so we emailed a code to '}
+            : purpose === 'webhook'
+              ? 'A live webhook gets news of your real tips, so we emailed a code to '
+              : 'Live keys can take real tips, so we emailed a code to '}
         <b>{maskEmail(email)}</b>. It’s the same check as changing where your
         money goes.
       </p>

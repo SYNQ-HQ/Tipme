@@ -26,6 +26,7 @@ import {
   SessionGuard,
   type AuthContext,
 } from '../auth/session.guard.js';
+import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
@@ -62,6 +63,7 @@ export class GivingReportsController {
   ) {}
 
   @Get(':file')
+  @RateLimit('giving_reports')
   async report(
     @CurrentUser() auth: AuthContext,
     @Param('id') organisationId: string,

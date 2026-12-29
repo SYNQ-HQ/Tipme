@@ -132,3 +132,27 @@ export async function tippableMember(
     );
   return row ?? null;
 }
+
+/** Whether TipMe has suspended the business. */
+export async function businessSuspended(
+  db: Database | Tx,
+  businessId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ status: businesses.status })
+    .from(businesses)
+    .where(eq(businesses.id, businessId));
+  return row?.status === 'suspended';
+}
+
+/**
+ * BUSINESS_SUSPENDED while TipMe has suspended the business: its bank stays as it is. The save asks
+ * under the business's lock; a route asks first, before a code is sent or our partner written to.
+ */
+export async function assertBusinessNotSuspended(
+  db: Database | Tx,
+  businessId: string,
+): Promise<void> {
+  if (await businessSuspended(db, businessId))
+    throw new OperationError('BUSINESS_SUSPENDED');
+}

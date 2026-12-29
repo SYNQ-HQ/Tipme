@@ -151,6 +151,8 @@ Giving someone a role or permission counts as serious only if it contains someth
 
 Releasing a freeze is also one person: see below.
 
+**Your own page, business or app** (28 Dec 2026). While someone else on the team could do it, TipMe refuses staff who try to give their own page Pro or more username changes, turn their own suspended page or business back on, or approve or restore their own app ("Someone else has to decide this one, because it is about you."). When nobody else holds the permission, they may, and it is audited as always. In the same way, someone who runs the business that shared in a tip can't decide that tip's refund, someone with access to a Giving organisation can't decide its fee waiver, and an app's owner can't decide its TipMe rate. They may ask, and with nobody else to decide it runs alone, with its alert.
+
 ## How an approval works
 
 1. Someone asks and writes a reason, entering a fresh code if asked. Nothing has happened. The screen says **Waiting for a second person**.
@@ -310,6 +312,8 @@ Owner, 23 Nov 2026. That day ZeptoMail accepted 8 emails, sign-in codes among th
 - You can't release a freeze on your own page while someone else could. Ask them. If nobody else qualifies you can, and it is recorded and alerted as acting alone.
 - Release doesn't always mean withdrawals resume. If another open issue holds them, the screen says **withdrawals stay on hold** and names what is still open.
 - **Reported again after the takeover issue closed** (a report while it is still open stays on that issue): the Pages card says **Withdrawals are still frozen** when another issue kept the hold, and offers **Record a new report**. A new report always opens a new issue and alerts staff, whether or not withdrawals were still held. The freeze moves to the new issue (`withdrawals.freeze_reopened`, in the audit log and staff activity), the card links to it, and it notes the earlier one. From then on, closing the unrelated issue doesn't lift the freeze: only the new issue closing as "The real owner has the account back" does, with no other hold issue open. That release is one person with a fresh code, under the rules above.
+- **Someone with no page** (they only run a business, or give access to an organisation): find them in People and use **Reported takeover**. It stops their businesses' withdrawals and bank changes, and the withdrawals they ask for at an organisation, as a page's freeze does. It is released the same way, from its issue. A page they make while it holds is frozen too.
+- **Suspending a business** (28 Dec 2026) stops its withdrawals and bank changes too, as it does for a Giving organisation. A withdrawal not yet started waits in the issues inbox. Its owners see the reason you give, so write it for them. Restoring it lets withdrawals go again; one that was waiting still needs you to resume it.
 - A report while the takeover issue is open adds its reason to the audit log and changes nothing else.
 
 ## Adding and removing people

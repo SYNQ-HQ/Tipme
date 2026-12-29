@@ -503,7 +503,7 @@ export interface ManagerRow {
   name: string;
   you: boolean;
 }
-/** A manager's own business: the contact is unmasked, it is theirs. */
+/** A manager's own business. */
 export interface BusinessDetail {
   id: string;
   slug: string;
@@ -513,6 +513,7 @@ export interface BusinessDetail {
   slugLocked: boolean;
   /** The uploaded logo's served address; it is served publicly only once the business is verified. */
   logoPath?: string;
+  /** Who TipMe writes to about it. Unmasked for an owner; a location manager's is blank. */
   contact: { name: string; email: string; phone?: string };
   /** When the business was sent to TipMe (business sign-up: "Sent to TipMe" while waiting). */
   appliedAt: string;
@@ -682,6 +683,12 @@ export interface PlaceWeekMoney {
 export interface BusinessWeek {
   week: string;
   total: TotalShown;
+  /**
+   * The naira counts tips up to this moment, a midnight in Lagos: it moves once a day, never with a
+   * tip (owner, 28 Dec 2026). null: nothing is counted yet. Before the week's end on a finished
+   * week, its last tips were too few to add without giving one away. The tip counts are live.
+   */
+  countedTo: string | null;
   places: PlaceWeekMoney[];
 }
 export const businessWeekQuerySchema = z

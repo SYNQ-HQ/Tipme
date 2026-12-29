@@ -19,6 +19,7 @@ import type {
   PayoutBank,
   PayoutBankResolveRequest,
   PayoutBankResolveResponse,
+  PayoutDestinationCodeRequest,
   PayoutDestinationState,
   PayoutDestinationUpdateRequest,
   PayoutDestinationView,
@@ -28,10 +29,12 @@ import type {
 import {
   myWithdrawalRequestSchema,
   payoutBankResolveSchema,
+  payoutDestinationCodeSchema,
   payoutDestinationUpdateSchema,
   recordedProviderName,
 } from '@tipme/contracts';
 import {
+  assertBusinessNotSuspended,
   bankAccountAt,
   businessBalanceOf,
   businessPaymentAccount,
@@ -390,12 +393,24 @@ export class BusinessPayoutsController {
   async code(
     @CurrentUser() auth: AuthContext,
     @Param('businessId') businessId: string,
+    @Body(new ZodValidationPipe(payoutDestinationCodeSchema))
+    body: PayoutDestinationCodeRequest,
   ): Promise<ApiDataResponse<{ sent: true }>> {
     await this.owner(auth, businessId);
+    await assertBusinessNotSuspended(this.database.db, businessId);
+    // The email names the bank, so it is one from our list, never words the browser sent.
+    const bank = (await this.listBanks()).find(
+      ({ code }) => code === body.bankCode,
+    );
+    if (!bank) throw new CodedHttpException(400, 'PAYOUT_DESTINATION_REFUSED');
     const answer = await requestPayoutDestinationCode(
       this.database.db,
       this.sealing,
-      { userId: auth.userId, secret: this.config.AUTH_CODE_SECRET },
+      {
+        userId: auth.userId,
+        secret: this.config.AUTH_CODE_SECRET,
+        bank: { ...body, owner: { businessId }, bankName: bank.name },
+      },
     );
     if (answer.status === 'no_email')
       throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
@@ -416,6 +431,7 @@ export class BusinessPayoutsController {
   ): Promise<ApiDataResponse<PayoutDestinationView | null>> {
     await this.owner(auth, businessId);
     // Everything that can be refused without spending the code is refused first.
+    await assertBusinessNotSuspended(this.database.db, businessId);
     const reference = await this.accountReference(businessId);
     if (!reference) throw new CodedHttpException(409, 'PAYOUT_SETUP_NEEDED');
     const bank = (await this.listBanks()).find(
@@ -426,6 +442,11 @@ export class BusinessPayoutsController {
       userId: auth.userId,
       code: body.emailCode,
       secret: this.config.AUTH_CODE_SECRET,
+      bank: {
+        owner: { businessId },
+        bankCode: body.bankCode,
+        accountNumber: body.accountNumber,
+      },
     });
     // With when the lock ends, as the 429 on a code request (review of #550, m2).
     const locked = codeRefused(checked);

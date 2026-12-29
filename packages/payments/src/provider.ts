@@ -92,6 +92,8 @@ export type NormalizedProviderEvent =
        * event. Only a paid refund can be reversed.
        */
       refundState: 'pending' | 'paid' | 'failed' | null;
+      /** A paid refund: the currency its event names; absent when it names none (read as naira). */
+      currency?: string;
       /** What a paid refund gave back (`refunded_amount`), in minor units; null until paid. */
       refundedMinor: bigint | null;
       /** A fee the refund itself carries (`refund_fee_amount`), in minor units. */

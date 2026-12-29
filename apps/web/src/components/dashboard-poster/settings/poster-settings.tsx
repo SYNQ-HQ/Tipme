@@ -25,7 +25,10 @@ import { SettingsChapter } from '@/app/dashboard/settings/sections/section';
 import { SettingsView } from '@/app/dashboard/settings/settings-view';
 import type { RecoveryEmailStatus } from '@tipme/contracts';
 import { RecipientContext } from '@/components/account/recipient-context';
-import { RECOVERY_EMAIL_CHANGED } from '@/lib/owner-attention';
+import {
+  RECOVERY_EMAIL_CHANGED,
+  recoveryEmailWanted,
+} from '@/lib/owner-attention';
 import { readDashboardLite } from '@/lib/dashboard-lite';
 import { apiFetch } from '@/lib/session-client';
 import {
@@ -137,7 +140,7 @@ function useNeedsRecoveryEmail() {
     const refresh = () =>
       void apiFetch<RecoveryEmailStatus>('/v1/me/recovery-email').then(
         (result) => {
-          if (current) setNeeds(result.ok && !result.data.confirmed);
+          if (current) setNeeds(result.ok && recoveryEmailWanted(result.data));
         },
       );
     refresh();

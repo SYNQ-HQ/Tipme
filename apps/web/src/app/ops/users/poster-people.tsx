@@ -12,6 +12,7 @@ import {
   OpsTable,
   PosterHead,
 } from '@/components/ops/ops-poster-parts';
+import { FreezeWithdrawals } from '@/components/ops/freeze-withdrawals';
 import { PosterHidden } from '@/components/ops/poster-hidden';
 import { useLivePages } from '@/components/ops/use-live-pages';
 import {
@@ -397,6 +398,8 @@ export function PosterPeople() {
           <PersonSheet
             person={opened}
             money={money}
+            mayFreeze={can(access, 'payouts.resolve')}
+            mayEndSessions={can(access, 'recoveries.manage')}
             now={reveal.now}
             revealed={reveal.revealed[opened.id]}
             onRevealed={(email) => reveal.finish(opened.id, email)}
@@ -428,12 +431,16 @@ function Row({
 function PersonSheet({
   person,
   money,
+  mayFreeze,
+  mayEndSessions,
   now,
   revealed,
   onRevealed,
 }: {
   person: OpsPerson;
   money: boolean;
+  mayFreeze: boolean;
+  mayEndSessions: boolean;
   now: number;
   revealed: string | null | undefined;
   onRevealed: (email: string | null) => void;
@@ -498,6 +505,14 @@ function PersonSheet({
             Open their page
           </Link>
         </p>
+      )}
+      {/* Someone with a page is frozen from it (Pages). */}
+      {!person.handle && mayFreeze && (
+        <FreezeWithdrawals
+          path={`/v1/ops/users/${person.id}/withdrawal-freeze`}
+          userId={person.id}
+          mayEndSessions={mayEndSessions}
+        />
       )}
     </div>
   );

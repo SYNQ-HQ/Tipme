@@ -121,6 +121,8 @@ const messages: Record<ApiErrorCode, string> = {
   // "We couldn't send that. Please try again."
   OWNER_INVITE_CODE_NEEDED:
     'Inviting an owner now needs a code we email you. Refresh this page, then invite them again.',
+  RECOVERY_EMAIL_HELD:
+    'Your sign-in email changed recently. For your safety, your recovery email stays as it is for 72 hours after a change.',
   OWNER_INVITE_HELD:
     'Your sign-in email changed recently, so you can’t invite an owner yet.',
   OWNER_INVITE_OPEN:
@@ -139,6 +141,8 @@ const messages: Record<ApiErrorCode, string> = {
   OWNER_REMOVAL_NEEDS_TIPME:
     'To remove an owner, contact TipMe support. We check it with both owners first.',
   BUSINESS_NOT_VERIFIED: 'This business isn’t verified yet.',
+  BUSINESS_SUSPENDED:
+    'TipMe has paused this business, so its bank account can’t be changed for now. Questions: support@usetipme.xyz',
   BUSINESS_STAFF_LIMIT: 'Your business is at its staff limit.',
   BUSINESS_LOCATION_LIMIT: 'Your business is at its location limit.',
   // Said to supporters, staff and managers alike, so never why.
@@ -478,7 +482,7 @@ const messages: Record<ApiErrorCode, string> = {
   API_KEY_ROLL_RUNNING:
     'Another key like this one is still in its last 24 hours. Wait for it to stop, revoke it, or roll this key and stop it now.',
   LIVE_KEY_HELD:
-    'Your sign-in email changed recently. For your safety, live keys can’t be made or rolled for 72 hours after a change.',
+    'Your sign-in email changed recently. For your safety, live keys and webhooks can’t be set up or changed for 72 hours after a change.',
   WEBHOOK_TEST_LIMIT:
     'You’ve sent as many test events as you can today. Try again tomorrow.',
   // OAuth apps (public API step 8).
@@ -617,6 +621,7 @@ const operationErrors: Partial<
   CODE_INVALID: { status: 400, code: 'CODE_INVALID' },
   CODE_EXPIRED: { status: 400, code: 'CODE_EXPIRED' },
   OWNER_INVITE_CODE_NEEDED: { status: 409, code: 'OWNER_INVITE_CODE_NEEDED' },
+  RECOVERY_EMAIL_HELD: { status: 409, code: 'RECOVERY_EMAIL_HELD' },
   OWNER_INVITE_HELD: { status: 409, code: 'OWNER_INVITE_HELD' },
   OWNER_INVITE_OPEN: { status: 409, code: 'OWNER_INVITE_OPEN' },
   ENROLMENT_INVALID: { status: 400, code: 'ENROLMENT_INVALID' },
@@ -864,6 +869,7 @@ const operationErrors: Partial<
   MEMBER_NOT_TIPPABLE: { status: 409, code: 'MEMBER_NOT_TIPPABLE' },
   OWNER_REQUIRED: { status: 403, code: 'OWNER_REQUIRED' },
   BUSINESS_NOT_VERIFIED: { status: 403, code: 'BUSINESS_NOT_VERIFIED' },
+  BUSINESS_SUSPENDED: { status: 409, code: 'BUSINESS_SUSPENDED' },
   OWNER_REMOVAL_NEEDS_TIPME: { status: 403, code: 'OWNER_REMOVAL_NEEDS_TIPME' },
   // Business Pro (plan Task A4): a state to change (a plan, a seat), not bad input.
   BUSINESS_STAFF_LIMIT: { status: 409, code: 'BUSINESS_STAFF_LIMIT' },
@@ -1125,6 +1131,7 @@ function refusalDetails(
   if (
     (code === 'WITHDRAWAL_PIN_WAIT' ||
       code === 'FREE_CHOICE_WAIT' ||
+      code === 'RECOVERY_EMAIL_HELD' ||
       code === 'OWNER_INVITE_HELD' ||
       code === 'OWNER_INVITE_OPEN') &&
     /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(detail)
