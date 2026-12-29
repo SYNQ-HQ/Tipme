@@ -319,7 +319,7 @@ export async function setFeatureSwitch(
   if (input.on && key === 'dollar_tips') {
     if (input.livePaymentsPossible !== false)
       throw new OperationError('DOLLAR_EXCHANGE_NOT_READY');
-    if (!(await dollarTipSettingsInForce(tx, input.now)))
+    if (!(await dollarTipSettingsInForce(tx)))
       throw new OperationError('DOLLAR_TIPS_NOT_SET');
   }
   if (input.on && !featureSwitchBuilt(key))

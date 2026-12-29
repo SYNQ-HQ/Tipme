@@ -249,6 +249,16 @@ test('a jump of more than 10% closes dollar tips and raises one issue, until sta
   assert.equal(used, '147014');
 });
 
+test('settings just stored count at once, though this copy’s clock is a minute behind', async (t) => {
+  const { checkout } = dollarSetup(database);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() - 60_000 });
+  await storeSettings(database, { minMinor: '1001' });
+  assert.equal(
+    await codeOf(() => checkout.quote(DOLLARS('1000'))),
+    'AMOUNT_OUT_OF_RANGE',
+  );
+});
+
 test('a day after the last good rate there is nothing to compare with', async () => {
   const { checkout, state } = dollarSetup(database);
   await checkout.quote(DOLLARS());

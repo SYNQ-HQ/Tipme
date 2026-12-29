@@ -28,17 +28,16 @@ export interface DollarTipSettings {
 export type DollarTipSettingsRow = typeof dollarTipSettings.$inferSelect;
 
 /**
- * The settings in force at `at`: the latest row with `effective_from` ≤ `at`; null when none. Rows are
- * stamped by the database's clock, so leave `at` out to read one just stored.
+ * The settings in force now, or null when none are stored. Rows are stamped by the database's clock, so
+ * they are read by it too: a copy whose own clock is behind would miss settings just stored.
  */
 export async function dollarTipSettingsInForce(
   db: Database | Tx,
-  at?: Date,
 ): Promise<DollarTipSettingsRow | null> {
   const [row] = await db
     .select()
     .from(dollarTipSettings)
-    .where(lte(dollarTipSettings.effectiveFrom, at ?? sql`now()`))
+    .where(lte(dollarTipSettings.effectiveFrom, sql`now()`))
     .orderBy(
       desc(dollarTipSettings.effectiveFrom),
       desc(dollarTipSettings.createdAt),
@@ -120,7 +119,7 @@ export async function describeDollarTipsChange(
   payload: Parameters<typeof checkedDollarTipsPayload>[0],
 ): Promise<string> {
   const to = checkedDollarTipsPayload(payload);
-  const from = await dollarTipSettingsInForce(tx, new Date());
+  const from = await dollarTipSettingsInForce(tx);
   return `Set tips in dollars from ${from ? words(from) : 'not set'} to ${words(to)}, for new tips only`;
 }
 
@@ -145,13 +144,7 @@ export async function setDollarTips(
   },
 ): Promise<{ effectiveFrom: Date }> {
   const to = checkedDollarTipsPayload(input);
-  const found = await tx.execute<{ now: Date | string }>(
-    sql`SELECT now() AS now`,
-  );
-  const previous = await dollarTipSettingsInForce(
-    tx,
-    new Date(found.rows[0]!.now),
-  );
+  const previous = await dollarTipSettingsInForce(tx);
   const id = newId();
   const [stored] = await tx
     .insert(dollarTipSettings)

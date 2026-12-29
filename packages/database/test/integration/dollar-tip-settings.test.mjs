@@ -56,10 +56,10 @@ async function start(t) {
 
 test('nothing is set until staff store it, and each set of settings is kept', async (t) => {
   const { db, q, store } = await start(t);
-  assert.equal(await dollarTipSettingsInForce(db, new Date()), null);
+  assert.equal(await dollarTipSettingsInForce(db), null);
   await store();
   await store({ cushionBps: 100, minMinor: '700' });
-  const now = await dollarTipSettingsInForce(db, new Date());
+  const now = await dollarTipSettingsInForce(db);
   assert.deepEqual(
     [now.cardRateBps, now.cardFixedMinor, now.minMinor, now.cushionBps],
     [650, 43n, 700n, 100],
@@ -81,9 +81,9 @@ test('nothing is set until staff store it, and each set of settings is kept', as
 test('the same settings can be stored again: that is how staff accept a rate that really jumped', async (t) => {
   const { db, store } = await start(t);
   await store();
-  const first = await dollarTipSettingsInForce(db, new Date());
+  const first = await dollarTipSettingsInForce(db);
   await store();
-  const second = await dollarTipSettingsInForce(db, new Date());
+  const second = await dollarTipSettingsInForce(db);
   assert.notEqual(first.id, second.id);
 });
 
@@ -139,7 +139,7 @@ test('dollar_tips goes on only with settings, own_checkout, and no real money', 
 test('a dollar charge is refused unless it is exactly its naira quote at the rate read', async (t) => {
   const { q, store, db } = await start(t);
   await store({ cushionBps: 100 });
-  const { id: settingId } = await dollarTipSettingsInForce(db, new Date());
+  const { id: settingId } = await dollarTipSettingsInForce(db);
   const reading = async (rate, used = true) =>
     (
       await q(

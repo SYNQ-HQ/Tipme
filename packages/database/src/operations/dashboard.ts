@@ -268,8 +268,8 @@ export function myTipTotals(
       allCount: row?.all_count ?? 0,
       withNoteCount: row?.with_note ?? 0,
       anonymousCount: row?.anonymous ?? 0,
-      abroadCount: row?.abroad ?? 0,
-      hasAbroad: (row?.abroad ?? 0) > 0,
+      // Sent only when there are some: everyone else's answer is as it was.
+      ...(row?.abroad ? { abroadCount: row.abroad, hasAbroad: true } : {}),
       confirmingCount: row?.confirming ?? 0,
       today: { count: row?.today_count ?? 0, keptMinor: row?.today_net ?? '0' },
       thisWeek: {

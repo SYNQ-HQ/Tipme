@@ -24,7 +24,7 @@ const dollarTipsChange = acting<{
   permission: 'fees.manage',
   target: () => 'dollar_tips',
   current: async (tx) => ({
-    id: (await dollarTipSettingsInForce(tx, new Date()))?.id ?? null,
+    id: (await dollarTipSettingsInForce(tx))?.id ?? null,
   }),
   describe: (tx, payload) => describeDollarTipsChange(tx, payload),
   act: async (tx, payload, context) => {

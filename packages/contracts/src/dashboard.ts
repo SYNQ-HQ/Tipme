@@ -235,8 +235,8 @@ export interface TipTotals {
   /** Rows `status=all&who=anonymous` lists. */
   anonymousCount: number;
   /**
-   * Rows `status=all&from=abroad` lists, and whether there are any (the chip shows only then). Older
-   * APIs send neither.
+   * Rows `status=all&from=abroad` lists, and whether there are any (the chip shows only then). Neither
+   * is sent when there are none.
    */
   abroadCount?: number;
   hasAbroad?: boolean;

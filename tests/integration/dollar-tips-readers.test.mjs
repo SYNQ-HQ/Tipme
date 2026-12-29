@@ -197,7 +197,7 @@ test('the status says what the card was charged, before and after paying, and wh
 test('the creator sees naira and that it came from abroad: no rate, no dollars', async () => {
   const naira = await nairaTip();
   const before = await ops.myTipTotals(database.db, TOBI.id);
-  assert.deepEqual([before.abroadCount, before.hasAbroad], [0, false]);
+  assert.equal('abroadCount' in before || 'hasAbroad' in before, false);
   const tip = await paidDollarTip(database, setup);
   const { items } = await ops.listMyTips(database.db, TOBI.id, {});
   const row = (id) => items.find((i) => i.tipId === id);
@@ -230,7 +230,7 @@ test('the creator sees naira and that it came from abroad: no rate, no dollars',
   );
   // Another creator has none.
   assert.equal(
-    (await ops.myTipTotals(database.db, ADA.id)).hasAbroad ?? false,
+    'hasAbroad' in (await ops.myTipTotals(database.db, ADA.id)),
     false,
   );
 });
@@ -422,13 +422,12 @@ test('staff read and change the settings; the rate is shown, never taken', async
 async function sums() {
   const now = new Date();
   const { db } = database;
-  const { abroadCount, hasAbroad, ...totals } = await ops.myTipTotals(
-    db,
-    TOBI.id,
-    now,
-  );
-  assert.equal(typeof abroadCount, 'number');
-  assert.equal(typeof hasAbroad, 'boolean');
+  const {
+    abroadCount,
+    hasAbroad = false,
+    ...totals
+  } = await ops.myTipTotals(db, TOBI.id, now);
+  assert.equal(hasAbroad, abroadCount !== undefined);
   const { csv } = await ops.exportMyTipsCsv(db, TOBI.id);
   return {
     totals,

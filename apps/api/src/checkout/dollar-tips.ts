@@ -32,14 +32,13 @@ const DOLLAR_SWITCHES = [
 export async function dollarTipsOpen(
   db: Database,
   config: Pick<ApiConfig, 'PAYMENT_PROVIDER' | 'PAYMENTS_LIVE_ENABLED'>,
-  now: Date = new Date(),
 ): Promise<DollarTipSettingsRow | null> {
   if (config.PAYMENTS_LIVE_ENABLED || isLiveProvider(config.PAYMENT_PROVIDER))
     return null;
   const on = await Promise.all(
     DOLLAR_SWITCHES.map((key) => featureOn(db, key)),
   );
-  return on.every(Boolean) ? dollarTipSettingsInForce(db, now) : null;
+  return on.every(Boolean) ? dollarTipSettingsInForce(db) : null;
 }
 
 /**

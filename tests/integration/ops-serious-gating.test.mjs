@@ -690,8 +690,7 @@ const wired = {
   // Tips from abroad: the smallest dollar tip, one cent more each time.
   'dollar_tips.change': async () => {
     const now = async () =>
-      (await ops.dollarTipSettingsInForce(database.db, new Date()))?.minMinor ??
-      null;
+      (await ops.dollarTipSettingsInForce(database.db))?.minMinor ?? null;
     const next = ((await now()) ?? 500n) + 1n;
     return {
       payload: {
