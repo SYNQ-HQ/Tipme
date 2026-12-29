@@ -1,10 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { ActivityRow, MomentView } from '@tipme/contracts';
+import type {
+  ActivityRow,
+  MomentView,
+  WithdrawalsPage,
+} from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { momentCopy } from '@/lib/poster-home-lower';
 import { WITHDRAW_TIMING } from '@/lib/poster-withdraw';
+import { firstWithdrawalRowNote } from '@/lib/withdraw-state';
 import type { HomeNotice } from '@/lib/redesign-home';
 import { outKind, outWords } from '@/lib/redesign-withdraw';
 import { apiFetch } from '@/lib/session-client';
@@ -44,6 +49,37 @@ export const isMoving = (row: ActivityRow) =>
 const asLine = (body: ReactNode) =>
   typeof body === 'string' ? body.replace(/^([^.]+)\.$/, '$1') : body;
 
+/** Money on its way. How long it takes is what Withdraw said: hours for someone's first, minutes after that. */
+function Moving({ row }: { row: ActivityRow }) {
+  const t = useTheme();
+  const { data, error } = usePanel<WithdrawalsPage>('/v1/me/withdrawals');
+  const own = data?.items.find((one) => one.payoutId === row.id);
+  const first =
+    data && own
+      ? firstWithdrawalRowNote(own, data.items, data.nextCursor)
+      : null;
+  return (
+    <ListRow
+      before={<Icon name="clock" color={t.cardQuiet} size={22} />}
+      title={
+        <>
+          <Money minor={row.amountMinor} /> {activityWords(row).title.text}
+        </>
+      }
+      small={
+        row.state === 'in_review'
+          ? activityWords(row).body
+          : data || error
+            ? asLine(first ?? WITHDRAW_TIMING)
+            : // Its room is kept until it is known.
+              '\u00a0'
+      }
+      href={followPath(row.id)}
+      role="button"
+    />
+  );
+}
+
 /**
  * The one card between the balance and the notes. What needs doing or is on its way comes first; with none
  * of that, the question about notifications, then a milestone in its first week, then the recovery email.
@@ -80,25 +116,7 @@ export function NowCard({
               />
             );
           })}
-          {moving && (
-            <ListRow
-              key="moving"
-              before={<Icon name="clock" color={t.cardQuiet} size={22} />}
-              title={
-                <>
-                  <Money minor={moving.amountMinor} />{' '}
-                  {activityWords(moving).title.text}
-                </>
-              }
-              small={
-                moving.state === 'in_review'
-                  ? activityWords(moving).body
-                  : WITHDRAW_TIMING
-              }
-              href={followPath(moving.id)}
-              role="button"
-            />
-          )}
+          {moving && <Moving key="moving" row={moving} />}
         </Group>
       </View>
     );

@@ -169,6 +169,34 @@ describe('one thing to know at a time', () => {
       follow: 'out-processing',
     });
   });
+  test('a first withdrawal takes hours, as the page it was sent from said', async () => {
+    const list = (...states: string[]) =>
+      json({
+        data: {
+          items: states.map((state) => ({
+            payoutId: `out-${state}`,
+            requestedAt: new Date().toISOString(),
+            paidAt: null,
+            currency: 'NGN',
+            amountMinor: '1995000',
+            state,
+            bank: { bankName: 'Kuda', last4: '4821' },
+            parts: null,
+          })),
+          nextCursor: null,
+        },
+      });
+    server.answers['GET /v1/me/activity'] = activity(withdrawal('processing'));
+    server.answers['GET /v1/me/withdrawals'] = () => list('processing');
+    const first = within(await (await home()).findByTestId('home-now'));
+    await first.findByText('First withdrawals can take a few hours');
+    expect(first.queryByText(/30 minutes/)).toBeNull();
+  });
+  test('and one after it, about half an hour', async () => {
+    server.answers['GET /v1/me/activity'] = activity(withdrawal('processing'));
+    const later = within(await (await home()).findByTestId('home-now'));
+    await later.findByText(/30 minutes/);
+  });
   test('money that came back', async () => {
     server.answers['GET /v1/me/activity'] = activity(withdrawal('failed'));
     const screen = await home();
