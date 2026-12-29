@@ -1,4 +1,8 @@
-# Current task: gifts on our own payment page, invites, and fewer words (28 December 2026)
+# Current task: tips from abroad, the server side (29 December 2026)
+
+- Branch `feat/tips-from-abroad` from `dev`; not pushed or merged. The owner asked for it. A supporter pays by card in dollars; the creator is always owed naira. Design: `docs/superpowers/specs/2026-12-28-tips-from-abroad-design.md`; ADR-0018. Migration 0192. Switch `dollar_tips`, off, and refused wherever payments are real. The screens are on `feat/tips-from-abroad-web`.
+
+# Earlier task: gifts on our own payment page, invites, and fewer words (28 December 2026)
 
 - Three PRs into `dev`, in this order; the owner approved merging each once its checks pass.
 - `feat/gift-own-page`: a gift is paid on our own page. Switch `own_checkout_gifts`, off. No migration.

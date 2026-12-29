@@ -372,6 +372,14 @@ decision: `docs/adr/ADR-0018-tips-from-abroad.md`. **It stays off in production*
 - **The rate** is read from our payment partner as a tip is quoted, never typed in. If it can't be read, or it is more than
   10% away from the last good one of the past day, dollar tips answer "closed right now".
 - **Off:** no new dollar tip can be quoted. One already quoted or opened finishes.
+- **The books** keep dollars and naira apart: a paid dollar tip has two entries, `payment.<attempt>` in naira and the same
+  with `.usd` in dollars. Its share waits in `awaiting_exchange`, which is not money TipMe holds, and shows to the creator as
+  on its way. It can be sent and withdrawn only after its exchange.
+- **A refund** gives back the tip less TipMe's fee, in dollars; the card fee is kept. It needs that many dollars in TipMe's
+  own balance at the partner. A refund or dispute the partner reports in another currency than the payment is never booked:
+  a money issue asks staff to look.
+- **One tip's dollars** (staff with `payments.repair`): `GET /v1/ops/tips/<tip>/dollars` says what the card was charged, the
+  rate, and whether it was exchanged.
 
 #### Withdrawal PIN (24 Dec 2026)
 

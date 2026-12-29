@@ -1,4 +1,12 @@
-# Current handoff: gifts on our own payment page, invites, and fewer words (28 December 2026)
+# Current handoff: tips from abroad, the server side (29 December 2026)
+
+- **Kobo columns never hold cents.** Dollars live in `tip_dollar_charges`, `tip_dollar_payments`, `dollar_exchanges`, and the `dollar_*` columns of `tip_refunds` and `disputes`. On a dollar tip `tips`, `tip_quotes`, `tip_refunds.amount_minor` and `disputes.amount_minor` stay in naira.
+- **Dollar postings have their own types** (`dollar_payment`, `dollar_reversal`, `currency_exchange`), so a reader of `payment` or `reversal` sees naira only. Keep it so in any new ledger reader.
+- **Nothing calls the exchange yet:** `nextDollarExchange` and `recordDollarExchange` (`dollar-books.ts`) are built and tested, with no screen and no caller. Until there is one, `dollar_tips` can't go on where payments are real (`setFeatureSwitch`, `dollarTipsOpen`).
+- **For whoever builds the exchange:** a refund after a tip's exchange is paid from dollars that belong to other tips still waiting, while TipMe keeps that tip's naira. Its dollars have to be bought back, or kept as a float.
+- The rate is read from the partner when a tip is quoted (`dollar-rate.ts`, `apps/api/src/checkout/dollar-tips.ts`). That call has only been tested against a stand-in: the owner's sandbox check (`docs/runbooks/abroad-sandbox-check.md`) comes first.
+
+# Earlier handoff: gifts on our own payment page, invites, and fewer words (28 December 2026)
 
 - **Before `own_checkout_gifts` goes on:** a real gift on staging; in production only once `own_checkout` is on and settled.
 - **Before `tip_invites` goes on:** the Privacy page has to cover invites (the names kept, the one-use email, two cookies). It also needs `public_redesign`.
