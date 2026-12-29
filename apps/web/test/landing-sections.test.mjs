@@ -10,7 +10,7 @@ import {
   naira,
   percentOff,
 } from '../src/lib/landing/copy.ts';
-import { CREATORS, isPlaceholder } from '../src/lib/landing/creators.ts';
+import * as creators from '../src/lib/landing/creators.ts';
 import {
   renderToStaticMarkup,
   createElement as h,
@@ -31,6 +31,7 @@ import {
   WhoCarousel,
 } from './landing-render.mjs';
 
+const { CREATORS, creatorsReady, isPlaceholder } = creators;
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const render = (C, props) => renderToStaticMarkup(h(C, props));
 const text = (html) =>
@@ -213,6 +214,18 @@ test('creator strip: placeholder cards and the reference caption', () => {
   assert.equal(
     (html.match(/class="person empty dup" aria-hidden="true"/g) ?? []).length,
     8,
+  );
+});
+
+test('creator strip: off the home page until every card is a real person (owner, 29 Dec 2026)', () => {
+  const real = { name: 'Ada', handle: 'ada', role: 'Barber', photo: '/a.jpg' };
+  assert.equal(creatorsReady(CREATORS), false, 'placeholders are never shown');
+  assert.equal(creatorsReady([]), false);
+  assert.equal(creatorsReady([real, { ...real, photo: '' }]), false);
+  assert.equal(creatorsReady([real, real]), true);
+  assert.match(
+    read('../src/components/landing/landing-page.tsx'),
+    /\{creatorsReady\(CREATORS\) && <CreatorStrip \/>\}/,
   );
 });
 

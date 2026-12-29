@@ -14,6 +14,8 @@
 - The older tip form keeps its first line: it shows only in test mode.
 - The phone app draft has to copy the fee label and the missing steps.
 
+- **The home page's "Real people. Real tips." strip is hidden** (owner, 29 December). It comes back by itself once every card in `lib/landing/creators.ts` is a real person with a name, handle and photo, each with their permission.
+
 # Earlier handoff: what a day of testing found (28 December 2026)
 
 - **Sign-up** keeps where someone is in this tab (`lib/sign-up-place.ts`): the choice, the email and that a code was sent, never the code. A reload goes on from the same step; Back returns to the choice.
