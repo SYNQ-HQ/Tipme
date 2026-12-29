@@ -95,7 +95,7 @@ test(
       .join('\n');
     assert.match(text, /\/v1\/me\b/);
     assert.match(text, /\/v1\/pages\/\{handle\}/);
-    assert.match(text, /Try it isn’t on these pages yet/);
+    assert.doesNotMatch(text, /Try it isn’t on these pages yet/);
   },
 );
 
@@ -193,5 +193,71 @@ test(
       main,
       /href="https:\/\/docs\.usetipme\.xyz\/guides\/webhooks"/,
     );
+  },
+);
+
+// Every page is also plain Markdown at its own address plus .md, with an index in /llms.txt, for
+// people who paste docs into an assistant and for the assistants themselves.
+test('every page has a Markdown copy, listed in llms.txt', { skip }, () => {
+  const index = readFileSync(join(out, 'llms.txt'), 'utf8');
+  const reference = files(join(out, 'reference'))
+    .filter((f) => f.endsWith('/index.html'))
+    .map((f) => relative(out, dirname(f)));
+  assert.ok(reference.length > 5);
+  for (const page of new Set([...PAGES, ...reference])) {
+    const file = `${page || 'index'}.md`;
+    const text = readFileSync(join(out, file), 'utf8');
+    assert.match(text, /^# \S/, file);
+    assert.ok(
+      index.includes(`(https://docs.usetipme.xyz/${file})`),
+      `${file} in llms.txt`,
+    );
+    assert.deepEqual(forbiddenIn(text), [], file);
+    assert.doesNotMatch(text, /undefined|\[object Object\]/, file);
+    // The page itself says where its Markdown is.
+    assert.match(
+      html(page),
+      new RegExp(
+        `<link[^>]*text/markdown[^>]*/${file.replaceAll('.', '\\.')}"`,
+      ),
+      page,
+    );
+  }
+  assert.ok(existsSync(join(out, 'llms-full.txt')));
+  assert.ok(!existsSync(join(out, 'md')), 'the build folder is moved away');
+});
+
+test(
+  'the Markdown copies carry the samples and the reference',
+  { skip },
+  () => {
+    const checkouts = readFileSync(join(out, 'guides/checkouts.md'), 'utf8');
+    for (const tab of ['curl', 'Rust', 'PHP'])
+      assert.ok(checkouts.includes(`tab="${tab}"`), tab);
+    const create = readFileSync(
+      join(out, 'reference/post-checkouts.md'),
+      'utf8',
+    );
+    assert.match(create, /`POST https:\/\/open\.usetipme\.xyz\/v1\/checkouts`/);
+    assert.match(create, /"supporter_name"/);
+    assert.match(create, /201/);
+    const tips = readFileSync(join(out, 'reference/get-tips.md'), 'utf8');
+    assert.match(tips, /- `cursor` \(query/);
+  },
+);
+
+test(
+  'the API description is there for tools, with the public host',
+  { skip },
+  () => {
+    const doc = JSON.parse(readFileSync(join(out, 'openapi.json'), 'utf8'));
+    assert.match(doc.openapi, /^3\.1\./);
+    assert.deepEqual(doc.servers, [{ url: 'https://open.usetipme.xyz' }]);
+    assert.ok(doc.paths['/v1/checkouts'].post);
+    assert.deepEqual(
+      Object.keys(doc.paths).filter((path) => !path.startsWith('/v1/')),
+      [],
+    );
+    assert.deepEqual(forbiddenIn(JSON.stringify(doc)), []);
   },
 );

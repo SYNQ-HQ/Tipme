@@ -18,7 +18,7 @@ const guide = readFileSync(
   ),
   'utf8',
 );
-const sample = /```js\n([\s\S]*?)```/.exec(guide)?.[1];
+const sample = /```js(?: [^\n]*)?\n([\s\S]*?)```/.exec(guide)?.[1];
 const file = join(
   mkdtempSync(join(tmpdir(), 'tipme-docs-sample-')),
   'verify.mjs',

@@ -209,6 +209,89 @@ test('a secret key from a browser emails its owner once a day, naming no key (st
   assert.equal((await call('/v1/me', key)).status, 200);
 });
 
+test('Try it: the docs may use a test key, or read with a live one, and no other site may', async () => {
+  const DOCS = 'https://docs.usetipme.xyz';
+  const warned = async () =>
+    (
+      await database.pool.query(
+        `SELECT count(*)::int AS n FROM mail_messages WHERE type = 'api_key_used_in_browser'`,
+      )
+    ).rows[0].n;
+  const startCheckout = (key) =>
+    fetch(`${stack.api}/v1/checkouts`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${key}`,
+        'content-type': 'application/json',
+        'idempotency-key': randomUUID(),
+        origin: DOCS,
+      },
+      body: JSON.stringify({ page: 'ada', amount: '500000', currency: 'NGN' }),
+    });
+  const before = await warned();
+  const scopes = ['pages:read', 'checkouts:write'];
+  for (const mode of ['test', 'live']) {
+    const secret = await keyFor(ADA, { mode, scopes });
+    const read = await call('/v1/me', secret.key, { origin: DOCS });
+    assert.equal(read.status, 200, mode);
+    assert.equal(read.headers.get('access-control-allow-origin'), DOCS);
+    const publishable = await keyFor(ADA, {
+      mode,
+      scopes,
+      kind: 'publishable',
+      allowedOrigins: [SITE],
+    });
+    assert.equal(
+      (await call('/v1/pages/ada', publishable.key, { origin: DOCS })).status,
+      200,
+      mode,
+    );
+    // What a key may do stays as it is.
+    await refused(
+      await call('/v1/me', publishable.key, { origin: DOCS }),
+      403,
+      'KEY_KIND_NOT_ALLOWED',
+    );
+    await refused(
+      await call('/v1/tips', secret.key, { origin: DOCS }),
+      403,
+      'INSUFFICIENT_SCOPE',
+    );
+  }
+  assert.equal(await warned(), before, 'trying the docs is no leak');
+
+  // Only a test key starts a checkout there: a live one would make a real payment link.
+  const test = await keyFor(ADA, { mode: 'test', scopes });
+  assert.equal((await startCheckout(test.key)).status, 201);
+  const live = await keyFor(ADA, { scopes });
+  await refused(await startCheckout(live.key), 403, 'SECRET_KEY_IN_BROWSER');
+  const livePublishable = await keyFor(ADA, {
+    scopes,
+    kind: 'publishable',
+    allowedOrigins: [SITE],
+  });
+  await refused(
+    await startCheckout(livePublishable.key),
+    403,
+    'ORIGIN_NOT_ALLOWED',
+  );
+
+  // Only this exact address, in both modes.
+  for (const { key } of [test, live])
+    for (const origin of [
+      SITE,
+      'http://docs.usetipme.xyz',
+      'https://docs.usetipme.xyz.evil.example',
+      'https://www.usetipme.xyz',
+      'null',
+    ])
+      await refused(
+        await call('/v1/me', key, { origin }),
+        403,
+        'SECRET_KEY_IN_BROWSER',
+      );
+});
+
 test('a publishable key works only from its own origins, and only where allowed', async () => {
   const { key } = await keyFor(ADA, {
     kind: 'publishable',

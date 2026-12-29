@@ -204,7 +204,9 @@ www.{$STAGING_WEB_HOST} {
 		Referrer-Policy strict-origin-when-cross-origin
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
 		# Next's static export inlines its boot scripts and styles; nothing loads from elsewhere.
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
+		# wasm-unsafe-eval: the reference's code colours are WebAssembly (text still never runs as code).
+		# connect-src: "Try it" calls the public API, and no other address.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://open.usetipme.xyz; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
 		-Server
 	}
 }
@@ -219,6 +221,9 @@ www.{$STAGING_WEB_HOST} {
 	# The search index is a file with no extension (written by the build): say it is JSON.
 	@search path /api/search
 	header @search Content-Type "application/json; charset=utf-8"
+	# The Markdown copy of each page: said out loud, so a browser shows it instead of downloading it.
+	@markdown path *.md
+	header @markdown Content-Type "text/markdown; charset=utf-8"
 	# /quick-start and /quick-start/ both answer out/quick-start/index.html.
 	try_files {path} {path}/index.html {path}.html
 	file_server
