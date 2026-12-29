@@ -39,13 +39,13 @@ test('the logo is the web app wordmark, drawn from its two masks', () => {
   assert.match(read('lib/layout.shared.tsx'), /<Wordmark/);
 });
 
-test('the reference reads the one OpenAPI source value, with Try it off', () => {
+test('the reference reads the one OpenAPI source value, with Try it on', () => {
   assert.match(read('lib/openapi.ts'), /readFile\(OPENAPI_SOURCE/);
   assert.match(read('lib/openapi.ts'), /publicDocument\(/);
-  assert.match(
-    read('components/api-page.tsx'),
-    /playground:\s*\{\s*enabled:\s*false\s*\}/,
-  );
+  const page = read('components/api-page.tsx');
+  assert.doesNotMatch(page, /enabled:\s*false/);
+  // Every request goes through the rule for which key may do what.
+  assert.match(page, /onRequestInit:[^\n]*\n?[^\n]*tryItRequest\(/);
 });
 
 test('search is the static index, with no server', () => {

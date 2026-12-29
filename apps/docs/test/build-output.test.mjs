@@ -95,7 +95,7 @@ test(
       .join('\n');
     assert.match(text, /\/v1\/me\b/);
     assert.match(text, /\/v1\/pages\/\{handle\}/);
-    assert.match(text, /Try it isn’t on these pages yet/);
+    assert.doesNotMatch(text, /Try it isn’t on these pages yet/);
   },
 );
 

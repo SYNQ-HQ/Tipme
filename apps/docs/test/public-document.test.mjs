@@ -123,3 +123,15 @@ test('every POST shows the Idempotency-Key header it needs', () => {
   }
   assert.ok(shown.paths['/v1/checkouts'].post.parameters);
 });
+
+// "Try it" and every code sample start from this: the library's own guess sends "string" as the amount,
+// which the API refuses.
+test('the checkout example is one the API takes, once the page is yours', () => {
+  const { example, schema } =
+    publicDocument(source()).paths['/v1/checkouts'].post.requestBody.content[
+      'application/json'
+    ];
+  assert.deepEqual(Object.keys(example ?? {}), schema.required);
+  assert.match(example.amount, new RegExp(schema.properties.amount.pattern));
+  assert.equal(example.currency, schema.properties.currency.const);
+});

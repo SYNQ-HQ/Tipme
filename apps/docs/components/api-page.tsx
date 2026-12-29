@@ -1,4 +1,5 @@
 'use client';
+import { createHighlights } from 'fumadocs-core/highlight/highlights';
 import { createCodeUsageGeneratorRegistry } from 'fumadocs-openapi/requests/generators';
 import { csharp } from 'fumadocs-openapi/requests/generators/csharp';
 import { curl } from 'fumadocs-openapi/requests/generators/curl';
@@ -9,7 +10,10 @@ import { python } from 'fumadocs-openapi/requests/generators/python';
 import { ruby } from 'fumadocs-openapi/requests/generators/ruby';
 import { rust } from 'fumadocs-openapi/requests/generators/rust';
 import { createOpenAPIPage } from 'fumadocs-openapi/ui';
+import { KEY_PLACEHOLDER, TryItKey, tryItKey } from '@/components/try-it-key';
+import { safeHighlighter } from '@/lib/highlighter.mjs';
 import { phpExample } from '@/lib/php-example';
+import { tryItRequest } from '@/lib/try-it.mjs';
 
 // The same languages, in the same order, as the guides. Rust is extra: the library writes it for free.
 const codeUsages = createCodeUsageGeneratorRegistry();
@@ -23,9 +27,22 @@ codeUsages.add('csharp', csharp);
 codeUsages.add('ruby', ruby);
 codeUsages.add('rust', rust);
 
-// "Try it" stays off for now: the console must only ever accept test keys (spec "Try it"), and turning
-// it on is its own change.
+// "Try it" calls the live API from this page. The key goes in here, at the last moment, and only if
+// lib/try-it.mjs says that key may make that request.
 export const OpenAPIPage = createOpenAPIPage({
-  playground: { enabled: false },
+  highlighter: safeHighlighter(createHighlights()),
+  playground: {
+    authProviders: [
+      {
+        render: TryItKey,
+        onRequest: (data) => {
+          data.header.Authorization = KEY_PLACEHOLDER;
+        },
+      },
+    ],
+    fetchOptions: {
+      onRequestInit: (init) => tryItRequest(tryItKey(), init),
+    },
+  },
   codeUsages,
 });

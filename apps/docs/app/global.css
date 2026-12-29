@@ -103,6 +103,32 @@ h2 {
   }
 }
 
+/* "Try it": the key field, in place of the library's own. */
+.tm-try-key {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-fd-border);
+  font-size: 0.875rem;
+}
+.tm-try-key label {
+  font-weight: 600;
+}
+.tm-try-key input {
+  min-height: 44px;
+  width: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--color-fd-muted-foreground);
+  border-radius: 10px;
+  background: var(--color-fd-background);
+  /* 16px: iPhones zoom the page into anything smaller. */
+  font-size: 1rem;
+}
+.tm-try-key p {
+  margin: 0;
+  color: var(--color-fd-muted-foreground);
+}
+
 /* The link to a page's plain Markdown copy, under the page. */
 .tm-markdown a {
   display: inline-flex;

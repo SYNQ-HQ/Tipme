@@ -73,6 +73,9 @@ const METHODS = [
 ];
 
 /** The API file only marks the routes that need it; tools and examples need the header itself. */
+/** The example shown; "Try it" sends a new one in its place. */
+export const IDEMPOTENCY_KEY_EXAMPLE = 'order-1042-1';
+
 const IDEMPOTENCY_KEY = {
   name: 'Idempotency-Key',
   in: 'header',
@@ -80,7 +83,12 @@ const IDEMPOTENCY_KEY = {
   description:
     'Your own key for this request, up to 255 characters. Send the same one when you try again.',
   schema: { type: 'string', minLength: 1, maxLength: 255 },
-  example: 'order-1042-1',
+  example: IDEMPOTENCY_KEY_EXAMPLE,
+};
+
+/** Example bodies, by operation id, the same as the guides'. */
+const REQUEST_EXAMPLE = {
+  'Checkouts.create': { page: 'ada', amount: '500000', currency: 'NGN' },
 };
 
 /** A copy of `doc` ready for the reference; `doc` itself is not changed. */
@@ -108,6 +116,9 @@ export function publicDocument(doc) {
         delete operation.responses.default;
         Object.assign(operation.responses, errorResponses(operation));
       }
+      const body = operation.requestBody?.content?.['application/json'];
+      const example = REQUEST_EXAMPLE[operation.operationId];
+      if (body && example) body.example = structuredClone(example);
       if (operation['x-tipme-idempotency-key'] === 'required')
         operation.parameters = [
           ...(operation.parameters ?? []),
