@@ -154,9 +154,13 @@ export function Session({ children }: { children: ReactNode }) {
         return;
       }
       setAccountOnly(found.account);
-      const elsewhere = accountOnlyRoute(pathname, {
-        manages: found.roles.manages.length > 0,
-      });
+      // The account has an address here that the website doesn't: without it there is no way to sign out.
+      const elsewhere =
+        pathname === '/dashboard/more'
+          ? null
+          : accountOnlyRoute(pathname, {
+              manages: found.roles.manages.length > 0,
+            });
       if (elsewhere) router.replace(elsewhere as never);
     });
     return () => {
