@@ -63,7 +63,7 @@ The website's redesigned dashboard, drawn by the phone. The board: `.claude/skil
 - Colours, letters and corners come from `theme.ios.ts` and `type.ios.tsx`; light or dark is the phone's.
 - The launch screen is written by `plugins/launch-screen.js` and kept up by `Waiting`: change both together.
 - The clock's colour, for a page inside the tabs, is an option of the screen that holds the tabs: the phone looks
-  no deeper (`useWhiteClock`). While a sheet is open it looks only at the screen above that, so both say it. What stands behind a page shows through its bar's glass, so a coloured backdrop
+  no deeper (`useWhiteClock`). While a sheet is open, and after, it looks only at the screens above that, so all of them say it. What stands behind a page shows through its bar's glass, so a coloured backdrop
   goes once the page has scrolled over it (`HeroScreen`).
 - `style` on a `Button` styles the button, not the room it stands in: two of one width are a `Pair`.
 - A page's name is given from its first draw (`<Bar title>` outside `WhenSeen`): given late, the phone never draws
@@ -86,6 +86,11 @@ The website's redesigned dashboard, drawn by the phone. The board: `.claude/skil
   sheet's place (`inPlaceOfAccount`), and close the sheet for a page of a tab.
 - `Section` and `Group` draw a line between children: a row that may draw nothing leaves a stray one, and rows in a
   Fragment count as one. Decide in the parent, or hand them rows with keys.
+- Another place you run has tabs of its own over the person's (`app-ios/dashboard/business/(tabs)`), and is left by
+  the account behind its Home's mark. Its pages are `inBusiness(...)` (`~/business/place`), which reads the
+  business once for them all; `ownTab` (`~/native/go`) turns the website's address for one into its tab.
+- `~/withdraw`'s amount and PIN pages take an `AmountModel`: a person's balance and a business's share are the same
+  steps, each with its own rules behind it.
 - `npm run typecheck` reads the app twice, once as each phone (`tsconfig.ios.json`). Tests run as both; one for
   a single phone is `x.ios.test.tsx` or `x.android.test.tsx`.
 - A `View` around a field whose style comes and goes (`busy ? styles.dim : null`) needs `collapsable={false}`: without it the phone takes the field out and puts it back, and the keyboard closes.

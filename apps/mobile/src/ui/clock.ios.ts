@@ -33,13 +33,15 @@ export function useWhiteClock(white = true, brief = false): void {
   useFocusEffect(
     useCallback(() => {
       const page = holder(own);
-      if (sheet) {
-        page.getParent()?.setOptions(clock(under));
-        return;
-      }
+      const around = (is: boolean) => {
+        // A business's tabs are two screens down, a person's one.
+        for (let up = page.getParent(); up; up = up.getParent())
+          up.setOptions(clock(is));
+      };
+      if (sheet) return around(under);
       if (!brief) under = white;
       page.setOptions(clock(white));
-      page.getParent()?.setOptions(clock(white));
+      around(white);
       if (brief) return () => page.setOptions(clock(false));
     }, [own, white, brief, sheet]),
   );

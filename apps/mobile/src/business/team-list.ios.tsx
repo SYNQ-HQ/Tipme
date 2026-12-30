@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
 import type { InvitationRow, ManagerRow, MemberRow } from '@tipme/contracts';
 import { OWNER_CANCELLED } from '@/lib/business/owner-code-words';
-import { stageDay } from '@/lib/referral-dates';
 import { ListRow, Section } from '~/ui/list';
 import { Alone, Face, LoadFailed, Notice, RowBones } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
+import { soonDay } from './days';
 import { limitsNow } from './parts';
 import { inBusiness, type InBusiness } from './place';
 import { invited } from './team-words';
@@ -179,7 +179,7 @@ function Drawn(here: InBusiness) {
 }
 
 function Waiting({ row, place }: { row: InvitationRow; place: string }) {
-  const until = `Works until ${stageDay(row.expiresAt)}`;
+  const until = `Works until ${soonDay(row.expiresAt)}`;
   const small = place ? `${place}. ${until}` : until;
   return (
     <ListRow

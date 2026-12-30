@@ -1,5 +1,6 @@
 import '~/native/boot';
-import { fireEvent, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { screen } from 'expo-router/testing-library';
 import { Share } from 'react-native';
 import type { BusinessBalance, BusinessShareRow } from '@tipme/contracts';
@@ -223,6 +224,33 @@ describe('getting about', () => {
   });
 });
 
+type Drawn = {
+  type: string;
+  props?: Record<string, unknown>;
+  children?: unknown[];
+};
+const screens = (node: unknown): Drawn[] => {
+  if (Array.isArray(node)) return node.flatMap(screens);
+  const one = node as Drawn;
+  if (!one || typeof one !== 'object') return [];
+  return [
+    ...(one.type === 'RNSScreen' ? [one] : []),
+    ...(one.children ?? []).flatMap(screens),
+  ];
+};
+test('the clock is dark again on its pages with no purple behind it', async () => {
+  await open('/dashboard');
+  await waitFor(() =>
+    expect(screens(screen.toJSON())[0]?.props?.statusBarStyle).toBe('light'),
+  );
+  await act(async () => router.push(`${AT}/team` as never));
+  await words(/Admiralty Way/);
+  // The phone asks the outermost one while a sheet is open, and for a while after.
+  await waitFor(() =>
+    expect(screens(screen.toJSON())[0]?.props?.statusBarStyle).toBeUndefined(),
+  );
+});
+
 const week = async () => {
   await open(`${AT}/week`);
   await words(/Admiralty Way/);
@@ -272,6 +300,9 @@ describe('what customers said', () => {
   test('each note, who it is about, and reporting one', async () => {
     await open(`${AT}/customers`);
     await words(/About /);
+    // The newest was written today.
+    expect(wordsOn(screen)).toContain('Today');
+    expect(wordsOn(screen)).toContain('Yesterday');
     await words(/Touch and hold a note to report it\./);
     const [note] = await screen.findAllByTestId('customer-note');
     await fireEvent(note!, 'accessibilityAction', {

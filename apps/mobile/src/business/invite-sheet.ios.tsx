@@ -1,5 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useEffectEvent, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import type { InvitationRow } from '@tipme/contracts';
 import {
   useInvite,
@@ -18,8 +19,9 @@ import { Alone, Chips, LoadFailed, RowBones } from '~/ui/parts';
 import { Button, buzz } from '~/ui/press';
 import { PullRow } from '~/ui/pull';
 import { Screen } from '~/ui/screen';
-import { OnSheet } from '~/ui/theme';
+import { OnSheet, useTheme } from '~/ui/theme';
 import { copyLink, say } from '~/ui/toast';
+import { Txt } from '~/ui/type';
 import { Lead } from '~/withdraw/page';
 import { Nothing, useBusinessHere, type InBusiness } from './place';
 import { NoRoom } from './room';
@@ -102,6 +104,7 @@ function Form({
   as?: string;
   start?: InvitationRow;
 }) {
+  const t = useTheme();
   const form = useInvite(business, reloadTeam, start);
   const { as, channel, error, found, link, sent, limit, approve, code, busy } =
     form;
@@ -179,19 +182,21 @@ function Form({
       ) : (
         <Screen testID="business-invite">
           {form.owner && (
-            <Chips
-              fill
-              label="They’ll be"
-              options={AS}
-              value={as}
-              onChange={form.setAs}
-            />
-          )}
-          {as === 'owner' && (
-            <Lead>
-              An owner can change the bank and withdraw. We’ll email you a code
-              first.
-            </Lead>
+            <View style={styles.as}>
+              <Chips
+                fill
+                label="They’ll be"
+                options={AS}
+                value={as}
+                onChange={form.setAs}
+              />
+              {as === 'owner' && (
+                <Txt kind="tiny" color={t.cardQuiet} style={styles.owner}>
+                  An owner can change the bank and withdraw. We’ll email you a
+                  code first.
+                </Txt>
+              )}
+            </View>
           )}
           {place && <Section>{place}</Section>}
           <Section
@@ -319,3 +324,8 @@ function Form({
     />
   );
 }
+
+const styles = StyleSheet.create({
+  as: { gap: 10, marginBottom: 6 },
+  owner: { marginHorizontal: 16 },
+});

@@ -177,8 +177,11 @@ const styles = StyleSheet.create({
   place: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    paddingVertical: 12,
+    // The code brings 7 of its own on every side.
+    gap: 7,
+    paddingVertical: 5,
+    paddingLeft: 9,
+    paddingRight: 16,
   },
   words: { flex: 1, gap: 1 },
 });

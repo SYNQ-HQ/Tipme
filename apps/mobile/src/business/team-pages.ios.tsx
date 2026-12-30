@@ -3,12 +3,12 @@ import type { ReactNode } from 'react';
 import { Alert } from 'react-native';
 import { revokeInvitation } from '@/lib/business/members-api';
 import { removeManager } from '@/lib/business/setup-api';
-import { stageDay } from '@/lib/referral-dates';
 import { ListRow, Section, ValueRow } from '~/ui/list';
 import { Alone } from '~/ui/parts';
 import { buzz } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { say } from '~/ui/toast';
+import { soonDay } from './days';
 import { inBusiness, type InBusiness } from './place';
 import { FAILED, useRun } from './sheets';
 import { ASK_TIPME, invited } from './team-words';
@@ -114,7 +114,7 @@ function AnInvitation({
             </ValueRow>
           ),
           <ValueRow key="until" label="Works until">
-            {stageDay(row.expiresAt)}
+            {soonDay(row.expiresAt)}
           </ValueRow>,
         ].filter(Boolean)}
       </Section>

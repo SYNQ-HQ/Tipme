@@ -47,7 +47,9 @@ describe('the team', () => {
     await open(TEAM);
     await link('Zuri, On shift');
     await link('Adaeze, @adaeze');
-    await link(/^tunde@example\.com, Yaba\. Works until .*, Waiting$/);
+    await link(
+      /^tunde@example\.com, Yaba\. Works until \d+ [A-Z][a-z]+, Waiting$/,
+    );
     await words(/Adaeze Okon, you.*Owner/s);
     await link('Ngozi Bello, Yaba, Manager');
     await link('Share of tips');
@@ -204,7 +206,8 @@ describe('an invitation, and who runs it', () => {
     await follow(/^tunde@example\.com/);
     await words(/Role\s+Team member/);
     await words(/Place\s+Yaba/);
-    await words(/Works until/);
+    await words(/Works until\s+\d+ [A-Z][a-z]+(?! \d{4})/);
+    expect(wordsOn(screen)).not.toMatch(/20\d\d/);
     await press('Cancel invitation');
     await answer(asked, 'Cancel invitation');
     await sent(/revoke$/);
@@ -261,6 +264,8 @@ describe('share of tips', () => {
     await words(/Adaeze\s+Asked to keep 90%\s+Waiting/);
     await link('Zuri, Keeps 90%');
     await link('Chinedu, Keeps all');
+    // The one that waits for the owner stands first.
+    expect(wordsOn(screen)).toMatch(/Femi.*Adaeze.*Zuri/s);
     await words(/A share starts only if the person accepts\./);
   });
   test('answering a suggestion', async () => {

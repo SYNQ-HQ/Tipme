@@ -17,7 +17,9 @@ import { ListPick, ListRow, Section } from '~/ui/list';
 import { Alone, Face, RowBones } from '~/ui/parts';
 import { Button, buzz } from '~/ui/press';
 import { Screen } from '~/ui/screen';
+import { useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
+import { Txt } from '~/ui/type';
 import { inBusiness, type InBusiness } from './place';
 import { useRun } from './sheets';
 import { Left } from './team-pages';
@@ -26,10 +28,17 @@ const TITLE = 'Share of tips';
 /** "13 January": a split never starts as far off as another year's same day. */
 const soon = (iso: string) => shareDate(iso).replace(/ \d{4}$/, '');
 
+/** Who waits for this owner stands first, then who was asked; the rest stay as the team is. */
+const answersFirst = (shares: readonly BusinessShareRow[]) =>
+  [...shares].sort((a, b) => turn(a) - turn(b));
+const turn = (row: BusinessShareRow) =>
+  row.state !== 'pending' ? 2 : row.proposedBy === 'member' ? 0 : 1;
+
 /** What each person keeps. A new split starts only if the person accepts it. */
 export const ShareOfTips = inBusiness(TITLE, Drawn);
 
 function Drawn({ business, staff }: InBusiness) {
+  const t = useTheme();
   const { shares } = staff;
   const { busy, problem, go } = useRun();
   if (!shares?.length)
@@ -104,7 +113,7 @@ function Drawn({ business, staff }: InBusiness) {
           'A share starts only if the person accepts. Tips on their own page are never shared.'
         }
       >
-        {shares.map((row) => {
+        {answersFirst(shares).map((row) => {
           const name = row.shownName;
           const theirs = 100 - (row.businessPercent ?? 0);
           const before = <Face name={name} size={40} />;
@@ -134,7 +143,7 @@ function Drawn({ business, staff }: InBusiness) {
               before={before}
               title={name}
               small={small}
-              value={suggested ? 'Answer' : 'Waiting'}
+              value={suggested ? <Txt color={t.link}>Answer</Txt> : 'Waiting'}
               label={suggested ? `${name}, ${small}, Answer` : undefined}
               onPress={suggested ? () => ask(row) : undefined}
               disabled={suggested && busy}

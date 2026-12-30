@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import { tagLabel } from '@/lib/business/insights-api';
 import { RADIUS, useBigWords, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
-import { noteDay } from '~/work/words';
+import { noteDay } from './days';
 import type { PlaceNote } from './use-week';
 
 const INK = '#0b0b0b';
