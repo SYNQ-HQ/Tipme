@@ -38,7 +38,13 @@ export function Withdrawals() {
       )}
       <Section>
         {rows.length > 0 ? (
-          rows.map((row) => <OutRow key={row.payoutId} row={row} />)
+          rows.map((row) => (
+            <OutRow
+              key={row.payoutId}
+              row={row}
+              href={followPath(row.payoutId)}
+            />
+          ))
         ) : (
           <ListRow title="Your withdrawals will show here" ink="quiet" />
         )}
@@ -54,7 +60,8 @@ export function Withdrawals() {
   );
 }
 
-function OutRow({ row }: { row: WithdrawalRow }) {
+/** One withdrawal in a list: how much, when, and how it went. `href`: there is more to say about it. */
+export function OutRow({ row, href }: { row: WithdrawalRow; href?: string }) {
   const t = useTheme();
   const { tag } = outWords(row, { first: false });
   const back = backMinor(row);
@@ -74,8 +81,8 @@ function OutRow({ row }: { row: WithdrawalRow }) {
         )
       }
       value={tag.tone === 'bad' ? <Txt color={t.bad}>{state}</Txt> : state}
-      href={followPath(row.payoutId)}
-      role="button"
+      href={href}
+      role={href ? 'button' : undefined}
     />
   );
 }

@@ -865,6 +865,11 @@ test('what the business sees', async (t) => {
       const sum = (tips) => tips.reduce((all, tip) => all + tip.net, 0n);
       const money = ({ total, countedTo }) => ({ total, countedTo });
       const midnight = (day) => lagos(`2026-10-${day}T00:00:00`).toISOString();
+      const day = (date, tips, from = date) => ({
+        from: `2026-10-${from}`,
+        date: `2026-10-${date}`,
+        totalMinor: sum(tips).toString(),
+      });
 
       const monday = [
         await pay('tobi', '12', '10'),
@@ -885,12 +890,16 @@ test('what the business sees', async (t) => {
         total: { totalMinor: sum(monday).toString() },
         countedTo: midnight('13'),
       };
+      assert.deepEqual(same.days, []);
       assert.deepEqual(money(await read('13T00:00:00')), first);
+      assert.deepEqual((await read('13T00:00:00')).days, [day('12', monday)]);
 
       // One tip on Tuesday: not as it lands, and not at midnight either, since it is alone.
       const waiting = [await pay('tobi', '13', '10', 777700n)];
       assert.deepEqual(money(await read('13T10:00:01')), first);
       assert.deepEqual(money(await read('14T09:00:00')), first);
+      // The day that waits isn't among them, and nothing says how much of it there is.
+      assert.deepEqual((await read('14T09:00:00')).days, [day('12', monday)]);
       assert.doesNotMatch(
         JSON.stringify(await read('14T09:00:00')),
         new RegExp((sum(monday) + sum(waiting)).toString()),
@@ -904,6 +913,8 @@ test('what the business sees', async (t) => {
         countedTo: midnight('15'),
       };
       assert.deepEqual(money(await read('15T08:00:00')), second);
+      const days = [day('12', monday), day('14', waiting, '13')];
+      assert.deepEqual((await read('15T08:00:00')).days, days);
 
       // Three on Friday, all Tobi's: that day would be Tobi's own amount, so it never is added,
       // and the finished week still says what it is counted up to.
@@ -912,11 +923,16 @@ test('what the business sees', async (t) => {
         ...second,
         countedTo: midnight('16'),
       });
-      for (const now of ['17T00:00:00', '19T00:00:00', '25T12:00:00'])
-        assert.deepEqual(money(await read(now)), {
+      // A day nobody was tipped is nothing, and Friday is never among them.
+      days.push(day('15', []));
+      for (const now of ['17T00:00:00', '19T00:00:00', '25T12:00:00']) {
+        const week = await read(now);
+        assert.deepEqual(money(week), {
           ...second,
           countedTo: midnight('16'),
         });
+        assert.deepEqual(week.days, days);
+      }
     },
   );
 

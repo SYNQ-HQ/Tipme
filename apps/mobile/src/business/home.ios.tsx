@@ -2,8 +2,6 @@ import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useOnline } from '@/components/use-online';
 import { useOwnPageOffer } from '@/components/business/own-page-card';
-import { weekFewerLine } from '@/lib/poster-business';
-import { tipCountWord } from '@/lib/poster-tips';
 import { shareLink } from '~/giving/share';
 import { WEB_ORIGIN } from '~/native/config';
 import { Banners } from '~/shell/top';
@@ -29,7 +27,8 @@ import { useReturn } from '~/withdraw/parts';
 import { freeWords, useVerifiedMoment } from './moments';
 import { CustomerNote } from './note-card';
 import { useBusinessHere, type InBusiness } from './place';
-import { nairaOf, notesOf, placesOf, type WeekRead } from './use-week';
+import { notesOf } from './use-week';
+import { Given } from './week-card';
 
 const AT = '/dashboard/business';
 const WHITE = BRAND.white;
@@ -173,6 +172,7 @@ function Drawn(here: InBusiness) {
     note ||
     onTheWay > 0n ||
     heldBack > 0n ||
+    balance ||
     page.accountOnly) && (
     <>
       {note && (
@@ -184,7 +184,7 @@ function Drawn(here: InBusiness) {
           <CustomerNote note={note} lines={4} />
         </Section>
       )}
-      {(onTheWay > 0n || heldBack > 0n) && (
+      {(onTheWay > 0n || heldBack > 0n || balance) && (
         <Section>
           {[
             onTheWay > 0n && (
@@ -203,6 +203,13 @@ function Drawn(here: InBusiness) {
                 small="A tip was refunded after you withdrew its share. It comes out of your next shares."
                 value={<Money minor={heldBack} />}
                 strong
+              />
+            ),
+            balance && (
+              <ListRow
+                key="outs"
+                title="Withdrawals"
+                href={`${AT}/withdrawals`}
               />
             ),
           ].filter(Boolean)}
@@ -381,38 +388,7 @@ function WeekCard({ here: { business, week } }: { here: InBusiness }) {
     );
   return (
     <View style={[styles.card, { backgroundColor: t.card }]}>
-      <Given business={business} read={week.read} />
-    </View>
-  );
-}
-
-/** A week in two lines; the same on Home and on the week's own page. */
-export function Given({
-  business,
-  read,
-}: {
-  business: InBusiness['business'];
-  read: WeekRead;
-}) {
-  const t = useTheme();
-  const { total, fewer } = placesOf(business, read);
-  const naira = nairaOf(read.money?.total);
-  const few = total === 0 && fewer > 0;
-  const tips = few ? 'fewer than 3 tips' : `${total} ${tipCountWord(total)}`;
-  return (
-    <View accessible>
-      <Txt kind="figure" color={t.cardInk}>
-        {naira ? (
-          <Money minor={naira} />
-        ) : (
-          `${tips[0]!.toUpperCase()}${tips.slice(1)}`
-        )}
-      </Txt>
-      <Txt kind="small" color={t.cardQuiet}>
-        {`Given to your team${naira ? `, ${tips}` : ''}${
-          total > 0 && fewer > 0 ? `. ${weekFewerLine(fewer)}` : ''
-        }`}
-      </Txt>
+      <Given business={business} read={week.read} soFar />
     </View>
   );
 }

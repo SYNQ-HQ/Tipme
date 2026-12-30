@@ -14,8 +14,14 @@ import type {
   MemberWeek,
   OwnPayoutDestinationState,
   WithdrawalQuoteResponse,
+  WithdrawalRow,
 } from '@tipme/contracts';
-import { BUSINESS_LIMITS, lagosDateOf, shareStartsAt } from '@tipme/domain';
+import {
+  BUSINESS_LIMITS,
+  lagosDateOf,
+  lagosWeekRange,
+  shareStartsAt,
+} from '@tipme/domain';
 import { currentWeek, stepWeek } from '@/lib/business/insights-api';
 import { answerFrom, type MadeUpAnswer, type MadeUpPart } from '../answer';
 import recorded from '../data/business.json';
@@ -184,6 +190,22 @@ const fresh = () => ({
     reported: false,
   })),
   takenMinor: 0n,
+  outs: [
+    { minor: 6_000_000, daysAgo: 6 },
+    { minor: 4_200_000, daysAgo: 20 },
+  ].map(({ minor, daysAgo }, i): WithdrawalRow => {
+    const at = onRecord(Date.now() - daysAgo * DAY);
+    return {
+      payoutId: idOf(500 + i),
+      requestedAt: at,
+      paidAt: at,
+      currency: 'NGN',
+      amountMinor: String(minor),
+      state: 'sent',
+      bank: { bankName: 'Pretend bank', last4: '4417' },
+      parts: null,
+    };
+  }),
   bank: {
     bankName: 'Pretend bank',
     last4: '4417',
@@ -281,6 +303,26 @@ function insights(locationId: string, week: string): LocationInsights {
 /** The last midnight in Lagos, which is an hour ahead of UTC. */
 const lagosMidnight = () =>
   new Date(Math.floor((Date.now() + HOUR) / DAY) * DAY - HOUR).toISOString();
+/** How much of a week each day is, Monday first: Saturday is the busiest. */
+const SHARE = [9, 12, 8, 14, 22, 27, 8];
+/** Each day of a week that is over, and what it brought: together, all there is. */
+function daysOf(week: string, total: number): BusinessWeek['days'] {
+  const from = lagosWeekRange(week)!.from.getTime();
+  const over = SHARE.filter(
+    (_, i) => from + (i + 1) * DAY <= Date.parse(lagosMidnight()),
+  );
+  let left = total;
+  return over.map((share, i) => {
+    const minor =
+      i === over.length - 1
+        ? left
+        : Math.round((total * share) / sum(over) / 5000) * 5000;
+    left -= minor;
+    // Any hour of the day, for the day it is on record.
+    const date = onRecord(from + (i + 0.5) * DAY).slice(0, 10);
+    return { from: date, date, totalMinor: String(minor) };
+  });
+}
 function weekMoney(week: string): BusinessWeek {
   const back = weeksBack(week);
   const places = mama.detail.locations.filter((place) => !place.closed);
@@ -299,7 +341,14 @@ function weekMoney(week: string): BusinessWeek {
               sum(mama.people.map((one) => minorOf(one, back))),
             ),
           },
-    countedTo: lagosMidnight(),
+    countedTo:
+      back === 0
+        ? lagosMidnight()
+        : onRecord(lagosWeekRange(week)!.to.getTime()),
+    days:
+      total < 3
+        ? []
+        : daysOf(week, sum(mama.people.map((one) => minorOf(one, back)))),
     places: places.map((place) => {
       const n = sum(at(place.id).map((one) => tipsOf(one, back)));
       return {
@@ -484,9 +533,26 @@ async function send(body: Record<string, unknown>): Promise<MadeUpAnswer> {
   const amount = BigInt(String(body.amountMinor));
   if (amount > leftMinor())
     return { status: 409, error: { code: 'INSUFFICIENT_BALANCE' } };
-  change({ takenMinor: mama.takenMinor + amount });
+  const payoutId = newId();
+  const { bankName, last4 } = mama.bank;
+  change({
+    takenMinor: mama.takenMinor + amount,
+    outs: [
+      {
+        payoutId,
+        requestedAt: onRecord(Date.now()),
+        paidAt: null,
+        currency: 'NGN',
+        amountMinor: String(amount),
+        state: 'requested',
+        bank: { bankName, last4 },
+        parts: null,
+      },
+      ...mama.outs,
+    ],
+  });
   return {
-    data: { payoutId: newId(), status: 'requested', groupId: null, parts: [] },
+    data: { payoutId, status: 'requested', groupId: null, parts: [] },
   };
 }
 const emailed = (data: unknown): MadeUpAnswer => {
@@ -764,6 +830,11 @@ export const business: MadeUpPart = {
     ['GET', under('/balance'), () => ({ data: balance() })],
     ['GET', under('/withdrawal-quote'), () => ({ data: quote() })],
     ['POST', under('/withdrawals'), ({ body }) => send(body)],
+    [
+      'GET',
+      under('/withdrawals'),
+      () => ({ data: { items: mama.outs, nextCursor: null } }),
+    ],
     [
       'GET',
       under('/payout-destination'),

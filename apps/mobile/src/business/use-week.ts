@@ -82,6 +82,21 @@ export function useWeek(business: BusinessDetail, week: string | null) {
 }
 export type Week = ReturnType<typeof useWeek>;
 
+/** One week's naira by itself, to stand beside another's; null until it is read, and when it can't be. */
+export function useWeekMoney(id: string, week: string): BusinessWeek | null {
+  const [money, setMoney] = useState<BusinessWeek | null>(null);
+  useEffect(() => {
+    let on = true;
+    void loadBusinessWeek(id, week).then((answer) => {
+      if (on) setMoney(answer.ok ? answer.data : null);
+    });
+    return () => {
+      on = false;
+    };
+  }, [id, week]);
+  return money?.week === week ? money : null;
+}
+
 /** The places' counts added up, as the website adds them. */
 export function placesOf(business: BusinessDetail, read: WeekRead) {
   const across = weekAcross(

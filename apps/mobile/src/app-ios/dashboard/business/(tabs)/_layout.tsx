@@ -1,4 +1,5 @@
 import { NativeTabs } from 'expo-router/native-tabs';
+import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Nothing, useBusinessHere } from '~/business/place';
 import { PlaceFrame } from '~/pad/frame';
@@ -19,6 +20,8 @@ export default function Tabs() {
   const t = useTheme();
   const { without, here, page } = useBusinessHere();
   const pad = usePad();
+  const money = Boolean(here?.owner && here.page.sharesOn);
+  const places = useMemo(() => business(money), [money]);
   if (!here && (without === 'none' || without === 'gone'))
     return (
       <View style={[styles.none, { backgroundColor: t.ground }]}>
@@ -28,7 +31,7 @@ export default function Tabs() {
     );
   return (
     <PlaceFrame
-      places={business}
+      places={places}
       name={here?.business.name ?? page?.current?.name}
       small="Business"
       icon="shop"
