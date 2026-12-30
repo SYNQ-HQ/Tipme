@@ -1,1 +1,1 @@
-export { Gifts as default } from '~/giving/gift-list';
+export { GiftsBeside as default } from '~/giving/gift-list';

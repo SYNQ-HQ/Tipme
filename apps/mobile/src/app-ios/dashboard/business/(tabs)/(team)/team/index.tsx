@@ -1,1 +1,1 @@
-export { Team as default } from '~/business/team-list';
+export { TeamBeside as default } from '~/business/team-list';

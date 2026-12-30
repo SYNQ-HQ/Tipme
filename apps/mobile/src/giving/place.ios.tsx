@@ -449,9 +449,9 @@ export function useGivingHere(): {
 }
 
 /** A page of the organisation. Until there is one to draw, the page says so in its place. */
-export function inGiving(
+export function inGiving<Own extends object = object>(
   title: string,
-  Draw: (here: InGiving) => ReactNode,
+  Draw: (here: InGiving & Own) => ReactNode,
   {
     part,
     small = true,
@@ -463,12 +463,12 @@ export function inGiving(
     rows?: number;
   } = {},
 ) {
-  return function GivingPage() {
+  return function GivingPage(own: Own) {
     const { here } = useGivingHere();
     if (!here) return <Wait title={title} small={small} rows={rows} />;
     if (part && ![part].flat().some(here.has)) return <ToHome />;
     // Another organisation starts afresh.
-    return <Draw key={here.organisation.id} {...here} />;
+    return <Draw key={here.organisation.id} {...here} {...own} />;
   };
 }
 /**

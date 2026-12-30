@@ -1,1 +1,1 @@
-export { AllPeople as default } from '~/giving/people-pages';
+export { PeopleBeside as default } from '~/giving/people-pages';

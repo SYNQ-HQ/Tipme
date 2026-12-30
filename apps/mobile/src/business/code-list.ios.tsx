@@ -3,9 +3,12 @@ import { StyleSheet, View } from 'react-native';
 import type { BusinessLocationView } from '@tipme/contracts';
 import { codeUrl } from '@/lib/business-sign';
 import { shareLink } from '~/giving/share';
+import { useOpenRow } from '~/pad/beside';
+import { Pairs, usePairs } from '~/pad/columns';
 import { WEB_ORIGIN } from '~/native/config';
 import { Icon } from '~/ui/icon';
 import { ListRow, Section } from '~/ui/list';
+import { FirstOf } from '~/pad/two';
 import { Alone, Bone, Notice } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
@@ -22,9 +25,19 @@ const SIDE = 64;
 
 /** Each place with its code: its page to share, and its name and address to change. */
 export const Codes = inBusiness('Codes', Drawn, { small: false });
+/** On an iPad the places have all of the page until one of them, or Print, is opened beside them. */
+export const CodesBeside = () => <FirstOf list={<Codes />} draw={() => null} />;
+/** Which row of the list an address is in: a place, or `print`. */
+export function codeRow(path: string): string | null | undefined {
+  if (path === CODES) return null;
+  if (!path.startsWith(`${CODES}/`)) return undefined;
+  return path.split('/').at(-1);
+}
 
 function Drawn({ business, codes, owner }: InBusiness) {
   const router = useRouter();
+  const beside = useOpenRow(null, true);
+  const pairs = usePairs();
   const verified = business.status === 'verified';
   const free = limitsNow(business);
   const read = codes.answer?.state === 'ready' ? codes.answer.codes : null;
@@ -41,6 +54,7 @@ function Drawn({ business, codes, owner }: InBusiness) {
     <Screen
       title="Codes"
       testID="business-codes"
+      columns={pairs}
       reads={[{ reload: async () => codes.retry() }]}
       act={
         owner
@@ -78,65 +92,74 @@ function Drawn({ business, codes, owner }: InBusiness) {
           {owner && <Button kind="purple" label="Add a place" href={NEW} />}
         </Alone>
       )}
-      {open.map((place) => {
-        const paused = free?.pausedLocationIds.includes(place.id) ?? false;
-        const works = verified && !paused;
-        const address = `${WEB_ORIGIN}/b/${business.slug}/${place.slug}`;
-        return (
-          <Section
-            key={place.id}
-            testID="business-place"
-            foot={
-              paused && free
-                ? `${placesCovered(free)} Its printed code doesn’t work while it’s paused.`
-                : undefined
-            }
-          >
-            {[
-              <Place
-                key="place"
-                place={place}
-                url={works ? urlOf(place) : null}
-                coming={works && !failed}
-              />,
-              works && (
-                <ListRow
-                  key="share"
-                  title="Share"
-                  label={`Share ${place.name}`}
-                  end={<ShareMark />}
-                  onPress={() =>
-                    void shareLink(address, `${business.name}, ${place.name}`)
-                  }
-                />
-              ),
-              <ListRow
-                key="edit"
-                title="Edit"
-                label={`Edit ${place.name}`}
-                href={`${CODES}/place/${place.id}`}
-              />,
-            ].filter(Boolean)}
-          </Section>
-        );
-      })}
-      {verified && open.length > 0 && (
-        <Section>
-          <ListRow title="Print codes" href={`${CODES}/print`} />
-        </Section>
-      )}
-      {closed.length > 0 && (
-        <Section name="Closed">
-          {closed.map((place) => (
-            <ListRow
+      <Pairs testID="places">
+        {open.map((place) => {
+          const paused = free?.pausedLocationIds.includes(place.id) ?? false;
+          const works = verified && !paused;
+          const address = `${WEB_ORIGIN}/b/${business.slug}/${place.slug}`;
+          return (
+            <Section
               key={place.id}
-              title={place.name}
-              small={place.address}
-              ink="quiet"
+              testID="business-place"
+              foot={
+                paused && free
+                  ? `${placesCovered(free)} Its printed code doesn’t work while it’s paused.`
+                  : undefined
+              }
+            >
+              {[
+                <Place
+                  key="place"
+                  place={place}
+                  url={works ? urlOf(place) : null}
+                  coming={works && !failed}
+                />,
+                works && (
+                  <ListRow
+                    key="share"
+                    title="Share"
+                    label={`Share ${place.name}`}
+                    end={<ShareMark />}
+                    onPress={() =>
+                      void shareLink(address, `${business.name}, ${place.name}`)
+                    }
+                  />
+                ),
+                <ListRow
+                  key="edit"
+                  title="Edit"
+                  label={`Edit ${place.name}`}
+                  href={`${CODES}/place/${place.id}`}
+                  open={beside === place.id}
+                />,
+              ].filter(Boolean)}
+            </Section>
+          );
+        })}
+      </Pairs>
+      <Pairs>
+        {verified && open.length > 0 && (
+          <Section>
+            <ListRow
+              title="Print codes"
+              href={`${CODES}/print`}
+              open={beside === 'print'}
             />
-          ))}
-        </Section>
-      )}
+          </Section>
+        )}
+        {closed.length > 0 && (
+          <Section name="Closed">
+            {closed.map((place) => (
+              <ListRow
+                key={place.id}
+                title={place.name}
+                small={place.address}
+                ink="quiet"
+              />
+            ))}
+          </Section>
+        )}
+      </Pairs>
     </Screen>
   );
 }

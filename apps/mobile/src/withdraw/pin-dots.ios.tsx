@@ -8,6 +8,7 @@ import Animated, {
   withTiming,
   Easing,
 } from 'react-native-reanimated';
+import { useKeys } from '~/pad/keys';
 import { useComeBack } from '~/ui/bar';
 import type { InputHandle } from '~/ui/list';
 import { buzz } from '~/ui/press';
@@ -74,6 +75,9 @@ export function PinDots({
     old.current = digits;
     onFull(digits);
   };
+  const keys = useKeys((key) =>
+    typed(key === null ? value.slice(0, -1) : value + key),
+  );
   return (
     <View style={styles.all}>
       <View collapsable={false} style={styles.space}>
@@ -103,6 +107,9 @@ export function PinDots({
           autoFocus
           secureTextEntry
           keyboardType="number-pad"
+          showSoftInputOnFocus={!keys}
+          // Else an empty bar stays at the bottom of the screen.
+          disableKeyboardShortcuts={keys}
           // Said to be a passing code, so nothing offers to keep it as a password.
           textContentType="oneTimeCode"
           autoComplete="off"

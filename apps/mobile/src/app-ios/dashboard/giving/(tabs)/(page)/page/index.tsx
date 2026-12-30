@@ -1,1 +1,1 @@
-export { GivingPage as default } from '~/giving/page-tab';
+export { PageBeside as default } from '~/giving/page-tab';

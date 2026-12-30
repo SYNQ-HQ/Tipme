@@ -25,6 +25,7 @@ import { giftCount } from '@/lib/redesign-giving-given';
 import { bankNote } from '@/lib/redesign-giving-money';
 import { planNeeds } from '@/lib/redesign-giving-running';
 import { Kept } from '~/earnings/stretch';
+import { useColumns } from '~/pad/room';
 import { Banners } from '~/shell/top';
 import { HeroScreen } from '~/ui/hero-screen';
 import { Icon } from '~/ui/icon';
@@ -72,6 +73,7 @@ export function GivingHome() {
         title="Home"
         mark={<PlaceMark icon="tips" />}
         hero={<PlaceWaiting name={name} label={LOADING} />}
+        acts={<ButtonBones />}
       >
         <Bones />
       </HeroScreen>
@@ -90,6 +92,7 @@ export function GivingHome() {
 function Drawn({ organisation, page, has, money }: InGiving) {
   const router = useRouter();
   const online = useOnline();
+  const wide = useColumns();
   const { id, name, role, status } = organisation;
   const owner = role === 'owner';
   const pending = status === 'pending';
@@ -195,6 +198,13 @@ function Drawn({ organisation, page, has, money }: InGiving) {
       </HeroScreen>
     );
 
+  const newest = month.data?.recent.slice(0, 3) ?? [];
+  const latest = !none && newest.length > 0 && (
+    <Latest gifts={newest} branches={seesBranches(organisation)} />
+  );
+  // In a column of its own on an iPad: its room is kept while the month is being read.
+  const aside =
+    wide && (latest || (!none && !month.data && !month.error && <Coming />));
   const says = roleLine(role);
   const onTheWay = totals?.pending.inWithdrawalMinor ?? '0';
   const soon = totals?.pending.heldMinor ?? '0';
@@ -275,9 +285,10 @@ function Drawn({ organisation, page, has, money }: InGiving) {
               {waits.title}
             </Txt>
           )}
-          {main && (unread && seesMoney ? <ButtonBones /> : actions)}
         </>
       }
+      acts={main && (unread && seesMoney ? <ButtonBones /> : actions)}
+      aside={aside}
     >
       <Banners home />
       <Invitation />
@@ -340,12 +351,9 @@ function Drawn({ organisation, page, has, money }: InGiving) {
         </Section>
       )}
       {!none && (
-        <Month
-          organisation={organisation}
-          month={month}
-          name={stretchName('month', 0, range, today)}
-        />
+        <Month month={month} name={stretchName('month', 0, range, today)} />
       )}
+      {!wide && latest}
       {!pending && (
         <Section>
           {[
@@ -443,13 +451,11 @@ function OwnersMore({
   );
 }
 
-/** This month, and the newest gifts in it. */
+/** This month. */
 function Month({
-  organisation,
   month: { data, error, reload },
   name,
 }: {
-  organisation: GivingOrganisationDetail;
   month: {
     data: GivingOverview | null;
     error: unknown;
@@ -460,46 +466,58 @@ function Month({
   const router = useRouter();
   const see = (path: string) => () => router.push(`${AT}${path}` as never);
   const { by, bars } = barsOfGiven('month', data?.trend ?? []);
-  const newest = data?.recent.slice(0, 3) ?? [];
-  const branches = seesBranches(organisation);
   return (
-    <>
-      <Section heading="This month" onHeading={see('/given')} bare>
-        {data ? (
-          <Card>
-            <Kept
-              verb="Given"
-              minor={data.totalMinor}
-              line={`Given, ${giftCount(data.count).toLowerCase()}`}
-              bars={data.count > 0 ? bars : null}
-              period={by}
-              name={name}
-            />
-          </Card>
-        ) : error ? (
-          <Notice
-            body="This month didn’t load."
-            action={{ label: 'Try again', onPress: () => void reload() }}
+    <Section heading="This month" onHeading={see('/given')} bare>
+      {data ? (
+        <Card>
+          <Kept
+            verb="Given"
+            minor={data.totalMinor}
+            line={`Given, ${giftCount(data.count).toLowerCase()}`}
+            bars={data.count > 0 ? bars : null}
+            period={by}
+            name={name}
           />
-        ) : (
-          <Bone height={210} />
-        )}
-      </Section>
-      {newest.length > 0 && (
-        <Section
-          heading="Latest gifts"
-          onHeading={() => router.navigate(`${AT}/gifts` as never)}
-          inset="face"
-        >
-          {newest.map((gift) => (
-            <GiftRow key={gift.id} gift={gift} branches={branches} />
-          ))}
-        </Section>
+        </Card>
+      ) : error ? (
+        <Notice
+          body="This month didn’t load."
+          action={{ label: 'Try again', onPress: () => void reload() }}
+        />
+      ) : (
+        <Bone height={210} />
       )}
-    </>
+    </Section>
   );
 }
 
+/** The newest gifts of this month. */
+function Latest({
+  gifts,
+  branches,
+}: {
+  gifts: GivingOverview['recent'];
+  branches: boolean;
+}) {
+  const router = useRouter();
+  return (
+    <Section
+      heading="Latest gifts"
+      onHeading={() => router.navigate(`${AT}/gifts` as never)}
+      inset="face"
+    >
+      {gifts.map((gift) => (
+        <GiftRow key={gift.id} gift={gift} branches={branches} />
+      ))}
+    </Section>
+  );
+}
+
+const Coming = () => (
+  <Group>
+    <RowBones rows={3} faces label="Loading the latest gifts" />
+  </Group>
+);
 const Bones = () => (
   <View style={styles.waiting}>
     <Bone height={210} />

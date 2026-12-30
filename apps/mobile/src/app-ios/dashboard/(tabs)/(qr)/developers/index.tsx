@@ -1,1 +1,1 @@
-export { DevelopersHome as default } from '~/developers/home-page';
+export { DevelopersBeside as default } from '~/developers/home-page';

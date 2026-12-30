@@ -54,14 +54,22 @@ const config: ExpoConfig = {
   userInterfaceStyle: 'automatic',
   backgroundColor: '#7a32f9',
   ios: {
-    // Drawn for the iPhone first (the board, batches 20 to 26); an iPad shows it at the iPhone's size.
-    supportsTablet: false,
+    // The iPhone's pages, laid out for a big screen (src/pad; the board, batches 27 to 29). In a narrow window
+    // an iPad has the iPhone's own layout.
+    supportsTablet: true,
     bundleIdentifier: 'xyz.usetipme.app',
     associatedDomains: [`applinks:${host}`],
     infoPlist: {
       // Without it iOS holds the app's own motion at 60 frames a second on 120 Hz screens.
       CADisableMinimumFrameDurationOnPhone: true,
       UISupportedInterfaceOrientations: ['UIInterfaceOrientationPortrait'],
+      // Any way up, and in a window of any size: iPadOS has no other kind of app any more.
+      'UISupportedInterfaceOrientations~ipad': [
+        'UIInterfaceOrientationPortrait',
+        'UIInterfaceOrientationPortraitUpsideDown',
+        'UIInterfaceOrientationLandscapeLeft',
+        'UIInterfaceOrientationLandscapeRight',
+      ],
       // "Save Image" in the share sheet: a QR, a thank-you picture.
       NSPhotoLibraryAddUsageDescription:
         'TipMe saves the picture you choose to your photos.',
@@ -135,6 +143,8 @@ const config: ExpoConfig = {
     // The iPhone's own, in place of the one above.
     './plugins/launch-screen.js',
     './plugins/accent.js',
+    // The iPad's menu bar (modules/menu-bar).
+    './plugins/menu-bar.js',
     [
       'expo-image-picker',
       {

@@ -6,6 +6,7 @@ import { bankCardState } from '@/lib/giving/settlement-bank';
 import { bankNote, stillToCome, wentWords } from '@/lib/redesign-giving-money';
 import { whenAt } from '@/lib/redesign-withdraw';
 import { bankLabel } from '@/lib/withdrawal-bank';
+import { Columns } from '~/pad/columns';
 import { ListRow, Section, ValueRow } from '~/ui/list';
 import { Money, useSpoken } from '~/ui/money';
 import { Alone, LoadFailed, Notice, RowBones, Tag } from '~/ui/parts';
@@ -37,6 +38,7 @@ function Drawn({ organisation, page, money, withdrawals }: InGiving) {
     <Screen
       title={NAME}
       small
+      columns
       testID="giving-money"
       reads={money && data ? [money] : undefined}
     >
@@ -61,29 +63,37 @@ function Drawn({ organisation, page, money, withdrawals }: InGiving) {
               body="We’ll tell you when it’s sorted. You don’t need to do anything."
             />
           )}
-          <Section>
-            <Sum label="Given" minor={data.totals.givenMinor} />
-            <Sum label="Gift fees" minor={data.totals.giftFeesMinor} less />
-            <Sum
-              label="Withdrawal fees"
-              minor={data.totals.withdrawalFeesMinor}
-              less
-            />
-            <Sum
-              label="Reached your bank"
-              minor={data.totals.paidOutMinor}
-              less
-            />
-            <Sum
-              label="Still to come"
-              minor={stillToCome(data.totals).toString()}
-              strong
-            />
-          </Section>
-          <Withdrawals withdrawals={withdrawals} />
-          {organisation.status === 'verified' && (
-            <Bank bank={page.bank} may={organisation.role === 'owner'} />
-          )}
+          <Columns
+            gap={0}
+            aside={
+              <>
+                <Withdrawals withdrawals={withdrawals} />
+                {organisation.status === 'verified' && (
+                  <Bank bank={page.bank} may={organisation.role === 'owner'} />
+                )}
+              </>
+            }
+          >
+            <Section>
+              <Sum label="Given" minor={data.totals.givenMinor} />
+              <Sum label="Gift fees" minor={data.totals.giftFeesMinor} less />
+              <Sum
+                label="Withdrawal fees"
+                minor={data.totals.withdrawalFeesMinor}
+                less
+              />
+              <Sum
+                label="Reached your bank"
+                minor={data.totals.paidOutMinor}
+                less
+              />
+              <Sum
+                label="Still to come"
+                minor={stillToCome(data.totals).toString()}
+                strong
+              />
+            </Section>
+          </Columns>
         </>
       )}
     </Screen>

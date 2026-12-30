@@ -7,6 +7,8 @@ import { roleLine } from '@/lib/redesign-giving';
 import { invitedLine, roleDoes } from '@/lib/redesign-giving-lists';
 import { soonDay } from '~/business/days';
 import { askFirst, Left, useTakeAway } from '~/business/team-pages';
+import { useOpenRow } from '~/pad/beside';
+import { FirstOf } from '~/pad/two';
 import { ListRow, ListSwitch, Section, ValueRow } from '~/ui/list';
 import { Face } from '~/ui/parts';
 import { buzz } from '~/ui/press';
@@ -17,13 +19,17 @@ import { inGiving, usePeople, type InGiving, type People } from './place';
 import { cancelInvitation, removePerson, useMaySend } from './use-team';
 
 const AT = '/dashboard/giving';
+export const PEOPLE = `${AT}/people`;
 const FACE = 40;
 type Loaded = NonNullable<People['loaded']>;
 type Drawn = InGiving & { list: People; loaded: Loaded };
 
 /** One of the pages about who helps run it, once they are read. */
-const ofPeople = (title: string, Draw: (all: Drawn) => React.ReactNode) =>
-  inGiving(
+const ofPeople = <Own extends object = object>(
+  title: string,
+  Draw: (all: Drawn & Own) => React.ReactNode,
+) =>
+  inGiving<Own>(
     title,
     (here) => {
       const list = usePeople();
@@ -44,11 +50,39 @@ const ofPeople = (title: string, Draw: (all: Drawn) => React.ReactNode) =>
     { part: 'people' },
   );
 
+/** Whose page it is: in the address, or given beside the list with none there. */
+type Row = { rowId?: string };
+function useRowId({ rowId }: Row): string {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return rowId ?? id;
+}
+
 const nameOf = ({ name, you }: GivingAdminRow) =>
   `${name}${you ? ', you' : ''}`;
 
 /** Who helps run it, and who is asked to. */
 export const AllPeople = ofPeople('People', Everyone);
+/** On an iPad, where the list keeps its place, the first of them who can be changed open beside it. */
+export const PeopleBeside = () => (
+  <FirstOf
+    list={<AllPeople />}
+    draw={(row) =>
+      row.startsWith(ASKED) ? (
+        <OneInvitation key={row} rowId={row.slice(ASKED.length)} />
+      ) : (
+        <OnePerson key={row} rowId={row} />
+      )
+    }
+  />
+);
+const ASKED = 'invitation/';
+/** Which row of the list an address is in. */
+export const personRow = (path: string): string | null | undefined =>
+  path === PEOPLE
+    ? null
+    : path.startsWith(`${PEOPLE}/`)
+      ? path.slice(PEOPLE.length + 1)
+      : undefined;
 
 function Everyone({ organisation, list, loaded }: Drawn) {
   const router = useRouter();
@@ -57,6 +91,10 @@ function Everyone({ organisation, list, loaded }: Drawn) {
   const paused = status === 'suspended';
   const inside = loaded.admins.filter((person) => !person.paused);
   const outside = loaded.admins.filter((person) => person.paused);
+  const helper = [...inside, ...outside].find(({ role }) => role !== 'owner');
+  const asked = list.open[0];
+  const first = helper?.adminId ?? (asked ? `${ASKED}${asked.id}` : null);
+  const beside = useOpenRow(first, !first);
   const row = (person: GivingAdminRow) => {
     const role = roleLine(person.role) ?? 'Owner';
     const small =
@@ -76,6 +114,7 @@ function Everyone({ organisation, list, loaded }: Drawn) {
         href={
           person.role === 'owner' ? undefined : `${AT}/people/${person.adminId}`
         }
+        open={beside === person.adminId}
       />
     );
   };
@@ -131,6 +170,7 @@ function Everyone({ organisation, list, loaded }: Drawn) {
                 small={words}
                 label={`${who}, ${words}`}
                 href={`${AT}/people/invitation/${entry.id}`}
+                open={beside === `${ASKED}${entry.id}`}
               />
             );
           })}
@@ -141,8 +181,8 @@ function Everyone({ organisation, list, loaded }: Drawn) {
 }
 
 /** Someone who helps: what they can do, whether they may withdraw, and stopping them. */
-export const OnePerson = ofPeople('', (all) => {
-  const { id } = useLocalSearchParams<{ id: string }>();
+export const OnePerson = ofPeople<Row>('', (all) => {
+  const id = useRowId(all);
   const person = all.loaded.admins.find((one) => one.adminId === id);
   return person && person.role !== 'owner' ? (
     <Person key={id} {...all} person={person} role={person.role} />
@@ -259,10 +299,10 @@ function Person({
 }
 
 /** Someone asked to help who hasn't answered. */
-export const OneInvitation = ofPeople('Invitation', AnInvitation);
+export const OneInvitation = ofPeople<Row>('Invitation', AnInvitation);
 
-function AnInvitation({ organisation, list }: Drawn) {
-  const { id } = useLocalSearchParams<{ id: string }>();
+function AnInvitation({ organisation, list, rowId }: Drawn & Row) {
+  const id = useRowId({ rowId });
   const { busy, problem, take } = useTakeAway();
   const row = list.open.find((one) => one.id === id);
   if (!row) return <Left title="This invitation isn’t open any more" />;

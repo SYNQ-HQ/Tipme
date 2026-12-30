@@ -81,6 +81,7 @@ function Pages({
         <Screen
           lead="Customers see this on your page and QR codes."
           testID="business"
+          centred
           foot={
             <Button
               label="Continue"
@@ -144,6 +145,7 @@ function Pages({
         <Screen
           lead="You can add more once TipMe has checked your business."
           testID="place"
+          centred
           foot={
             <Button
               label="Send to TipMe"

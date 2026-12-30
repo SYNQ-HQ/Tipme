@@ -1,7 +1,11 @@
 import { Stack, useRouter } from 'expo-router';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Bell } from '~/pad/bell-button';
+import { Columns } from '~/pad/columns';
+import { useBehind, useGone } from '~/pad/hero';
+import { isPad, useColumns, useRoom } from '~/pad/room';
 import { useShell } from '~/shell/session';
 import { useUnread } from '~/shell/unread';
 import { GLASS } from '~/shell/bars';
@@ -16,7 +20,22 @@ import { Toasts } from './toast';
 
 /** The bar's height under the clock, and the middle of the clock's own line. */
 const BAR = 44;
+const PAD_BAR = 50;
 const CLOCK = 30;
+
+/** The purple this far down it: what is above the page on an iPad has the first part (pad/frame.ios.tsx). */
+const purpleAt = (part: number): string =>
+  `#${[
+    [0x82, 0x6a],
+    [0x3c, 0x1f],
+    [0xfb, 0xe8],
+  ]
+    .map(([from = 0, to = 0]) =>
+      Math.round(from + (to - from) * part)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
 
 /**
  * The first page of someone's place, its money on purple. The purple stands still behind the page and the
@@ -26,6 +45,8 @@ const CLOCK = 30;
 export function HeroScreen({
   title,
   hero,
+  acts,
+  aside,
   children,
   reads,
   mark,
@@ -34,7 +55,11 @@ export function HeroScreen({
   /** What the bar says once the top has scrolled away. */
   title: string;
   hero: ReactNode;
+  /** The buttons on the purple: under the balance, or beside it where there is room. */
+  acts?: ReactNode;
   children?: ReactNode;
+  /** What stands in a column of its own on an iPad; under the rest on an iPhone. */
+  aside?: ReactNode;
   reads?: Reads;
   /** Whose place this is, when it isn't the person's own: it stands where their photo would. */
   mark?: ReactNode;
@@ -55,7 +80,16 @@ export function HeroScreen({
       setPulling(false),
     );
   }, [reads]);
-  const end = tall ? insets.top + BAR + tall : TOP;
+  // On an iPad the frame has the account, and draws the purple that is outside the page.
+  const room = useRoom();
+  const { y: scrolled, setEnd, setPast: tellPast, above } = useBehind();
+  const bare = above > 0;
+  const wide = useColumns();
+  const bar = bare ? 0 : room === 'phone' ? BAR : PAD_BAR;
+  const end = tall ? insets.top + bar + tall : TOP;
+  useEffect(() => setEnd(end), [end, setEnd]);
+  const gone = useGone(scrolled, bare ? 0 : insets.top + bar);
+  useEffect(() => tellPast(past.bar), [past.bar, tellPast]);
   const on = past.bar ? t.ink : BRAND.white;
   const news = unread.length;
   const face =
@@ -80,12 +114,13 @@ export function HeroScreen({
           // The bar's glass shows what is behind the page, so the purple goes once the page is over it.
           experimental_backgroundImage: past.bar
             ? undefined
-            : `linear-gradient(to bottom, #823cfb 0px, #6a1fe8 ${end}px, #6a1fe8 ${end + 360}px, ${t.ground} ${end + 360}px)`,
+            : `linear-gradient(to bottom, ${purpleAt(above / (above + end))} 0px, #6a1fe8 ${end}px, #6a1fe8 ${end + 360}px, ${t.ground} ${end + 360}px)`,
         },
       ]}
     >
       <Stack.Screen
         options={{
+          headerShown: !bare,
           title: past.bar ? title : '',
           headerTitle: past.bar ? title : '',
           headerTintColor: on,
@@ -95,34 +130,44 @@ export function HeroScreen({
             // The bell is about their own page.
             ...(mark
               ? []
-              : [
-                  {
-                    type: 'button' as const,
-                    label: 'Notifications',
-                    accessibilityLabel: `Notifications, ${news === 0 ? 'none' : news} unread`,
-                    icon: {
-                      type: 'sfSymbol' as const,
-                      name:
-                        news > 0 && !GLASS ? 'bell.badge.fill' : symbol('bell'),
+              : isPad()
+                ? [
+                    {
+                      type: 'custom' as const,
+                      hidesSharedBackground: true,
+                      element: <Bell white={!past.bar} />,
                     },
-                    tintColor: on,
-                    sharesBackground: false,
-                    ...(news > 0
-                      ? {
-                          badge: {
-                            value: news > 99 ? '99+' : String(news),
-                            style: {
-                              color: BRAND.white,
-                              backgroundColor: '#d70015',
+                  ]
+                : [
+                    {
+                      type: 'button' as const,
+                      label: 'Notifications',
+                      accessibilityLabel: `Notifications, ${news === 0 ? 'none' : news} unread`,
+                      icon: {
+                        type: 'sfSymbol' as const,
+                        name:
+                          news > 0 && !GLASS
+                            ? 'bell.badge.fill'
+                            : symbol('bell'),
+                      },
+                      tintColor: on,
+                      sharesBackground: false,
+                      ...(news > 0
+                        ? {
+                            badge: {
+                              value: news > 99 ? '99+' : String(news),
+                              style: {
+                                color: BRAND.white,
+                                backgroundColor: '#d70015',
+                              },
                             },
-                          },
-                        }
-                      : {}),
-                    onPress: () =>
-                      router.push('/dashboard/notifications' as never),
-                  },
-                ]),
-            ...(face
+                          }
+                        : {}),
+                      onPress: () =>
+                        router.push('/dashboard/notifications' as never),
+                    },
+                  ]),
+            ...(face && room === 'phone'
               ? [
                   {
                     type: 'custom' as const,
@@ -147,12 +192,15 @@ export function HeroScreen({
         testID={testID}
         style={styles.fill}
         contentInsetAdjustmentBehavior="automatic"
-        scrollEventThrottle={32}
+        // Every move: with a wait between them the phone drops the last one, and it is never told.
+        scrollEventThrottle={16}
         onScroll={({ nativeEvent }) => {
           const { y } = nativeEvent.contentOffset;
-          const bar = tall > 0 && y + insets.top + BAR / 2 > tall;
-          const clock = tall > 0 && y + CLOCK > tall;
-          if (bar !== past.bar || clock !== past.clock) setPast({ bar, clock });
+          gone(y);
+          const over = tall > 0 && y + insets.top + bar / 2 > tall;
+          const clock = tall > 0 && y + CLOCK > tall + above;
+          if (over !== past.bar || clock !== past.clock)
+            setPast({ bar: over, clock });
         }}
         refreshControl={
           reads ? (
@@ -167,14 +215,33 @@ export function HeroScreen({
       >
         <View
           testID="hero"
-          style={styles.hero}
+          style={[
+            styles.hero,
+            room === 'phone' ? null : styles.padHero,
+            wide ? styles.across : null,
+          ]}
           onLayout={({ nativeEvent }) => setTall(nativeEvent.layout.height)}
         >
-          {hero}
+          {wide ? <View style={styles.fill}>{hero}</View> : hero}
+          {acts && (
+            <View style={wide ? styles.acts : styles.under}>{acts}</View>
+          )}
         </View>
-        <View style={[styles.body, { backgroundColor: t.ground }]}>
+        <View
+          style={[
+            styles.body,
+            room === 'phone' ? null : styles.padBody,
+            { backgroundColor: t.ground },
+          ]}
+        >
           <Offline />
-          {children}
+          {aside ? (
+            <Columns gap={0} aside={aside}>
+              {children}
+            </Columns>
+          ) : (
+            children
+          )}
         </View>
       </ScrollView>
       <Toasts />
@@ -191,6 +258,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   page: { flexGrow: 1 },
+  padHero: { paddingHorizontal: 28, paddingBottom: 26 },
+  across: { flexDirection: 'row', alignItems: 'flex-end', gap: 32 },
+  acts: { width: 350 },
+  under: { marginTop: 16 },
+  padBody: { paddingHorizontal: 28, paddingTop: 24 },
   hero: { paddingTop: 10, paddingHorizontal: 20, paddingBottom: 22 },
   body: {
     flexGrow: 1,

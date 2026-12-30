@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
 import { Children, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -12,6 +11,8 @@ import {
 } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { followHref } from '~/native/links';
+import { useGoes } from '~/pad/beside';
+import { isPad } from '~/pad/room';
 import { Glass } from './glass';
 import { Icon, type IconName } from './icon';
 import { BRAND, RADIUS, TAP, useBigWords, useTheme } from './theme';
@@ -36,7 +37,7 @@ export function Press({
   const t = useTheme();
   const [down, setDown] = useState(false);
   const still = useReducedMotion();
-  const router = useRouter();
+  const router = useGoes();
   const row = give > 0.98;
   return (
     <Pressable
@@ -54,6 +55,8 @@ export function Press({
         style={[
           row ? null : styles.rest,
           style,
+          // An iPad may have a pointer: what can be pressed lights up under it, as the phone draws it.
+          isPad() && !rest.disabled ? styles.pointed : null,
           down &&
             !rest.disabled &&
             (row
@@ -207,6 +210,7 @@ export function IconButton({
   dot,
   size = TAP,
   plain = false,
+  flat = false,
   color,
   main = false,
   disabled = false,
@@ -222,6 +226,8 @@ export function IconButton({
   size?: number;
   /** No tile under it. */
   plain?: boolean;
+  /** On a pane, which nothing passes under: a grey tile, not glass. */
+  flat?: boolean;
   color?: string;
   /** The tick that finishes a sheet: purple. */
   main?: boolean;
@@ -249,12 +255,16 @@ export function IconButton({
       }}
       hitSlop={6}
     >
-      {plain || main ? (
+      {plain || main || flat ? (
         <View
           style={[
             round,
             { borderRadius: size / 2 },
-            main ? { backgroundColor: t.main } : null,
+            main
+              ? { backgroundColor: t.main }
+              : flat
+                ? { backgroundColor: t.tile }
+                : null,
           ]}
         >
           {inside}
@@ -319,6 +329,7 @@ export const buzz = {
 };
 
 const styles = StyleSheet.create({
+  pointed: { cursor: 'pointer' },
   rest: {
     transform: [{ scale: 1 }],
     transitionProperty: ['transform', 'opacity'],

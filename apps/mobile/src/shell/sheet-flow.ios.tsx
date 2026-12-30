@@ -1,6 +1,7 @@
 import { useNavigation, useRouter } from 'expo-router';
 import { useNavigationState } from 'expo-router/react-navigation';
 import { useContext, useEffect } from 'react';
+import { useNoBack } from '~/pad/beside';
 import { Rises } from '~/ui/bar';
 import { Flow, type FlowPage } from './flow';
 
@@ -21,6 +22,8 @@ export function SheetFlow({
   const rises = useContext(Rises);
   const first = useNavigationState((state) => state.index === 0);
   const closes = rises && first;
+  // On an iPad the list it was opened from is beside it.
+  const noBack = useNoBack();
   const last = pages.at(-1);
   const held = Boolean(last?.held);
   const stays = held || Boolean(last?.asks);
@@ -28,9 +31,9 @@ export function SheetFlow({
   useEffect(() => {
     // A finger from the edge goes back through these pages first; nothing pulls the sheet down while
     // something is on its way.
-    navigation.setOptions({ gestureEnabled: !deep && !stays });
+    navigation.setOptions({ gestureEnabled: !deep && !stays && !noBack });
     navigation.getParent()?.setOptions({ gestureEnabled: !stays });
-  }, [navigation, deep, stays]);
+  }, [navigation, deep, stays, noBack]);
   useEffect(
     () => () => navigation.getParent()?.setOptions({ gestureEnabled: true }),
     [navigation],
@@ -39,16 +42,20 @@ export function SheetFlow({
     <Flow
       pages={pages}
       onBack={onBack}
-      leave={{
-        label: closes ? 'Close' : 'Back',
-        icon: closes ? 'xmark' : 'chevron.left',
-        onPress: () => {
-          // Pressed twice, it must not leave what is behind it too.
-          if (!navigation.isFocused()) return;
-          if (closes) navigation.getParent()?.goBack();
-          else router.back();
-        },
-      }}
+      leave={
+        noBack
+          ? undefined
+          : {
+              label: closes ? 'Close' : 'Back',
+              icon: closes ? 'xmark' : 'chevron.left',
+              onPress: () => {
+                // Pressed twice, it must not leave what is behind it too.
+                if (!navigation.isFocused()) return;
+                if (closes) navigation.getParent()?.goBack();
+                else router.back();
+              },
+            }
+      }
     />
   );
 }

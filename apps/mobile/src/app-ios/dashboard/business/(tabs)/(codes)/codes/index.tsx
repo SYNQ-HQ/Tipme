@@ -1,1 +1,1 @@
-export { Codes as default } from '~/business/code-list';
+export { CodesBeside as default } from '~/business/code-list';

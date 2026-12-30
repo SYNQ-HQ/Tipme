@@ -8,11 +8,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useWhiteClock } from '~/ui/clock';
+import { MOST, useGutter, useNameOnPage } from '~/pad/width';
 import { Bar, type BarAct, type SearchField } from '~/ui/bar';
 import type { BarMenu } from '~/ui/menu';
 import { Offline, clear } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
 import { Toasts } from '~/ui/toast';
+import { Txt } from '~/ui/type';
 
 /** ui/screen.ios.tsx's page for a long list, drawing only the rows in sight. */
 export function ListScreen<T>({
@@ -57,18 +59,44 @@ export function ListScreen<T>({
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [pulling, setPulling] = useState(false);
+  const gutter = useGutter(MOST.one);
+  const named = useNameOnPage() && !!title;
+  const [gone, setGone] = useState(false);
   return (
     // No box around it: see ui/screen.ios.tsx.
     <>
       <StatusBar style="auto" />
-      <Bar title={title} end={end} menu={menu} act={act} search={search} />
+      <Bar
+        title={named && !gone ? '' : title}
+        small={named}
+        end={end}
+        menu={menu}
+        act={act}
+        search={search}
+      />
       <FlatList
         testID={testID}
         style={[styles.fill, { backgroundColor: t.ground }]}
         data={data}
         keyExtractor={keyOf}
         renderItem={renderItem}
-        ListHeaderComponent={header(<Offline />)}
+        ListHeaderComponent={
+          <>
+            {named && (
+              <Txt kind="title" color={t.ink} accessibilityRole="header">
+                {title}
+              </Txt>
+            )}
+            {header(<Offline />)}
+          </>
+        }
+        onScroll={
+          named
+            ? ({ nativeEvent }) =>
+                setGone(nativeEvent.contentOffset.y + insets.top + 50 > 44)
+            : undefined
+        }
+        scrollEventThrottle={32}
         ListFooterComponent={footer ?? undefined}
         stickyHeaderIndices={sticky}
         onEndReached={onEnd}
@@ -85,7 +113,7 @@ export function ListScreen<T>({
             }}
           />
         }
-        contentContainerStyle={[styles.page, clear(insets)]}
+        contentContainerStyle={[styles.page, clear(insets, gutter)]}
       />
       <Toasts />
     </>

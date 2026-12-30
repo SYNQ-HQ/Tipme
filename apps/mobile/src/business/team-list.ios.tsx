@@ -1,12 +1,15 @@
 import { useRouter } from 'expo-router';
 import type { InvitationRow, ManagerRow, MemberRow } from '@tipme/contracts';
 import { OWNER_CANCELLED } from '@/lib/business/owner-code-words';
+import { useOpenRow } from '~/pad/beside';
+import { FirstOf } from '~/pad/two';
 import { ListRow, Section } from '~/ui/list';
 import { Alone, Face, LoadFailed, Notice, RowBones } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { soonDay } from './days';
 import { limitsNow } from './parts';
+import { Person } from './person';
 import { inBusiness, type InBusiness } from './place';
 import { invited } from './team-words';
 
@@ -17,10 +20,40 @@ const FACE = 40;
 /** Everyone who works here, by place; who is asked to join; and who runs it. */
 export const Team = inBusiness('Team', Drawn, { small: false });
 
+/** The list; on an iPad, where it keeps its place, the first of them open beside it. */
+export const TeamBeside = () => (
+  <FirstOf
+    list={<Team />}
+    draw={(memberId) => <Person key={memberId} memberId={memberId} />}
+  />
+);
+/** Which row of the list an address is in: people by themselves, the others by what kind they are. */
+export function teamRow(path: string): string | null | undefined {
+  if (path === TEAM) return null;
+  if (!path.startsWith(`${TEAM}/`)) return undefined;
+  const [kind = '', id] = path.slice(TEAM.length + 1).split('/');
+  return /^(manager|invitation)$/.test(kind) ? `${kind}/${id}` : kind;
+}
+
 function Drawn(here: InBusiness) {
   const { business, staff, invitations, managers, placeName, owner } = here;
   const router = useRouter();
   const { members } = staff;
+  const limits = limitsNow(business);
+  const free = limits?.overLimit ? limits : null;
+  const paused =
+    members?.filter((one) => free?.pausedMemberIds.includes(one.memberId)) ??
+    [];
+  const byPlace = business.locations.map((place) => ({
+    place,
+    at:
+      members?.filter(
+        (one) => one.locationId === place.id && !paused.includes(one),
+      ) ?? [],
+  }));
+  // On an iPad, who is open beside the list.
+  const first = [...byPlace.flatMap(({ at }) => at), ...paused][0];
+  const open = useOpenRow(first?.memberId ?? null, !first);
   const asks = business.status !== 'suspended';
   const reads = [
     { reload: async () => here.reloadTeam() },
@@ -53,11 +86,6 @@ function Drawn(here: InBusiness) {
         </Section>
       </Screen>
     );
-  const limits = limitsNow(business);
-  const free = limits?.overLimit ? limits : null;
-  const paused = members.filter((one) =>
-    free?.pausedMemberIds.includes(one.memberId),
-  );
   const person = (one: MemberRow) => {
     const small = one.onShift ? 'On shift' : `@${one.profileHandle}`;
     return (
@@ -68,6 +96,7 @@ function Drawn(here: InBusiness) {
         small={small}
         label={`${one.shownName}, ${small}`}
         href={`${TEAM}/${one.memberId}`}
+        open={open === one.memberId}
       />
     );
   };
@@ -84,18 +113,14 @@ function Drawn(here: InBusiness) {
           )}
         </Alone>
       )}
-      {business.locations.map((place) => {
-        const at = members.filter(
-          (one) => one.locationId === place.id && !paused.includes(one),
-        );
-        return (
+      {byPlace.map(
+        ({ place, at }) =>
           at.length > 0 && (
             <Section key={place.id} name={place.name} inset="face">
               {at.map(person)}
             </Section>
-          )
-        );
-      })}
+          ),
+      )}
       {paused.length > 0 && (
         <Section
           name="Tips paused"
@@ -123,7 +148,12 @@ function Drawn(here: InBusiness) {
       {waiting.length > 0 && (
         <Section name="Invited" inset="face">
           {waiting.map((row) => (
-            <Waiting key={row.id} row={row} place={placeName(row.locationId)} />
+            <Waiting
+              key={row.id}
+              row={row}
+              place={placeName(row.locationId)}
+              open={open === `invitation/${row.id}`}
+            />
           ))}
         </Section>
       )}
@@ -165,20 +195,33 @@ function Drawn(here: InBusiness) {
               row={row}
               place={placeName(row.locationId)}
               opens={owner && !row.you}
+              open={open === `manager/${row.managerId}`}
             />
           ))
         )}
       </Section>
       {staff.shares && members.length > 0 && (
         <Section>
-          <ListRow title="Share of tips" href={`${TEAM}/share`} />
+          <ListRow
+            title="Share of tips"
+            href={`${TEAM}/share`}
+            open={open === 'share'}
+          />
         </Section>
       )}
     </Screen>
   );
 }
 
-function Waiting({ row, place }: { row: InvitationRow; place: string }) {
+function Waiting({
+  row,
+  place,
+  open,
+}: {
+  row: InvitationRow;
+  place: string;
+  open: boolean;
+}) {
   const until = `Works until ${soonDay(row.expiresAt)}`;
   const small = place ? `${place}. ${until}` : until;
   return (
@@ -189,6 +232,7 @@ function Waiting({ row, place }: { row: InvitationRow; place: string }) {
       value="Waiting"
       label={`${invited(row)}, ${small}, Waiting`}
       href={`${TEAM}/invitation/${row.id}`}
+      open={open}
     />
   );
 }
@@ -197,10 +241,14 @@ function Runs({
   row,
   place,
   opens,
+  open,
 }: {
   row: ManagerRow;
   place: string;
+  /** Pressed, it leads to them. */
   opens: boolean;
+  /** On an iPad: they are open beside the list. */
+  open: boolean;
 }) {
   const name = `${row.name}${row.you ? ', you' : ''}`;
   const role = row.role === 'owner' ? 'Owner' : 'Manager';
@@ -212,6 +260,7 @@ function Runs({
       value={role}
       label={[name, place, role].filter(Boolean).join(', ')}
       href={opens ? `${TEAM}/manager/${row.managerId}` : undefined}
+      open={open}
     />
   );
 }

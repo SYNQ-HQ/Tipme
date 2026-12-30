@@ -110,6 +110,7 @@ function Choose({ onChoose }: { onChoose: (choice: ForkChoice) => void }) {
   return (
     <Screen
       testID="choose"
+      centred
       foot={
         <Button
           label="I already have a page"

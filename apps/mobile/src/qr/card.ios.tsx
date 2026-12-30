@@ -1,4 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -65,6 +72,12 @@ export function Stage({
   const t = useTheme();
   const { width } = useWindowDimensions();
   const [side, setSide] = useState(width - 32);
+  // In a column on an iPad it is narrower than that, from the first time it is drawn.
+  const room = useRef<ComponentRef<typeof View>>(null);
+  useLayoutEffect(
+    () => room.current?.measure?.((_x, _y, wide) => wide && setSide(wide)),
+    [],
+  );
   // A design that is here at once never flashes a spinner.
   const waiting = wait !== null;
   const [late, setLate] = useState(false);
@@ -74,6 +87,7 @@ export function Stage({
   }, [waiting]);
   return (
     <View
+      ref={room}
       onLayout={(event) => setSide(event.nativeEvent.layout.width)}
       style={
         waiting && [

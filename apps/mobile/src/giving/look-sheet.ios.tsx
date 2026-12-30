@@ -15,6 +15,9 @@ import { useGivingImage } from '@/app/dashboard/giving/sections/use-giving-profi
 import { ImagePicker } from '@/components/image-picker/image-picker';
 import { useOnline } from '@/components/use-online';
 import { whyNot } from '@/lib/redesign-giving-start';
+import { Designing } from '~/pad/designing';
+import { OnPhone } from '~/pad/phone';
+import { usePad } from '~/pad/room';
 import { Flow } from '~/shell/flow';
 import { useSheetLeave } from '~/shell/sheet-leave';
 import { GROUND, Letters } from '~/studio/letters';
@@ -47,6 +50,7 @@ export const Look = inGiving(
 
 function Drawn({ organisation, page }: InGiving) {
   const online = useOnline();
+  const pad = usePad();
   const { onChange } = page;
   const look = useGivingLook({ organisation, onChange });
   const { pro, choice, busy, save, unchanged } = look;
@@ -80,7 +84,7 @@ function Drawn({ organisation, page }: InGiving) {
           key: 'look',
           title: 'Design',
           small: true,
-          solid: true,
+          solid: !pad,
           held: busy,
           acts: [
             {
@@ -107,6 +111,7 @@ function Main({
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  const pad = usePad();
   const { pro, choice, setChoice, categories, branches, line } = look;
   const { name } = STUDIO_STYLES[choice.style];
   const words = [
@@ -119,78 +124,89 @@ function Main({
   ]
     .filter(Boolean)
     .join(' ');
+  const shown = (whole: boolean) => (
+    <LookPreview
+      organisation={organisation}
+      categories={categories}
+      branches={branches}
+      look={choice}
+      whole={whole}
+    />
+  );
+  const choices = (
+    <ScrollView
+      contentContainerStyle={[
+        styles.part,
+        { paddingBottom: insets.bottom + 24 },
+      ]}
+    >
+      <Offline words="Offline. Changes can’t be saved now." />
+      <Problem>
+        {line.tone === 'error' && line.text
+          ? `We couldn’t save it. ${whyNot(line.text)}`
+          : null}
+      </Problem>
+      <TileRow name="Style">
+        {STUDIO_STYLE_IDS.map((style) => (
+          <Tile
+            key={style}
+            name={STUDIO_STYLES[style].name}
+            label={`${STUDIO_STYLES[style].name}${!pro && style !== 'classic' ? ', comes with Giving Pro' : ''}`}
+            picked={style === choice.style}
+            ground={GROUND[style]}
+            onPick={() => setChoice((was) => ({ ...was, style }))}
+          >
+            <Letters style={style} />
+          </Tile>
+        ))}
+      </TileRow>
+      {words !== '' && (
+        <Txt
+          kind="tiny"
+          color={t.cardQuiet}
+          accessibilityLiveRegion="polite"
+          style={styles.words}
+        >
+          {words}
+        </Txt>
+      )}
+      {pro && (
+        <Dots name="Colour">
+          {[null, ...ACCENTS].map((accent) => {
+            const { fill, label } = accent
+              ? STUDIO_ACCENTS[accent].light
+              : accentValues(choice.style, null, 'light');
+            return (
+              <Dot
+                key={accent ?? 'own'}
+                name={accent ? STUDIO_ACCENTS[accent].name : 'The style’s own'}
+                fill={fill}
+                ink={label}
+                picked={accent === choice.accent}
+                onPress={() => setChoice((was) => ({ ...was, accent }))}
+              />
+            );
+          })}
+        </Dots>
+      )}
+      <View style={styles.cover}>
+        <Cover organisation={organisation} page={page} />
+      </View>
+    </ScrollView>
+  );
+  if (pad)
+    return (
+      <Designing
+        shown={(top) => <OnPhone top={top}>{() => shown(true)}</OnPhone>}
+      >
+        {choices}
+      </Designing>
+    );
   return (
     <View style={[styles.fill, { backgroundColor: t.ground }]}>
-      <View style={styles.above}>
-        <LookPreview
-          organisation={organisation}
-          categories={categories}
-          branches={branches}
-          look={choice}
-        />
-      </View>
+      <View style={styles.above}>{shown(false)}</View>
       <View style={[styles.panel, { backgroundColor: t.ground }]}>
-        <ScrollView
-          contentContainerStyle={[
-            styles.part,
-            { paddingBottom: insets.bottom + 24 },
-          ]}
-        >
-          <Offline words="Offline. Changes can’t be saved now." />
-          <Problem>
-            {line.tone === 'error' && line.text
-              ? `We couldn’t save it. ${whyNot(line.text)}`
-              : null}
-          </Problem>
-          <TileRow name="Style">
-            {STUDIO_STYLE_IDS.map((style) => (
-              <Tile
-                key={style}
-                name={STUDIO_STYLES[style].name}
-                label={`${STUDIO_STYLES[style].name}${!pro && style !== 'classic' ? ', comes with Giving Pro' : ''}`}
-                picked={style === choice.style}
-                ground={GROUND[style]}
-                onPick={() => setChoice((was) => ({ ...was, style }))}
-              >
-                <Letters style={style} />
-              </Tile>
-            ))}
-          </TileRow>
-          {words !== '' && (
-            <Txt
-              kind="tiny"
-              color={t.cardQuiet}
-              accessibilityLiveRegion="polite"
-              style={styles.words}
-            >
-              {words}
-            </Txt>
-          )}
-          {pro && (
-            <Dots name="Colour">
-              {[null, ...ACCENTS].map((accent) => {
-                const { fill, label } = accent
-                  ? STUDIO_ACCENTS[accent].light
-                  : accentValues(choice.style, null, 'light');
-                return (
-                  <Dot
-                    key={accent ?? 'own'}
-                    name={
-                      accent ? STUDIO_ACCENTS[accent].name : 'The style’s own'
-                    }
-                    fill={fill}
-                    ink={label}
-                    picked={accent === choice.accent}
-                    onPress={() => setChoice((was) => ({ ...was, accent }))}
-                  />
-                );
-              })}
-            </Dots>
-          )}
-          <View style={styles.cover}>
-            <Cover organisation={organisation} page={page} />
-          </View>
-        </ScrollView>
+        {choices}
       </View>
       <Toasts />
     </View>

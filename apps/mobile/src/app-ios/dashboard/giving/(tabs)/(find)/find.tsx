@@ -1,1 +1,1 @@
-export { FindGifts as default } from '~/giving/find';
+export { FindBeside as default } from '~/giving/find';

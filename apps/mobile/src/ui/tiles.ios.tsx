@@ -1,4 +1,11 @@
-import { Children, isValidElement, useState, type ReactNode } from 'react';
+import {
+  Children,
+  createContext,
+  isValidElement,
+  useContext,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -12,6 +19,9 @@ import { Txt } from './type';
 
 /** A picture's side in a row of them. */
 export const SIDE = 84;
+/** In a pane on an iPad the pictures stand three across and none slides away: how wide each is there. */
+export const GridSide = createContext<number | null>(null);
+export const useTileSide = (): number => useContext(GridSide) ?? SIDE;
 
 /** The room at either end of a row. */
 const EDGE = 11;
@@ -42,6 +52,7 @@ export function SlideRow({
   children: ReactNode;
 }) {
   const { width } = useWindowDimensions();
+  const grid = useContext(GridSide) !== null;
   const all = Children.toArray(children);
   const chosen = all.findIndex(
     (one) => isValidElement<{ picked?: boolean }>(one) && one.props.picked,
@@ -50,6 +61,16 @@ export function SlideRow({
     x: startAt(chosen, all.length, size + GAP, width),
     y: 0,
   }));
+  if (grid)
+    return (
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={label}
+        style={styles.grid}
+      >
+        {children}
+      </View>
+    );
   return (
     <ScrollView
       horizontal
@@ -116,6 +137,7 @@ export function Tile({
   children: ReactNode;
 }) {
   const t = useTheme();
+  const side = useTileSide();
   return (
     <Press
       accessibilityRole="radio"
@@ -125,12 +147,17 @@ export function Tile({
         if (!picked) buzz.step();
         onPick();
       }}
-      style={styles.tile}
+      style={[styles.tile, { width: side + 10 }]}
     >
       <View
         style={[styles.ring, { borderColor: picked ? t.link : 'transparent' }]}
       >
-        <View style={[styles.picture, { backgroundColor: ground }]}>
+        <View
+          style={[
+            styles.picture,
+            { width: side, height: side, backgroundColor: ground },
+          ]}
+        >
           {children}
           {locked && (
             <View style={styles.lock}>
@@ -270,11 +297,10 @@ const styles = StyleSheet.create({
   },
   row: { marginHorizontal: -16, flexGrow: 0 },
   tiles: { gap: GAP, paddingHorizontal: EDGE, paddingVertical: 2 },
-  tile: { width: SIDE + 10, alignItems: 'center', gap: 2 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 4 },
+  tile: { alignItems: 'center', gap: 2 },
   ring: { padding: 2.5, borderWidth: 2.5, borderRadius: 23 },
   picture: {
-    width: SIDE,
-    height: SIDE,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',

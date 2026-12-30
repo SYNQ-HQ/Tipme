@@ -7,7 +7,7 @@ import { formatNaira } from '@/lib/demo-amount';
 import { feeExample, feeSettingOfForm } from '@/lib/developers/app-fee-words';
 import { formOf, limitWords, PLAN_LABEL } from '@/lib/developers/app-words';
 import { developerAppsApi } from '@/lib/developers/developer-api';
-import { developerHref } from '@/lib/developers/developer-paths';
+import { DEVELOPERS, developerHref } from '@/lib/developers/developer-paths';
 import { refusal, whenAt } from '@/lib/developers/developer-words';
 import { longDateOf } from '@/lib/lagos-time';
 import { appLogoSrc } from '@/lib/oauth/scope-words';
@@ -18,6 +18,7 @@ import {
   SCOPES,
 } from '@/lib/redesign-developers';
 import { askFirst, useTakeAway } from '~/business/team-pages';
+import { changed } from '~/pad/beside';
 import { EditPage } from '~/page/edit';
 import { Price, Words } from '~/settings/parts';
 import { Logo } from '~/ui/avatar';
@@ -403,9 +404,9 @@ function Whole({ app, onChange, reads }: Changes & { reads: Reads }) {
               () =>
                 take(async () => {
                   const result = await developerAppsApi.remove(id, app.name);
-                  return result.ok
-                    ? { done: 'Deleted' }
-                    : { refused: refusal(result) };
+                  if (!result.ok) return { refused: refusal(result) };
+                  changed(DEVELOPERS);
+                  return { done: 'Deleted' };
                 }),
             )
           }

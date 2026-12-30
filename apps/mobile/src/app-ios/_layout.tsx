@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { opening } from '~/account/opening';
 import { PreviewPassword } from '~/account/preview-password';
+import { usePad } from '~/pad/room';
 import { Release } from '~/shell/release';
 import { useLetters } from '~/ui/fonts';
 import { useTheme } from '~/ui/theme';
@@ -37,6 +38,7 @@ export default function Root() {
       },
     };
   }, [t.dark, t.ground, t.ink, t.link]);
+  const pad = usePad();
   if (!ready) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -58,6 +60,14 @@ export default function Root() {
                   statusBarStyle: 'light',
                 })}
               />
+              {/* On an iPad the purple is in the same place on each of them, so they fade into one another. */}
+              {QUESTIONS.map((name) => (
+                <Stack.Screen
+                  key={name}
+                  name={name}
+                  options={pad ? FADES : undefined}
+                />
+              ))}
               {/* Signed in, there is no way back to signing in but signing out. */}
               <Stack.Screen
                 name="dashboard"
@@ -75,5 +85,7 @@ export default function Root() {
     </GestureHandlerRootView>
   );
 }
+const QUESTIONS = ['sign-in', 'sign-up/index', 'sign-up/claim', 'recover'];
+const FADES = { animation: 'fade' } as const;
 /** From the launch screen's first moment: `Waiting` (shell/waiting.ios.tsx) gives it back. */
 const WHITE_CLOCK = { statusBarStyle: 'light' } as const;

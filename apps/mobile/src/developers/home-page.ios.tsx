@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
+import type { ApiKeyMode } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
 import { DOCS } from '@/components/dashboard-poster/developers/parts';
 import { developerApi, developerAppsApi } from '@/lib/developers/developer-api';
@@ -8,11 +9,14 @@ import { stepsOf } from '@/lib/developers/developer-words';
 import { splitKeys } from '@/lib/developers/key-form';
 import { checkoutCall, firstCall } from '@/lib/redesign-developers';
 import { amountOptions } from '@/lib/tip-amounts';
+import { useGoes, useOpenRow, useTwo } from '~/pad/beside';
+import { FirstOf } from '~/pad/two';
 import { Group, ListRow, Section } from '~/ui/list';
 import { Problem, Tick } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { count } from './count';
+import { KeysPage } from './key-pages';
 import { Code, DevPlace, modeMenu, type DevHere } from './open';
 import { useRead } from './parts';
 import { devPlace, devSheet } from './places';
@@ -27,8 +31,28 @@ export const DevelopersHome = () => (
   </DevPlace>
 );
 
+/** The list; on an iPad, where it keeps its place, the keys beside it. */
+export const DevelopersBeside = () => (
+  <FirstOf list={<DevelopersHome />} draw={() => <KeysPage make={null} />} />
+);
+/** What is open in these is in Test or in Live. */
+const OF_A_MODE: Partial<Record<string, string>> = {
+  keys: developerHref.keys,
+  webhooks: developerHref.webhooks,
+  log: developerHref.log,
+};
+
 function Home({ dev }: { dev: DevHere }) {
   const { mode, overview } = dev;
+  const goes = useGoes();
+  const beside = useTwo()?.open;
+  const open = useOpenRow('keys', false);
+  const setMode = (next: ApiKeyMode) => {
+    dev.setMode(next);
+    // One key or webhook of the other mode doesn't stay open beside this list.
+    const part = OF_A_MODE[beside ?? ''];
+    if (part && next !== mode) goes.push(part as never);
+  };
   const live = mode === 'live';
   const keys = useRead(useCallback(() => developerApi.keys(mode), [mode]));
   const hooks = useRead(
@@ -37,8 +61,16 @@ function Home({ dev }: { dev: DevHere }) {
   const { done, count: ticked } = stepsOf(overview.steps);
   const steps = [
     { title: 'Make a test key', href: devSheet.key('test') },
-    { title: 'Make your first call', href: devPlace.step('call') },
-    { title: 'Make a test payment', href: devPlace.step('payment') },
+    {
+      title: 'Make your first call',
+      href: devPlace.step('call'),
+      row: 'call',
+    },
+    {
+      title: 'Make a test payment',
+      href: devPlace.step('payment'),
+      row: 'payment',
+    },
     { title: 'Hear about tips', href: devSheet.webhook('test') },
     {
       title: 'Go live',
@@ -48,13 +80,13 @@ function Home({ dev }: { dev: DevHere }) {
   return (
     <Screen
       title="Developers"
-      menu={modeMenu(dev)}
+      menu={modeMenu({ ...dev, setMode })}
       reads={dev.reads}
       testID="developers"
     >
       {!live && ticked < steps.length && (
         <Section name="Get set up" inset="icon">
-          {steps.map(({ title, href }, i) =>
+          {steps.map(({ title, href, row }, i) =>
             done[i] ? (
               <ListRow
                 key={title}
@@ -69,6 +101,7 @@ function Home({ dev }: { dev: DevHere }) {
                 before={<Tick done={false} />}
                 label={`${title}. Not yet`}
                 href={href}
+                open={row !== undefined && open === row}
               />
             ) : (
               <ListRow
@@ -90,6 +123,7 @@ function Home({ dev }: { dev: DevHere }) {
               : undefined
           }
           href={developerHref.keys}
+          open={open === 'keys'}
         />
         <ListRow
           title="Webhooks"
@@ -99,12 +133,17 @@ function Home({ dev }: { dev: DevHere }) {
               : undefined
           }
           href={developerHref.webhooks}
+          open={open === 'webhooks'}
         />
-        <ListRow title="Log" href={developerHref.log} />
-        <ListRow title="Usage" href={developerHref.usage} />
+        <ListRow title="Log" href={developerHref.log} open={open === 'log'} />
+        <ListRow
+          title="Usage"
+          href={developerHref.usage}
+          open={open === 'usage'}
+        />
       </Section>
       {overview.oauthApps ? (
-        <WithApps />
+        <WithApps open={open === 'apps'} />
       ) : (
         <Section>
           <ListRow title="Tip button" href={developerHref.button} />
@@ -123,7 +162,7 @@ function Home({ dev }: { dev: DevHere }) {
 }
 
 /** How many apps there are is only asked where there can be any. */
-function WithApps() {
+function WithApps({ open }: { open: boolean }) {
   const { value } = useRead(useCallback(() => developerAppsApi.list(), []));
   return (
     <Section>
@@ -131,6 +170,7 @@ function WithApps() {
         title="Apps"
         value={value.kind === 'ok' ? count(value.data.apps.length) : undefined}
         href={developerHref.apps}
+        open={open}
       />
       <ListRow title="Tip button" href={developerHref.button} />
     </Section>

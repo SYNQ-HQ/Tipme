@@ -234,15 +234,15 @@ export function useBusinessHere(): {
 }
 
 /** A page of the business. Until there is one to draw, the page says so in its place. */
-export function inBusiness(
+export function inBusiness<Own extends object = object>(
   title: string,
-  Draw: (here: InBusiness) => ReactNode,
+  Draw: (here: InBusiness & Own) => ReactNode,
   { small = true, rows = 4 }: { small?: boolean; rows?: number } = {},
 ) {
-  return function BusinessPage() {
+  return function BusinessPage(own: Own) {
     const { here } = useBusinessHere();
     // Another business starts afresh.
-    if (here) return <Draw key={here.business.id} {...here} />;
+    if (here) return <Draw key={here.business.id} {...here} {...own} />;
     return <Wait title={title} small={small} rows={rows} />;
   };
 }

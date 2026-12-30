@@ -8,6 +8,7 @@ import {
   useRef,
   type ReactNode,
 } from 'react';
+import { useNoBack, useTwo } from '~/pad/beside';
 import { GLASS } from '~/shell/bars';
 import { symbol, type IconName } from './icon';
 import { barMenuItem, type BarItem, type BarMenu } from './menu';
@@ -99,6 +100,8 @@ export function Bar({
   const t = useTheme();
   const rises = useContext(Rises);
   const navigation = useNavigation();
+  const noBack = useNoBack();
+  const beside = useTwo() !== null;
   const first = useNavigationState((state) => state.index === 0);
   return (
     <Stack.Screen
@@ -118,11 +121,13 @@ export function Bar({
           placeholder: search.placeholder,
           autoCapitalize: 'none',
           hideWhenScrolling: false,
+          // In a list on an iPad, or beside one: under its name, not in the corner.
+          ...(beside ? { placement: 'stacked' as const } : {}),
           onChangeText: ({ nativeEvent }) => search.onChange(nativeEvent.text),
           onCancelButtonPress: () => search.onChange(''),
         },
-        gestureEnabled: !held,
-        headerBackVisible: !held,
+        gestureEnabled: !held && !noBack,
+        headerBackVisible: !held && !noBack,
         unstable_headerLeftItems:
           rises && first && !held
             ? () => [

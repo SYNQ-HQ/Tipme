@@ -1,10 +1,18 @@
-import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { withdrawalMinimumMinor } from '@tipme/domain';
 import { formatNaira } from '@/lib/demo-amount';
 import { groupDigits } from '@/lib/redesign-withdraw';
 import { FEE_DIFFERENCE_NOTE } from '@/lib/withdraw-state';
 import { bankLabel } from '@/lib/withdrawal-bank';
+import { useKeys } from '~/pad/keys';
+import { usePad } from '~/pad/room';
 import { useComeBack } from '~/ui/bar';
 import { ListRow, Section, type InputHandle } from '~/ui/list';
 import { Money, Sentence } from '~/ui/money';
@@ -48,6 +56,7 @@ export function Amount({
 }) {
   const t = useTheme();
   const big = useBigWords();
+  const pad = usePad();
   const field = useRef<InputHandle>(null);
   useComeBack(() => field.current?.focus());
   const amount = useAmount({ model, online, sending });
@@ -110,8 +119,8 @@ export function Amount({
       }
     >
       {top}
-      <View style={styles.amount}>
-        <TextInput
+      <View style={[styles.amount, pad ? styles.close : null]}>
+        <Figures
           ref={field}
           accessibilityLabel="Amount to withdraw, in naira"
           accessibilityValue={dots ? { text: 'Amount hidden' } : undefined}
@@ -170,6 +179,31 @@ export function Amount({
   );
 }
 
+/** The field itself. The keys drawn on an iPad's sheet do what typing in it does. */
+function Figures({
+  value,
+  onChangeText,
+  ...field
+}: ComponentProps<typeof TextInput> & {
+  value: string;
+  onChangeText: (text: string) => void;
+}) {
+  const keys = useKeys(
+    (key) => onChangeText(key === null ? value.slice(0, -1) : value + key),
+    true,
+  );
+  return (
+    <TextInput
+      {...field}
+      value={value}
+      onChangeText={onChangeText}
+      showSoftInputOnFocus={!keys}
+      // Else an empty bar stays at the bottom of the screen.
+      disableKeyboardShortcuts={keys}
+    />
+  );
+}
+
 /** Before it is known what can be withdrawn. */
 export const AmountWait = () => (
   <Screen testID="withdraw" offline={AWAY}>
@@ -190,6 +224,8 @@ export const AmountWait = () => (
 
 const styles = StyleSheet.create({
   amount: { alignItems: 'center', gap: 2, marginTop: 12, marginBottom: 8 },
+  // With the keys on the sheet, what will arrive must still be in sight.
+  close: { marginTop: -10, marginBottom: 0 },
   figure: {
     alignSelf: 'stretch',
     height: 76,

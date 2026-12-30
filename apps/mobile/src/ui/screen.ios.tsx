@@ -23,11 +23,15 @@ import {
   type EdgeInsets,
 } from 'react-native-safe-area-context';
 import { useOnline } from '@/components/use-online';
+import { useTwo } from '~/pad/beside';
+import { Keys, KeysContext, type KeyField } from '~/pad/keys';
+import { useColumns, usePad } from '~/pad/room';
+import { MOST, useGutter, useNameOnPage, useQuestion } from '~/pad/width';
 import { Bar, InFlow, type BarAct, type SearchField } from './bar';
 import { useWhiteClock } from './clock';
 import { Icon } from './icon';
 import type { BarMenu } from './menu';
-import { useTheme } from './theme';
+import { OnSheet, useTheme } from './theme';
 import { Toasts } from './toast';
 import { Txt } from './type';
 
@@ -42,10 +46,10 @@ export const sides = ({ left, right }: EdgeInsets) => ({
   paddingRight: right,
 });
 
-/** The same, for a page that is one scroll with no box around it. */
-export const clear = ({ left, right }: EdgeInsets) => ({
-  paddingLeft: 16 + left,
-  paddingRight: 16 + right,
+/** The same, for a page that is one scroll with no box around it. `gutter`: an iPad's page has more room. */
+export const clear = ({ left, right }: EdgeInsets, gutter = 16) => ({
+  paddingLeft: gutter + left,
+  paddingRight: gutter + right,
 });
 
 /**
@@ -69,6 +73,8 @@ export function Screen({
   small = false,
   held = false,
   middle = false,
+  centred = false,
+  columns = false,
   offline,
 }: {
   title?: string;
@@ -97,6 +103,10 @@ export function Screen({
   held?: boolean;
   /** What is on it stands in the middle: one picture and what it says. */
   middle?: boolean;
+  /** Nothing on it to type in: beside an iPad's purple, where there is room, it stands in the middle too. */
+  centred?: boolean;
+  /** It has two columns where there is room for them (pad/columns.ios.tsx). */
+  columns?: boolean;
   /** What not being online means here, when it is more than old news. */
   offline?: string;
 }) {
@@ -113,7 +123,21 @@ export function Screen({
   const alone = root === 'alone';
   // A step of a flow has its bar from the flow (shell/flow.ios.tsx).
   const step = useContext(InFlow);
-  const heading = step ? step.title : alone ? title : undefined;
+  // On an iPad a page's name stands over what is on it, in the same column.
+  const across = useColumns() && columns;
+  const two = useTwo();
+  const question = useQuestion();
+  const most = question ? MOST.question : two ? MOST.beside : MOST.one;
+  const gutter = useGutter(across ? MOST.two : most);
+  const named = useNameOnPage() && !small && !step && !alone && !!title;
+  const [gone, setGone] = useState(false);
+  // On an iPad's sheet, a field of figures has its keys on the page.
+  const [keys, setKeys] = useState<KeyField | null>(null);
+  // How tall the buttons under the page are.
+  const [under, setUnder] = useState(0);
+  const pad = usePad();
+  const draws = useContext(OnSheet) && pad;
+  const heading = step ? step.title : alone || named ? title : undefined;
   // The phone finds the scroll it shrinks the page's name by only a few views down: one box more around a page
   // with a bar, and its large name stays where it is while the page goes under it.
   const Around = alone || step ? Boxed : Fragment;
@@ -122,12 +146,12 @@ export function Screen({
       <StatusBar style="auto" />
       {!alone && !step && (
         <Bar
-          title={title}
+          title={named && !gone ? '' : title}
           end={end}
           menu={menu}
           act={act}
           search={search}
-          small={small}
+          small={small || named}
           held={held}
         />
       )}
@@ -143,12 +167,14 @@ export function Screen({
             ? ({ nativeEvent }) =>
                 // From under the bar, which is 44 below the clock.
                 step.away(nativeEvent.contentOffset.y + insets.top + 44 > 40)
-            : undefined
+            : named
+              ? ({ nativeEvent }) =>
+                  setGone(nativeEvent.contentOffset.y + insets.top + 50 > 44)
+              : undefined
         }
         scrollEventThrottle={32}
-        // Room for the button that follows what is being typed.
-        // The button above the keys, and two lines of what is wrong under the field.
-        bottomOffset={foot ? 128 : 60}
+        // Room for the buttons that ride above the keys, and two lines of what is wrong under the field.
+        bottomOffset={foot ? Math.max(128, under - insets.bottom + 44) : 60}
         refreshControl={
           reads ? (
             <RefreshControl refreshing={pulling} onRefresh={pull} />
@@ -156,13 +182,21 @@ export function Screen({
         }
         contentContainerStyle={[
           styles.page,
-          Around === Fragment ? clear(insets) : null,
-          middle ? styles.middle : null,
+          Around === Fragment
+            ? clear(insets, gutter)
+            : { paddingHorizontal: gutter },
+          question ? styles.question : null,
+          middle || (question && centred) ? styles.middle : null,
         ]}
       >
         {top}
         {heading && (
-          <Txt kind="title" color={t.ink} accessibilityRole="header">
+          <Txt
+            kind="title"
+            color={t.ink}
+            accessibilityRole="header"
+            style={question ? styles.beside : null}
+          >
             {heading}
           </Txt>
         )}
@@ -172,21 +206,25 @@ export function Screen({
           </Txt>
         ) : null}
         <Offline words={offline} />
-        {children}
+        <KeysContext value={draws ? setKeys : null}>{children}</KeysContext>
       </KeyboardAwareScrollView>
-      {foot && (
+      {(foot || keys) && (
         // It rides up with the keyboard, and stands 10 above either.
         <KeyboardStickyView
+          testID="page-foot"
+          onLayout={({ nativeEvent }) => setUnder(nativeEvent.layout.height)}
           offset={{ opened: insets.bottom }}
           style={[
             styles.foot,
             {
-              paddingBottom: insets.bottom + 10,
+              paddingHorizontal: gutter,
+              paddingBottom: keys ? 14 : insets.bottom + 10,
               experimental_backgroundImage: `linear-gradient(to bottom, ${t.ground}00, ${t.ground} 24px)`,
             },
           ]}
         >
           {foot}
+          {keys && <Keys field={keys} />}
         </KeyboardStickyView>
       )}
       <Toasts />
@@ -239,6 +277,9 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   middle: { justifyContent: 'center', paddingBottom: 60 },
+  question: { paddingTop: 34 },
+  // In line with the words under it.
+  beside: { marginHorizontal: 4 },
   lead: { marginHorizontal: 4, marginBottom: 6 },
   offline: {
     flexDirection: 'row',
@@ -248,5 +289,10 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   shrink: { flexShrink: 1 },
-  foot: { paddingHorizontal: 16, paddingTop: 24, marginTop: -24 },
+  foot: {
+    paddingHorizontal: 16,
+    paddingTop: 24,
+    marginTop: -24,
+    gap: 12,
+  },
 });

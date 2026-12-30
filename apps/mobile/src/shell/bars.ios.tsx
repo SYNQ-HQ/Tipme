@@ -2,6 +2,8 @@ import { Stack } from 'expo-router';
 import type { ComponentProps, ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
+import { usePad } from '~/pad/room';
+import { Two, type Lasting } from '~/pad/two';
 import { Rises } from '~/ui/bar';
 import { OnSheet, useTheme } from '~/ui/theme';
 
@@ -34,23 +36,82 @@ export function useBar(): Options {
   };
 }
 
-/** The pages of one tab: they open over each other, and the tabs stay where they are. */
-export function Pages() {
-  return <Stack screenOptions={useBar()} />;
-}
+/** What covers a place from below: on an iPad it stands in the middle, over the page it came from. */
+export const useRises = () => (usePad() ? CENTRED : RISES);
+const RISES = { presentation: 'modal', headerShown: false } as const;
+const CENTRED = { presentation: 'formSheet', headerShown: false } as const;
 
-/** The pages of a sheet that covers the screen: the first is closed by its cross (ui/bar.ios.tsx). */
-export function SheetPages({ children }: { children?: ReactNode }) {
+/** The pages of one tab: they open over each other, and the tabs stay where they are. */
+export function Pages({
+  lasting = null,
+  own,
+}: {
+  lasting?: Lasting | null;
+  /** The name of a flow among them, whose steps have bars of their own (shell/flow.ios.tsx). */
+  own?: string;
+}) {
+  const bar = useBar();
+  const pad = usePad();
+  return (
+    <Two lasting={lasting} options={bar}>
+      <Stack
+        screenOptions={({ navigation, route }) => ({
+          ...bar,
+          headerShown: route.name !== own,
+          // Chosen in the sidebar or in the list beside it, a page is simply there.
+          ...(pad && isThere(navigation, route.key, lasting)
+            ? { animation: 'none' }
+            : {}),
+        })}
+      />
+    </Two>
+  );
+}
+const isThere = (
+  navigation: {
+    getState: () => { routes: { key: string; name: string }[] } | undefined;
+  },
+  key: string | undefined,
+  lasting: Lasting | null,
+) => {
+  const routes = navigation.getState()?.routes ?? [];
+  const found = routes.findIndex((one) => one.key === key);
+  // Asked about before the tab has it: it comes after the rest.
+  const at = found < 0 ? routes.length : found;
+  const before = routes[at - 1]?.name;
+  return at < 2 || (before !== undefined && lasting?.pages.includes(before));
+};
+
+/**
+ * The pages of a sheet that covers the screen: the first is closed by its cross (ui/bar.ios.tsx). `lasting`: on
+ * an iPad they are a place with the sidebar and that list beside it, and nothing closes them.
+ */
+export function SheetPages({
+  children,
+  lasting = null,
+}: {
+  children?: ReactNode;
+  lasting?: Lasting | null;
+}) {
   const t = useTheme();
   const bar = useBar();
+  const sheet = !(usePad() && lasting);
   return (
-    <Rises value>
-      <OnSheet value>
-        <Stack
-          screenOptions={{ ...bar, contentStyle: { backgroundColor: t.sheet } }}
-        >
-          {children}
-        </Stack>
+    <Rises value={sheet}>
+      <OnSheet value={sheet}>
+        <Two lasting={lasting} options={bar}>
+          <Stack
+            screenOptions={({ navigation, route }) => ({
+              ...bar,
+              ...(!sheet && isThere(navigation, route.key, lasting)
+                ? { animation: 'none' }
+                : {}),
+              contentStyle: { backgroundColor: sheet ? t.sheet : t.ground },
+            })}
+          >
+            {children}
+          </Stack>
+        </Two>
       </OnSheet>
     </Rises>
   );

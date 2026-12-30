@@ -3,6 +3,8 @@ import { Alert, StyleSheet, View } from 'react-native';
 import { useBusinessLogo } from '@/app/dashboard/business/sections/use-details';
 import { ImagePicker } from '@/components/image-picker/image-picker';
 import { announceRolesChanged, removeManager } from '@/lib/business/setup-api';
+import { useOpenRow } from '~/pad/beside';
+import { FirstOf } from '~/pad/two';
 import { Logo } from '~/ui/avatar';
 import { ListRow, Section } from '~/ui/list';
 import { PicturePull } from '~/ui/picture-pull';
@@ -12,22 +14,34 @@ import { seeOnWeb } from '~/ui/see';
 import { useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
+import { Contact } from './contact';
 import { inBusiness, type InBusiness } from './place';
+import { Plan, planName } from './plan-page';
 import { FAILED, useRun } from './sheets';
 import { WEB_HOST } from './sign-picture';
 import { askFirst } from './team-pages';
 
-const AT = '/dashboard/business/details';
+export const DETAILS = '/dashboard/business/details';
 const FACE = 96;
 
 /** Who the business is, whom TipMe writes to, its bank and its plan. */
 export const Details = inBusiness('Details', Drawn, { small: false });
+
+/** The list; on an iPad, where it keeps its place, the first of its pages open beside it. */
+export const DetailsBeside = () => (
+  <FirstOf
+    list={<Details />}
+    draw={(page) => (page === 'contact' ? <Contact /> : <Plan />)}
+  />
+);
 
 function Drawn(here: InBusiness) {
   const { business, page, owner, money, plan } = here;
   const t = useTheme();
   const router = useRouter();
   const stop = useStop(here);
+  const first = owner ? 'contact' : business.plan ? 'plan' : null;
+  const open = useOpenRow(first, !first);
   const address = `/b/${business.slug}`;
   const loaded = money?.loaded;
   // Read once for the balance and the bank; its own page says more, also when this didn't come.
@@ -73,7 +87,8 @@ function Drawn(here: InBusiness) {
             <ListRow
               key="contact"
               title="Contact for TipMe"
-              href={`${AT}/contact`}
+              href={`${DETAILS}/contact`}
+              open={open === 'contact'}
             />,
             ready && (
               <ListRow
@@ -85,7 +100,8 @@ function Drawn(here: InBusiness) {
                     ? `Bank account, ${bank.bankName} ••${bank.last4}`
                     : undefined
                 }
-                href={`${AT}/bank`}
+                href={`${DETAILS}/bank`}
+                open={open === 'bank'}
               />
             ),
             business.plan && (
@@ -94,7 +110,8 @@ function Drawn(here: InBusiness) {
                 title="Plan"
                 value={planName(plan?.pro?.plan ?? business.plan)}
                 label={`Plan, ${planName(plan?.pro?.plan ?? business.plan)}`}
-                href={`${AT}/plan`}
+                href={`${DETAILS}/plan`}
+                open={open === 'plan'}
               />
             ),
           ].filter(Boolean)}
@@ -107,7 +124,8 @@ function Drawn(here: InBusiness) {
               title="Plan"
               value={planName(plan?.pro?.plan ?? business.plan)}
               label={`Plan, ${planName(plan?.pro?.plan ?? business.plan)}`}
-              href={`${AT}/plan`}
+              href={`${DETAILS}/plan`}
+              open={open === 'plan'}
             />
           )}
         </Section>
@@ -120,7 +138,11 @@ function Drawn(here: InBusiness) {
         </Section>
       ) : (
         <Section foot="The link can’t change once TipMe has checked it.">
-          <ListRow title="Name and link" href={`${AT}/name`} />
+          <ListRow
+            title="Name and link"
+            href={`${DETAILS}/name`}
+            open={open === 'name'}
+          />
         </Section>
       )}
       {stop && (
@@ -159,9 +181,6 @@ function Drawn(here: InBusiness) {
     </Screen>
   );
 }
-
-export const planName = (plan: string) =>
-  plan === 'pro' ? 'Business Pro' : 'Free';
 
 /** Stepping down; null until it is known who else runs it. */
 function useStop({ business, managers }: InBusiness) {

@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import type { ApiKeyMode, DeveloperOverview } from '@tipme/contracts';
+import { DEVELOPERS } from '@/lib/developers/developer-paths';
 import { devMode } from '@/lib/redesign-developers';
 import { PullsHere } from '~/business/again';
 import { go } from '~/native/go';
+import { changed, useChanged, useHears, useTwo } from '~/pad/beside';
 import { useShell } from '~/shell/session';
 import { ListRow, Section } from '~/ui/list';
 import type { BarMenu } from '~/ui/menu';
@@ -13,7 +15,7 @@ import { Screen, type Reads } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
 import { Icon } from '~/ui/icon';
 import { Txt } from '~/ui/type';
-import { useDevelopers, type Dev } from './frame';
+import { keptMode, useDevelopers, type Dev } from './frame';
 import { MONO } from './parts';
 import { COPY_BY_HAND, useCopy } from './use-copy';
 
@@ -23,18 +25,32 @@ import { COPY_BY_HAND, useCopy } from './use-copy';
 /** What was last read, for the page that opens next: it is there at once, and read again. */
 const known = new WeakMap<object, DeveloperOverview>();
 const NOBODY = {};
+const MODE = 'developers: test or live';
 
 /** What is open here, as `useDevelopers` reads it, and as it was last read until that has come. */
 export function useOverview(asked: ApiKeyMode | null = null) {
   const { profile } = useShell();
   const of = useDevelopers(asked);
-  const { value, overview: read } = of;
+  const { value, overview: read, setMode: keep } = of;
+  // On an iPad the list and what is open beside it are in one mode, whichever of them it was chosen in.
+  useHears(MODE, () => keep(keptMode()), useTwo() !== null);
+  const setMode = useCallback(
+    (mode: ApiKeyMode) => {
+      keep(mode);
+      changed(MODE);
+    },
+    [keep],
+  );
+  useEffect(() => {
+    if (asked) changed(MODE);
+  }, [asked]);
+  useChanged(DEVELOPERS, () => of.reads?.forEach((one) => void one?.reload()));
   const shut = value.kind === 'failed' && value.status === 404;
   useEffect(() => {
     if (read) known.set(profile ?? NOBODY, read);
   }, [read, profile]);
   return {
-    of,
+    of: { ...of, setMode },
     overview: read ?? (shut ? null : (known.get(profile ?? NOBODY) ?? null)),
     /** Developers isn't open to them, or it didn't load. */
     without: shut

@@ -9,7 +9,6 @@ import { Screen } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
-import { planName } from './details-list';
 import { Priced } from './parts';
 import { inBusiness, type InBusiness } from './place';
 import { FAILED, useRun } from './sheets';
@@ -18,6 +17,9 @@ import type { PlanModel } from './use-plan';
 
 // Said by the frame, by the page itself, or by the notice on the business's Home.
 const SAID_ELSEWHERE = ['offline', 'grace', 'closed', 'paused', 'unverified'];
+
+export const planName = (plan: string) =>
+  plan === 'pro' ? 'Business Pro' : 'Free';
 
 /** Free or Business Pro, how much of it is used, and stopping its renewals. The app doesn't sell it. */
 export const Plan = inBusiness('Plan', Drawn);

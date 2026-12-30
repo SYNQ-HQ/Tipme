@@ -9,6 +9,7 @@ import { useWithdrawalPin } from '@/components/dashboard-redesign/use-withdrawal
 import { whenUsed } from '@/lib/developers/developer-words';
 import { SCOPE_WORDS, siteLabel } from '@/lib/oauth/scope-words';
 import { whenAt } from '@/lib/redesign-withdraw';
+import { ownDevice } from '~/pad/room';
 import type { FlowPage } from '~/shell/flow';
 import { SheetFlow } from '~/shell/sheet-flow';
 import { Icon } from '~/ui/icon';
@@ -206,7 +207,8 @@ function PinRow({
 
 const onPhone = (label: string) => /iphone|android|phone|tipme/i.test(label);
 /** Another phone or computer, as the list and its own page name it. */
-const deviceIcon = (label: string) => (onPhone(label) ? 'phone' : 'web');
+const deviceIcon = (label: string) =>
+  /ipad/i.test(label) ? 'pad' : onPhone(label) ? 'phone' : 'web';
 
 function SignedIn({
   devices: { sessions, others },
@@ -243,7 +245,9 @@ function SignedIn({
         const icon = (
           <View style={{ width: 28, alignItems: 'center' }}>
             <Icon
-              name={session.current ? 'phone' : deviceIcon(session.deviceLabel)}
+              name={deviceIcon(
+                session.current ? ownDevice() : session.deviceLabel,
+              )}
               color={t.cardQuiet}
               size={21}
             />
@@ -253,7 +257,7 @@ function SignedIn({
         return session.current ? (
           <ListRow
             key={session.id}
-            title="This iPhone"
+            title={`This ${ownDevice()}`}
             small="Now"
             before={icon}
           />
@@ -279,7 +283,7 @@ function SignedIn({
           onPress={() =>
             Alert.alert(
               'Sign out everywhere else?',
-              'Other phones and computers will need a new code. This iPhone stays signed in.',
+              `Other phones and computers will need a new code. This ${ownDevice()} stays signed in.`,
               [
                 { text: 'Cancel', style: 'cancel' },
                 {

@@ -5,6 +5,7 @@ import type { CampaignList } from '@tipme/contracts';
 import { useTips, type TipsFilter } from '@/app/dashboard/tips/use-tips';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { POSTER_PAGE, tipCountWord } from '@/lib/poster-tips';
+import { useGoes, useInList, useOpenRow } from '~/pad/beside';
 import { Bar } from '~/ui/bar';
 import { Group, ListRow, Section } from '~/ui/list';
 import { Alone, LoadFailed, RowBones } from '~/ui/parts';
@@ -16,10 +17,13 @@ import { Txt } from '~/ui/type';
 import { WhenSeen } from '~/withdraw/parts';
 import { useNoteGone } from './note-acts';
 
-/** The Search tab: the phone opens its bar into a field at the bottom, where a thumb is. */
+/**
+ * The Search tab: the phone opens its bar into a field at the bottom, where a thumb is. On an iPad the field is
+ * at the top of the list, and what is found opens beside it.
+ */
 export const Find = () => (
   <>
-    <Bar title="Search" />
+    <Bar title="Search" small={useInList()} />
     <WhenSeen>
       <FindTips />
     </WhenSeen>
@@ -28,22 +32,25 @@ export const Find = () => (
 
 function FindTips() {
   const t = useTheme();
-  const router = useRouter();
+  const goes = useGoes();
   const model = useTips({ limit: POSTER_PAGE });
   useNoteGone((tipId) => {
     model.dropNote(tipId);
     void model.refreshAll();
   });
   const open = useCallback(
-    (tipId: string) => router.push(`/dashboard/tips/${tipId}` as never),
-    [router],
+    (tipId: string) => goes.push(`/dashboard/tips/${tipId}` as never),
+    [goes],
   );
+  const inList = useInList();
+  const beside = useOpenRow(null, false);
   const typed = model.query.trim();
   // The answer on screen is to `searched`: while the two differ, a newer one is on its way.
   const found = typed && typed === model.searched ? model.items : null;
   return (
     <Screen
       title="Search"
+      small={inList}
       testID="find"
       search={{ placeholder: 'Names and notes', onChange: model.setQuery }}
     >
@@ -79,6 +86,7 @@ function FindTips() {
                 now={model.now}
                 onOpen={open}
                 look={typed}
+                open={tip.tipId === beside}
               />
             ))}
           </Group>

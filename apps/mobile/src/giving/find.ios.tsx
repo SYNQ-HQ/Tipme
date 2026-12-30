@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { giftsPath } from '@/lib/giving/dashboard-api';
 import { giftCount } from '@/lib/redesign-giving-given';
+import { useInList, useOpenRow } from '~/pad/beside';
+import { Chosen } from '~/pad/chosen';
+import { FirstOf } from '~/pad/two';
 import { Bar } from '~/ui/bar';
 import { Group } from '~/ui/list';
 import { Alone, LoadFailed, RowBones } from '~/ui/parts';
@@ -22,17 +25,27 @@ const Finds = inGiving('Search', Drawn, { small: false });
 /** The Search tab: a gift by its reference, which is all the server looks through. */
 export const FindGifts = () => (
   <>
-    <Bar title="Search" />
+    <Bar title="Search" small={useInList()} />
     <WhenSeen>
       <Finds />
     </WhenSeen>
   </>
+);
+/** Beside it on an iPad, the gift that was chosen in it. */
+export const FindBeside = () => (
+  <FirstOf
+    list={<FindGifts />}
+    draw={() => null}
+    none={<Chosen icon="search" words="Choose a gift" />}
+  />
 );
 
 function Drawn({ organisation }: InGiving) {
   const [typed, setTyped] = useState('');
   const [asked, setAsked] = useState('');
   const q = typed.trim();
+  const inList = useInList();
+  const beside = useOpenRow(null, false);
   useEffect(() => {
     const timer = setTimeout(() => setAsked(q), PAUSE_MS);
     return () => clearTimeout(timer);
@@ -40,6 +53,7 @@ function Drawn({ organisation }: InGiving) {
   return (
     <Screen
       title="Search"
+      small={inList}
       testID="giving-find"
       search={{ placeholder: 'Reference', onChange: setTyped }}
     >
@@ -58,6 +72,7 @@ function Drawn({ organisation }: InGiving) {
           q={q}
           id={organisation.id}
           branches={seesBranches(organisation)}
+          beside={beside}
         />
       )}
     </Screen>
@@ -74,10 +89,13 @@ function Found({
   q,
   id,
   branches,
+  beside,
 }: {
   q: string;
   id: string;
   branches: boolean;
+  /** On an iPad: which of them is open beside the list. */
+  beside: string | null;
 }) {
   const t = useTheme();
   const { rows, error, reload, more, showMore, busy } = useGiftPages(
@@ -101,7 +119,12 @@ function Found({
       </Txt>
       <Group inset="face">
         {rows.map((gift) => (
-          <GiftRow key={gift.id} gift={gift} branches={branches} />
+          <GiftRow
+            key={gift.id}
+            gift={gift}
+            branches={branches}
+            open={gift.id === beside}
+          />
         ))}
       </Group>
       {more && (

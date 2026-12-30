@@ -3,8 +3,9 @@ import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { opening } from '~/account/opening';
 import { standAt } from '~/native/go';
+import { usePad } from '~/pad/room';
 import { Arrivals } from '~/shell/arrivals';
-import { useBar } from '~/shell/bars';
+import { useBar, useRises } from '~/shell/bars';
 import { Session, useShell } from '~/shell/session';
 import { UnreadProvider } from '~/shell/unread';
 
@@ -24,6 +25,8 @@ export default function Dashboard() {
 /** The tabs; what covers them from below (your account, a withdrawal); and the other places you run. */
 function Screens() {
   const { profile } = useShell();
+  const pad = usePad();
+  const rises = useRises();
   const segments = useSegments() as string[];
   // The person's own: a business has tabs too.
   const tabs = segments[1] === '(tabs)';
@@ -39,14 +42,14 @@ function Screens() {
       <StatusBar style="auto" />
       <Stack screenOptions={useBar()}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="(account)" options={RISES} />
-        <Stack.Screen name="withdraw" options={RISES} />
-        <Stack.Screen name="studio" options={RISES} />
-        <Stack.Screen name="report-note" options={RISES} />
-        <Stack.Screen name="dev/[what]" options={RISES} />
+        <Stack.Screen name="(account)" options={pad ? BESIDE : rises} />
+        <Stack.Screen name="withdraw" options={rises} />
+        <Stack.Screen name="studio" options={pad ? WHOLE : rises} />
+        <Stack.Screen name="report-note" options={rises} />
+        <Stack.Screen name="dev/[what]" options={rises} />
         <Stack.Screen name="business" options={PLACE} />
         <Stack.Screen name="giving" options={PLACE} />
-        <Stack.Screen name="(new)" options={RISES} />
+        <Stack.Screen name="(new)" options={rises} />
         <Stack.Screen name="welcome" options={ALONE} />
       </Stack>
     </>
@@ -54,7 +57,15 @@ function Screens() {
   // A login with no page has no tips to tell of.
   return profile ? <Arrivals>{stack}</Arrivals> : stack;
 }
-const RISES = { presentation: 'modal', headerShown: false } as const;
+/** On an iPad, a page being designed has all of it. */
+const WHOLE = { presentation: 'fullScreenModal', headerShown: false } as const;
+/** On an iPad the account is a place in the sidebar, not a sheet. */
+const BESIDE = {
+  presentation: 'card',
+  animation: 'none',
+  headerShown: false,
+  gestureEnabled: false,
+} as const;
 /** Another place, not a page further in: it is changed for this one, and left the same way, by the account. */
 const PLACE = {
   animation: 'fade',

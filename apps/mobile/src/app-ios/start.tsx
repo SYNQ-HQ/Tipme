@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { opening } from '~/account/opening';
+import { usePad } from '~/pad/room';
 import { Wordmark } from '~/ui/avatar';
 import { LiveHeart } from '~/ui/live-heart';
 import { Button } from '~/ui/press';
@@ -30,6 +31,7 @@ export default function Start() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  const pad = usePad();
   const still = useReducedMotion();
   const { next } = useLocalSearchParams<{ next?: string }>();
   const [grows] = useState(() => opening.first && !still);
@@ -53,7 +55,10 @@ export default function Start() {
         alwaysBounceVertical={false}
         contentContainerStyle={[
           styles.inside,
-          { paddingTop: insets.top + 7, paddingBottom: insets.bottom + 6 },
+          {
+            paddingTop: insets.top + (pad ? 40 : 7),
+            paddingBottom: insets.bottom + (pad ? 40 : 6),
+          },
         ]}
       >
         <Animated.View style={moves(MOVES.logo)}>
@@ -75,18 +80,27 @@ export default function Start() {
               accessibilityRole="header"
               accessibilityLabel={HELLO}
               maxFontSizeMultiplier={1.5}
-              style={styles.hello}
+              style={[styles.hello, pad && styles.padHello]}
             >
-              {'A little tip goes\na long\u00a0way'}
+              {pad
+                ? 'A little tip goes a long\u00a0way'
+                : 'A little tip goes\na long\u00a0way'}
             </Txt>
           </Animated.View>
           <Animated.View style={moves(rise(200))}>
-            <Txt color={BRAND.white} center style={styles.words}>
+            <Txt
+              color={BRAND.white}
+              center
+              style={[styles.words, pad && styles.padWords]}
+            >
               Get tipped from your own page. Withdraw to your bank.
             </Txt>
           </Animated.View>
         </View>
-        <Animated.View style={[styles.acts, moves(rise(240))]}>
+        <Animated.View
+          testID="start-acts"
+          style={[styles.acts, pad && styles.padActs, moves(rise(240))]}
+        >
           <Button
             label="Create your page"
             kind="onPurple"
@@ -160,8 +174,12 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   words: { maxWidth: 260 },
+  // One line, with room for it.
+  padHello: { fontSize: 56, lineHeight: 64, letterSpacing: -2.2 },
+  padWords: { fontSize: 20, lineHeight: 25, maxWidth: 270 },
   unseen: { opacity: 0 },
   acts: { alignSelf: 'stretch', gap: 10 },
+  padActs: { alignSelf: 'center', width: 400 },
   /** The launch screen's own purple, which turns into the page's. */
   top: { position: 'absolute', top: 0, left: 0, right: 0, height: TOP },
   /** The rest of it, on its way down and out. */

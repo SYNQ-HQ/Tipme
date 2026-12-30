@@ -43,6 +43,7 @@ const SYMBOLS = {
   code: 'chevron.left.forwardslash.chevron.right',
   pause: 'pause.circle',
   phone: 'iphone',
+  pad: 'ipad',
   down: 'arrow.down.to.line',
   camera: 'camera',
   undo: 'arrow.uturn.backward',
@@ -73,6 +74,8 @@ const SYMBOLS = {
   web: 'globe',
   back: 'chevron.left',
   clear: 'xmark.circle.fill',
+  side: 'sidebar.left',
+  delete: 'delete.left',
 } as const satisfies Record<keyof typeof PATHS, Symbol> &
   Record<string, Symbol>;
 

@@ -1,1 +1,1 @@
-export { default } from '../../../app/dashboard/(tabs)/more';
+export { Account as default } from '~/shell/more-beside';

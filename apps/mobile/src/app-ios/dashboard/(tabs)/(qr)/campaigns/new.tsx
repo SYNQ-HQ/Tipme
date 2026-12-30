@@ -1,1 +1,5 @@
-export { default } from '../../../../../app/dashboard/campaigns/new';
+import { CampaignsBeside } from '~/campaigns/beside';
+
+export default function NewCampaign() {
+  return <CampaignsBeside start="new" />;
+}

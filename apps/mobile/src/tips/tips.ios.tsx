@@ -1,4 +1,8 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  useGlobalSearchParams,
+  useLocalSearchParams,
+  useRouter,
+} from 'expo-router';
 import { memo, useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View, type ListRenderItem } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -11,6 +15,7 @@ import {
 import { useShareLink } from '@/components/dashboard-poster/use-share-link';
 import { POSTER_PAGE, posterTipsPhase } from '@/lib/poster-tips';
 import { groupTips, shownChips } from '@/lib/redesign-tips';
+import { useGoes, useInList, useOpenRow } from '~/pad/beside';
 import { Bar } from '~/ui/bar';
 import { Heart } from '~/ui/heart';
 import { Hold } from '~/ui/hold';
@@ -62,7 +67,11 @@ export function TipsList() {
   const router = useRouter();
   const model = useTips({ limit: POSTER_PAGE });
   const [more, setMore] = useState(false);
-  const { show } = useLocalSearchParams<{ show?: string }>();
+  // Beside its pages on an iPad, the list is none of them: what was asked is in the address.
+  const inList = useInList();
+  const own = useLocalSearchParams<{ show?: string }>();
+  const asked = useGlobalSearchParams<{ show?: string }>();
+  const { show } = inList ? asked : own;
   // Search leads here with a choice already made; taken, it is forgotten, so it can be asked for again.
   useEffect(() => {
     if (!show) return;
@@ -99,14 +108,21 @@ export function TipsList() {
       ])
     : [];
   const { now } = model;
+  const goes = useGoes();
   const open = useCallback(
-    (tipId: string) => router.push(`/dashboard/tips/${tipId}` as never),
-    [router],
+    (tipId: string) => goes.push(`/dashboard/tips/${tipId}` as never),
+    [goes],
   );
+  const beside = useOpenRow(model.items?.[0]?.tipId ?? null, !listed);
   const renderItem: ListRenderItem<Line> = useCallback(
     ({ item }) =>
       item.kind === 'tip' ? (
-        <Row {...item} now={now} onOpen={open} />
+        <Row
+          {...item}
+          now={now}
+          onOpen={open}
+          open={item.tip.tipId === beside}
+        />
       ) : (
         <View style={styles.group}>
           <Txt weight={600} color={t.cardQuiet} accessibilityRole="header">
@@ -119,7 +135,7 @@ export function TipsList() {
           )}
         </View>
       ),
-    [now, open, t.cardQuiet],
+    [now, open, beside, t.cardQuiet],
   );
   const showMore = () => {
     if (more || model.next === null) return;
@@ -249,12 +265,14 @@ const Row = memo(function Row({
   last,
   now,
   onOpen,
+  open,
 }: {
   tip: MyTipRow;
   first: boolean;
   last: boolean;
   now: number;
   onOpen: (tipId: string) => void;
+  open: boolean;
 }) {
   const t = useTheme();
   const router = useRouter();
@@ -271,7 +289,7 @@ const Row = memo(function Row({
       groups={[[...note, wrong], report].filter((group) => group.length > 0)}
     >
       <View style={{ backgroundColor: t.card }}>
-        <TipRow tip={tip} now={now} onOpen={onOpen} />
+        <TipRow tip={tip} now={now} onOpen={onOpen} open={open} />
       </View>
     </Hold>
   );
@@ -313,7 +331,7 @@ const Row = memo(function Row({
       ) : (
         row
       )}
-      {!first && (
+      {!first && !open && (
         <View
           pointerEvents="none"
           style={[styles.hair, { backgroundColor: t.cardLine }]}

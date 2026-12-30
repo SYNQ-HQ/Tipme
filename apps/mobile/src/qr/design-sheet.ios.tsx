@@ -5,6 +5,8 @@ import { PRO } from '@/lib/dashboard-nav';
 import { CARD_COLOURS, CODE_COLOURS, type CardColour } from '@/lib/qr-look';
 import { paperCard } from '@/lib/qr-paper';
 import type { QrModel } from '~/swaps/app/dashboard/qr/use-qr';
+import { Inspector } from '~/pad/inspector';
+import { usePad } from '~/pad/room';
 import { ListRow, ListSwitch, Section } from '~/ui/list';
 import { Chips, Slip } from '~/ui/parts';
 import { buzz, Press, TextButton } from '~/ui/press';
@@ -39,8 +41,9 @@ export function DesignSheet({
     trying.drop();
     onClose();
   };
+  const Holder = usePad() ? Inspector : Sheet;
   return (
-    <Sheet
+    <Holder
       half
       open={open}
       title="Design"
@@ -122,7 +125,7 @@ export function DesignSheet({
           )}
         </View>
       )}
-    </Sheet>
+    </Holder>
   );
 }
 

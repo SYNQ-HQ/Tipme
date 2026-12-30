@@ -1,11 +1,11 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { styleLabel } from '@/lib/poster-qr';
 import { groupDesigns, waitingDesigns } from '@/lib/qr-groups';
 import type { CardColour } from '@/lib/qr-look';
 import { frameCss, QR_STYLES } from '@/lib/qr-render';
 import type { QrModel } from '~/swaps/app/dashboard/qr/use-qr';
 import { Bone } from '~/ui/parts';
-import { SIDE, Tile, TileRow } from '~/ui/tiles';
+import { Tile, TileRow, useTileSide } from '~/ui/tiles';
 import { Sample, sample, Thumb } from './sample';
 
 const CARDS: Record<string, CardColour> = {
@@ -27,6 +27,7 @@ export function Styles({
   onPick: (style: string, card?: CardColour) => void;
 }) {
   const { designs, designsFailed, viewing, pro } = model;
+  const side = useTileSide();
   return (
     <>
       <TileRow name="Free">
@@ -40,7 +41,7 @@ export function Styles({
             // The one chosen looks as the code above does, whatever card it has been given.
             ground={viewing === option.id ? card.card : frameCss(option.frame)}
           >
-            <Sample xml={sample(option.id)} side={SIDE} />
+            <Sample xml={sample(option.id)} side={side} />
           </Tile>
         ))}
       </TileRow>
@@ -56,11 +57,11 @@ export function Styles({
                   picked={viewing === option.id}
                   onPick={() => onPick(option.id)}
                 >
-                  <Thumb path={option.thumb} side={SIDE} />
+                  <Thumb path={option.thumb} side={side} />
                 </Tile>
               ) : (
-                <View key={option.id} style={styles.tile}>
-                  <Bone height={SIDE + 10} width={SIDE + 10} />
+                <View key={option.id}>
+                  <Bone height={side + 10} width={side + 10} />
                 </View>
               ),
             )}
@@ -69,7 +70,3 @@ export function Styles({
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  tile: { width: SIDE + 10, alignItems: 'center' },
-});

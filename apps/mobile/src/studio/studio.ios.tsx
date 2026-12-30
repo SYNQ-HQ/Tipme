@@ -16,6 +16,9 @@ import { RecipientContext } from '@/components/account/recipient-context';
 import { PRO } from '@/lib/dashboard-nav';
 import { failureWords, type Part } from '@/lib/redesign-studio';
 import { followHref } from '~/native/links';
+import { Designing } from '~/pad/designing';
+import { Phone } from '~/pad/phone';
+import { usePad } from '~/pad/room';
 import { Flow, type FlowPage } from '~/shell/flow';
 import type { BarAct } from '~/ui/bar';
 import { Alone, Bone, Chips, LoadFailed, Notice } from '~/ui/parts';
@@ -139,6 +142,7 @@ function Editor({ initial, ...opened }: Opened & { initial: MyStudio }) {
     opened,
   );
   const { studio, readOnly, canUndo, proStyle, profile, gate } = editor;
+  const pad = usePad();
   const [choosing, setChoosing] = useState(false);
   const [fixing, setFixing] = useState(false);
   const block = useBlockPage(editor);
@@ -183,10 +187,15 @@ function Editor({ initial, ...opened }: Opened & { initial: MyStudio }) {
       );
     }
   };
-  useRefusal(editor, () => setFixing(true));
+  /** What is to be put right, never under a block that was only being looked at. */
+  const fix = () => {
+    if (!block.changed) closeBlock();
+    setFixing(true);
+  };
+  useRefusal(editor, fix);
   const publish = () => {
     if (editor.count > 0) {
-      setFixing(true);
+      fix();
       return;
     }
     Alert.alert(
@@ -199,8 +208,10 @@ function Editor({ initial, ...opened }: Opened & { initial: MyStudio }) {
     );
   };
 
+  // On an iPad these stay in sight over a block's own page: Undo would change the page under it, and Publish
+  // would leave out what was just typed.
   const acts: BarAct[] = [
-    ...(canUndo && !busy
+    ...(canUndo && !busy && !block.page
       ? [
           {
             label: undoButtonName(studio.undoLabel),
@@ -223,30 +234,23 @@ function Editor({ initial, ...opened }: Opened & { initial: MyStudio }) {
           label: 'Publish',
           words: true,
           main: true,
-          disabled: publishOff || busy,
+          disabled: publishOff || busy || block.changed,
           onPress: publish,
         },
   ];
-  const pages: FlowPage[] = [
-    {
-      key: 'main',
-      title: 'Design',
-      small: true,
-      solid: true,
-      held: busy,
-      acts,
-      body: (
-        <Main editor={editor} part={part} show={show}>
-          {part === 'cover' ? (
-            <CoverPart editor={editor} pick={pick} />
-          ) : part === 'blocks' ? (
-            <BlocksPart editor={editor} open={block.open} />
-          ) : (
-            <StylePart editor={editor} onTemplates={() => setChoosing(true)} />
-          )}
-        </Main>
-      ),
-    },
+  const chosen = (
+    <Choices editor={editor} part={part} show={show}>
+      {part === 'cover' ? (
+        <CoverPart editor={editor} pick={pick} />
+      ) : part === 'blocks' ? (
+        <BlocksPart editor={editor} open={block.open} />
+      ) : (
+        <StylePart editor={editor} onTemplates={() => setChoosing(true)} />
+      )}
+    </Choices>
+  );
+  /** A step further in than the choices. */
+  const further: FlowPage[] = [
     ...(choosing
       ? [
           {
@@ -286,21 +290,69 @@ function Editor({ initial, ...opened }: Opened & { initial: MyStudio }) {
       : []),
     ...(block.page ? [block.page] : []),
   ];
+  const back = () => {
+    if (block.page) block.back();
+    else if (fixing) setFixing(false);
+    else setChoosing(false);
+  };
+  const main: FlowPage = {
+    key: 'main',
+    title: 'Design',
+    small: true,
+    solid: !pad,
+    held: busy,
+    acts,
+    body: pad ? (
+      <Designing
+        shown={(top) => (
+          <Phone
+            editor={editor}
+            label="Preview of your page"
+            testID="studio-preview"
+            top={top}
+          />
+        )}
+      >
+        <Flow
+          pages={[{ key: 'choices', own: true, body: chosen }, ...further]}
+          onBack={back}
+        />
+      </Designing>
+    ) : (
+      <Main editor={editor}>{chosen}</Main>
+    ),
+  };
   return (
     <Flow
-      pages={pages}
-      onBack={() => {
-        if (block.page) block.back();
-        else if (fixing) setFixing(false);
-        else setChoosing(false);
-      }}
+      pages={pad ? [main] : [main, ...further]}
+      onBack={back}
       leave={{ label: 'Close', icon: 'xmark', onPress: useClose() }}
     />
   );
 }
 
-/** The page above, always in sight, and one part of what changes it below. */
+/** The page above, always in sight, and what changes it below. */
 function Main({
+  editor,
+  children,
+}: {
+  editor: StudioEditorModel;
+  children: React.ReactNode;
+}) {
+  const t = useTheme();
+  return (
+    <View style={[styles.fill, { backgroundColor: t.ground }]}>
+      <LivePreview editor={editor} />
+      <View style={[styles.panel, { backgroundColor: t.ground }]}>
+        {children}
+      </View>
+      <Toasts />
+    </View>
+  );
+}
+
+/** One part of what changes the page. */
+function Choices({
   editor,
   part,
   show,
@@ -311,36 +363,31 @@ function Main({
   show: (next: Part) => void;
   children: React.ReactNode;
 }) {
-  const t = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.fill, { backgroundColor: t.ground }]}>
-      <LivePreview editor={editor} />
-      <View style={[styles.panel, { backgroundColor: t.ground }]}>
-        <View style={styles.parts}>
-          <Chips
-            fill
-            label="What to change"
-            options={PARTS}
-            value={part === 'check' ? 'look' : part}
-            onChange={show}
-          />
-        </View>
-        <ScrollView
-          key={part}
-          testID="studio-part"
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[
-            styles.part,
-            { paddingBottom: insets.bottom + 24 },
-          ]}
-        >
-          <Offline words="Offline. Changes can’t be saved now." />
-          <Standing editor={editor} />
-          {!editor.readOnly && children}
-        </ScrollView>
+    <View style={styles.fill}>
+      <View style={styles.parts}>
+        <Chips
+          fill
+          label="What to change"
+          options={PARTS}
+          value={part === 'check' ? 'look' : part}
+          onChange={show}
+        />
       </View>
-      <Toasts />
+      <ScrollView
+        key={part}
+        testID="studio-part"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          styles.part,
+          { paddingBottom: insets.bottom + 24 },
+        ]}
+      >
+        <Offline words="Offline. Changes can’t be saved now." />
+        <Standing editor={editor} />
+        {!editor.readOnly && children}
+      </ScrollView>
     </View>
   );
 }
