@@ -1,9 +1,17 @@
-# Current task: the iPhone app, drawn for iPhone (29 December 2026)
+# Current task: the app on the iPad (30 December 2026)
 
-- The owner approved every iPhone screen on the review board (batches 20 to 26) and asked for them to be built, iPhone only, no iPad. Branch `feat/iphone-look` on top of `feat/app-links`, with `dev` merged in. On this Mac only: not pushed, merged or released.
+- The owner approved every iPad screen on the review board (batches 27 to 29) and the order to build them in. Branch `feat/ipad-look` from `dev` (after #690). On this Mac only: not pushed, merged or released.
+- All seven steps are built: the frame; every day; codes and money; page and account; opening; Business, Giving and Developers; keyboard, pointer and menu bar. The iPhone and Android look as before, and the server, database and website don't change. No switch, no migration.
+- Left out, because the server doesn't have it: a list of a business's past withdrawals, and a business's money day by day.
+- Also in the branch: a login with only a business can open its account in the app, on both phones.
+- What is left: the owner's yes to push it, and a try on a real iPad with a keyboard and a trackpad.
+
+# Earlier task: the iPhone app, drawn for iPhone (29 December 2026)
+
+- The owner approved every iPhone screen on the review board (batches 20 to 26) and asked for them to be built, iPhone only, no iPad. Branch `feat/iphone-look` on top of `feat/app-links`, with `dev` merged in. Merged into `dev` as #690 on 30 December; not released.
 - Each screen gets its own iPhone file (`*.ios.tsx`). Android keeps today's look and the website doesn't change. The rules underneath (fees, limits, PINs, withdrawals) are the website's own, as before.
 - Built so far: the shared parts; the opening, sign-up, signing in, claiming and getting back in; Home with its withdrawals; Tips, one tip, Search and reporting a note; Withdraw with the bank, the PIN and what came of it; QR, Page, Design, Campaigns, Print and the tip button for a website; Earnings with its weeks, months and years; Notifications; and Account with everything in it (bank, plan, sign-in and security, data, help, referrals, places you work).
-- Order: shared parts; opening and sign-up; Home, Tips and Withdraw; QR, Page and campaigns; Earnings and Account; Business, Giving, Developers. All of it is built (30 December 2026); what is left is the owner's look and their yes to push it.
+- Order: shared parts; opening and sign-up; Home, Tips and Withdraw; QR, Page and campaigns; Earnings and Account; Business, Giving, Developers. All of it is built (30 December 2026).
 - Left out: the drawn switch "Show this note on my page" (nothing on the server shares one note), and the drawn 24-hour wait after a person changes bank (the server has it for a business or an organisation only); a campaign's own Tip button words (no such setting); the conversation behind a message to support (the server keeps its topic, day and state only).
 - Developers differs from its drawings where the real thing does: a signing secret can't be shown twice, so a new one is made; "25 people can connect it" isn't a rule, so the page says who can; an app is deleted after the drawn question, without typing its name.
 - Not in it, each needs its own yes: Face ID for withdrawals, widgets, quick actions, Lock Screen look.

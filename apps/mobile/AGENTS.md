@@ -100,6 +100,27 @@ The website's redesigned dashboard, drawn by the phone. The board: `.claude/skil
   a single phone is `x.ios.test.tsx` or `x.android.test.tsx`.
 - A `View` around a field whose style comes and goes (`busy ? styles.dim : null`) needs `collapsable={false}`: without it the phone takes the field out and puts it back, and the keyboard closes.
 
+## On an iPad
+
+The same pages with more room (the review board, batches 27 to 29): only where things stand changes, never the
+words or the rules. Everything for it is in `~/pad`, and only iPhone files (`x.ios.tsx`) may use it.
+
+- The window's width decides, not the device: `useRoom` is `wide`, `upright` or `phone`, and changes while a page is
+  open. In a narrow window it is the iPhone's app. `isPad` is only for what is true of every iPad.
+- `Frame` draws the sidebar and the bar at the top; `places.ts` says what is in them. A new place goes there, and
+  needs a tab it belongs to.
+- A list that stays beside what is open in it is a `Lasting`, given to `Pages` or `SheetPages`. A tab with two such
+  lists picks one with `useListOf`. Its first row is open by itself (`FirstOf`), a page from the list has no way back
+  (`useNoBack`), and what a page changes in a row is told with `changed`.
+- Two columns are `Columns`, cards two by two `Pairs`, what changes a page beside it an `Inspector`. Nothing people
+  read is wider than `MOST`.
+- The menu bar and its ⌘ shortcuts are what the frame hands to `useMenuBar`. The phone's side is `modules/menu-bar`
+  and `plugins/menu-bar.js`: nothing in it can be chosen while anything stands in front of the pages, and the app
+  needn't say so. Seen only after a native build.
+- `Press` lights up under a pointer by itself.
+- Tests: `onPad()`, `turn(width)` and `offPad` (`test/pad`). Words are at their normal size there, twice that in
+  the iPhone's.
+
 ## Made-up people
 
 For the tests only (`test/made-up`); a test fails if any reach the app. They answer as TipMe's server would, under

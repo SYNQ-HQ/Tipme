@@ -1,4 +1,13 @@
-# Handoff: the iPhone app, drawn for iPhone (29 December 2026)
+# Handoff: the app on the iPad (30 December 2026)
+
+- `feat/ipad-look`. How it is put together: "On an iPad" in `apps/mobile/AGENTS.md`. `~/pad/frame.ios.tsx` and `~/pad/two.ios.tsx` are where to start.
+- The sidebar is drawn by the app: the phone's own can't hold a place that is in no tab, nor the person's name at its foot.
+- Two native parts to rebuild for: `modules/menu-bar` and `plugins/menu-bar.js`, which adds to `AppDelegate.swift` and stops the build if that file has changed shape.
+- Checks on 30 December: types and lint clean; 1,013 tests as iPhone and iPad, 338 as Android and 36 file checks pass. Seen in simulators only (iPadOS 26.5 and 27.3): lying down, upright, dark and in small windows.
+- Not seen: the card of shortcuts while ⌘ is held and the light under a pointer. The simulator showed that card for no app, Safari included.
+- Escape doesn't close a sheet or the full-screen code. It was not drawn.
+
+# Earlier handoff: the iPhone app, drawn for iPhone (29 December 2026)
 
 - `feat/iphone-look` holds `dev` as it was on 29 December. The app follows the website's newer account rules: closing an account, a new sign-in email, a recovery email and a live webhook each take an emailed code; a business has a daily limit; a paused business says its money waits.
 - `apps/mobile/src/swaps/lib/use-typed-early.ts` exists because the website's own reads the page's HTML: without it, sign-in stops the app. Look for `document.` in shared hooks after every merge from `dev`.
