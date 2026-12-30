@@ -19,7 +19,7 @@ ADR-0017 asks for a four-digit PIN at every withdrawal. On an iPhone people expe
 ## Decision
 
 1. **The server is unchanged.** Every withdrawal carries the PIN and the server checks it. Five wrong ones still lock withdrawals.
-2. **The PIN is kept in the phone's keychain,** readable only after the phone has recognised its person at that moment. It never leaves that phone and is in no backup.
+2. **The PIN is kept in the phone's keychain,** readable only after the phone has recognised its person at that moment. It never leaves that phone and is in no backup. The app asks for the face itself and then reads with that answer: on 30 December 2026 a simulator's keychain handed the PIN over without asking, and a phone that ever did the same would show nothing.
 3. **It is lost when a face or finger is added or changed,** and when the phone's passcode is taken off. Someone who knows the passcode can add their own face; they then still need the PIN.
 4. **Only a PIN the server has accepted is kept:** one just saved, or one that has just sent money. No route says whether a PIN is right, and none was added.
 5. **It is offered once, after a PIN is set,** with "Use PIN only" beside it. The switch is in Sign-in and security. Turned on there, it starts after the next withdrawal made with the PIN.

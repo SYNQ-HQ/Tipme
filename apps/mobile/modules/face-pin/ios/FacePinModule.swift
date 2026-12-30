@@ -23,14 +23,13 @@ public class FacePinModule: Module {
 
     AsyncFunction("keep") { (pin: String) in try FacePin.keep(pin) }
 
-    /// Waits while the phone looks, so never on the main queue.
-    AsyncFunction("read") { (reason: String) -> [String: String?] in
-      switch FacePin.read(reason) {
+    AsyncFunction("read") { (reason: String) async -> [String: String?] in
+      switch await FacePin.read(reason) {
       case .pin(let pin): ["pin": pin]
       case .no: ["pin": nil]
       case .gone: ["pin": nil, "gone": "yes"]
       }
-    }.runOnQueue(DispatchQueue(label: "xyz.usetipme.face-pin", qos: .userInitiated))
+    }
 
     AsyncFunction("forget") { FacePin.forget() }
   }
@@ -82,21 +81,36 @@ private enum FacePin {
     guard status == errSecSuccess else { throw NotKept(status: status) }
   }
 
-  static func read(_ reason: String) -> Read {
-    var query = place
-    query[kSecReturnData] = true
-    query[kSecMatchLimit] = kSecMatchLimitOne
-    query[kSecUseAuthenticationContext] = context(reason)
-    var found: CFTypeRef?
-    switch SecItemCopyMatching(query as CFDictionary, &found) {
+  /// Asks for the face here and reads with that answer, though the keychain asks for itself: a simulator's hands the
+  /// PIN over without a look, and nothing else would show it if a phone's ever did (ADR-0022).
+  static func read(_ reason: String) async -> Read {
+    let quiet = LAContext()
+    quiet.interactionNotAllowed = true
+    // Lost to a new face: there is nothing to look for.
+    if find(with: quiet).status == errSecItemNotFound { return .gone }
+    let context = context(reason)
+    guard
+      let seen = try? await context.evaluatePolicy(
+        .deviceOwnerAuthenticationWithBiometrics, localizedReason: reason), seen
+    else { return .no }
+    let found = find(with: context)
+    switch found.status {
     case errSecSuccess:
-      guard let data = found as? Data, let pin = String(data: data, encoding: .utf8) else {
-        return .gone
-      }
+      guard let pin = found.data.flatMap({ String(data: $0, encoding: .utf8) }) else { return .gone }
       return .pin(pin)
     case errSecItemNotFound: return .gone
     default: return .no
     }
+  }
+
+  private static func find(with context: LAContext) -> (status: OSStatus, data: Data?) {
+    var query = place
+    query[kSecReturnData] = true
+    query[kSecMatchLimit] = kSecMatchLimitOne
+    query[kSecUseAuthenticationContext] = context
+    var found: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &found)
+    return (status, found as? Data)
   }
 
   static func forget() {
