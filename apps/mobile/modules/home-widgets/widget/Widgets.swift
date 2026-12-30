@@ -108,6 +108,7 @@ struct TodayView: View {
           .font(.title.weight(.bold))
           .monospacedDigit()
           .minimumScaleFactor(0.5)
+          .padding(.vertical, -2)
           .privacySensitive()
         Text(today.line).font(.subheadline).minimumScaleFactor(0.8)
         Spacer(minLength: 0)
@@ -153,8 +154,7 @@ struct CodeView: View {
       Image(uiImage: code).whole().scaledToFit().padding(10)
         .accessibilityLabel("Your QR code")
     } else {
-      Image(systemName: "qrcode").resizable().scaledToFit().padding(24)
-        .accessibilityLabel("Open TipMe to see your QR code")
+      Closed().padding()
     }
   }
 }
@@ -189,7 +189,7 @@ struct NoteView: View {
             .minimumScaleFactor(0.8)
             .privacySensitive()
           Spacer(minLength: 0)
-          Text(note.from).font(.footnote).foregroundStyle(Paint.quiet).lineLimit(1)
+          Text(note.from).font(.footnote.weight(.semibold)).foregroundStyle(Paint.quiet).lineLimit(1)
             .privacySensitive()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
