@@ -1,5 +1,7 @@
 import { router as main } from 'expo-router';
+import { askedPlace } from '~/giving/asked';
 import { partOf, type BusinessPart } from '@/lib/redesign-business';
+import type { GivingInside, GivingPart } from '@/lib/redesign-giving';
 import { placeOf } from '@/lib/redesign-settings';
 
 export interface Goes {
@@ -12,9 +14,9 @@ const OVER =
   /^\/dashboard\/(settings|help|referrals|whats-new|pro|work|welcome|more|withdraw|report-note|studio|business|giving)([/?#]|$)/;
 /** The sheets that are not the account's. */
 const SHEET =
-  /^\/dashboard\/(withdraw|studio|report-note|business\/apply)([/?#]|$)/;
-/** A business: four places of its own, over the tabs. */
-const PLACE = /^\/dashboard\/business([/?#]|$)/;
+  /^\/dashboard\/(withdraw|studio|report-note|business\/apply|giving\/register)([/?#]|$)/;
+/** A business, or an organisation people give to: places of its own, over the tabs. */
+const PLACE = /^\/dashboard\/(business|giving)([/?#]|$)/;
 let onTabs = true;
 let inAccount = false;
 /** What is on screen: the person's own tabs, or the account's sheet (app-ios/dashboard/_layout.tsx says). */
@@ -57,26 +59,80 @@ function inBusiness(to: string): string {
   return `${path}${page}${query.size > 0 ? `?${query}` : ''}`;
 }
 
+const inPlace = (to: string) => inGiving(inBusiness(to));
+
+/** Where each part of an organisation on the website is here. */
+const GIVING: Record<GivingPart | GivingInside | 'bank' | 'route', string> = {
+  given: '/given',
+  gifts: '/gifts',
+  money: '/money',
+  cats: '/page/purposes',
+  branches: '/page/branches',
+  codes: '/codes',
+  people: '/people',
+  reports: '/reports',
+  log: '/log',
+  plan: '/page/plan',
+  details: '/page',
+  check: '/page/check',
+  look: '/look',
+  ask: '/page/asked',
+  bank: '/page/bank',
+  route: '/page/reach',
+};
+/** Addresses parts had before, which mails still lead to. */
+const OLDER: Record<string, string> = {
+  '/dashboard/giving/transactions': GIVING.gifts,
+  '/dashboard/giving/settlement': GIVING.money,
+  '/dashboard/giving/audit': GIVING.log,
+};
+/** `?org=…&part=gifts`, or an older address: a page of its own here. */
+function inGiving(to: string): string {
+  const [path = '', question = ''] = to.split('?');
+  const older = OLDER[path];
+  if (path !== '/dashboard/giving' && !older) return to;
+  const query = new URLSearchParams(question);
+  const asked = askedPlace(query.get('part') ?? undefined);
+  const gift = query.get('gift');
+  const org = query.get('organisation');
+  if (org && !query.has('org')) query.set('org', org);
+  for (const name of ['part', 'gift', 'organisation']) query.delete(name);
+  const page =
+    older ??
+    (asked ? GIVING[asked.open ?? asked.inside ?? asked.part] : undefined);
+  const one = gift && (!page || page === GIVING.gifts);
+  return `/dashboard/giving${one ? `/gifts/${encodeURIComponent(gift)}` : (page ?? '')}${query.size > 0 ? `?${query}` : ''}`;
+}
+
 /**
  * The address a page has on this phone. One tip can be opened in any tab that lists tips, and stays there;
- * arriving from outside, it opens in Tips (someone at a business, in Team): unsaid, the router would pick a tab by the alphabet.
+ * arriving from outside, it opens in Tips (someone at a business, in Team; a gift, in Gifts): unsaid, the router
+ * would pick a tab by the alphabet.
  */
 export const ownTab = (to: string): string => {
   const [, part] = /^\/dashboard\/settings\/([^/?#]+)$/.exec(to) ?? [];
   return (
     (part && onPage(part)) ??
-    inBusiness(to)
+    inPlace(to)
       .replace(/^\/dashboard\/tips\/(?=.)/, '/dashboard/(tabs)/(tips)/tips/')
       .replace(
         /^\/dashboard\/business\/team\/(?=.)/,
         '/dashboard/business/(tabs)/(team)/team/',
       )
+      .replace(
+        /^\/dashboard\/giving\/gifts\/(?=.)/,
+        '/dashboard/giving/(tabs)/(gifts)/gifts/',
+      )
+      .replace(
+        /^\/dashboard\/giving\/page\/(?=bank)/,
+        '/dashboard/giving/(tabs)/(page)/page/',
+      )
   );
 };
 
 /**
- * A withdrawal, a design or a business, asked for from the account, takes its place; false when that is not
- * the case. A business that is open under the account is gone back to: there is only ever one.
+ * A withdrawal, a design, a business or an organisation, asked for from the account, takes its place; false when
+ * that is not the case. A place that is open under the account is gone back to: there is only ever one.
  */
 export function inPlaceOfAccount(to: string): boolean {
   if (!inAccount) return false;
@@ -93,7 +149,7 @@ export function inPlaceOfAccount(to: string): boolean {
  */
 export function go(router: Goes, href: string, how: 'push' | 'replace'): void {
   const [, part] = /^\/dashboard\/settings\/([^/?#]+)$/.exec(href) ?? [];
-  const to = (part && onPage(part)) || inBusiness(href);
+  const to = (part && onPage(part)) || inPlace(href);
   if (!onTabs && to.startsWith('/dashboard') && !OVER.test(to))
     main.dismissTo(ownTab(to) as never);
   else if (inPlaceOfAccount(to)) return;

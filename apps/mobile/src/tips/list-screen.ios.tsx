@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useWhiteClock } from '~/ui/clock';
-import { Bar, type SearchField } from '~/ui/bar';
+import { Bar, type BarAct, type SearchField } from '~/ui/bar';
 import type { BarMenu } from '~/ui/menu';
 import { Offline, clear } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
@@ -19,6 +19,7 @@ export function ListScreen<T>({
   title,
   end,
   menu,
+  act,
   search,
   testID,
   data,
@@ -36,6 +37,8 @@ export function ListScreen<T>({
   end?: ReactNode;
   /** Or a menu. */
   menu?: BarMenu | null;
+  /** Or a button of the phone's own, before the menu. */
+  act?: BarAct | null;
   search?: SearchField;
   testID: string;
   data: readonly T[];
@@ -58,7 +61,7 @@ export function ListScreen<T>({
     // No box around it: see ui/screen.ios.tsx.
     <>
       <StatusBar style="auto" />
-      <Bar title={title} end={end} menu={menu} search={search} />
+      <Bar title={title} end={end} menu={menu} act={act} search={search} />
       <FlatList
         testID={testID}
         style={[styles.fill, { backgroundColor: t.ground }]}

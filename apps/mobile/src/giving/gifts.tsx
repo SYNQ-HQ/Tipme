@@ -1,23 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import {
-  GIFT_STATUSES,
-  type GiftRow,
-  type GivingBranchRow,
-  type GivingCategoryRow,
-  type GivingOrganisationDetail,
-  type GivingPage,
-} from '@tipme/contracts';
+import { GIFT_STATUSES, type GivingOrganisationDetail } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { givingMay } from '@tipme/domain';
-import { usePanel } from '@/components/dashboard/use-panel';
 import { useOnline } from '@/components/use-online';
-import { giftsCsvPath, giftsPath } from '@/lib/giving/dashboard-api';
+import { giftsPath } from '@/lib/giving/dashboard-api';
 import { lagosToday } from '@/lib/giving/dashboard-period';
-import {
-  listGivingBranches,
-  listGivingCategories,
-} from '@/lib/giving/setup-api';
 import { timeOf } from '@/lib/lagos-time';
 import {
   STATUS_WORDS,
@@ -25,7 +13,6 @@ import {
   groupGifts,
   type GiftFilters,
 } from '@/lib/redesign-giving-gifts';
-import { apiDownload, apiFetch } from '@/lib/session-client';
 import { Search } from '~/ui/field';
 import { Heart } from '~/ui/heart';
 import { Icon } from '~/ui/icon';
@@ -36,21 +23,20 @@ import { Sheet } from '~/ui/sheet';
 import { RADIUS, TAP, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
 import { DayField, Select } from './choose';
-import { GiftLine, GiftSheet, seesBranches, useOpenGift } from './gift';
+import { seesBranches } from './branch-rule';
+import { GiftLine, GiftSheet, useOpenGift } from './gift';
 import { useLagosToday } from './lagos-day';
 import { useReadAgain, type ReadAgain } from './page';
 import { Acts, SheetActs } from './parts';
 import { sharePage } from './share';
+import {
+  downloadGifts,
+  NO_FILTERS,
+  useGiftLists,
+  useGiftPages,
+} from './use-gifts';
 
 const T = GIVING_COPY.dashboard.transactions;
-const EMPTY: GiftFilters = {
-  q: '',
-  categoryId: '',
-  branchId: '',
-  status: '',
-  from: '',
-  to: '',
-};
 /** Typing stops this long before the search is asked. */
 const PAUSE_MS = 300;
 
@@ -67,8 +53,8 @@ export function GivingGifts({
   const online = useOnline();
   const gift = useOpenGift(giftId);
   const branches = seesBranches(organisation);
-  const lists = useLists(organisation.id, branches);
-  const [filters, setFilters] = useState<GiftFilters>(EMPTY);
+  const lists = useGiftLists(organisation.id, branches);
+  const [filters, setFilters] = useState<GiftFilters>(NO_FILTERS);
   const [typed, setTyped] = useState('');
   const [filtering, setFiltering] = useState(false);
   const [file, setFile] = useState('');
@@ -87,10 +73,7 @@ export function GivingGifts({
   const download = async () => {
     setPreparing(true);
     setFile(T.preparing);
-    const { ok } = await apiDownload(
-      giftsCsvPath(organisation.id, filters),
-      `tipme-giving-${lagosToday()}.csv`,
-    );
+    const ok = await downloadGifts(organisation.id, filters);
     setPreparing(false);
     setFile(ok ? T.downloaded : T.downloadFailed);
   };
@@ -161,14 +144,14 @@ export function GivingGifts({
         // Its own reads for its own filters: never the last ones' gifts under these.
         key={path}
         path={path}
-        more={(cursor) => giftsPath(organisation.id, { ...filters, cursor })}
+        after={(cursor) => giftsPath(organisation.id, { ...filters, cursor })}
         filtered={Object.values(filters).some(Boolean)}
         organisation={organisation}
         online={online}
         onOpen={gift.show}
         onClear={() => {
           setTyped('');
-          setFilters(EMPTY);
+          setFilters(NO_FILTERS);
         }}
         readAgain={reload}
       />
@@ -188,25 +171,9 @@ export function GivingGifts({
   );
 }
 
-/** What there is to filter by. A list that doesn't load only leaves its choice out. */
-function useLists(id: string, branches: boolean) {
-  const [categories, setCategories] = useState<GivingCategoryRow[]>([]);
-  const [places, setPlaces] = useState<GivingBranchRow[]>([]);
-  useEffect(() => {
-    void listGivingCategories(id).then(
-      (found) => found.ok && setCategories(found.data),
-    );
-    if (branches)
-      void listGivingBranches(id).then(
-        (found) => found.ok && setPlaces(found.data),
-      );
-  }, [id, branches]);
-  return { categories, branches: places };
-}
-
 function List({
   path,
-  more: pathAfter,
+  after: pathAfter,
   filtered,
   organisation,
   online,
@@ -215,7 +182,7 @@ function List({
   readAgain,
 }: {
   path: string;
-  more: (cursor: string) => string;
+  after: (cursor: string) => string;
   filtered: boolean;
   organisation: GivingOrganisationDetail;
   online: boolean;
@@ -225,22 +192,13 @@ function List({
 }) {
   const t = useTheme();
   const today = useLagosToday();
-  const [later, setLater] = useState<GivingPage<GiftRow> | null>(null);
-  const { data, error, reload } = usePanel<GivingPage<GiftRow>>(path, {
-    // Not once someone has read on: the first page moving would leave a gap before the next.
-    resync: later === null,
-  });
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  useReadAgain(
-    readAgain,
-    // Pulled down: from the newest again.
-    useCallback(async () => {
-      await reload();
-      setLater(null);
-    }, [reload]),
+  const { rows, error, reload, more, showMore, busy, failed } = useGiftPages(
+    path,
+    pathAfter,
   );
-  if (!data)
+  // Pulled down: from the newest again.
+  useReadAgain(readAgain, reload);
+  if (!rows)
     return error ? (
       <LoadFailed onRetry={reload} />
     ) : (
@@ -248,21 +206,6 @@ function List({
         <Bones heights={[24, 52, 52, 52, 52]} label="Loading gifts" />
       </Card>
     );
-  const rows = [...data.rows, ...(later?.rows ?? [])];
-  const next = later ? later.next : data.next;
-  const showMore = async () => {
-    if (!next) return;
-    setBusy(true);
-    setFailed(false);
-    const result = await apiFetch<GivingPage<GiftRow>>(pathAfter(next));
-    if (result.ok)
-      setLater((last) => ({
-        rows: [...(last?.rows ?? []), ...result.data.rows],
-        next: result.data.next,
-      }));
-    else setFailed(true);
-    setBusy(false);
-  };
   if (rows.length === 0)
     return filtered ? (
       <Card>
@@ -319,7 +262,7 @@ function List({
           </View>
         ))}
       </Card>
-      {next && (
+      {more && (
         <>
           {failed && (
             <Txt
@@ -366,7 +309,7 @@ function Filters({ open, ...rest }: FilterProps & { open: boolean }) {
 }
 
 type FilterProps = {
-  lists: ReturnType<typeof useLists>;
+  lists: ReturnType<typeof useGiftLists>;
   branches: boolean;
   filters: GiftFilters;
   onClose: () => void;

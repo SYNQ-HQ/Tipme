@@ -50,7 +50,8 @@ import { Screen } from '~/ui/screen';
 import { Sheet } from '~/ui/sheet';
 import { useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
-import { GiftLine, GiftSheet, seesBranches, useOpenGift } from './gift';
+import { seesBranches } from './branch-rule';
+import { GiftLine, GiftSheet, useOpenGift } from './gift';
 import { GivingNotices } from './notices';
 import {
   Failed,

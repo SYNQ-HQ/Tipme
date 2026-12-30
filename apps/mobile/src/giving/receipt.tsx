@@ -111,7 +111,7 @@ const pairsOf = (receipt: GiftReceipt): [string, string][] => [
   [COPY.statusLabel, COPY.status[receipt.status]],
 ];
 
-function Paper({ receipt }: { receipt: GiftReceipt }) {
+export function Paper({ receipt }: { receipt: GiftReceipt }) {
   const { organisation, status } = receipt;
   const { title, lines } = told(receipt);
   const mark = receiptMark(status);
@@ -218,7 +218,7 @@ export function receiptHtml(receipt: GiftReceipt): string {
       '',
     )}</table>${receipt.status === 'successful' ? `<p style="margin-top:20px">${safe(receipt.paidVia)}</p>` : ''}</body></html>`;
 }
-async function print(receipt: GiftReceipt) {
+export async function print(receipt: GiftReceipt) {
   try {
     await printAsync({ html: receiptHtml(receipt) });
   } catch (error) {

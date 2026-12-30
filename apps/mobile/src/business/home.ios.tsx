@@ -1,26 +1,28 @@
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import {
-  useAmountsHidden,
-  writeAmountsHidden,
-} from '@/components/dashboard-poster/hidden-amount';
 import { useOnline } from '@/components/use-online';
 import { useOwnPageOffer } from '@/components/business/own-page-card';
-import { formatNaira } from '@/lib/demo-amount';
 import { weekFewerLine } from '@/lib/poster-business';
 import { tipCountWord } from '@/lib/poster-tips';
 import { shareLink } from '~/giving/share';
 import { WEB_ORIGIN } from '~/native/config';
-import { CountingMoney } from '~/home/counting';
 import { Banners } from '~/shell/top';
-import { Logo } from '~/ui/avatar';
 import { HeroScreen } from '~/ui/hero-screen';
 import { Icon } from '~/ui/icon';
 import { Group, ListRow, Section } from '~/ui/list';
 import { Money, Sentence } from '~/ui/money';
 import { Bone, Face, LoadFailed, Notice, RowBones } from '~/ui/parts';
-import { Button, IconButton, Pair } from '~/ui/press';
+import { Button } from '~/ui/press';
+import {
+  BalanceBones,
+  ButtonBones,
+  PlaceActions,
+  PlaceBalance,
+  PlaceMark,
+  PlaceName,
+  PlaceUnknown,
+  PlaceWaiting,
+} from '~/ui/place-hero';
 import { BRAND, RADIUS, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
 import { useReturn } from '~/withdraw/parts';
@@ -31,6 +33,7 @@ import { nairaOf, notesOf, placesOf, type WeekRead } from './use-week';
 
 const AT = '/dashboard/business';
 const WHITE = BRAND.white;
+const LOADING = 'Loading the business’s balance';
 const FACE = 40;
 
 /**
@@ -43,12 +46,20 @@ export function BusinessHome() {
   const name = page?.current?.name;
   if (without !== 'failed')
     return (
-      <HeroScreen title="Home" mark={<Mark />} hero={<Waiting name={name} />}>
+      <HeroScreen
+        title="Home"
+        mark={<PlaceMark icon="shop" />}
+        hero={<PlaceWaiting name={name} label={LOADING} />}
+      >
         <Bones />
       </HeroScreen>
     );
   return (
-    <HeroScreen title="Home" mark={<Mark />} hero={<Unknown name={name} />}>
+    <HeroScreen
+      title="Home"
+      mark={<PlaceMark icon="shop" />}
+      hero={<PlaceUnknown name={name} />}
+    >
       <LoadFailed onRetry={retry} />
     </HeroScreen>
   );
@@ -114,12 +125,12 @@ function Drawn(here: InBusiness) {
           ? [withdraw, share]
           : [share, print];
   const actions = main && (
-    <Pair style={styles.actions}>
+    <PlaceActions>
       <Button full kind="onPurple" {...main} />
       {second && <Button full kind="onPurpleQuiet" {...second} />}
-    </Pair>
+    </PlaceActions>
   );
-  const mark = <Mark name={business.name} src={page.logo} />;
+  const mark = <PlaceMark icon="shop" name={business.name} src={page.logo} />;
 
   if (loaded?.kind === 'failed')
     return (
@@ -127,7 +138,7 @@ function Drawn(here: InBusiness) {
         title={business.name}
         mark={mark}
         testID="business"
-        hero={<Unknown name={business.name} />}
+        hero={<PlaceUnknown name={business.name} />}
       >
         <LoadFailed onRetry={async () => money?.load()} />
       </HeroScreen>
@@ -164,11 +175,12 @@ function Drawn(here: InBusiness) {
       testID="business"
       hero={
         <>
-          <Name>{business.name}</Name>
+          <PlaceName>{business.name}</PlaceName>
           {balance === undefined ? (
-            <BalanceBones />
+            <BalanceBones label={LOADING} />
           ) : balance ? (
-            <Balance
+            <PlaceBalance
+              testID="business-balance"
               label={canWithdraw || !worth ? 'Ready to withdraw' : 'Balance'}
               minor={shown!}
             />
@@ -415,102 +427,6 @@ function OwnPage() {
   );
 }
 
-const Mark = ({
-  name = '',
-  src = null,
-}: {
-  name?: string;
-  src?: string | null;
-}) => (
-  <Logo
-    name={name}
-    src={src}
-    size={36}
-    letter={
-      <View style={styles.mark}>
-        <Icon name="shop" color={BRAND.purple} size={19} />
-      </View>
-    }
-  />
-);
-const Name = ({ children }: { children: ReactNode }) => (
-  <Txt
-    kind="strong"
-    color={WHITE}
-    accessibilityRole="header"
-    style={styles.name}
-  >
-    {children}
-  </Txt>
-);
-
-function Balance({ label, minor }: { label: string; minor: string }) {
-  const hidden = useAmountsHidden();
-  return (
-    <>
-      <Txt color={WHITE}>{label}</Txt>
-      <View style={styles.line}>
-        <Txt
-          testID="business-balance"
-          kind="balance"
-          color={WHITE}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.5}
-          accessibilityLabel={hidden ? 'Amount hidden' : formatNaira(minor)}
-          style={styles.balance}
-        >
-          <CountingMoney minor={minor} />
-        </Txt>
-        <IconButton
-          plain
-          icon={hidden ? 'eyeOff' : 'eye'}
-          label="Hide amounts"
-          color={WHITE}
-          selected={hidden}
-          onPress={() => writeAmountsHidden(!hidden)}
-        />
-      </View>
-    </>
-  );
-}
-const Unknown = ({ name }: { name?: string }) => (
-  <>
-    {name && <Name>{name}</Name>}
-    <Txt color={WHITE}>Ready to withdraw</Txt>
-    <Txt
-      kind="balance"
-      color={WHITE}
-      accessibilityLabel="Not loaded"
-      style={styles.balance}
-    >
-      —
-    </Txt>
-  </>
-);
-const BalanceBones = () => (
-  <View
-    accessible
-    accessibilityLabel="Loading the business’s balance"
-    style={styles.bones}
-  >
-    <Bone height={16} width={130} on="purple" />
-    <Bone height={46} width={220} on="purple" />
-  </View>
-);
-const ButtonBones = () => (
-  <Pair style={styles.actions}>
-    <Bone height={50} on="purple" round />
-    <Bone height={50} on="purple" round />
-  </Pair>
-);
-const Waiting = ({ name }: { name?: string }) => (
-  <>
-    {name && <Name>{name}</Name>}
-    <BalanceBones />
-    <ButtonBones />
-  </>
-);
 const Bones = () => (
   <View style={styles.waiting}>
     <Bone height={92} />
@@ -521,25 +437,6 @@ const Bones = () => (
 );
 
 const styles = StyleSheet.create({
-  // Beside the mark in the bar, as the drawing has it.
-  name: { marginTop: -42, marginBottom: 12, marginRight: 56 },
-  line: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  balance: { flexShrink: 1, letterSpacing: -0.96 },
-  actions: { marginTop: 16 },
-  bones: { gap: 10 },
   waiting: { gap: 26 },
   card: { padding: 16, borderRadius: RADIUS.card, borderCurve: 'continuous' },
-  mark: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: BRAND.white,
-  },
 });

@@ -43,6 +43,7 @@ function Screens() {
         <Stack.Screen name="studio" options={RISES} />
         <Stack.Screen name="report-note" options={RISES} />
         <Stack.Screen name="business" options={PLACE} />
+        <Stack.Screen name="giving" options={PLACE} />
         <Stack.Screen name="(new)" options={RISES} />
         <Stack.Screen name="welcome" options={ALONE} />
       </Stack>

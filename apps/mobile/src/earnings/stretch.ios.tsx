@@ -19,6 +19,7 @@ export function Kept({
   bars,
   period,
   name,
+  verb = 'Kept',
 }: {
   minor: string;
   line: string;
@@ -27,6 +28,8 @@ export function Kept({
   period: EarningsPeriod;
   /** What the bars are of: "2026". */
   name: string;
+  /** What was done with it: gifts are given. */
+  verb?: 'Kept' | 'Given';
 }) {
   const t = useTheme();
   const hidden = useAmountsHidden();
@@ -42,7 +45,7 @@ export function Kept({
         </Txt>
         <Txt kind="small" color={t.cardQuiet}>
           {one ? (
-            `Kept ${period === 'week' ? 'on' : period === 'month' ? 'from' : 'in'} ${one.name}`
+            `${verb} ${period === 'week' ? 'on' : period === 'month' ? 'from' : 'in'} ${one.name}`
           ) : (
             <Sentence text={line} />
           )}
@@ -59,7 +62,7 @@ export function Kept({
           flat={hidden}
           picture={
             bars.length > 7
-              ? `What you kept in ${name}: ${
+              ? `${verb === 'Kept' ? 'What you kept' : 'What was given'} in ${name}: ${
                   hidden
                     ? 'amounts hidden'
                     : bars.map((bar) => `${bar.name} ${worth(bar)}`).join(', ')

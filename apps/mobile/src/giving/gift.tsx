@@ -6,7 +6,6 @@ import type {
   GivingOrganisationDetail,
 } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
-import { branchesInForce } from '@tipme/domain';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { giftPath, givingHref } from '@/lib/giving/dashboard-api';
 import { giftSteps, giftTag } from '@/lib/redesign-giving-gifts';
@@ -19,10 +18,6 @@ import { Txt } from '~/ui/type';
 import { Big, Said, SheetActs, Soft } from './parts';
 
 const { methods, sources } = GIVING_COPY.dashboard;
-
-/** Whether this person sees more than one branch's gifts. */
-export const seesBranches = (organisation: GivingOrganisationDetail) =>
-  branchesInForce(organisation) && organisation.role !== 'branch_admin';
 
 /** One gift in a list: what it was for, who gave it, where and when, and how much. */
 export function GiftLine({
