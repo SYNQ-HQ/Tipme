@@ -2,6 +2,7 @@ import '~/native/boot';
 import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { screen } from 'expo-router/testing-library';
+import { Alert } from 'react-native';
 import { changed } from '~/pad/beside';
 import { barButton } from './bar-menu';
 import { json, refused, stubServer } from './growing-server';
@@ -64,6 +65,27 @@ test('opened by a link, a part of it has the list beside it and no way back', as
   await waitFor(() => expect(screen).toHavePathname('/dashboard/help'));
   await act(async () => router.back());
   await waitFor(() => expect(screen).toHavePathname(MORE));
+});
+
+test('the page they are on keeps its tick, whatever is open beside the list', async () => {
+  onPad();
+  await open(`${SETTINGS}/security`);
+  await screen.findByTestId('security');
+  expect(
+    await (await list()).findByLabelText(/^Adaeze Okon, .*open now$/),
+  ).toBeTruthy();
+});
+
+test('it is called an iPad where it is one', async () => {
+  onPad();
+  const asks = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  await open(`${SETTINGS}/security`);
+  const part = within(await screen.findByTestId('security'));
+  expect(await part.findByText('This iPad')).toBeTruthy();
+  expect(part.queryByText('This iPhone')).toBeNull();
+  await fireEvent.press(part.getByText('Sign out everywhere else'));
+  expect(asks.mock.lastCall?.[1]).toContain('This iPad stays signed in.');
+  asks.mockRestore();
 });
 
 test('the old address of Settings is the same list, with the bank beside it', async () => {

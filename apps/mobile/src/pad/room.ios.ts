@@ -13,6 +13,8 @@ export const roomFor = (pad: boolean, width: number): Room =>
 
 /** Whether this is an iPad at all, however narrow its window. */
 export const isPad = () => Platform.OS === 'ios' && Platform.isPad;
+/** What the thing in their hands is called. */
+export const ownDevice = () => (isPad() ? 'iPad' : 'iPhone');
 export const useRoom = (): Room =>
   roomFor(isPad(), useWindowDimensions().width);
 export const usePad = (): boolean => useRoom() !== 'phone';

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import type { StudioEditorModel } from '@/app/dashboard/studio/use-studio-editor';
 import {
   PREVIEW_READY,
   PREVIEW_SHOW,
@@ -19,7 +18,7 @@ import {
   staysOnPreview,
   telling,
 } from './preview-bridge';
-import { usePreviewPayload } from './preview-payload';
+import { usePreviewPayload, type Drawn } from './preview-payload';
 
 /** How long the page has to say it is ready before the app draws its own. */
 const READY_WITHIN_MS = 15_000;
@@ -29,12 +28,15 @@ export function WebPreview({
   editor,
   size,
   low = false,
+  marks: marked = !low,
   onFail,
 }: {
-  editor: StudioEditorModel;
+  editor: Drawn;
   size: { w: number; h: number };
-  /** A strip of the page, not a phone of it: smaller, and without the check's numbered marks. */
+  /** A strip of the page, not a phone of it: smaller. */
   low?: boolean;
+  /** With the check's numbers on it. */
+  marks?: boolean;
   /** It can't be had: offline, switched off, or no answer. */
   onFail: () => void;
 }) {
@@ -59,8 +61,8 @@ export function WebPreview({
     if (ready) tell(show);
   }, [ready, show]);
   useEffect(() => {
-    if (ready && !low) tell(marks);
-  }, [ready, marks, low]);
+    if (ready && marked) tell(marks);
+  }, [ready, marks, marked]);
   // "Show me": only a press made while this is on screen, and again if the page wasn't ready for it.
   const asked = useRef(go?.round ?? 0);
   const waiting = useRef<PreviewSpot | null>(null);
@@ -100,7 +102,7 @@ export function WebPreview({
             // A page that loaded again starts with nothing: tell it all once more.
             if (ready) {
               tell(show);
-              if (!low) tell(marks);
+              if (marked) tell(marks);
             } else setReady(true);
             return;
           }

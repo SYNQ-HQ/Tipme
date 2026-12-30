@@ -33,7 +33,6 @@ import {
 } from '@tipme/contracts';
 import { KIND_LABEL } from '@/app/dashboard/studio/blocks-model';
 import { previewCover } from '@/app/dashboard/studio/preview-cover';
-import type { StudioEditorModel } from '@/app/dashboard/studio/use-studio-editor';
 import type { PreviewSpot } from '@/app/studio-preview/preview-message';
 import { classicTokens } from '@/components/studio-styles/classic-tokens';
 import { modeTokens } from '@/components/studio-styles/style-tokens';
@@ -45,7 +44,7 @@ import { CoverPicture } from '~/settings/cover-picture';
 import { Avatar } from '~/ui/avatar';
 import { FONT, MONEY_FONT, Txt } from '~/ui/type';
 import { Thumb } from './bits';
-import { lagosToday } from './preview-payload';
+import { lagosToday, type Drawn } from './preview-payload';
 
 /** The page's own colours, by the names its styles use. */
 type Paint = Record<
@@ -80,7 +79,7 @@ export function NativePreview({
   editor,
   size,
 }: {
-  editor: StudioEditorModel;
+  editor: Drawn;
   size: { w: number; h: number };
 }) {
   const { draft, profile, photoAccent, spots, go, onShown, shownLinks } =

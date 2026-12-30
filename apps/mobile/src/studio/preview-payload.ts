@@ -12,8 +12,21 @@ export const lagosToday = () =>
     new Date(),
   );
 
+/** What a preview is drawn from: the editor has it, and so has a page as it is live (live-page.ios.ts). */
+export type Drawn = Pick<
+  StudioEditorModel,
+  | 'draft'
+  | 'profile'
+  | 'photoAccent'
+  | 'preload'
+  | 'shownLinks'
+  | 'spots'
+  | 'go'
+  | 'onShown'
+> & { studio: Pick<StudioEditorModel['studio'], 'images' | 'draftCover'> };
+
 /** What the preview draws: the draft on the person's page as visitors get it (studio-preview.tsx). */
-export function usePreviewPayload(editor: StudioEditorModel): PreviewPayload {
+export function usePreviewPayload(editor: Drawn): PreviewPayload {
   const paymentMode = usePaymentMode();
   const { draft, profile, photoAccent, preload } = editor;
   const { images, draftCover } = editor.studio;

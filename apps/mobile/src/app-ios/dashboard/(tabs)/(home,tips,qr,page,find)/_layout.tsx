@@ -1,5 +1,6 @@
 import { Campaigns } from '~/campaigns/campaigns';
 import type { Lasting } from '~/pad/two';
+import { WithPhone } from '~/pad/with-phone';
 import { Pages } from '~/shell/bars';
 import { Find } from '~/tips/find';
 import { Tips } from '~/tips/tips';
@@ -37,5 +38,6 @@ const LASTING: Record<string, Lasting> = {
   },
 };
 export default function Tab({ segment }: { segment?: string }) {
-  return <Pages lasting={LASTING[segment ?? '']} />;
+  const pages = <Pages lasting={LASTING[segment ?? '']} />;
+  return segment === '(page)' ? <WithPhone>{pages}</WithPhone> : pages;
 }

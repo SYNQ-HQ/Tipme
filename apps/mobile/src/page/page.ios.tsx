@@ -21,6 +21,8 @@ import { apiFetch } from '@/lib/session-client';
 import { useSiteHost } from '@/lib/site-host';
 import { STANDARD_TIP_AMOUNTS } from '@/lib/tip-amounts';
 import { WEB_ORIGIN } from '~/native/config';
+import { changed } from '~/pad/beside';
+import { usePad } from '~/pad/room';
 import { CoverSheet } from '~/settings/cover-sheet';
 import { Moves } from '~/settings/moves';
 import { Words } from '~/settings/parts';
@@ -44,6 +46,7 @@ interface Studio {
 /** Page: what people see of someone, whether they can open it, and a page for each thing that changes it. */
 export function Page() {
   const t = useTheme();
+  const pad = usePad();
   const { profile, setProfile } = useRecipient();
   const host = useSiteHost().replace(/^www\./, '');
   const state = usePageState();
@@ -55,6 +58,7 @@ export function Page() {
       apiFetch<MyProfile>('/v1/me/profile'),
       readStudio(),
     ]);
+    changed('/dashboard/page');
     if (fresh.ok) setProfile(fresh.data);
   }, [readStudio, setProfile]);
   // Back from Design: what was published there shows here.
@@ -81,11 +85,16 @@ export function Page() {
       title="Page"
       testID="page-tab"
       reads={[{ reload }]}
-      act={{
-        label: 'See your page',
-        icon: 'eye',
-        onPress: () => seeOnWeb(`/@${profile.handle}`),
-      }}
+      // On an iPad it is in sight, beside this.
+      act={
+        pad
+          ? null
+          : {
+              label: 'See your page',
+              icon: 'eye',
+              onPress: () => seeOnWeb(`/@${profile.handle}`),
+            }
+      }
     >
       <Moves />
       {takeBack && (

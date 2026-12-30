@@ -95,14 +95,16 @@ const lists = new Map<string, Set<() => void>>();
 export const changed = (list: string): void =>
   lists.get(list)?.forEach((read) => read());
 /** For a list: reads it again then. Where it stands alone it does so by itself, when it is come back to. */
-export function useChanged(list: string, read: () => void): void {
-  const inList = useInList();
+export const useChanged = (list: string, read: () => void): void =>
+  useHears(list, read, useInList());
+/** The same, for anything else beside the page that changed something. */
+export function useHears(list: string, read: () => void, on = true): void {
   const again = useEffectEvent(read);
   useEffect(() => {
-    if (!inList) return;
+    if (!on) return;
     const own = () => again();
     const all = lists.get(list) ?? new Set();
     lists.set(list, all.add(own));
     return () => void all.delete(own);
-  }, [inList, list]);
+  }, [on, list]);
 }

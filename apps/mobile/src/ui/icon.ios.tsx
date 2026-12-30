@@ -43,6 +43,7 @@ const SYMBOLS = {
   code: 'chevron.left.forwardslash.chevron.right',
   pause: 'pause.circle',
   phone: 'iphone',
+  pad: 'ipad',
   down: 'arrow.down.to.line',
   camera: 'camera',
   undo: 'arrow.uturn.backward',

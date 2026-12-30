@@ -1,4 +1,4 @@
-import { useGlobalSearchParams, usePathname } from 'expo-router';
+import { useGlobalSearchParams } from 'expo-router';
 import {
   createContext,
   useContext,
@@ -90,7 +90,8 @@ function Listed({
   const shell = useShell();
   const { account } = useAccount();
   const { profile, hats, more, roles } = shell;
-  const own = currentHat([...hats], usePathname(), '');
+  // Not by the address: beside this list on an iPad it is that of whatever is open.
+  const own = currentHat([...hats], MORE, '');
   // The sheet has covered the address of whatever place is under it.
   const here = hats.find((hat) => keyOf(hat) === standing.at) ?? own;
   const recovery = usePanel<RecoveryEmailStatus>('/v1/me/recovery-email', {

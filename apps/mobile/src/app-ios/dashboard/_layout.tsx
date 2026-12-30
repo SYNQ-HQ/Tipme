@@ -44,7 +44,7 @@ function Screens() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="(account)" options={pad ? BESIDE : RISES} />
         <Stack.Screen name="withdraw" options={rises} />
-        <Stack.Screen name="studio" options={rises} />
+        <Stack.Screen name="studio" options={pad ? WHOLE : RISES} />
         <Stack.Screen name="report-note" options={rises} />
         <Stack.Screen name="dev/[what]" options={rises} />
         <Stack.Screen name="business" options={PLACE} />
@@ -60,6 +60,8 @@ function Screens() {
 const RISES = { presentation: 'modal', headerShown: false } as const;
 /** On an iPad a sheet stands in the middle, over the page it came from. */
 const CENTRED = { presentation: 'formSheet', headerShown: false } as const;
+/** On an iPad, a page being designed has all of it. */
+const WHOLE = { presentation: 'fullScreenModal', headerShown: false } as const;
 /** On an iPad the account is a place in the sidebar, not a sheet. */
 const BESIDE = {
   presentation: 'card',

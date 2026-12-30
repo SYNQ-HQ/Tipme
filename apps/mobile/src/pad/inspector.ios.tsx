@@ -22,6 +22,10 @@ const EDGES = 33;
 /** The ring round a picture. */
 const RING = 10;
 
+/** How wide a picture is, three across a pane this wide. */
+export const pictureSide = (width: number): number =>
+  Math.floor((width - EDGES - GAPS) / 3) - RING;
+
 /**
  * What a sheet over the lower half of an iPhone is on an iPad: a pane at the right, with what is being changed
  * large beside it (the board, batches 27 and 28).
@@ -68,7 +72,7 @@ export function Inspector({
       ]}
     >
       <OnSheet value>
-        <GridSide value={Math.floor((width - EDGES - GAPS) / 3) - RING}>
+        <GridSide value={pictureSide(width)}>
           <SheetInside
             {...inside}
             half
