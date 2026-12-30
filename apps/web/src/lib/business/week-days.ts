@@ -53,7 +53,7 @@ export function weekDays(
   const most = days.reduce(
     (best, one) =>
       BigInt(one.totalMinor) > best ? BigInt(one.totalMinor) : best,
-    0n,
+    BigInt(0),
   );
   return dates.map((date, i) => {
     const said = days.find((one) => one.from <= date && date <= one.date);
@@ -63,8 +63,8 @@ export function weekDays(
       label: date === today ? 'Today' : NAMES[i]!.slice(0, 3),
       minor: said?.totalMinor ?? null,
       scale:
-        said?.date === date && most > 0n
-          ? Number((BigInt(said.totalMinor) * 1000n) / most) / 1000
+        said?.date === date && most > BigInt(0)
+          ? Number((BigInt(said.totalMinor) * BigInt(1000)) / most) / 1000
           : 0,
       name: said
         ? between(dates.indexOf(said.from), dates.indexOf(said.date))
@@ -101,7 +101,7 @@ export function sameDays(
     return null;
   const sum = before.days
     .filter((one) => one.date <= last)
-    .reduce((all, one) => all + BigInt(one.totalMinor), 0n);
+    .reduce((all, one) => all + BigInt(one.totalMinor), BigInt(0));
   return {
     byMinor: (BigInt(week.total.totalMinor) - sum).toString(),
     whole: until >= then.to.getTime(),
