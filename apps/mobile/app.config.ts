@@ -147,6 +147,8 @@ const config: ExpoConfig = {
     './plugins/accent.js',
     // The iPad's menu bar (modules/menu-bar).
     './plugins/menu-bar.js',
+    // The Home Screen's widgets (modules/home-widgets).
+    './plugins/widgets.js',
     [
       'expo-image-picker',
       {

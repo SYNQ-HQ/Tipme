@@ -1,11 +1,20 @@
-# Handoff: the app on the iPad (30 December 2026)
+# Handoff: Escape, a business's figures, Face ID, widgets (30 December 2026)
+
+- `feat/sheet-escape`. Two native parts to rebuild for: `modules/face-pin` and `modules/home-widgets` with `plugins/widgets.js`, which adds the widgets' own target to the Xcode project.
+- **A simulator's keychain gives the kept PIN without asking for a face.** So the app asks first (`FacePinModule.swift`), and `test/face-pin.test.mjs` holds it to that. Try it on a real iPhone, with a second face added, before the app goes to anyone.
+- To have a simulator know a face: `xcrun simctl spawn <id> notifyutil -s com.apple.BiometricKit.enrollmentChanged 1`, then `-p` with the same name; `-p com.apple.BiometricKit_Sim.pearl.match` (or `.nomatch`) answers it.
+- A React Native view that draws nothing is merged away, and what it listens for goes with it: `collapsable={false}` (`shell/flow.ios.tsx`).
+- `Kept.swift` holds what the widgets say and is copied into their target by the plugin. `node --test test/widgets.test.mjs` runs its cases on a Mac.
+- Escape throws away what was typed in a form as its cross does, without asking.
+- A business day with too few tips to show is added to the next day that can be.
+
+# Earlier handoff: the app on the iPad (30 December 2026)
 
 - `feat/ipad-look`. How it is put together: "On an iPad" in `apps/mobile/AGENTS.md`. `~/pad/frame.ios.tsx` and `~/pad/two.ios.tsx` are where to start.
 - The sidebar is drawn by the app: the phone's own can't hold a place that is in no tab, nor the person's name at its foot.
 - Two native parts to rebuild for: `modules/menu-bar` and `plugins/menu-bar.js`, which adds to `AppDelegate.swift` and stops the build if that file has changed shape.
 - Checks on 30 December: types and lint clean; 1,013 tests as iPhone and iPad, 338 as Android and 36 file checks pass. Seen in simulators only (iPadOS 26.5 and 27.3): lying down, upright, dark and in small windows.
 - Not seen: the card of shortcuts while ⌘ is held and the light under a pointer. The simulator showed that card for no app, Safari included.
-- Escape doesn't close a sheet or the full-screen code. It was not drawn.
 
 # Earlier handoff: the iPhone app, drawn for iPhone (29 December 2026)
 
