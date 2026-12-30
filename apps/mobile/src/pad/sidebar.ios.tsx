@@ -35,11 +35,14 @@ interface Bar {
 /** One sheet of glass, standing still under the finger; solid where the phone asks for less see-through. */
 function Surface({
   tint,
+  dark = false,
   solid = false,
   style,
   children,
 }: {
   tint: string;
+  /** Over purple, the light kind of glass turns pink. */
+  dark?: boolean;
   /** Words are read on it: only a hint of what is behind shows. */
   solid?: boolean;
   style: StyleProp<ViewStyle>;
@@ -49,7 +52,7 @@ function Surface({
   return useMaterial() === 'glass' ? (
     <GlassView
       glassEffectStyle="regular"
-      colorScheme={t.dark ? 'dark' : 'light'}
+      colorScheme={dark || t.dark ? 'dark' : 'light'}
       tintColor={tint}
       style={style}
     >
@@ -195,11 +198,13 @@ const Find = ({
       style={[
         styles.row,
         styles.find,
-        { backgroundColor: chosen ? t.chosen : t.tile },
+        { backgroundColor: chosen ? t.tileOn : t.tile },
       ]}
     >
       <Icon name="search" color={ink} size={17} />
-      <Txt color={ink}>Search</Txt>
+      <Txt color={ink} weight={chosen ? 600 : undefined}>
+        Search
+      </Txt>
     </Press>
   );
 };
@@ -214,8 +219,11 @@ export function TopBar({
   onAccount,
   onSide,
   white,
+  windowed,
   bell,
 }: Bar & {
+  /** The app is in a window of its own. */
+  windowed: boolean;
   /** Purple is behind it. */
   white: boolean;
   bell: ReactNode;
@@ -223,10 +231,14 @@ export function TopBar({
   const t = useTheme();
   const ink = white ? BRAND.white : t.ink;
   const lit = white ? '#ffffff33' : t.tile;
+  const glass = white ? '#ffffff30' : t.floating;
   return (
-    <View testID="top-bar" style={styles.bar}>
+    <View
+      testID="top-bar"
+      style={[styles.bar, windowed ? styles.windowed : null]}
+    >
       <View style={styles.end}>
-        <Surface tint={white ? '#ffffff30' : t.tile} style={styles.round}>
+        <Surface dark={white} tint={glass} style={styles.round}>
           <IconButton
             plain
             icon="side"
@@ -236,7 +248,7 @@ export function TopBar({
           />
         </Surface>
       </View>
-      <Surface tint={white ? '#ffffff30' : t.tile} style={styles.places}>
+      <Surface dark={white} tint={glass} style={styles.places}>
         {places.main.map((place) => {
           const chosen = place.href === at?.href;
           return (
@@ -332,6 +344,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  // Clear of the buttons that close and size the window.
+  windowed: { top: 8, left: 92 },
   end: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   last: { justifyContent: 'flex-end' },
   round: { borderRadius: TAP / 2 },

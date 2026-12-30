@@ -41,6 +41,7 @@ import { whenAt } from '@/lib/redesign-withdraw';
 import { homeSetup } from '@/lib/reset-setup';
 import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
 import { withdrawableNow, withdrawState } from '@/lib/withdraw-state';
+import { useColumns, useRoom } from '~/pad/room';
 import { useArrived } from '~/shell/arrivals';
 import { Banners } from '~/shell/top';
 import { HeroScreen } from '~/ui/hero-screen';
@@ -108,6 +109,8 @@ export function Home() {
   );
   const hidden = useAmountsHidden();
   const online = useOnline();
+  const room = useRoom();
+  const columns = useColumns();
   const { share, shared } = useShareLink();
   useEffect(() => {
     if (shared) say(shared);
@@ -188,7 +191,12 @@ export function Home() {
     );
   if (!summary)
     return (
-      <HeroScreen title="Home" testID="home" hero={<HeroBones />}>
+      <HeroScreen
+        title="Home"
+        testID="home"
+        hero={<HeroBones />}
+        acts={<ButtonBones />}
+      >
         <View style={styles.waiting}>
           <Bone height={110} />
           <Group>
@@ -289,7 +297,7 @@ export function Home() {
       <ButtonBones />
     </View>
   ) : (
-    <Pair style={styles.actions}>
+    <Pair>
       <Button full kind="onPurple" label={LABEL[main]} {...action(main)} />
       {second && (
         <Button
@@ -372,9 +380,9 @@ export function Home() {
                 ? 'Supporters can’t find you until you do.'
                 : 'Start with one person who already likes your work.'}
             </Txt>
-            {actions}
           </>
         }
+        acts={actions}
       >
         {last}
         {above}
@@ -389,12 +397,39 @@ export function Home() {
   const note = arrived?.tip ?? newestNote(noted.data?.items);
   const others = tips.data?.items
     .filter((tip) => tip.tipId !== note?.tipId)
-    .slice(0, 4);
+    // As many as there is room for: an upright iPad is long.
+    .slice(0, !columns ? 4 : room === 'upright' ? 9 : 6);
   const ready =
     money.readyMinor !== null &&
     BigInt(money.readyMinor) > 0n &&
     BigInt(money.readyMinor) >= BigInt(money.totalMinor);
   const newestOut = withdrawals[0];
+  const aside = (
+    <>
+      <Section
+        heading="This week"
+        onHeading={() => go('/dashboard/earnings')}
+        bare
+      >
+        <Week summary={summary} now={openedAt} />
+      </Section>
+      {newestOut && (
+        <Section
+          heading="Withdrawals"
+          onHeading={() => go('/dashboard/withdrawals')}
+        >
+          <ListRow
+            title={<Money minor={newestOut.amountMinor} />}
+            small={whenAt(newestOut.at)}
+            value={<OutState row={newestOut} />}
+            href={followPath(newestOut.id)}
+            role="button"
+          />
+        </Section>
+      )}
+      {mode}
+    </>
+  );
   return (
     <HeroScreen
       title={hidden ? 'Home' : formatNaira(money.totalMinor)}
@@ -409,9 +444,10 @@ export function Home() {
             known={settled && collectKnown}
             onCheck={() => quote.reload()}
           />
-          {actions}
         </>
       }
+      acts={actions}
+      aside={aside}
     >
       {last}
       {above}
@@ -454,28 +490,6 @@ export function Home() {
           <RowBones rows={4} faces label="Loading your tips" />
         )}
       </Section>
-      <Section
-        heading="This week"
-        onHeading={() => go('/dashboard/earnings')}
-        bare
-      >
-        <Week summary={summary} now={openedAt} />
-      </Section>
-      {newestOut && (
-        <Section
-          heading="Withdrawals"
-          onHeading={() => go('/dashboard/withdrawals')}
-        >
-          <ListRow
-            title={<Money minor={newestOut.amountMinor} />}
-            small={whenAt(newestOut.at)}
-            value={<OutState row={newestOut} />}
-            href={followPath(newestOut.id)}
-            role="button"
-          />
-        </Section>
-      )}
-      {mode}
     </HeroScreen>
   );
 }
@@ -506,6 +520,7 @@ function Balance({
   onCheck: () => Promise<void>;
 }) {
   const hidden = useAmountsHidden();
+  const columns = useColumns();
   const partly =
     known && (line?.kind === 'part' || line?.kind === 'none-ready');
   const [before, setBefore] = useState<{ ready: boolean; partly: boolean }>();
@@ -527,7 +542,7 @@ function Balance({
             ? 'Ready to withdraw'
             : 'Your balance'}
       </Txt>
-      <View style={styles.line}>
+      <View style={[styles.line, columns ? styles.beside : null]}>
         <Txt
           testID="balance"
           kind="balance"
@@ -535,7 +550,7 @@ function Balance({
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.5}
-          style={styles.balance}
+          style={[styles.balance, columns ? styles.large : null]}
         >
           <CountingMoney minor={totalMinor} />
         </Txt>
@@ -583,7 +598,7 @@ function Under({
 }
 
 const ButtonBones = () => (
-  <Pair style={styles.actions}>
+  <Pair>
     <Bone height={50} on="purple" round />
     <Bone height={50} on="purple" round />
   </Pair>
@@ -594,7 +609,6 @@ const HeroBones = () => (
       <Bone height={16} width={130} on="purple" />
       <Bone height={46} width={220} on="purple" />
     </View>
-    <ButtonBones />
   </View>
 );
 
@@ -606,8 +620,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   balance: { flexShrink: 1, letterSpacing: -0.96 },
+  beside: { justifyContent: 'flex-start' },
+  large: { fontSize: 60, lineHeight: 70 },
   start: { marginBottom: 6 },
-  actions: { marginTop: 16 },
   bones: { gap: 10 },
   waiting: { gap: 26 },
 });

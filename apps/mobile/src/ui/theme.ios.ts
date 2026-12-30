@@ -23,6 +23,8 @@ export interface Colors extends Shared {
   chosenQuiet: string;
   /** The sidebar, which floats over the page. */
   side: string;
+  /** A bar of glass that floats over the page. */
+  floating: string;
 }
 const light: Colors = {
   ground: '#f2f2f7',
@@ -53,6 +55,7 @@ const light: Colors = {
   chosen: '#e7dbff',
   chosenQuiet: '#4f4960',
   side: '#fbfbfdeb',
+  floating: '#ffffffb8',
 };
 const dark: Colors = {
   ...light,
@@ -80,6 +83,7 @@ const dark: Colors = {
   chosen: '#3a2a5e',
   chosenQuiet: '#cfc4e6',
   side: '#242426f0',
+  floating: '#2c2c2ecc',
 };
 export const LOOKS = { light, dark };
 

@@ -1,5 +1,6 @@
 import type { Lasting } from '~/pad/two';
 import { Pages } from '~/shell/bars';
+import { Find } from '~/tips/find';
 import { Tips } from '~/tips/tips';
 
 /** A page opened by a link has its tab's first page under it. */
@@ -17,6 +18,13 @@ const LASTING: Record<string, Lasting> = {
     list: '/dashboard/tips',
     page: 'tips/index',
     draw: () => <Tips />,
+  },
+  '(find)': {
+    list: '/dashboard/find',
+    page: 'find',
+    tab: '(find)',
+    rows: '/dashboard/tips',
+    draw: () => <Find />,
   },
 };
 export default function Tab({ segment }: { segment?: string }) {

@@ -220,9 +220,23 @@ export const all = ({ main, more, find }: Places): Place[] => [
   ...more,
   ...(find ? [find] : []),
 ];
-/** The place an address is in. */
-export const placeAt = (places: Places, path: string): Place | null =>
-  all(places).find((one) => one.at.test(path)) ?? null;
+/** The tab a page is in, by the parts of its route: `(home)`. */
+export const tabOf = (segments: readonly string[]): string | null =>
+  segments.findLast((one) => /^\((?!tabs\))/.test(one)) ?? null;
+/**
+ * The place an address is in. A page can be opened in more than one tab, a tip from Home or from Search: then
+ * it is where it was opened from.
+ */
+export function placeAt(
+  places: Places,
+  path: string,
+  tab: string | null = null,
+): Place | null {
+  const own = all(places).find((one) => one.at.test(path)) ?? null;
+  if (!own || !tab || own.tab.includes(tab)) return own;
+  const from = [...places.main, ...(places.find ? [places.find] : [])];
+  return from.find((one) => one.tab.includes(tab)) ?? own;
+}
 
 /** The pages the sidebar leads to that are not the first of their tab, by their names in it. */
 const PLACE_PAGES =

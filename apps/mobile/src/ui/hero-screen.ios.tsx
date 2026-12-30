@@ -2,8 +2,9 @@ import { Stack, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Bell } from '~/pad/bell-button';
 import { useBehind } from '~/pad/hero';
-import { useRoom } from '~/pad/room';
+import { isPad, useColumns, useRoom } from '~/pad/room';
 import { useShell } from '~/shell/session';
 import { useUnread } from '~/shell/unread';
 import { GLASS } from '~/shell/bars';
@@ -43,6 +44,8 @@ const purpleAt = (part: number): string =>
 export function HeroScreen({
   title,
   hero,
+  acts,
+  aside,
   children,
   reads,
   mark,
@@ -51,7 +54,11 @@ export function HeroScreen({
   /** What the bar says once the top has scrolled away. */
   title: string;
   hero: ReactNode;
+  /** The buttons on the purple: under the balance, or beside it where there is room. */
+  acts?: ReactNode;
   children?: ReactNode;
+  /** What stands in a column of its own on an iPad; under the rest on an iPhone. */
+  aside?: ReactNode;
   reads?: Reads;
   /** Whose place this is, when it isn't the person's own: it stands where their photo would. */
   mark?: ReactNode;
@@ -76,6 +83,7 @@ export function HeroScreen({
   const room = useRoom();
   const { y: scrolled, setEnd, setPast: tellPast, above } = useBehind();
   const bare = above > 0;
+  const wide = useColumns();
   const bar = bare ? 0 : room === 'phone' ? BAR : PAD_BAR;
   const end = tall ? insets.top + bar + tall : TOP;
   useEffect(() => setEnd(end), [end, setEnd]);
@@ -120,33 +128,43 @@ export function HeroScreen({
             // The bell is about their own page.
             ...(mark
               ? []
-              : [
-                  {
-                    type: 'button' as const,
-                    label: 'Notifications',
-                    accessibilityLabel: `Notifications, ${news === 0 ? 'none' : news} unread`,
-                    icon: {
-                      type: 'sfSymbol' as const,
-                      name:
-                        news > 0 && !GLASS ? 'bell.badge.fill' : symbol('bell'),
+              : isPad()
+                ? [
+                    {
+                      type: 'custom' as const,
+                      hidesSharedBackground: true,
+                      element: <Bell white={!past.bar} />,
                     },
-                    tintColor: on,
-                    sharesBackground: false,
-                    ...(news > 0
-                      ? {
-                          badge: {
-                            value: news > 99 ? '99+' : String(news),
-                            style: {
-                              color: BRAND.white,
-                              backgroundColor: '#d70015',
+                  ]
+                : [
+                    {
+                      type: 'button' as const,
+                      label: 'Notifications',
+                      accessibilityLabel: `Notifications, ${news === 0 ? 'none' : news} unread`,
+                      icon: {
+                        type: 'sfSymbol' as const,
+                        name:
+                          news > 0 && !GLASS
+                            ? 'bell.badge.fill'
+                            : symbol('bell'),
+                      },
+                      tintColor: on,
+                      sharesBackground: false,
+                      ...(news > 0
+                        ? {
+                            badge: {
+                              value: news > 99 ? '99+' : String(news),
+                              style: {
+                                color: BRAND.white,
+                                backgroundColor: '#d70015',
+                              },
                             },
-                          },
-                        }
-                      : {}),
-                    onPress: () =>
-                      router.push('/dashboard/notifications' as never),
-                  },
-                ]),
+                          }
+                        : {}),
+                      onPress: () =>
+                        router.push('/dashboard/notifications' as never),
+                    },
+                  ]),
             ...(face && room === 'phone'
               ? [
                   {
@@ -194,14 +212,41 @@ export function HeroScreen({
       >
         <View
           testID="hero"
-          style={styles.hero}
+          style={[
+            styles.hero,
+            room === 'phone' ? null : styles.padHero,
+            wide ? styles.across : null,
+          ]}
           onLayout={({ nativeEvent }) => setTall(nativeEvent.layout.height)}
         >
-          {hero}
+          {wide ? <View style={styles.fill}>{hero}</View> : hero}
+          {acts && (
+            <View style={wide ? styles.acts : styles.under}>{acts}</View>
+          )}
         </View>
-        <View style={[styles.body, { backgroundColor: t.ground }]}>
+        <View
+          style={[
+            styles.body,
+            room === 'phone' ? null : styles.padBody,
+            { backgroundColor: t.ground },
+          ]}
+        >
           <Offline />
-          {children}
+          {wide && aside ? (
+            <View style={styles.columns}>
+              <View testID="column" style={styles.column}>
+                {children}
+              </View>
+              <View testID="aside" style={styles.column}>
+                {aside}
+              </View>
+            </View>
+          ) : (
+            <>
+              {children}
+              {aside}
+            </>
+          )}
         </View>
       </ScrollView>
       <Toasts />
@@ -218,6 +263,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   page: { flexGrow: 1 },
+  padHero: { paddingHorizontal: 28, paddingBottom: 26 },
+  across: { flexDirection: 'row', alignItems: 'flex-end', gap: 32 },
+  acts: { width: 350 },
+  under: { marginTop: 16 },
+  padBody: { paddingHorizontal: 28, paddingTop: 24 },
+  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 24 },
+  column: { flex: 1 },
   hero: { paddingTop: 10, paddingHorizontal: 20, paddingBottom: 22 },
   body: {
     flexGrow: 1,

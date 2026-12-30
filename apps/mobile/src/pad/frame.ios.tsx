@@ -1,6 +1,7 @@
-import { usePathname, useRouter } from 'expo-router';
+import { usePathname, useRouter, useSegments } from 'expo-router';
 import {
   useCallback,
+  useEffect,
   useMemo,
   useState,
   type ComponentProps,
@@ -19,22 +20,23 @@ import Animated, {
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useDeveloperOpen } from '@/lib/developers/use-developer-open';
 import { useShell } from '~/shell/session';
-import { useUnread } from '~/shell/unread';
-import { Icon } from '~/ui/icon';
 import { Photo } from '~/ui/parts';
-import { Press } from '~/ui/press';
 import { TOP } from '~/ui/purple';
-import { BRAND, TAP, useTheme } from '~/ui/theme';
-import { Txt } from '~/ui/type';
+import { useTheme } from '~/ui/theme';
 import { BehindContext, useBehind, type Behind } from './hero';
-import { own, placeAt, type Place, type Places } from './places';
-import { isPad, sidebar, useRoom, useSidebar } from './room';
+import { own, placeAt, tabOf, type Place, type Places } from './places';
+import { bell as notices, useBellOpen } from './bell';
+import { Bell } from './bell-button';
+import { Notices } from './notices';
+import { isPad, sidebar, useRoom, useSidebar, useWindowed } from './room';
 import { Sidebar, TopBar, type Who } from './sidebar';
 import { WidthContext } from './width';
 
 /** What the sidebar takes from the page beside it, and the bar from the page under it. */
 export const SIDE = 266;
 export const ABOVE = 80;
+/** A window of its own has no clock at the top. */
+const CLOCK = 24;
 /** The first page of someone's place: its purple goes on behind the frame. */
 const FIRST = /^\/dashboard(\/business|\/giving)?$/;
 
@@ -70,16 +72,26 @@ function OnPad({
   const still = useReducedMotion();
   // A sheet over the places has an address too: what is under it stays the one that is open.
   const path = usePathname();
-  const [last, setLast] = useState(() =>
-    placeAt(places, path) ? path : (places.main[0]?.href ?? path),
+  const tab = tabOf(useSegments());
+  const [{ last, from }, setLast] = useState(() =>
+    placeAt(places, path)
+      ? { last: path, from: tab }
+      : { last: places.main[0]?.href ?? path, from: null },
   );
-  if (last !== path && placeAt(places, path)) setLast(path);
-  const at = account ? null : placeAt(places, last);
+  if ((last !== path || from !== tab) && placeAt(places, path))
+    setLast({ last: path, from: tab });
+  const windowed = useWindowed();
+  const rung = useBellOpen();
+  useEffect(() => notices.leave, [path]);
+  const at = account ? null : placeAt(places, last, from);
 
   const y = useSharedValue(0);
   const [end, setEnd] = useState(TOP);
   const [past, setPast] = useState(false);
-  const above = room === 'upright' || (room === 'wide' && !side) ? ABOVE : 0;
+  const above =
+    room === 'upright' || (room === 'wide' && !side)
+      ? ABOVE - (windowed ? CLOCK : 0)
+      : 0;
   const behind = useMemo(
     (): Behind => ({ y, end, setEnd, past, setPast, above }),
     [y, end, past, above],
@@ -133,9 +145,11 @@ function OnPad({
           <TopBar
             {...parts}
             white={home && !past}
+            windowed={windowed}
             bell={bell && home && <Bell white={!past} />}
           />
         )}
+        {rung && home && bell && <Notices />}
         {side === 'over' && (
           <Animated.View
             entering={FadeIn.duration(200)}
@@ -159,7 +173,7 @@ function OnPad({
                 : SlideInLeft.springify().duration(300).dampingRatio(1)
             }
             exiting={still ? FadeOut.duration(120) : SlideOutLeft.duration(200)}
-            style={styles.side}
+            style={[styles.side, windowed ? styles.higher : null]}
           >
             <Sidebar {...parts} width={side === 'over' ? 290 : 246} />
           </Animated.View>
@@ -194,34 +208,6 @@ function Purple() {
         style={[StyleSheet.absoluteFill, { backgroundColor: t.ground }, slides]}
       />
     </View>
-  );
-}
-
-/** Beside the photo in the bar, on Home alone. */
-function Bell({ white }: { white: boolean }) {
-  const t = useTheme();
-  const news = useUnread().unread.length;
-  return (
-    <Press
-      href="/dashboard/notifications"
-      accessibilityRole="button"
-      accessibilityLabel={`Notifications, ${news === 0 ? 'none' : news} unread`}
-      style={[styles.bell, { backgroundColor: white ? '#ffffff30' : t.tile }]}
-    >
-      <Icon name="bell" color={white ? BRAND.white : t.ink} size={18} />
-      {news > 0 && (
-        <View style={styles.news}>
-          <Txt
-            kind="tiny"
-            weight={600}
-            color={BRAND.white}
-            maxFontSizeMultiplier={1}
-          >
-            {news > 99 ? '99+' : news}
-          </Txt>
-        </View>
-      )}
-    </Press>
   );
 }
 
@@ -273,24 +259,6 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     boxShadow: '0 10px 34px #0000001f',
   },
+  higher: { top: 10 },
   dim: { backgroundColor: '#0003' },
-  bell: {
-    width: TAP,
-    height: TAP,
-    borderRadius: TAP / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  news: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    minWidth: 20,
-    height: 20,
-    paddingHorizontal: 5,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#d70015',
-  },
 });

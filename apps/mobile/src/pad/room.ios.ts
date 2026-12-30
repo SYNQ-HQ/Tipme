@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { Platform, useWindowDimensions } from 'react-native';
+import { Dimensions, Platform, useWindowDimensions } from 'react-native';
+import { useBigWords } from '~/ui/theme';
 
 /**
  * How much room a page has (the board, batches 27 to 29). `phone`: an iPhone, or a narrow window on an iPad,
@@ -15,6 +16,17 @@ export const isPad = () => Platform.OS === 'ios' && Platform.isPad;
 export const useRoom = (): Room =>
   roomFor(isPad(), useWindowDimensions().width);
 export const usePad = (): boolean => useRoom() !== 'phone';
+/** Whether a page has room for two things side by side: never when the words are at their largest. */
+export function useColumns(): boolean {
+  const pad = usePad();
+  return !useBigWords() && pad;
+}
+/** Whether the app is in a window of its own on an iPad: the phone's buttons for it are at the top left. */
+export function useWindowed(): boolean {
+  const { width, height } = useWindowDimensions();
+  const all = Dimensions.get('screen');
+  return isPad() && width * height < all.width * all.height;
+}
 
 /** Whether the sidebar is out: put away by hand in a wide window, called over the page in an upright one. */
 let hidden = false;

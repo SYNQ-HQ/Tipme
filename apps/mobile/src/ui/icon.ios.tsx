@@ -74,6 +74,7 @@ const SYMBOLS = {
   back: 'chevron.left',
   clear: 'xmark.circle.fill',
   side: 'sidebar.left',
+  delete: 'delete.left',
 } as const satisfies Record<keyof typeof PATHS, Symbol> &
   Record<string, Symbol>;
 

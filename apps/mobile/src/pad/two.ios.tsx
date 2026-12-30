@@ -1,4 +1,4 @@
-import { useNavigation, usePathname, useRoute } from 'expo-router';
+import { useNavigation, usePathname, useRoute, useSegments } from 'expo-router';
 import {
   NativeStackView,
   type NativeStackNavigationOptions,
@@ -24,6 +24,9 @@ export interface Lasting {
   list: string;
   /** Its page's name in the tab. */
   page: string;
+  /** The tab it is in, for one whose rows have their address elsewhere: `rows`. */
+  tab?: string;
+  rows?: string;
   draw: () => ReactNode;
 }
 
@@ -57,8 +60,17 @@ function Sides({ lasting, options, children }: ComponentProps<typeof Two>) {
   const beside = room !== 'phone' && lasting !== null;
   // While another tab, or a sheet, has the address, the row that is open stays the one that was.
   const [last, setLast] = useState(path);
-  if (lasting && last !== path && inside(lasting.list, path)) setLast(path);
-  const open = lasting ? after(lasting.list, last) : null;
+  const segments = useSegments() as string[];
+  const here = !lasting?.tab || segments.includes(lasting.tab);
+  const rows = lasting?.rows ?? lasting?.list ?? '';
+  if (
+    lasting &&
+    here &&
+    last !== path &&
+    (inside(rows, path) || path === lasting.list)
+  )
+    setLast(path);
+  const open = lasting ? after(rows, last) : null;
   const [said, setSaid] = useState<{ first: string | null; alone: boolean }>({
     first: null,
     alone: true,

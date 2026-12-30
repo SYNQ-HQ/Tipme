@@ -24,12 +24,14 @@ import {
 } from 'react-native-safe-area-context';
 import { useOnline } from '@/components/use-online';
 import { useTwo } from '~/pad/beside';
+import { Keys, KeysContext, type KeyField } from '~/pad/keys';
+import { usePad } from '~/pad/room';
 import { MOST, useGutter, useNameOnPage } from '~/pad/width';
 import { Bar, InFlow, type BarAct, type SearchField } from './bar';
 import { useWhiteClock } from './clock';
 import { Icon } from './icon';
 import type { BarMenu } from './menu';
-import { useTheme } from './theme';
+import { OnSheet, useTheme } from './theme';
 import { Toasts } from './toast';
 import { Txt } from './type';
 
@@ -119,6 +121,10 @@ export function Screen({
   const gutter = useGutter(useTwo() ? MOST.beside : MOST.one);
   const named = useNameOnPage() && !small && !step && !alone && !!title;
   const [gone, setGone] = useState(false);
+  // On an iPad's sheet, a field of figures has its keys on the page.
+  const [keys, setKeys] = useState<KeyField | null>(null);
+  const pad = usePad();
+  const draws = useContext(OnSheet) && pad;
   const heading = step ? step.title : alone || named ? title : undefined;
   // The phone finds the scroll it shrinks the page's name by only a few views down: one box more around a page
   // with a bar, and its large name stays where it is while the page goes under it.
@@ -183,9 +189,9 @@ export function Screen({
           </Txt>
         ) : null}
         <Offline words={offline} />
-        {children}
+        <KeysContext value={draws ? setKeys : null}>{children}</KeysContext>
       </KeyboardAwareScrollView>
-      {foot && (
+      {(foot || keys) && (
         // It rides up with the keyboard, and stands 10 above either.
         <KeyboardStickyView
           offset={{ opened: insets.bottom }}
@@ -193,12 +199,13 @@ export function Screen({
             styles.foot,
             {
               paddingHorizontal: gutter,
-              paddingBottom: insets.bottom + 10,
+              paddingBottom: keys ? 14 : insets.bottom + 10,
               experimental_backgroundImage: `linear-gradient(to bottom, ${t.ground}00, ${t.ground} 24px)`,
             },
           ]}
         >
           {foot}
+          {keys && <Keys field={keys} />}
         </KeyboardStickyView>
       )}
       <Toasts />
@@ -260,5 +267,10 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   shrink: { flexShrink: 1 },
-  foot: { paddingHorizontal: 16, paddingTop: 24, marginTop: -24 },
+  foot: {
+    paddingHorizontal: 16,
+    paddingTop: 24,
+    marginTop: -24,
+    gap: 12,
+  },
 });
