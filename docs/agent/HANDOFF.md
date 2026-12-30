@@ -1,4 +1,11 @@
-# Handoff: Escape, a business's figures, Face ID, widgets (30 December 2026)
+# Handoff: a business's week by day and its withdrawals, on the website (30 December 2026)
+
+- `feat/business-money-web`. `day-bars.tsx` draws the week, `withdraw-history.tsx` a person's withdrawals and a business's: `whose` picks the words, so a business is never told "your bank" (`test/redesign-withdraw.test.mjs`).
+- Shared with the phone app now: `lib/business/use-business-outs.ts` (the reader) and `dayWords`/`dayLine` in `lib/business/week-days.ts`.
+- A bar is named by the word under it ("Mon"), not the whole day: the accessibility check asks for it, for people who press by voice.
+- A part-sent withdrawal's amount leaves out what came back: the server counts it so (`WithdrawalRow.parts`).
+
+# Earlier handoff: Escape, a business's figures, Face ID, widgets (30 December 2026)
 
 - `feat/sheet-escape`. Two native parts to rebuild for: `modules/face-pin` and `modules/home-widgets` with `plugins/widgets.js`, which adds the widgets' own target to the Xcode project.
 - **A simulator's keychain gives the kept PIN without asking for a face.** So the app asks first (`FacePinModule.swift`), and `test/face-pin.test.mjs` holds it to that. Try it on a real iPhone, with a second face added, before the app goes to anyone.
