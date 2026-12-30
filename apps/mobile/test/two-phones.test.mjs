@@ -23,3 +23,15 @@ test('the iPhone’s type check leaves out Android’s half of each pair, and no
     [...pairs, ...ALONE].sort(),
   );
 });
+
+// React Native has these on Android too, where they only throw: a test that stands in for one can't tell.
+test('no page of both phones asks an iPhone for something', () => {
+  const only =
+    /\b(ActionSheetIOS|findNodeHandle|DynamicColorIOS|InputAccessoryView|Alert\.prompt\()/;
+  assert.deepEqual(
+    globSync('src/**/*.{ts,tsx}', { cwd: here })
+      .filter((file) => !/\.ios\.tsx?$/.test(file))
+      .filter((file) => only.test(readFileSync(path.join(here, file), 'utf8'))),
+    [],
+  );
+});

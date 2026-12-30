@@ -1,5 +1,5 @@
 import '~/native/boot';
-import { fireEvent, waitFor } from '@testing-library/react-native';
+import { fireEvent, waitFor, within } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
 import { ActionSheetIOS, Platform } from 'react-native';
 import { open } from './open';
@@ -16,7 +16,7 @@ const signOutAnswers = (answer: () => Response) => {
       ? answer()
       : answerMadeUp(input, init)) as typeof fetch;
 };
-/** The iPhone asks with its own list of choices, whose first is to sign out. */
+/** The iPhone asks with its own list of choices, whose first is to sign out; Android with a question. */
 const choices = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions');
 beforeEach(() => {
   choices.mockReset();
@@ -26,17 +26,13 @@ const ask = async () => {
   await fireEvent.press(
     await screen.findByRole('button', { name: 'Sign out' }),
   );
-};
-/** Android's question is a sheet, which stays while nobody has answered. */
-const confirm = async () => {
   if (Platform.OS === 'ios') return;
-  const buttons = await screen.findAllByRole('button', { name: 'Sign out' });
-  await fireEvent.press(buttons.at(-1)!);
+  const question = within(await screen.findByTestId('question'));
+  await fireEvent.press(question.getByRole('button', { name: 'Sign out' }));
 };
 const signOut = async () => {
   await open('/dashboard/more');
   await ask();
-  await confirm();
 };
 
 test.each([
@@ -57,22 +53,9 @@ test.each([
   expect(at()).toBe('/dashboard/more');
   // And it can be asked again.
   globalThis.fetch = answerMadeUp;
-  if (Platform.OS === 'ios') await ask();
-  else await confirm();
+  await ask();
   await waitFor(() => expect(at()).toBe('/start'));
 });
-(Platform.OS === 'ios' ? test : test.skip)(
-  'asked and thought better of, they stay signed in',
-  async () => {
-    choices.mockImplementation((_options, choose) => void choose(1));
-    await signOut();
-    expect(choices.mock.calls[0]![0]).toMatchObject({
-      options: ['Sign out', 'Cancel'],
-      destructiveButtonIndex: 0,
-    });
-    expect(at()).toBe('/dashboard/more');
-  },
-);
 test('a visit the server had already ended is signed out', async () => {
   signOutAnswers(() =>
     Response.json({ error: { code: 'UNAUTHENTICATED' } }, { status: 401 }),

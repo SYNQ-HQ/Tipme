@@ -8,13 +8,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import {
-  ActionSheetIOS,
-  ActivityIndicator,
-  findNodeHandle,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import type { RecoveryEmailStatus } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { useAccount } from '@/components/account/account-context';
@@ -30,6 +24,7 @@ import {
   usePlanLive,
 } from '~/settings/lines';
 import { Moves } from '~/settings/moves';
+import { Ask } from '~/ui/ask';
 import { Logo } from '~/ui/avatar';
 import { Icon, type IconName } from '~/ui/icon';
 import { ListRow, Section } from '~/ui/list';
@@ -332,7 +327,7 @@ function Place({
   );
 }
 
-/** The phone's own question, by the row it is about. */
+/** Asked about first: by the row on an iPhone, in the middle on Android. */
 function SignOut({ email }: { email: boolean }) {
   const { signOut } = useShell();
   const row = useRef<ComponentRef<typeof View>>(null);
@@ -360,19 +355,15 @@ function SignOut({ email }: { email: boolean }) {
           busy={busy}
           end={busy && <ActivityIndicator />}
           onPress={() =>
-            ActionSheetIOS.showActionSheetWithOptions(
+            Ask.sure(
+              row.current,
               {
-                message: email
+                words: email
                   ? 'You’ll need a code from your email to sign in again.'
                   : 'Your page stays live and tips still reach you.',
-                options: ['Sign out', 'Cancel'],
-                destructiveButtonIndex: 0,
-                cancelButtonIndex: 1,
-                anchor: findNodeHandle(row.current) ?? undefined,
+                yes: 'Sign out',
               },
-              (at) => {
-                if (at === 0) void leave();
-              },
+              () => void leave(),
             )
           }
         />

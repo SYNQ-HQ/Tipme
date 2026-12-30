@@ -88,6 +88,16 @@ export const Ask = {
       leaves: true,
       typed,
     }),
+  /** Something that can't be taken back. An iPhone asks by its row; here it is a question like any other. */
+  sure: (
+    _row: ComponentRef<typeof View> | null,
+    { words, yes }: { words: string; yes: string },
+    then: () => void,
+  ): void =>
+    Ask.alert(`${yes}?`, words, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: yes, style: 'destructive', onPress: then },
+    ]),
 };
 
 /** Where they are asked: once, around the whole app. */

@@ -1,11 +1,11 @@
 import '~/native/boot';
-import { act, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
-import { ActionSheetIOS } from 'react-native';
+import { ActionSheetIOS, Platform } from 'react-native';
 import { json, refused, stubServer } from './growing-server';
 import me from './made-up/data/me.json';
 import { outOfAccount } from './steps';
-import { open, wordsOn } from './open';
+import { onIphone, open, wordsOn } from './open';
 
 // The account behind the photo on Home (the board, batches 20 and 22): one list of what is set, closed by its
 // cross, with everything else a page in.
@@ -97,31 +97,44 @@ test('the cross closes it, back to Home', async () => {
 });
 
 describe('signing out', () => {
+  // An iPhone's question is the phone's own, by the row; Android's is drawn in the middle.
   const asks = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions');
   beforeEach(() => asks.mockReset());
-  const choose = async (at: number) => {
+  const choose = async (button: 'Sign out' | 'Cancel') => {
     await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
-    await act(async () => asks.mock.calls.at(-1)![1](at));
+    if (Platform.OS === 'ios')
+      return act(async () =>
+        asks.mock.calls.at(-1)![1](button === 'Cancel' ? 1 : 0),
+      );
+    const question = within(await screen.findByTestId('question'));
+    question.getByText('You’ll need a code from your email to sign in again.');
+    await fireEvent.press(question.getByRole('button', { name: button }));
+    return undefined;
   };
-  test('asks in the phone’s own way, and says what it costs', async () => {
+  test('asks first, and says what it costs', async () => {
     await account();
-    await choose(1);
+    await choose('Cancel');
+    expect(screen).toHavePathname('/dashboard/more');
+    expect(screen.queryByTestId('question')).toBeNull();
+  });
+  onIphone('asks in the iPhone’s own way', async () => {
+    await account();
+    await choose('Cancel');
     expect(asks.mock.calls[0]![0]).toMatchObject({
       message: 'You’ll need a code from your email to sign in again.',
       options: ['Sign out', 'Cancel'],
       destructiveButtonIndex: 0,
       cancelButtonIndex: 1,
     });
-    expect(screen).toHavePathname('/dashboard/more');
   });
   test('unheard, it says so under the row, and can be asked again', async () => {
     server.answers['POST /v1/auth/sign-out'] = () => refused('INTERNAL_ERROR');
     await account();
-    await choose(0);
+    await choose('Sign out');
     await screen.findByText(/We couldn’t sign you out/);
     expect(screen).toHavePathname('/dashboard/more');
     server.answers = {};
-    await choose(0);
+    await choose('Sign out');
     await waitFor(() => expect(screen).toHavePathname('/start'));
   });
 });

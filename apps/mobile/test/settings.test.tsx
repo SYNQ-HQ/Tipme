@@ -35,14 +35,16 @@ const said = (words: string | RegExp) =>
   );
 const press = async (name: string | RegExp) =>
   fireEvent.press(await screen.findByRole('button', { name }));
-const onIPhone = Platform.OS === 'ios';
 test.each([
   ['paid', 'Change bank account'],
   ['notifications', 'Each tip'],
   ['security', 'Chrome on Windows'],
-  ['plan', onIPhone ? 'Everything in Pro' : 'Side by side'],
-  ['device', onIPhone ? 'follows your iPhone' : 'Dashboard colour'],
-  ['data', onIPhone ? 'Close account' : 'Close your account'],
+  ['plan', 'Everything in Pro'],
+  [
+    'device',
+    Platform.OS === 'ios' ? 'follows your iPhone' : 'follows your phone',
+  ],
+  ['data', 'Close account'],
   // Ids other screens and emails use: a part, and the sheet they meant.
   ['recovery', 'A second way in, if you lose the first.'],
   ['get-paid', 'Change bank account'],
