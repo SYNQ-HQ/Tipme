@@ -24,11 +24,11 @@ import { Logo } from '~/ui/avatar';
 import { Icon } from '~/ui/icon';
 import { ListField, ListPick, ListRow, Section } from '~/ui/list';
 import { Money } from '~/ui/money';
-import { Alone, Face, Notice } from '~/ui/parts';
+import { Alone, Notice } from '~/ui/parts';
 import { PicturePull } from '~/ui/picture-pull';
 import { Button, buzz } from '~/ui/press';
 import { Screen } from '~/ui/screen';
-import { useTheme } from '~/ui/theme';
+import { BRAND, useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
 import { AppEarned, EveryFee } from './app-money-pages';
@@ -74,19 +74,33 @@ const lineOf = (app: OAuthAppView) => {
     : STANDS[step];
 };
 
-/** What stands for an app that has no logo, in a list. */
-function Letter({ name, size }: { name: string; size: number }) {
+/** What stands for an app that has no logo: grey in a list, lilac on its own page. */
+function Letter({
+  name,
+  size,
+  round = false,
+}: {
+  name: string;
+  size: number;
+  round?: boolean;
+}) {
   const t = useTheme();
   return (
     <View
       style={[
         styles.letter,
         { width: size, height: size, backgroundColor: t.face },
+        round ? { borderRadius: size / 2, backgroundColor: t.lilac } : null,
       ]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Txt weight={600} color={t.faceInk} maxFontSizeMultiplier={1}>
+      <Txt
+        weight={600}
+        color={round ? BRAND.purple : t.faceInk}
+        maxFontSizeMultiplier={1}
+        style={{ fontSize: size * 0.43, lineHeight: size * 0.6 }}
+      >
         {(Array.from(name.trim())[0] ?? '').toUpperCase()}
       </Txt>
     </View>
@@ -420,7 +434,7 @@ function AppLogo({ app, onChange }: Changes) {
           name={app.name}
           src={appLogoSrc(app.logoUploadId)}
           size={FACE}
-          letter={<Face name={app.name} size={FACE} />}
+          letter={<Letter name={app.name} size={FACE} round />}
         />
       }
       limits=""

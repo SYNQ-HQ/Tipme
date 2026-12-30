@@ -3,8 +3,9 @@
 - The owner approved every iPhone screen on the review board (batches 20 to 26) and asked for them to be built, iPhone only, no iPad. Branch `feat/iphone-look` on top of `feat/app-links`, with `dev` merged in. On this Mac only: not pushed, merged or released.
 - Each screen gets its own iPhone file (`*.ios.tsx`). Android keeps today's look and the website doesn't change. The rules underneath (fees, limits, PINs, withdrawals) are the website's own, as before.
 - Built so far: the shared parts; the opening, sign-up, signing in, claiming and getting back in; Home with its withdrawals; Tips, one tip, Search and reporting a note; Withdraw with the bank, the PIN and what came of it; QR, Page, Design, Campaigns, Print and the tip button for a website; Earnings with its weeks, months and years; Notifications; and Account with everything in it (bank, plan, sign-in and security, data, help, referrals, places you work).
-- Order: shared parts; opening and sign-up; Home, Tips and Withdraw; QR, Page and campaigns; Earnings and Account; Business, Giving, Developers. Business is next.
+- Order: shared parts; opening and sign-up; Home, Tips and Withdraw; QR, Page and campaigns; Earnings and Account; Business, Giving, Developers. All of it is built (30 December 2026); what is left is the owner's look and their yes to push it.
 - Left out: the drawn switch "Show this note on my page" (nothing on the server shares one note), and the drawn 24-hour wait after a person changes bank (the server has it for a business or an organisation only); a campaign's own Tip button words (no such setting); the conversation behind a message to support (the server keeps its topic, day and state only).
+- Developers differs from its drawings where the real thing does: a signing secret can't be shown twice, so a new one is made; "25 people can connect it" isn't a rule, so the page says who can; an app is deleted after the drawn question, without typing its name.
 - Not in it, each needs its own yes: Face ID for withdrawals, widgets, quick actions, Lock Screen look.
 - The merge renumbered this branch's migrations: 0195 (Pro through the stores) and 0196 (phone notifications).
 

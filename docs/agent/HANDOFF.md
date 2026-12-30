@@ -2,6 +2,9 @@
 
 - `feat/iphone-look` holds `dev` as it was on 29 December. The app follows the website's newer account rules: closing an account, a new sign-in email, a recovery email and a live webhook each take an emailed code; a business has a daily limit; a paused business says its money waits.
 - `apps/mobile/src/swaps/lib/use-typed-early.ts` exists because the website's own reads the page's HTML: without it, sign-in stops the app. Look for `document.` in shared hooks after every merge from `dev`.
+- Developers (30 December): each part is a page of the QR tab (`developers/*-pages.ios.tsx`), and whatever is made or changed is one sheet at `dashboard/dev/[what]` (`dev-sheet.ios.tsx`). What is asked, checked and sent is shared with Android in `use-keys`, `use-hook`, `use-app` and `use-app-money`.
+- Open, small: with one app's inner page (`?tab=`) under the list of apps, a link from outside the app to that same app shows the inner page. Nothing inside the app does it.
+- Checks on 30 December: types and lint clean; tests on iPhone, on Android and the file checks pass. Seen in the simulator only (iPhone 18 Pro, iOS 27.3), against made-up data; never on a real iPhone.
 
 # Current handoff: the phone app without its demo (29 December 2026)
 

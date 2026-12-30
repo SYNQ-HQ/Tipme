@@ -89,8 +89,13 @@ The website's redesigned dashboard, drawn by the phone. The board: `.claude/skil
 - Another place you run has tabs of its own over the person's (`app-ios/dashboard/business/(tabs)`), and is left by
   the account behind its Home's mark. Its pages are `inBusiness(...)` (`~/business/place`), which reads the
   business once for them all; `ownTab` (`~/native/go`) turns the website's address for one into its tab.
-- `~/withdraw`'s amount and PIN pages take an `AmountModel`: a person's balance and a business's share are the same
-  steps, each with its own rules behind it.
+- `~/withdraw`'s amount and PIN pages take an `AmountModel`: a person's balance, a business's share and an app's fees are the
+  same steps, each with its own rules behind it.
+- A place's page opened by a link has the first page of its tab under it (`withAnchor`), or there is no way back:
+  `go` and `openedHere` (`~/native/go`) see to it, so never push one with the router alone.
+- Developers is pages in the QR tab, and one sheet for whatever is made or changed there: its address is in
+  `devSheet` (`~/developers/places`), its steps a `DevFlow`, which holds a new key or secret until it is copied.
+- Words on a button of the bar in place of an icon are `words`; the phone draws one or the other, never both.
 - `npm run typecheck` reads the app twice, once as each phone (`tsconfig.ios.json`). Tests run as both; one for
   a single phone is `x.ios.test.tsx` or `x.android.test.tsx`.
 - A `View` around a field whose style comes and goes (`busy ? styles.dim : null`) needs `collapsable={false}`: without it the phone takes the field out and puts it back, and the keyboard closes.
