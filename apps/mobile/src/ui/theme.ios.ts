@@ -18,6 +18,11 @@ export interface Colors extends Shared {
   faceInk: string;
   /** What people wrote. */
   lilac: string;
+  /** On an iPad: the place or the row that is open, and the quiet words on it. */
+  chosen: string;
+  chosenQuiet: string;
+  /** The sidebar, which floats over the page. */
+  side: string;
 }
 const light: Colors = {
   ground: '#f2f2f7',
@@ -45,6 +50,9 @@ const light: Colors = {
   face: '#e3e3ea',
   faceInk: '#55555e',
   lilac: '#e7dbff',
+  chosen: '#e7dbff',
+  chosenQuiet: '#4f4960',
+  side: '#fbfbfdeb',
 };
 const dark: Colors = {
   ...light,
@@ -69,6 +77,9 @@ const dark: Colors = {
   face: '#3a3a3f',
   faceInk: '#d6d6de',
   lilac: '#d9c8ff',
+  chosen: '#3a2a5e',
+  chosenQuiet: '#cfc4e6',
+  side: '#242426f0',
 };
 export const LOOKS = { light, dark };
 

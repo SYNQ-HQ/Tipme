@@ -23,6 +23,8 @@ import {
   type EdgeInsets,
 } from 'react-native-safe-area-context';
 import { useOnline } from '@/components/use-online';
+import { useTwo } from '~/pad/beside';
+import { MOST, useGutter, useNameOnPage } from '~/pad/width';
 import { Bar, InFlow, type BarAct, type SearchField } from './bar';
 import { useWhiteClock } from './clock';
 import { Icon } from './icon';
@@ -42,10 +44,10 @@ export const sides = ({ left, right }: EdgeInsets) => ({
   paddingRight: right,
 });
 
-/** The same, for a page that is one scroll with no box around it. */
-export const clear = ({ left, right }: EdgeInsets) => ({
-  paddingLeft: 16 + left,
-  paddingRight: 16 + right,
+/** The same, for a page that is one scroll with no box around it. `gutter`: an iPad's page has more room. */
+export const clear = ({ left, right }: EdgeInsets, gutter = 16) => ({
+  paddingLeft: gutter + left,
+  paddingRight: gutter + right,
 });
 
 /**
@@ -113,7 +115,11 @@ export function Screen({
   const alone = root === 'alone';
   // A step of a flow has its bar from the flow (shell/flow.ios.tsx).
   const step = useContext(InFlow);
-  const heading = step ? step.title : alone ? title : undefined;
+  // On an iPad a page's name stands over what is on it, in the same column.
+  const gutter = useGutter(useTwo() ? MOST.beside : MOST.one);
+  const named = useNameOnPage() && !small && !step && !alone && !!title;
+  const [gone, setGone] = useState(false);
+  const heading = step ? step.title : alone || named ? title : undefined;
   // The phone finds the scroll it shrinks the page's name by only a few views down: one box more around a page
   // with a bar, and its large name stays where it is while the page goes under it.
   const Around = alone || step ? Boxed : Fragment;
@@ -122,12 +128,12 @@ export function Screen({
       <StatusBar style="auto" />
       {!alone && !step && (
         <Bar
-          title={title}
+          title={named && !gone ? '' : title}
           end={end}
           menu={menu}
           act={act}
           search={search}
-          small={small}
+          small={small || named}
           held={held}
         />
       )}
@@ -143,7 +149,10 @@ export function Screen({
             ? ({ nativeEvent }) =>
                 // From under the bar, which is 44 below the clock.
                 step.away(nativeEvent.contentOffset.y + insets.top + 44 > 40)
-            : undefined
+            : named
+              ? ({ nativeEvent }) =>
+                  setGone(nativeEvent.contentOffset.y + insets.top + 50 > 44)
+              : undefined
         }
         scrollEventThrottle={32}
         // Room for the button that follows what is being typed.
@@ -156,7 +165,9 @@ export function Screen({
         }
         contentContainerStyle={[
           styles.page,
-          Around === Fragment ? clear(insets) : null,
+          Around === Fragment
+            ? clear(insets, gutter)
+            : { paddingHorizontal: gutter },
           middle ? styles.middle : null,
         ]}
       >
@@ -181,6 +192,7 @@ export function Screen({
           style={[
             styles.foot,
             {
+              paddingHorizontal: gutter,
               paddingBottom: insets.bottom + 10,
               experimental_backgroundImage: `linear-gradient(to bottom, ${t.ground}00, ${t.ground} 24px)`,
             },

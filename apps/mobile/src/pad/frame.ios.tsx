@@ -1,0 +1,296 @@
+import { usePathname, useRouter } from 'expo-router';
+import {
+  useCallback,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  SlideInLeft,
+  SlideOutLeft,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+} from 'react-native-reanimated';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useDeveloperOpen } from '@/lib/developers/use-developer-open';
+import { useShell } from '~/shell/session';
+import { useUnread } from '~/shell/unread';
+import { Icon } from '~/ui/icon';
+import { Photo } from '~/ui/parts';
+import { Press } from '~/ui/press';
+import { TOP } from '~/ui/purple';
+import { BRAND, TAP, useTheme } from '~/ui/theme';
+import { Txt } from '~/ui/type';
+import { BehindContext, useBehind, type Behind } from './hero';
+import { own, placeAt, type Place, type Places } from './places';
+import { isPad, sidebar, useRoom, useSidebar } from './room';
+import { Sidebar, TopBar, type Who } from './sidebar';
+import { WidthContext } from './width';
+
+/** What the sidebar takes from the page beside it, and the bar from the page under it. */
+export const SIDE = 266;
+export const ABOVE = 80;
+/** The first page of someone's place: its purple goes on behind the frame. */
+const FIRST = /^\/dashboard(\/business|\/giving)?$/;
+
+/**
+ * The iPad's frame around a set of places (the board, batches 27 to 29): a sidebar beside them, a bar over them,
+ * or, in a narrow window, nothing. The pages are the same ones all the while, so a window can change its size
+ * with one open. An iPhone has only the pages.
+ */
+export function Frame(props: ComponentProps<typeof OnPad>) {
+  return isPad() ? <OnPad {...props} /> : props.children;
+}
+
+function OnPad({
+  places,
+  who,
+  account = false,
+  bell = false,
+  children,
+}: {
+  places: Places;
+  who: Who;
+  /** The account is what is open, not one of the places. */
+  account?: boolean;
+  /** These are the person's own places: what happened is behind a bell on Home. */
+  bell?: boolean;
+  children: ReactNode;
+}) {
+  const t = useTheme();
+  const router = useRouter();
+  const { needsFix } = useShell();
+  const room = useRoom();
+  const side = useSidebar();
+  const still = useReducedMotion();
+  // A sheet over the places has an address too: what is under it stays the one that is open.
+  const path = usePathname();
+  const [last, setLast] = useState(() =>
+    placeAt(places, path) ? path : (places.main[0]?.href ?? path),
+  );
+  if (last !== path && placeAt(places, path)) setLast(path);
+  const at = account ? null : placeAt(places, last);
+
+  const y = useSharedValue(0);
+  const [end, setEnd] = useState(TOP);
+  const [past, setPast] = useState(false);
+  const above = room === 'upright' || (room === 'wide' && !side) ? ABOVE : 0;
+  const behind = useMemo(
+    (): Behind => ({ y, end, setEnd, past, setPast, above }),
+    [y, end, past, above],
+  );
+
+  const onPlace = useCallback(
+    (place: Place) => {
+      sidebar.leave();
+      // The first page of its tab, and then the page over it: a window made narrow has a way back.
+      router.dismissTo(place.tab as never);
+      if (!isFirst(place)) router.push(place.href as never);
+    },
+    [router],
+  );
+  const onAccount = useCallback(() => {
+    sidebar.leave();
+    if (!account) router.push('/dashboard/more' as never);
+  }, [router, account]);
+
+  const pad = room !== 'phone';
+  const { width } = useWindowDimensions();
+  const taken = side === 'beside' ? SIDE : 0;
+  const home = pad && !account && FIRST.test(last);
+  const parts = {
+    places,
+    at,
+    who,
+    needsFix,
+    onPlace,
+    onAccount,
+    onSide: () => sidebar.toggle(room),
+  };
+  return (
+    <BehindContext value={behind}>
+      <View style={[styles.fill, { backgroundColor: t.ground }]}>
+        {home && <Purple />}
+        <View
+          style={[
+            styles.fill,
+            pad && {
+              marginLeft: taken,
+              marginTop: above,
+            },
+          ]}
+        >
+          <WidthContext value={pad ? width - taken : null}>
+            <SafeAreaProvider style={styles.clear}>{children}</SafeAreaProvider>
+          </WidthContext>
+        </View>
+        {pad && side !== 'beside' && (
+          <TopBar
+            {...parts}
+            white={home && !past}
+            bell={bell && home && <Bell white={!past} />}
+          />
+        )}
+        {side === 'over' && (
+          <Animated.View
+            entering={FadeIn.duration(200)}
+            exiting={FadeOut.duration(150)}
+            style={StyleSheet.absoluteFill}
+          >
+            <Pressable
+              accessibilityLabel="Close sidebar"
+              onPress={() => sidebar.leave()}
+              style={[styles.fill, styles.dim]}
+            />
+          </Animated.View>
+        )}
+        {side && (
+          <Animated.View
+            key={side}
+            testID="sidebar"
+            entering={
+              still
+                ? FadeIn.duration(150)
+                : SlideInLeft.springify().duration(300).dampingRatio(1)
+            }
+            exiting={still ? FadeOut.duration(120) : SlideOutLeft.duration(200)}
+            style={styles.side}
+          >
+            <Sidebar {...parts} width={side === 'over' ? 290 : 246} />
+          </Animated.View>
+        )}
+      </View>
+    </BehindContext>
+  );
+}
+/** Whether a place is where its tab begins. */
+const isFirst = ({ tab, href }: Place) =>
+  tab.replace(/\/\([^)]*\)/g, '') === href;
+
+/** The purple behind the frame, and the page's own ground sliding up over it as the page is scrolled. */
+function Purple() {
+  const t = useTheme();
+  const { y, end, above } = useBehind();
+  const slides = useAnimatedStyle(() => ({
+    transform: [{ translateY: Math.max(0, above + end - (y?.get() ?? 0)) }],
+  }));
+  return (
+    <View
+      testID="behind"
+      style={[
+        StyleSheet.absoluteFill,
+        {
+          experimental_backgroundImage: `linear-gradient(to bottom, #823cfb 0px, #6a1fe8 ${above + end}px)`,
+        },
+      ]}
+      pointerEvents="none"
+    >
+      <Animated.View
+        style={[StyleSheet.absoluteFill, { backgroundColor: t.ground }, slides]}
+      />
+    </View>
+  );
+}
+
+/** Beside the photo in the bar, on Home alone. */
+function Bell({ white }: { white: boolean }) {
+  const t = useTheme();
+  const news = useUnread().unread.length;
+  return (
+    <Press
+      href="/dashboard/notifications"
+      accessibilityRole="button"
+      accessibilityLabel={`Notifications, ${news === 0 ? 'none' : news} unread`}
+      style={[styles.bell, { backgroundColor: white ? '#ffffff30' : t.tile }]}
+    >
+      <Icon name="bell" color={white ? BRAND.white : t.ink} size={18} />
+      {news > 0 && (
+        <View style={styles.news}>
+          <Txt
+            kind="tiny"
+            weight={600}
+            color={BRAND.white}
+            maxFontSizeMultiplier={1}
+          >
+            {news > 99 ? '99+' : news}
+          </Txt>
+        </View>
+      )}
+    </Press>
+  );
+}
+
+/** The person's own places, with their photo and name; `account` when what is open is the account itself. */
+export function OwnFrame({
+  account,
+  children,
+}: {
+  account?: boolean;
+  children: ReactNode;
+}) {
+  const { profile } = useShell();
+  const developers = useDeveloperOpen();
+  const places = useMemo(() => own(developers), [developers]);
+  // A login with only a business has none of these places.
+  if (!profile) return children;
+  return (
+    <Frame
+      places={places}
+      account={account}
+      bell
+      who={{
+        name: profile.displayName,
+        small: `@${profile.handle}`,
+        mark: (
+          <Photo
+            who={{
+              name: profile.displayName,
+              avatarPath: profile.avatarPath ?? null,
+            }}
+            size={36}
+          />
+        ),
+      }}
+    >
+      {children}
+    </Frame>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  clear: { backgroundColor: 'transparent' },
+  side: {
+    position: 'absolute',
+    left: 10,
+    top: 34,
+    bottom: 14,
+    borderRadius: 28,
+    boxShadow: '0 10px 34px #0000001f',
+  },
+  dim: { backgroundColor: '#0003' },
+  bell: {
+    width: TAP,
+    height: TAP,
+    borderRadius: TAP / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  news: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#d70015',
+  },
+});

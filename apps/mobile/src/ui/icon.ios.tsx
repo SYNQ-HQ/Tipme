@@ -73,6 +73,7 @@ const SYMBOLS = {
   web: 'globe',
   back: 'chevron.left',
   clear: 'xmark.circle.fill',
+  side: 'sidebar.left',
 } as const satisfies Record<keyof typeof PATHS, Symbol> &
   Record<string, Symbol>;
 

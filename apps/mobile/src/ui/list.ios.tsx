@@ -190,6 +190,7 @@ export function ListRow({
   busy,
   acts,
   testID,
+  open = false,
 }: {
   title: ReactNode;
   small?: ReactNode;
@@ -222,10 +223,13 @@ export function ListRow({
   /** What a finger does to the row (dragging, swiping), for someone who can't see it. */
   acts?: readonly { name: string; label: string; onPress: () => void }[];
   testID?: string;
+  /** On an iPad: what it leads to is open beside the list. */
+  open?: boolean;
 }) {
   const t = useTheme();
   const big = useBigWords();
   const goes = Boolean(href ?? onPress);
+  const quiet = open ? t.chosenQuiet : t.cardQuiet;
   const color =
     ink === 'link'
       ? t.link
@@ -236,15 +240,18 @@ export function ListRow({
           : t.cardInk;
   const worth =
     value === undefined || value === null || value === '' ? null : (
-      <Txt
-        color={strong ? t.cardInk : t.cardQuiet}
-        style={big ? null : styles.value}
-      >
+      <Txt color={strong ? t.cardInk : quiet} style={big ? null : styles.value}>
         {words(value)}
       </Txt>
     );
   const inside = (
-    <View style={[styles.row, roomy ? styles.roomy : null]}>
+    <View
+      style={[
+        styles.row,
+        roomy ? styles.roomy : null,
+        open ? [styles.open, { backgroundColor: t.chosen }] : null,
+      ]}
+    >
       {icon && (
         <View style={styles.icon}>
           <Icon name={icon} color={t.link} size={22} />
@@ -256,7 +263,7 @@ export function ListRow({
           {words(title)}
         </Txt>
         {small ? (
-          <Txt kind="small" color={t.cardQuiet} numberOfLines={lines}>
+          <Txt kind="small" color={quiet} numberOfLines={lines}>
             {words(small)}
           </Txt>
         ) : null}
@@ -266,7 +273,7 @@ export function ListRow({
       {end}
       {(chev ?? Boolean(href)) && (
         <View style={styles.chev}>
-          <Icon name="chev" color={t.cardQuiet} size={13} width={3} />
+          <Icon name="chev" color={quiet} size={13} width={3} />
         </View>
       )}
     </View>
@@ -281,6 +288,7 @@ export function ListRow({
       accessibilityState={{
         disabled,
         busy,
+        ...(open ? { selected: true } : {}),
         ...(role === 'radio' || role === 'checkbox'
           ? { checked: selected ?? false }
           : selected === undefined
@@ -509,6 +517,7 @@ export function ListField({
 }
 
 const styles = StyleSheet.create({
+  open: { borderRadius: 22, borderCurve: 'continuous' },
   group: {
     borderRadius: RADIUS.card,
     borderCurve: 'continuous',

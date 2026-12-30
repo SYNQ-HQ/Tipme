@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
 import { Children, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -12,6 +11,7 @@ import {
 } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { followHref } from '~/native/links';
+import { useGoes } from '~/pad/beside';
 import { Glass } from './glass';
 import { Icon, type IconName } from './icon';
 import { BRAND, RADIUS, TAP, useBigWords, useTheme } from './theme';
@@ -36,7 +36,7 @@ export function Press({
   const t = useTheme();
   const [down, setDown] = useState(false);
   const still = useReducedMotion();
-  const router = useRouter();
+  const router = useGoes();
   const row = give > 0.98;
   return (
     <Pressable

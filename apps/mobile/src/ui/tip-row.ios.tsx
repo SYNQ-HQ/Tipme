@@ -18,6 +18,7 @@ export const TipRow = memo(function TipRow({
   now,
   onOpen,
   look,
+  open = false,
 }: {
   tip: MyTipRow;
   now: number;
@@ -25,6 +26,8 @@ export const TipRow = memo(function TipRow({
   onOpen: (tipId: string) => void;
   /** Words looked for: marked where they stand. */
   look?: string;
+  /** On an iPad: it is the one open beside the list. */
+  open?: boolean;
 }) {
   const tag = tipTag(tip.state);
   const never = tip.state === 'failed' || tip.state === 'cancelled';
@@ -42,6 +45,7 @@ export const TipRow = memo(function TipRow({
       lines={2}
       onPress={() => onOpen(tip.tipId)}
       strong={!never}
+      open={open}
       value={
         <>
           <Txt style={never ? styles.never : undefined}>
