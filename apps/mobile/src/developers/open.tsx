@@ -20,7 +20,7 @@ import { MONO } from './parts';
 import { COPY_BY_HAND, useCopy } from './use-copy';
 
 // What every Developers page of the iPhone is made of (the board, batch 26). Each part has a page of its own
-// in the QR tab; what is made or changed there rises in a sheet (dev-sheet.ios.tsx).
+// in the QR tab; what is made or changed there rises in a sheet (dev-sheet.tsx).
 
 /** What was last read, for the page that opens next: it is there at once, and read again. */
 const known = new WeakMap<object, DeveloperOverview>();

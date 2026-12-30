@@ -42,7 +42,7 @@ import { useBackFromPartner } from './back-from-partner';
 import { Moves } from './moves';
 
 /**
- * Where withdrawals go. Changing it is Withdraw's own steps (withdraw/bank-pages.ios.tsx), so the name check,
+ * Where withdrawals go. Changing it is Withdraw's own steps (withdraw/bank-pages.tsx), so the name check,
  * the codes and the waits are one thing. `linked`: a link came here for the bank itself, so it can be added
  * even before the payment account.
  */

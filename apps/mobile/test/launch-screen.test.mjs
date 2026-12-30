@@ -42,5 +42,5 @@ test('the clock is white on it until a page says otherwise', () => {
 
 test('the app is built with it, and Waiting is as tall as it', () => {
   assert.match(read('app.config.ts'), /'\.\/plugins\/launch-screen\.js'/);
-  assert.match(read('src/ui/purple.ios.tsx'), /TOP = 277;/);
+  assert.match(read('src/ui/purple.tsx'), /TOP = 277;/);
 });

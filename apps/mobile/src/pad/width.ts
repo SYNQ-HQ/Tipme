@@ -7,7 +7,7 @@ import { useInList } from './beside';
 export const WidthContext = createContext<number | null>(null);
 export const usePageWidth = (): number | null => useContext(WidthContext);
 
-/** Whether this is a question beside the purple (pad/purple-side.ios.tsx). */
+/** Whether this is a question beside the purple (pad/purple-side.tsx). */
 export const QuestionContext = createContext(false);
 export const useQuestion = (): boolean => useContext(QuestionContext);
 

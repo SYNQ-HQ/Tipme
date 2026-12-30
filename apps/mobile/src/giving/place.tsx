@@ -90,7 +90,7 @@ const AskingRef = createContext<RefObject<Asking> | null>(null);
 /**
  * One organisation on the iPhone, and all its pages share about it: its tabs and sheets are screens of their
  * own, and nothing is read again between them. Every read and rule is the website's own hooks'. As with a
- * business (business/place.ios.tsx) they are run beside the pages, not around them.
+ * business (business/place.tsx) they are run beside the pages, not around them.
  */
 export function GivingPlace({ children }: { children: ReactNode }) {
   const [round, setRound] = useState(0);

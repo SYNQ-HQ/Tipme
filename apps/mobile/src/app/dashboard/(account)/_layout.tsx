@@ -6,7 +6,7 @@ import { SheetPages } from '~/shell/bars';
 import { More } from '~/shell/more';
 import { rowOf } from '~/shell/more-rows';
 
-/** Parts whose pages share what they have read: each has its own bars (shell/sheet-flow.ios.tsx). */
+/** Parts whose pages share what they have read: each has its own bars (shell/sheet-flow.tsx). */
 const OWN_BARS = [
   'help',
   'referrals',

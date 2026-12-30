@@ -12,7 +12,7 @@ export const lagosToday = () =>
     new Date(),
   );
 
-/** What a preview is drawn from: the editor has it, and so has a page as it is live (live-page.ios.ts). */
+/** What a preview is drawn from: the editor has it, and so has a page as it is live (live-page.ts). */
 export type Drawn = Pick<
   StudioEditorModel,
   | 'draft'

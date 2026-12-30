@@ -33,11 +33,11 @@ supporters see stay on the web. Why it is built this way: `docs/adr/ADR-0018-pho
 - Notifications on the phone are `src/alerts` (ADR-0020), and only `phone.ts` asks the phone for anything. The phone's
   own question comes only after someone pressed a button that says so. A tap opens one of our screens or nothing.
 
-- **Face ID** (`src/withdraw/face-pin.ios.ts`, ADR-0022) stands in for typing the PIN, never for the PIN: the server
+- **Face ID** (`src/withdraw/face-pin.ts`, ADR-0022) stands in for typing the PIN, never for the PIN: the server
   still gets it every time. A simulator's keychain gives the PIN without asking, so the app asks first; keep it so.
 - **The widgets** (`modules/home-widgets`, ADR-0023) show what the app left for them: never the sign-in, never an amount
   while amounts are hidden, never an old figure as today's.
-- Whatever an iPhone keeps of someone outside our own screens goes in `forgetHere` (`src/shell/forget.ios.ts`), which
+- Whatever an iPhone keeps of someone outside our own screens goes in `forgetHere` (`src/shell/forget.ts`), which
   every way of being signed out calls.
 
 ## How it looks

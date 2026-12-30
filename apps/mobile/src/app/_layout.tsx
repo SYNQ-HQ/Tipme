@@ -89,5 +89,5 @@ export default function Root() {
 }
 const QUESTIONS = ['sign-in', 'sign-up/index', 'sign-up/claim', 'recover'];
 const FADES = { animation: 'fade' } as const;
-/** From the launch screen's first moment: `Waiting` (shell/waiting.ios.tsx) gives it back. */
+/** From the launch screen's first moment: `Waiting` (shell/waiting.tsx) gives it back. */
 const WHITE_CLOCK = { statusBarStyle: 'light' } as const;

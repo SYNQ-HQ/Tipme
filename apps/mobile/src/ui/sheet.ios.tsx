@@ -139,7 +139,7 @@ export function Sheet({
   );
 }
 
-/** Its top, what scrolls and its button: the same in a pane beside an iPad's page (pad/inspector.ios.tsx). */
+/** Its top, what scrolls and its button: the same in a pane beside an iPad's page (pad/inspector.tsx). */
 export function SheetInside({
   title,
   children,

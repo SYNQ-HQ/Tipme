@@ -39,7 +39,7 @@ const LIVE = ['tips.changed'] as const;
 
 /**
  * Knows when a tip is new to this person. The iPhone's Home shows it where it belongs, in the note's own
- * card and the balance (home/note-card.ios.tsx); nothing drops over a page, and no other page mentions it.
+ * card and the balance (home/note-card.tsx); nothing drops over a page, and no other page mentions it.
  */
 export function Arrivals({ children }: { children: ReactNode }) {
   const { handle } = useRecipient().profile;
