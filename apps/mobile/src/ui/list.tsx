@@ -79,6 +79,23 @@ export function Line({
   );
 }
 
+/** One row of a group that is drawn a row at a time, for a long list. */
+export const LongRow = ({
+  first,
+  last,
+  children,
+}: {
+  first: boolean;
+  last: boolean;
+  inset?: Inset;
+  plain?: boolean;
+  children: ReactNode;
+}) => (
+  <Line first={first} last={last}>
+    {children}
+  </Line>
+);
+
 /** Rows that belong together. */
 export function Group({
   children,

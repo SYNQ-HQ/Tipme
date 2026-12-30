@@ -20,12 +20,12 @@ import { BarSoon } from '~/ui/bar';
 import { Heart } from '~/ui/heart';
 import { Hold } from '~/ui/hold';
 import { Icon } from '~/ui/icon';
-import { Group } from '~/ui/list';
+import { Group, LongRow } from '~/ui/list';
 import type { BarMenu } from '~/ui/menu';
 import { Money } from '~/ui/money';
 import { Bone, Empty, LoadFailed, Notice, RowBones } from '~/ui/parts';
 import { Button, TextButton } from '~/ui/press';
-import { BRAND, RADIUS, useTheme } from '~/ui/theme';
+import { BRAND, useTheme } from '~/ui/theme';
 import { TipRow } from '~/ui/tip-row';
 import { Txt } from '~/ui/type';
 import { useReturn, WhenSeen } from '~/withdraw/parts';
@@ -298,14 +298,7 @@ const Row = memo(function Row({
     </Hold>
   );
   return (
-    <View
-      style={[
-        styles.line,
-        { backgroundColor: t.card },
-        first ? styles.first : null,
-        last ? styles.last : null,
-      ]}
-    >
+    <LongRow first={first} last={last} inset="face" plain={open}>
       {tip.note ? (
         <Swipeable
           friction={1}
@@ -335,13 +328,7 @@ const Row = memo(function Row({
       ) : (
         row
       )}
-      {!first && !open && (
-        <View
-          pointerEvents="none"
-          style={[styles.hair, { backgroundColor: t.cardLine }]}
-        />
-      )}
-    </View>
+    </LongRow>
   );
 });
 
@@ -355,22 +342,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 18,
     paddingBottom: 8,
-  },
-  line: { overflow: 'hidden', borderCurve: 'continuous' },
-  first: {
-    borderTopLeftRadius: RADIUS.card,
-    borderTopRightRadius: RADIUS.card,
-  },
-  last: {
-    borderBottomLeftRadius: RADIUS.card,
-    borderBottomRightRadius: RADIUS.card,
-  },
-  hair: {
-    position: 'absolute',
-    top: 0,
-    left: 68,
-    right: 16,
-    height: StyleSheet.hairlineWidth,
   },
   behind: { width: 84, alignItems: 'center', justifyContent: 'center' },
   hide: {

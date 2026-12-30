@@ -4,10 +4,9 @@ import { screen } from 'expo-router/testing-library';
 
 import { say } from '~/ui/toast';
 import { json, refused, stubServer } from './growing-server';
-import { barButton } from './bar-menu';
 import { flip, open, wordsOn } from './open';
 import { press, type } from './signed-out';
-import { answer, canLeave, goBack, outOfAccount, pages } from './steps';
+import { answer, goBack, outOfAccount, pages } from './steps';
 import { ownDevice } from '~/pad/room';
 import { Ask } from '~/ui/ask';
 

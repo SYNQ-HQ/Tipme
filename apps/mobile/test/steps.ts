@@ -1,6 +1,6 @@
 import { act, fireEvent } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
-import { BackHandler, Platform } from 'react-native';
+import { DeviceEventEmitter, Platform } from 'react-native';
 import type { Ask } from '~/ui/ask';
 import { barButton } from './bar-menu';
 
@@ -18,9 +18,7 @@ export async function goBack(): Promise<void> {
   const button = barButton('Back');
   if (button) return button.press();
   // No button for it in the bar: the phone still has its own.
-  await act(async () =>
-    (BackHandler as unknown as { mockPressBack: () => void }).mockPressBack(),
-  );
+  await act(async () => DeviceEventEmitter.emit('hardwareBackPress'));
 }
 
 type Asked = jest.SpyInstance<void, Parameters<typeof Ask.alert>>;

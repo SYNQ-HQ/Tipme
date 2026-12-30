@@ -175,8 +175,3 @@ jest.mock('expo-iap', () => ({
 
 // Android hands a file to other apps through this one.
 jest.mock('expo-sharing', () => ({ shareAsync: jest.fn(async () => {}) }));
-beforeEach(() => {
-  const { shareAsync } =
-    jest.requireMock<typeof import('expo-sharing')>('expo-sharing');
-  if (jest.isMockFunction(shareAsync)) shareAsync.mockClear();
-});

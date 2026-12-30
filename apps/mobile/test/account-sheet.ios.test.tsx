@@ -4,7 +4,6 @@ import { screen } from 'expo-router/testing-library';
 import { ActionSheetIOS } from 'react-native';
 import { json, refused, stubServer } from './growing-server';
 import me from './made-up/data/me.json';
-import { barButton } from './bar-menu';
 import { outOfAccount } from './steps';
 import { open, wordsOn } from './open';
 

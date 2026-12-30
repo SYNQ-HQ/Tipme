@@ -72,7 +72,7 @@ describe('its first page', () => {
   test('what is left to set up, then every part with how many it has', async () => {
     overview();
     await open(AT);
-    await words(/^Get set up\s+Make a test key\s+Make your first call/);
+    await words(/Get set up\s+Make a test key\s+Make your first call/);
     expect(await screen.findByLabelText('Make a test key. Done')).toBeTruthy();
     await link('Make your first call. Not yet');
     await link(/^Keys\s*2$/);
@@ -269,7 +269,7 @@ describe('Webhooks', () => {
     expect(asked).not.toHaveBeenCalled();
     await choose(alert, 'Remove');
     await waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
-    await words(/^old\.example\.com/);
+    await words(/old\.example\.com/);
   });
   test('one message: what the server answered, and sending it again', async () => {
     const again = watch(

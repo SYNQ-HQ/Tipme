@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from 'expo-router/testing-library';
+import { Platform } from 'react-native';
 import { ROUTES } from './open';
 import { press, refuses, server, SIGNED_OUT } from './signed-out';
 import { opening } from '~/account/opening';
@@ -43,7 +44,10 @@ describe('the first screen', () => {
   });
 
   test('a tapped heart squeezes, and the phone ticks once', async () => {
-    const tick = jest.spyOn(Haptics, 'impactAsync');
+    const tick = jest.spyOn(
+      Haptics,
+      Platform.OS === 'android' ? 'performAndroidHapticsAsync' : 'impactAsync',
+    );
     await renderRouter(ROUTES, { initialUrl: '/start' });
     const heart = await screen.findByTestId('start-heart', hidden);
     expect(screen.queryByTestId('heart-squeezed', hidden)).toBeNull();

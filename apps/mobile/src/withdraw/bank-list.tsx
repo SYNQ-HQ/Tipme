@@ -5,10 +5,11 @@ import { arrangeBanks, type DirectoryBank } from '@/lib/bank-directory';
 import { matchCountText, searchBanks } from '@/lib/bank-search';
 import { bankListSlot, type PayoutBanksState } from '@/lib/payout-banks';
 import { Icon } from '~/ui/icon';
-import { ListRow, Section } from '~/ui/list';
+import { ListRow, LongRow, Section } from '~/ui/list';
 import { LoadFailed, RowBones } from '~/ui/parts';
 import { Screen } from '~/ui/screen';
-import { RADIUS, useTheme } from '~/ui/theme';
+import { StepTop } from '~/ui/step-top';
+import { useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
 
 const MORE = { code: '', name: 'More banks' } as const;
@@ -57,6 +58,7 @@ export function BankList({
   return (
     <View testID="page" style={[styles.fill, { backgroundColor: t.ground }]}>
       <StatusBar style="auto" />
+      <StepTop />
       <FlatList
         testID="banks"
         data={rows}
@@ -72,16 +74,7 @@ export function BankList({
           </Txt>
         }
         renderItem={({ item, index }) => (
-          <View
-            style={[
-              { backgroundColor: t.card },
-              index === 0 ? styles.first : null,
-              index === rows.length - 1 ? styles.last : null,
-            ]}
-          >
-            {index > 0 && (
-              <View style={[styles.line, { backgroundColor: t.cardLine }]} />
-            )}
+          <LongRow first={index === 0} last={index === rows.length - 1}>
             {'badge' in item ? (
               <ListRow
                 title={item.name}
@@ -100,7 +93,7 @@ export function BankList({
                 onPress={() => setAll(true)}
               />
             )}
-          </View>
+          </LongRow>
         )}
       />
     </View>
@@ -110,24 +103,4 @@ export function BankList({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   page: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32 },
-  first: {
-    borderTopLeftRadius: RADIUS.card,
-    borderTopRightRadius: RADIUS.card,
-    borderCurve: 'continuous',
-    overflow: 'hidden',
-  },
-  last: {
-    borderBottomLeftRadius: RADIUS.card,
-    borderBottomRightRadius: RADIUS.card,
-    borderCurve: 'continuous',
-    overflow: 'hidden',
-  },
-  line: {
-    position: 'absolute',
-    top: 0,
-    left: 16,
-    right: 16,
-    height: StyleSheet.hairlineWidth,
-    zIndex: 1,
-  },
 });

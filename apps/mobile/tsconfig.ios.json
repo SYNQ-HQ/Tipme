@@ -33,6 +33,7 @@
     "src/ui/pull.tsx",
     "src/ui/screen.tsx",
     "src/ui/sheet.tsx",
+    "src/ui/step-top.tsx",
     "src/ui/switch.tsx",
     "src/ui/theme.ts",
     "src/ui/type.tsx",

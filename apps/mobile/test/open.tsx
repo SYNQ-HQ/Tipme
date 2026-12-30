@@ -3,6 +3,7 @@ import {
   type screen as Screen,
 } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
+import { shareAsync } from 'expo-sharing';
 import { Platform, type Share } from 'react-native';
 import { startOver } from './made-up';
 
@@ -15,6 +16,8 @@ export const onIphone = Platform.OS === 'ios' ? test : test.skip;
 /** Opens the app, signed in as the made-up Adaeze, at one of its addresses, as a phone does with a link. */
 export async function open(path: string) {
   startOver();
+  // Some files have their own.
+  if (jest.isMockFunction(shareAsync)) shareAsync.mockClear();
   await renderRouter(ROUTES, { initialUrl: path });
   return screen;
 }

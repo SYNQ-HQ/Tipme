@@ -12,6 +12,7 @@ type Item = {
   menuId?: string;
   state?: string;
   destructive?: boolean;
+  disabled?: boolean;
   items?: Item[];
 };
 type Bar = {
@@ -69,6 +70,7 @@ function drawnMenu(name: string | RegExp) {
         subtitle: one.note,
         state: one.on === undefined ? undefined : one.on ? 'on' : 'off',
         destructive: one.bad,
+        disabled: one.off,
       })),
       choose: async (label: string) => {
         const item = items.find((one) => one.label === label);

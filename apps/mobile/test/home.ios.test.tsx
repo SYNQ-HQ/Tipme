@@ -342,7 +342,7 @@ test('every withdrawal is one step from Home', async () => {
     });
   const screen = await home();
   await fireEvent.press(
-    await screen.findByRole('button', { name: 'Withdrawals' }),
+    await screen.findByRole('button', { name: /Withdrawals$/ }),
   );
   await waitFor(() => expect(screen).toHavePathname('/dashboard/withdrawals'));
   const list = within(await screen.findByTestId('withdrawals'));

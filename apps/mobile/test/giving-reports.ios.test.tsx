@@ -1,5 +1,4 @@
 import '~/native/boot';
-import { fireEvent } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
 import { answer, churchAs, forgetAnswers, MINE } from './giving-help';
 import { open, wordsOn } from './open';

@@ -11,11 +11,11 @@ import { FirstOf } from '~/pad/two';
 import { Finds } from '~/tips/finds';
 import { ListScreen } from '~/tips/list-screen';
 import { BarSoon, type BarAct } from '~/ui/bar';
-import { Group } from '~/ui/list';
+import { Group, LongRow } from '~/ui/list';
 import type { BarMenu } from '~/ui/menu';
 import { Alone, Bone, Empty, LoadFailed, RowBones } from '~/ui/parts';
 import { Button } from '~/ui/press';
-import { RADIUS, useTheme } from '~/ui/theme';
+import { useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
 import { useReturn, WhenSeen } from '~/withdraw/parts';
@@ -313,45 +313,15 @@ const Row = memo(function Row({
   branches: boolean;
   open: boolean;
 }) {
-  const t = useTheme();
   return (
-    <View
-      style={[
-        styles.line,
-        { backgroundColor: t.card },
-        first ? styles.first : null,
-        last ? styles.last : null,
-      ]}
-    >
+    <LongRow first={first} last={last} inset="face">
       <GiftRow gift={gift} branches={branches} open={open} />
-      {!first && (
-        <View
-          pointerEvents="none"
-          style={[styles.hair, { backgroundColor: t.cardLine }]}
-        />
-      )}
-    </View>
+    </LongRow>
   );
 });
 
 const styles = StyleSheet.create({
   day: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 8 },
-  line: { overflow: 'hidden', borderCurve: 'continuous' },
-  first: {
-    borderTopLeftRadius: RADIUS.card,
-    borderTopRightRadius: RADIUS.card,
-  },
-  last: {
-    borderBottomLeftRadius: RADIUS.card,
-    borderBottomRightRadius: RADIUS.card,
-  },
-  hair: {
-    position: 'absolute',
-    top: 0,
-    left: 68,
-    right: 16,
-    height: StyleSheet.hairlineWidth,
-  },
   waiting: { gap: 12, paddingTop: 18 },
   wide: { alignItems: 'center' },
   more: { gap: 8, marginTop: 14 },

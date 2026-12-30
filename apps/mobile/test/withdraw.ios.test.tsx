@@ -37,9 +37,6 @@ const type = async (label: string, text: string) =>
   fireEvent.changeText(await screen.findByLabelText(label), text);
 const sent = (url: string) => server.sent.filter((one) => one.url === url);
 const withdrawals = () => sent('/v1/me/withdrawals');
-/** The step in sight; those it came over are still there, under it. */
-const top = () =>
-  screen.getAllByTestId(/^page:/, { includeHiddenElements: true }).at(-1)!;
 /** The phone's own back: its button, or a finger from the edge. */
 const back = goBack;
 
