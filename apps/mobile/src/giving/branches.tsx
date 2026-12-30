@@ -2,14 +2,8 @@ import { useState } from 'react';
 import type { GivingBranchRow } from '@tipme/contracts';
 import { useGivingBranches } from '@/app/dashboard/giving/sections/use-giving-branches';
 import { useOnline } from '@/components/use-online';
-import { suggestSlug } from '@/lib/business/setup-form';
-import {
-  addGivingBranch,
-  closeGivingBranch,
-  setGivingBranchesOn,
-  updateGivingBranch,
-} from '@/lib/giving/setup-api';
-import { refusedBy, whyRefused } from '@/lib/redesign-giving-lists';
+import { closeGivingBranch, setGivingBranchesOn } from '@/lib/giving/setup-api';
+import { whyRefused } from '@/lib/redesign-giving-lists';
 import { Field } from '~/ui/field';
 import { Card, Pair, Panel, Problem, Row, SwitchRow } from '~/ui/parts';
 import { Button } from '~/ui/press';
@@ -29,6 +23,7 @@ import {
   WithPro,
   type Busy,
 } from './parts';
+import { useBranchForm } from './use-branch-form';
 
 type Open =
   { kind: 'add' } | { kind: 'edit' | 'close'; branch: GivingBranchRow };
@@ -246,80 +241,44 @@ function Branch({
   onSaved: (branch: GivingBranchRow) => void;
   onCloseIt: (branch: GivingBranchRow) => void;
 }) {
-  const [name, setName] = useState(branch?.name ?? '');
-  const [city, setCity] = useState(branch?.city ?? '');
-  const [slug, setSlug] = useState(branch?.slug ?? '');
-  const [slugTyped, setSlugTyped] = useState(branch !== null);
-  const [told, setTold] = useState<ReturnType<typeof refusedBy>>({
-    fields: {},
-    form: '',
-  });
-  const pending = organisation.status === 'pending';
-  const save = async () => {
-    if (busy) return;
-    setBusy(true);
-    setTold({ fields: {}, form: '' });
-    const result = branch
-      ? await updateGivingBranch(organisation.id, branch.id, {
-          name,
-          city,
-          ...(pending && slug !== branch.slug ? { slug } : {}),
-        })
-      : await addGivingBranch(organisation.id, { name, slug, city });
-    setBusy(false);
-    if (result.ok) return onSaved(result.data);
-    setTold(
-      refusedBy(result, {
-        name: 'Enter a name, up to 60 characters.',
-        city: 'Enter a city, up to 60 characters.',
-        ...(slug || slugTyped || name.trim()
-          ? { slug: 'Use up to 30 small letters, numbers and hyphens.' }
-          : {}),
-      }),
-    );
-  };
+  const form = useBranchForm({ organisation, branch, onSaved, busy, setBusy });
+  const { told } = form;
   return (
     <>
       <Field
         label="Name"
-        value={name}
+        value={form.name}
         maxLength={60}
         autoComplete="off"
         placeholder="Yaba"
         problem={told.fields['name']}
-        onChangeText={(next) => {
-          setName(next);
-          if (!slugTyped) setSlug(suggestSlug(next, 30));
-        }}
+        onChangeText={form.setName}
       />
       <Field
         label="City"
-        value={city}
+        value={form.city}
         maxLength={60}
         autoComplete="postal-address-locality"
         textContentType="addressCity"
         placeholder="Lagos"
         problem={told.fields['city']}
-        onChangeText={setCity}
+        onChangeText={form.setCity}
       />
-      {!branch || pending ? (
+      {form.slugOpen ? (
         <Field
           label="Address"
           lead={`…/${organisation.slug}/`}
-          value={slug}
+          value={form.slug}
           maxLength={30}
           autoCapitalize="none"
           autoCorrect={false}
           hint={
-            pending
+            form.pending
               ? 'You can change it until TipMe verifies you.'
               : 'It can’t change later, so printed codes keep working.'
           }
           problem={told.fields['slug']}
-          onChangeText={(next) => {
-            setSlugTyped(true);
-            setSlug(next.toLowerCase());
-          }}
+          onChangeText={form.setSlug}
         />
       ) : (
         <Pair label="Address" first>
@@ -332,7 +291,7 @@ function Branch({
           label={branch ? 'Save' : 'Add it'}
           full
           busy={busy}
-          onPress={() => void save()}
+          onPress={() => void form.save()}
         />
         {branch && (
           <Button

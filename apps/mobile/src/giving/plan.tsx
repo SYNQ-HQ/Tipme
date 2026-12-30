@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import type { GivingOrganisationDetail, GivingPro } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import {
-  useGivingPlan,
   useKeepChooser,
   usePausedCount,
 } from '@/app/dashboard/giving/sections/use-plan';
@@ -12,11 +11,10 @@ import {
   useShowing,
 } from '@/components/dashboard-redesign/giving-reads';
 import { useOnline } from '@/components/use-online';
-import { keepChoices, paidUntil } from '@/lib/giving/pro-plan';
+import { keepChoices } from '@/lib/giving/pro-plan';
 import { listGivingAdmins, loadGivingKeep } from '@/lib/giving/setup-api';
 import {
   keptLongest,
-  landed,
   planLine,
   planUse,
   refusalWords,
@@ -38,8 +36,9 @@ import { Sheet } from '~/ui/sheet';
 import { BRAND, useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
-import { useVisits, type Opened } from './page';
+import type { Opened } from './page';
 import { Acts, ListPanel, SheetActs, Soft, Strong, useSheet } from './parts';
+import { usePlanPage } from './use-plan-page';
 
 const WORDS = GIVING_COPY.setup.plan;
 
@@ -48,42 +47,11 @@ const WORDS = GIVING_COPY.setup.plan;
  * Pro (ADR-0019), so a payment made on the website is followed here and none is started.
  */
 export function GivingPlan({ organisation, page }: Opened) {
-  const model = useGivingPlan(organisation, page.onChange, { keep: true });
-  const { state, view, read, busy } = model;
-  const visits = useVisits(() => void read());
-  const waiting = view?.kind === 'confirming';
-
-  /** What was paid for when a payment was first waited for, and whether it still is. */
-  const [since, setSince] = useState<{
-    until: string | null;
-    open: boolean;
-  } | null>(null);
-  if (state && waiting && !since?.open)
-    setSince({ until: paidUntil(state), open: true });
-  if (state && !waiting && since?.open) setSince({ ...since, open: false });
-  const unconfirmed =
-    !waiting && since !== null && state != null && !landed(since.until, state);
-
-  // A payment is made on another page, often in a bank's app: look again on the way back, so a month
-  // already paid for isn't offered again. Not while one is being opened: it would be taken for a payment
-  // waited for.
-  useEffect(() => {
-    if (busy) return;
-    const watch = AppState.addEventListener('change', (now) => {
-      if (now === 'active') void read();
-    });
-    return () => watch.remove();
-  }, [busy, read]);
-  const waited = useRef(false);
-  useEffect(() => {
-    if (!view) return;
-    if (waited.current && !waiting && !unconfirmed) {
-      buzz.done();
-      say('Giving Pro is on');
-    }
-    waited.current = waiting;
-  }, [view, waiting, unconfirmed]);
-
+  const { model, visits, waiting, unconfirmed } = usePlanPage(
+    organisation,
+    page.onChange,
+  );
+  const { state, view, read } = model;
   return (
     <Screen
       title="Plan"

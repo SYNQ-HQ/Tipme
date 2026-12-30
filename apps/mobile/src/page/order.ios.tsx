@@ -24,8 +24,8 @@ const SETTLE = { duration: 300, dampingRatio: 1 } as const;
 type Places = Record<string, number>;
 
 /**
- * A few rows of one height that change places by the handle at their left. The row under the finger follows it,
- * the others make room, and only letting go says where it went. Each row stands where `places` says, whatever
+ * A few rows that change places by the handle at their left, each given the height of the tallest. The row under
+ * the finger follows it, the others make room, and only letting go says where it went. Each row stands where `places` says, whatever
  * order it is drawn in, so nothing jumps when the new order comes back.
  */
 export function Order<T>({
@@ -44,16 +44,21 @@ export function Order<T>({
 }) {
   const keys = items.map(keyOf);
   const order = keys.join('\n');
-  const first = useRef<ComponentRef<typeof View>>(null);
-  const [height, setHeight] = useState(64);
+  const drawn = useRef(new Map<string, ComponentRef<typeof View>>());
+  const [talls, setTalls] = useState<Readonly<Record<string, number>>>({});
+  const known = keys.flatMap((key) => talls[key] ?? []);
+  const height = known.length > 0 ? Math.max(...known) : 64;
+  const tell = (key: string, tall: number) => {
+    if (tall > 0)
+      setTalls((was) => (was[key] === tall ? was : { ...was, [key]: tall }));
+  };
   const places = useSharedValue<Places>(placesOf(keys));
   const held = useSharedValue<string | null>(null);
   const away = useSharedValue(0);
   useLayoutEffect(() => {
-    first.current?.measure?.((_x, _y, _width, tall) => {
-      if (tall > 0) setHeight(tall);
-    });
-  }, []);
+    for (const [key, row] of drawn.current)
+      row.measure?.((_x, _y, _width, tall) => tell(key, tall));
+  }, [order]);
   // Added, taken away, or moved elsewhere.
   useLayoutEffect(() => {
     places.set(placesOf(order.split('\n')));
@@ -77,11 +82,12 @@ export function Order<T>({
         >
           {(grip) => (
             <View
-              ref={i === 0 ? first : undefined}
-              onLayout={
-                i === 0
-                  ? (event) => setHeight(event.nativeEvent.layout.height)
-                  : undefined
+              ref={(row) => {
+                if (row) drawn.current.set(keys[i]!, row);
+                else drawn.current.delete(keys[i]!);
+              }}
+              onLayout={(event) =>
+                tell(keys[i]!, event.nativeEvent.layout.height)
               }
             >
               {children(item, i, grip)}
@@ -184,7 +190,7 @@ function Placed({
     opacity: (places.get()[id] ?? 0) === 0 || held.get() === id ? 0 : 1,
   }));
   return (
-    <Animated.View style={[styles.placed, place]}>
+    <Animated.View style={[styles.placed, { height }, place]}>
       {children(
         <GestureDetector gesture={drag}>
           <View
@@ -205,7 +211,13 @@ function Placed({
 }
 
 const styles = StyleSheet.create({
-  placed: { position: 'absolute', left: 0, right: 0, top: 0 },
+  placed: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    justifyContent: 'center',
+  },
   // A finger's worth of handle, without the row growing for it.
   grip: {
     width: 44,

@@ -23,6 +23,8 @@ import {
   useGivingSettlement,
   useGivingWithdrawals,
 } from '@/app/dashboard/giving/settlement/use-giving-settlement';
+import { useGivingBranches } from '@/app/dashboard/giving/sections/use-giving-branches';
+import { useGivingCategories } from '@/app/dashboard/giving/sections/use-giving-categories';
 import { useGivingPage } from '@/app/dashboard/giving/use-giving-page';
 import { useJoinInvitation } from '@/app/dashboard/giving/use-join-invitation';
 import type { BankHandle } from '@/lib/giving/giving-settlement-api';
@@ -45,6 +47,8 @@ export type Page = ReturnType<typeof useGivingPage>;
 type Money = ReturnType<typeof useGivingSettlement>;
 type Withdrawals = ReturnType<typeof useGivingWithdrawals>;
 type Join = ReturnType<typeof useJoinInvitation>;
+export type Cats = ReturnType<typeof useGivingCategories>;
+export type Branches = ReturnType<typeof useGivingBranches>;
 /** A withdrawal with no answer yet, and the ones the list had before it. */
 export type Asking = {
   kept: KeptRequest | null;
@@ -54,11 +58,16 @@ interface Of<T> {
   id: string;
   is: T;
 }
+type List = 'cats' | 'branches';
 interface All {
   page: Page | null;
   join: Join | null;
   money: Of<Money> | null;
   withdrawals: Of<Withdrawals> | null;
+  cats: Of<Cats> | null;
+  branches: Of<Branches> | null;
+  /** A page needs one of its lists: from then on it is kept, for that page and for the sheet over it. */
+  want: (list: List) => void;
   /** Reads which organisations they run afresh. */
   again: () => void;
 }
@@ -67,6 +76,9 @@ const Here = createContext<All>({
   join: null,
   money: null,
   withdrawals: null,
+  cats: null,
+  branches: null,
+  want: () => undefined,
   again: () => undefined,
 });
 const AskingRef = createContext<RefObject<Asking> | null>(null);
@@ -83,6 +95,14 @@ export function GivingPlace({ children }: { children: ReactNode }) {
   const [join, setJoin] = useState<Join | null>(null);
   const [money, setMoney] = useState<Of<Money> | null>(null);
   const [withdrawals, setWithdrawals] = useState<Of<Withdrawals> | null>(null);
+  const [cats, setCats] = useState<Of<Cats> | null>(null);
+  const [branches, setBranches] = useState<Of<Branches> | null>(null);
+  const [wanted, setWanted] = useState<readonly List[]>([]);
+  const want = useCallback(
+    (list: List) =>
+      setWanted((was) => (was.includes(list) ? was : [...was, list])),
+    [],
+  );
   const asked = useAsked();
   const again = useCallback(() => {
     setPage(null);
@@ -103,8 +123,8 @@ export function GivingPlace({ children }: { children: ReactNode }) {
   }, [chosen]);
   const detail = page?.detail ?? null;
   const all = useMemo(
-    () => ({ page, join, money, withdrawals, again }),
-    [page, join, money, withdrawals, again],
+    () => ({ page, join, money, withdrawals, cats, branches, want, again }),
+    [page, join, money, withdrawals, cats, branches, want, again],
   );
   const reads = page && detail && detail.status !== 'pending';
   return (
@@ -139,6 +159,21 @@ export function GivingPlace({ children }: { children: ReactNode }) {
               tell={setWithdrawals}
             />
           )}
+        {detail && wanted.includes('cats') && (
+          <ReadCats
+            key={`cats ${detail.id}`}
+            organisation={detail}
+            tell={setCats}
+          />
+        )}
+        {page && detail && wanted.includes('branches') && (
+          <ReadBranches
+            key={`branches ${detail.id}`}
+            organisation={detail}
+            onChange={page.onChange}
+            tell={setBranches}
+          />
+        )}
         <Here value={all}>{children}</Here>
       </KeepsAsking>
     </>
@@ -257,6 +292,46 @@ const ReadWithdrawals = memo(function ReadWithdrawals({
   );
   return null;
 });
+
+const ReadCats = memo(function ReadCats({
+  organisation,
+  tell,
+}: {
+  organisation: GivingOrganisationDetail;
+  tell: (cats: Of<Cats>) => void;
+}) {
+  const is = useGivingCategories(organisation, KEEP);
+  useEffect(() => tell({ id: organisation.id, is }));
+  return null;
+});
+const ReadBranches = memo(function ReadBranches({
+  organisation,
+  onChange,
+  tell,
+}: {
+  organisation: GivingOrganisationDetail;
+  onChange: Page['onChange'];
+  tell: (branches: Of<Branches>) => void;
+}) {
+  const is = useGivingBranches({ organisation, onChange }, KEEP);
+  useEffect(() => tell({ id: organisation.id, is }));
+  return null;
+});
+/** A later read that fails leaves what is shown. */
+const KEEP = { keep: true };
+
+/** What people give to: null until the first page that asks for it has it. */
+export function useCats(): Cats | null {
+  const { cats, page, want } = useContext(Here);
+  useEffect(() => want('cats'), [want]);
+  return cats && cats.id === page?.detail?.id ? cats.is : null;
+}
+/** Its branches, in the same way. */
+export function useBranches(): Branches | null {
+  const { branches, page, want } = useContext(Here);
+  useEffect(() => want('branches'), [want]);
+  return branches && branches.id === page?.detail?.id ? branches.is : null;
+}
 
 function KeepsAsking({ children }: { children: ReactNode }) {
   const ref = useRef<Asking>({ kept: null, known: null });

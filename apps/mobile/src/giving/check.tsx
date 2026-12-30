@@ -1,9 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
   GIVING_DOCUMENT_TYPES,
-  type GivingDocumentKind,
-  type GivingDocumentType,
   type GivingVerificationView,
 } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
@@ -11,17 +9,12 @@ import {
   useOwnerVerification,
   useSentDocuments,
 } from '@/app/dashboard/giving/sections/use-verification';
-import { useVerificationForm } from '@/app/dashboard/giving/sections/use-verification-form';
 import { useLiveEvents } from '@/components/live/live-provider';
-import { useOnline } from '@/components/use-online';
-import { latestDocument, type VerificationDraft } from '@/lib/giving/get-ready';
 import {
   checkTitle,
   dayAndMonth,
   paperLine,
   PAPERS,
-  whatIsMissing,
-  whyNot,
 } from '@/lib/redesign-giving-start';
 import { Field } from '~/ui/field';
 import {
@@ -36,17 +29,16 @@ import {
 import { Button, TextButton } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
-import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
 import { Nothing } from './branches';
 import { useVisits, type Opened } from './page';
 import { Paper, pickFile, pickPhoto } from './paper';
 import { Acts, Said, SheetActs, Soft } from './parts';
+import { useCheckForm } from './use-check-form';
 
 /** TipMe's answer comes with a notice. */
 const NOTIFICATIONS_CHANGED = ['notifications.changed'] as const;
-const { checkFields: CHECK_FIELDS, verification } = GIVING_COPY.setup;
-const { tooBig: TOO_BIG, sending: SENDING } = verification;
+const { checkFields: CHECK_FIELDS } = GIVING_COPY.setup;
 
 /** Sending your details to TipMe. Only the owner may read them or send them. */
 export function GivingCheck(opened: Opened) {
@@ -215,56 +207,11 @@ function Sent({
   );
 }
 
-function Form(props: Parameters<typeof useVerificationForm>[0]) {
+function Form(props: Parameters<typeof useCheckForm>[0]) {
   const t = useTheme();
-  const { view } = props;
-  const form = useVerificationForm(props);
-  const { draft, busy, line } = form;
-  const online = useOnline();
-  // Marked once they press Send; each mark goes when its own thing is put right.
-  const [asked, setAsked] = useState(false);
-  const missing = asked ? whatIsMissing(view, draft) : {};
-  /** What was last tried, so that a failure says which. Null: nothing left this phone. */
-  const [tried, setTried] = useState<
-    'send' | 'save' | GivingDocumentKind | null
-  >(null);
-  const failed = line.tone === 'error' ? whyNot(line.text) : '';
-  const whole = tried === 'send' || tried === 'save';
-
-  const send = async () => {
-    setAsked(true);
-    setTried(form.sendable ? 'send' : null);
-    if (form.sendable) await form.send();
-  };
-  const save = async () => {
-    setTried('save');
-    if (await form.onSave()) say('Saved');
-  };
-  const add = async (
-    kind: GivingDocumentKind,
-    pick: () => Promise<File | null>,
-  ) => {
-    const file = await pick().catch(() => {
-      say('We couldn’t open that. Please try another.');
-      return null;
-    });
-    if (!file) return;
-    setTried(kind);
-    if (await form.upload(kind, file)) say(`${PAPERS[kind]} added`);
-  };
-  const field = (key: keyof VerificationDraft) => ({
-    value: draft[key],
-    editable: !busy,
-    problem:
-      (key === 'registeredName' || key === 'contactPerson'
-        ? missing[key]
-        : undefined) ??
-      (form.errors[key] ? 'We couldn’t read this. Check it.' : undefined),
-    onChangeText: (next: string) =>
-      form.setDraft((d) => ({ ...d, [key]: next })),
-  });
-  const marked =
-    Object.keys(missing).length > 0 || Object.keys(form.errors).length > 0;
+  const { form, field, papers, failed, marked, act, tried } =
+    useCheckForm(props);
+  const { busy } = form;
   return (
     <Panel>
       <Field
@@ -299,73 +246,28 @@ function Form(props: Parameters<typeof useVerificationForm>[0]) {
           Papers
         </Txt>
         <Soft>PDF, PNG or JPEG, up to 5 MB each. A clear photo is fine.</Soft>
-        {view.requiredDocuments.map((kind, i) => {
-          const saved = latestDocument(view, kind);
-          const picked = form.pending[kind];
-          const title = PAPERS[kind];
-          const wrong = form.fileErrors[kind];
-          return (
-            <Paper
-              key={kind}
-              first={i === 0}
-              title={title}
-              line={
-                picked
-                  ? 'Adding…'
-                  : saved
-                    ? paperLine({
-                        name: form.blobs.nameOf(saved.id),
-                        size: saved.sizeBytes,
-                        uploadedAt: saved.uploadedAt,
-                      })
-                    : undefined
-              }
-              type={
-                picked
-                  ? (picked.blob.type as GivingDocumentType)
-                  : saved?.contentType
-              }
-              blob={
-                picked?.blob ?? (saved ? form.blobs.blobOf(saved.id) : null)
-              }
-              onRetry={
-                saved && !picked && form.blobs.stateOf(saved.id) === 'failed'
-                  ? () => form.blobs.retry(saved.id)
-                  : undefined
-              }
-              problem={
-                wrong
-                  ? wrong === TOO_BIG
-                    ? 'That file is over 5 MB. Choose a smaller one.'
-                    : wrong
-                  : tried === kind && failed
-                    ? `We couldn’t add that file. ${failed}`
-                    : missing[kind]
-              }
-            >
-              <View style={styles.ways}>
-                <Button
-                  label={saved ? 'Replace with a photo' : 'Add a photo'}
-                  hint={title}
-                  kind="quiet"
-                  small
-                  disabled={busy}
-                  onPress={() => void add(kind, pickPhoto)}
-                />
-                <Button
-                  label={saved ? 'Replace with a file' : 'Add a file'}
-                  hint={title}
-                  kind="quiet"
-                  small
-                  disabled={busy}
-                  onPress={() =>
-                    void add(kind, () => pickFile(GIVING_DOCUMENT_TYPES))
-                  }
-                />
-              </View>
-            </Paper>
-          );
-        })}
+        {papers.map(({ kind, add, ...paper }, i) => (
+          <Paper key={kind} first={i === 0} {...paper}>
+            <View style={styles.ways}>
+              <Button
+                label={paper.saved ? 'Replace with a photo' : 'Add a photo'}
+                hint={paper.title}
+                kind="quiet"
+                small
+                disabled={busy}
+                onPress={() => add(pickPhoto)}
+              />
+              <Button
+                label={paper.saved ? 'Replace with a file' : 'Add a file'}
+                hint={paper.title}
+                kind="quiet"
+                small
+                disabled={busy}
+                onPress={() => add(() => pickFile(GIVING_DOCUMENT_TYPES))}
+              />
+            </View>
+          </Paper>
+        ))}
       </View>
       {form.rereadFailed && (
         <>
@@ -377,7 +279,7 @@ function Form(props: Parameters<typeof useVerificationForm>[0]) {
           />
         </>
       )}
-      {failed && whole ? (
+      {failed && tried ? (
         <Slip title={`We couldn’t ${tried} it.`}>
           <Soft>{`${failed} Everything you typed is still here.`}</Soft>
         </Slip>
@@ -386,27 +288,19 @@ function Form(props: Parameters<typeof useVerificationForm>[0]) {
       )}
       <SheetActs>
         <Button
-          label={
-            !online
-              ? 'Send when you’re back online'
-              : busy && line.text === SENDING
-                ? 'Sending…'
-                : view.state === 'more_needed'
-                  ? 'Send it again'
-                  : 'Send to TipMe'
-          }
+          label={act.send.label}
           kind="purple"
           full
-          disabled={!online || (busy && line.text !== SENDING)}
-          busy={busy && line.text === SENDING}
-          onPress={() => void send()}
+          disabled={act.send.disabled}
+          busy={act.send.busy}
+          onPress={() => void act.send.go()}
         />
         <Button
           label="Save for later"
           kind="quiet"
           full
           disabled={busy}
-          onPress={() => void save()}
+          onPress={() => void act.save()}
         />
       </SheetActs>
     </Panel>

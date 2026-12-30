@@ -2,8 +2,6 @@ import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
   GIVING_ICONS,
-  type GivingBranchRow,
-  type GivingCategoryRow,
   type GivingIcon,
   type GivingOrganisationDetail,
 } from '@tipme/contracts';
@@ -11,23 +9,10 @@ import { GIVING_COPY } from '@tipme/contracts/copy';
 import { branchesInForce, GIVING_FREE_CATEGORY_LIMIT } from '@tipme/domain';
 import {
   useGivingCategories,
-  type AddCategoryProps,
   type CategoryRowProps,
 } from '@/app/dashboard/giving/sections/use-giving-categories';
 import { useOnline } from '@/components/use-online';
-import { suggestSlug } from '@/lib/business/setup-form';
-import {
-  addGivingCategory,
-  archiveGivingCategory,
-  deleteGivingCategory,
-  updateGivingCategory,
-} from '@/lib/giving/setup-api';
-import {
-  purposeNote,
-  purposesLine,
-  refusedBy,
-  whyRefused,
-} from '@/lib/redesign-giving-lists';
+import { purposeNote, purposesLine } from '@/lib/redesign-giving-lists';
 import { Field } from '~/ui/field';
 import { Icon } from '~/ui/icon';
 import { Problem, Row, SwitchRow } from '~/ui/parts';
@@ -52,17 +37,18 @@ import {
   SheetActs,
   Soft,
   useSheet,
-  type Busy,
 } from './parts';
+import {
+  erasePurpose,
+  removePurpose,
+  useNewPurpose,
+  usePurposeForm,
+} from './use-purpose-form';
 
 type Open =
   { kind: 'add' | 'full' } | { kind: 'edit' | 'remove' | 'delete'; id: string };
 
 const { icons: PICTURES } = GIVING_COPY.setup.categories;
-const NAME = 'Enter a name, up to 40 characters.';
-const CLOSED =
-  'Its branch isn’t open to people who give, so it can’t be shown.';
-const ADDRESS = 'Use up to 30 small letters, numbers and hyphens.';
 const FAILED = 'That didn’t go through. Please try again.';
 
 /** What people give to: the purposes in the order givers see them. */
@@ -126,24 +112,15 @@ export function GivingCats({
     sheet.close();
     changed(words);
   };
-  const remove = async ({ category, onGone, onArchived }: CategoryRowProps) => {
-    const result = await deleteGivingCategory(organisation.id, category.id);
-    if (result.ok) onGone();
-    else if (result.code !== 'GIVING_CATEGORY_HAS_GIFTS')
-      return whyRefused(result);
-    else {
-      const kept = await archiveGivingCategory(organisation.id, category.id);
-      if (!kept.ok) return whyRefused(kept);
-      onArchived({ ...category, archived: true });
-    }
+  const remove = async (line: CategoryRowProps) => {
+    const refused = await removePurpose(line);
+    if (refused) return refused;
     gone('Removed');
   };
-  const erase = async ({ category, onGone }: CategoryRowProps) => {
-    const result = await deleteGivingCategory(organisation.id, category.id);
-    if (result.ok) onGone();
-    else if (result.code !== 'GIVING_CATEGORY_HAS_GIFTS')
-      return whyRefused(result);
-    gone(result.ok ? 'Deleted' : 'It has gifts, so it stays in your records');
+  const erase = async (line: CategoryRowProps) => {
+    const done = await erasePurpose(line);
+    if ('refused' in done) return done.refused;
+    gone(done.said);
   };
 
   const row = (line: CategoryRowProps, i: number) => {
@@ -431,9 +408,6 @@ function Pictures({
   );
 }
 
-type Told = ReturnType<typeof refusedBy>;
-const NOTHING: Told = { fields: {}, form: '' };
-
 function Address({
   before,
   value,
@@ -457,88 +431,38 @@ function Address({
       autoCorrect={false}
       hint={hint}
       problem={problem}
-      onChangeText={(next) => onChange(next.toLowerCase())}
+      onChangeText={onChange}
     />
   );
 }
 
-function Add({
-  organisation,
-  branches,
-  fixedBranch,
-  onAdded,
-  onFull,
-  busy,
-  setBusy,
-}: Busy &
-  Pick<AddCategoryProps, 'branches' | 'fixedBranch' | 'onAdded'> & {
-    organisation: GivingOrganisationDetail;
-    onFull: () => void;
-  }) {
-  const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
-  const [slugTyped, setSlugTyped] = useState(false);
-  const [icon, setIcon] = useState<GivingIcon>('heart');
-  const [branchId, setBranchId] = useState(fixedBranch?.id ?? '');
-  const [told, setTold] = useState(NOTHING);
-  const places = (branches ?? []).filter((branch) => !branch.closed);
-  const at: GivingBranchRow | undefined =
-    fixedBranch ?? places.find((branch) => branch.id === branchId);
-  const add = async () => {
-    if (busy) return;
-    setBusy(true);
-    setTold(NOTHING);
-    const result = await addGivingCategory(organisation.id, {
-      name,
-      slug,
-      icon,
-      ...(branchId ? { branchId } : {}),
-    });
-    setBusy(false);
-    if (result.ok) return onAdded(result.data);
-    if (result.code === 'GIVING_CATEGORY_LIMIT') return onFull();
-    const next = refusedBy(result, {
-      name: NAME,
-      // Empty with the name: that is said once, beside the name.
-      ...(slug || slugTyped || name.trim() ? { slug: ADDRESS } : {}),
-      branchId: 'That branch isn’t open, so nothing can be added to it.',
-    });
-    setTold(
-      // One branch, or none to choose: there is no field to say it beside.
-      next.fields['branchId'] && !places.length
-        ? { fields: {}, form: next.fields['branchId'] }
-        : next,
-    );
-  };
+function Add(props: Parameters<typeof useNewPurpose>[0]) {
+  const { organisation, fixedBranch, busy } = props;
+  const form = useNewPurpose(props);
+  const { places, told } = form;
   return (
     <>
       <Field
         label="Name"
-        value={name}
+        value={form.name}
         maxLength={40}
         autoComplete="off"
         placeholder="School fees"
         problem={told.fields['name']}
-        onChangeText={(next) => {
-          setName(next);
-          if (!slugTyped) setSlug(suggestSlug(next, 30));
-        }}
+        onChangeText={form.setName}
       />
       <Address
-        before={at ? at.slug : organisation.slug}
-        value={slug}
+        before={form.before}
+        value={form.slug}
         hint={
           organisation.status === 'pending'
             ? 'You can change it until TipMe verifies you.'
             : 'It can’t change later, so printed codes keep working.'
         }
         problem={told.fields['slug']}
-        onChange={(next) => {
-          setSlugTyped(true);
-          setSlug(next);
-        }}
+        onChange={form.setSlug}
       />
-      <Pictures value={icon} onChange={setIcon} />
+      <Pictures value={form.icon} onChange={form.setIcon} />
       {fixedBranch ? (
         <Soft>{`It shows only at ${fixedBranch.name}.`}</Soft>
       ) : (
@@ -553,8 +477,8 @@ function Add({
                   label: `Only at ${branch.name}`,
                 })),
               ]}
-              value={branchId}
-              onChange={setBranchId}
+              value={form.branchId}
+              onChange={form.setBranchId}
             />
             <Problem>{told.fields['branchId']}</Problem>
           </>
@@ -562,92 +486,69 @@ function Add({
       )}
       <Problem>{told.form}</Problem>
       <SheetActs>
-        <Button label="Add it" full busy={busy} onPress={() => void add()} />
+        <Button
+          label="Add it"
+          full
+          busy={busy}
+          onPress={() => void form.add()}
+        />
       </SheetActs>
     </>
   );
 }
 
 function Edit({
-  organisationId,
-  category,
   branchName,
-  slugEditable,
   slugOf,
-  onSaved,
   onRemove,
-  busy,
-  setBusy,
-}: Busy &
-  Pick<
-    CategoryRowProps,
-    'organisationId' | 'category' | 'branchName' | 'slugEditable'
-  > & {
-    slugOf: string;
-    onSaved: (row: GivingCategoryRow) => void;
-    onRemove: () => void;
-  }) {
-  const [name, setName] = useState(category.name);
-  const [slug, setSlug] = useState(category.slug);
-  const [icon, setIcon] = useState(category.icon);
-  const [showIt, setShowIt] = useState(!category.hidden);
-  const [told, setTold] = useState(NOTHING);
-  const save = async () => {
-    if (busy) return;
-    setBusy(true);
-    setTold(NOTHING);
-    const result = await updateGivingCategory(organisationId, category.id, {
-      name,
-      icon,
-      ...(showIt === category.hidden ? { hidden: !showIt } : {}),
-      ...(slugEditable && slug !== category.slug ? { slug } : {}),
-    });
-    setBusy(false);
-    if (result.ok) return onSaved(result.data);
-    const next = refusedBy(result, {
-      name: NAME,
-      slug: ADDRESS,
-      branchId: CLOSED,
-    });
-    setTold(
-      next.fields['branchId'] ||
-        (category.branchId && result.code === 'GIVING_PRO_REQUIRED')
-        ? { fields: {}, form: CLOSED }
-        : next,
-    );
-  };
+  ...props
+}: Parameters<typeof usePurposeForm>[0] & {
+  branchName: string | null;
+  slugOf: string;
+  onRemove: () => void;
+}) {
+  const { busy, slugEditable } = props;
+  const form = usePurposeForm(props);
+  const { told } = form;
   return (
     <>
       {branchName && <Soft>{`Only at ${branchName}`}</Soft>}
       <Field
         label="Name"
-        value={name}
+        value={form.name}
         maxLength={40}
         autoComplete="off"
         problem={told.fields['name']}
-        onChangeText={setName}
+        onChangeText={form.setName}
       />
       {slugEditable && (
         <Address
           before={slugOf}
-          value={slug}
+          value={form.slug}
           hint="You can change it until TipMe verifies you."
           problem={told.fields['slug']}
-          onChange={setSlug}
+          onChange={form.setSlug}
         />
       )}
-      <Pictures value={icon} onChange={setIcon} />
+      <Pictures value={form.icon} onChange={form.setIcon} />
       <SwitchRow
         first
         on="sheet"
         label="Show it to people"
-        small={showIt ? undefined : 'Hidden. Its link opens your main page.'}
-        value={showIt}
-        onChange={setShowIt}
+        small={
+          form.showIt ? undefined : 'Hidden. Its link opens your main page.'
+        }
+        value={form.showIt}
+        onChange={form.setShowIt}
       />
       <Problem>{told.form}</Problem>
       <SheetActs>
-        <Button label="Save" full busy={busy} onPress={() => void save()} />
+        <Button
+          label="Save"
+          full
+          busy={busy}
+          onPress={() => void form.save()}
+        />
         <Button
           label="Remove it"
           kind="quiet"

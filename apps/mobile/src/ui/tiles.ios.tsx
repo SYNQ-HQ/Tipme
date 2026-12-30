@@ -180,6 +180,30 @@ export function Dots({
     </View>
   );
 }
+/** Two or three colours, at the right of what they colour: a row of a list. */
+export function DotsRow({
+  name,
+  children,
+}: {
+  name: string;
+  children: ReactNode;
+}) {
+  const t = useTheme();
+  return (
+    <View style={styles.dotsRow}>
+      <Txt color={t.cardInk} style={styles.dotsName}>
+        {name}
+      </Txt>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={name}
+        style={styles.dots}
+      >
+        {children}
+      </View>
+    </View>
+  );
+}
 export function Dot({
   name,
   fill,
@@ -221,6 +245,18 @@ export function Dot({
 
 const styles = StyleSheet.create({
   part: { gap: 4, marginTop: 14 },
+  dotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 52,
+    paddingVertical: 3,
+    paddingLeft: 16,
+    // The ring round a colour brings the rest.
+    paddingRight: 11,
+  },
+  dotsName: { flex: 1 },
+  dots: { flexDirection: 'row' },
   dotRing: { padding: 2.5, borderWidth: 2.5, borderRadius: 24 },
   dot: {
     width: 36,

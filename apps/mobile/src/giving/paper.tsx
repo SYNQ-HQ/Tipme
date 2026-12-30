@@ -43,7 +43,7 @@ const onPhone = (blob: Blob): File | null =>
   blob instanceof File ? blob : null;
 
 /** A private paper's bytes as something a picture can show: never left on the phone. */
-function useFace(blob: Blob | null): string | null {
+export function useFace(blob: Blob | null): string | null {
   const [read, setRead] = useState<{ blob: Blob; address: string }>();
   const own = blob && onPhone(blob);
   useEffect(() => {
@@ -62,7 +62,7 @@ function useFace(blob: Blob | null): string | null {
 }
 
 /** Opens a paper in the phone's own viewer. That needs a file, which goes when the screen does. */
-function useViewer() {
+export function useViewer() {
   const made = useRef<File | null>(null);
   const forget = () => {
     if (made.current?.exists) made.current.delete();

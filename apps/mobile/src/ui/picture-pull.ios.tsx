@@ -20,7 +20,8 @@ export function PicturePull({
   busy: boolean;
   choose: () => void;
   take: () => void;
-  remove: () => void;
+  /** None: it can only be changed. */
+  remove?: () => void;
   children: ReactNode;
 }) {
   const t = useTheme();
@@ -31,7 +32,7 @@ export function PicturePull({
           { label: 'Choose photo', icon: 'photo', onPress: choose },
           { label: 'Take photo', icon: 'camera', onPress: take },
         ],
-        has
+        has && remove
           ? [
               {
                 label: `Remove ${what}`,
