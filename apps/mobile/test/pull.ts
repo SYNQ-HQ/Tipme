@@ -17,11 +17,13 @@ const menus = () =>
       press: menu.props.onPressAction as (event: object) => void,
     }));
 
-/** The menu that has this choice, as the phone would open it: every choice's words, and pressing this one. */
-export function pullChoice(title: string) {
-  const menu = menus().find(({ choices }) =>
+/** The menu that has this choice, as the phone would open it: every choice's words, and pressing this one.
+ * `on: 'top'` is for a choice that a page under a sheet has too. */
+export function pullChoice(title: string, { on }: { on?: 'top' } = {}) {
+  const all = menus().filter(({ choices }) =>
     choices.some((one) => one.title === title),
   );
+  const menu = on === 'top' ? all.at(-1) : all[0];
   const own = menu?.choices.find((one) => one.title === title);
   if (!menu || !own) return null;
   return {

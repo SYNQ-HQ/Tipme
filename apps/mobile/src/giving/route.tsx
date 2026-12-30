@@ -1,14 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { GivingOrganisationDetail } from '@tipme/contracts';
-import { useGivingRoute } from '@/app/dashboard/giving/sections/use-giving-route';
-import { refreshDirectAccount } from '@/lib/giving/giving-route-api';
-import { routeTold } from '@/lib/redesign-giving-details';
-import { whyNot } from '@/lib/redesign-giving-start';
 import { Dot, Problem, Row } from '~/ui/parts';
 import { Button, TextButton } from '~/ui/press';
 import { Sheet } from '~/ui/sheet';
 import { useTheme } from '~/ui/theme';
 import { SheetActs, Soft, Strong } from './parts';
+import { useReach } from './use-reach';
 
 /**
  * How gifts reach the organisation: a row in Details and its sheet. TipMe sets it; its own account's next
@@ -23,21 +20,9 @@ export function GivingRoute({
   asked: boolean;
 }) {
   const t = useTheme();
-  const { view, line, busy, retry, act } = useGivingRoute(organisation);
+  const { view, told, problem, busy, retry, same, forget, check, go } =
+    useReach(organisation);
   const [open, setOpen] = useState(asked);
-  const [same, setSame] = useState(false);
-  // Back from our payment partner's page: the server asks them how it stands, then it is read again.
-  const { id } = organisation;
-  const again = useRef(retry);
-  useEffect(() => {
-    again.current = retry;
-  });
-  useEffect(() => {
-    const back = () =>
-      void refreshDirectAccount(id).then(() => again.current());
-    window.addEventListener('pageshow', back);
-    return () => window.removeEventListener('pageshow', back);
-  }, [id]);
 
   const title = 'How gifts reach you';
   if (view === null)
@@ -49,15 +34,9 @@ export function GivingRoute({
         onPress={retry}
       />
     );
-  const told = view ? routeTold(view, organisation.role) : null;
   const close = () => {
     setOpen(false);
-    setSame(false);
-  };
-  const check = async () => {
-    setSame(false);
-    const now = await act('check_again');
-    setSame(now?.directAccount?.state === view?.directAccount?.state);
+    forget();
   };
   return (
     <>
@@ -88,20 +67,10 @@ export function GivingRoute({
                 <Strong>The owner sets this up.</Strong>
               </Soft>
             )}
-            <Problem>
-              {line.tone === 'error' && line.text ? whyNot(line.text) : null}
-            </Problem>
+            <Problem>{problem}</Problem>
             <SheetActs>
               {told.go && (
-                <Button
-                  label={told.go.words}
-                  full
-                  busy={busy}
-                  onPress={() => {
-                    setSame(false);
-                    void act(told.go!.action);
-                  }}
-                />
+                <Button label={told.go.words} full busy={busy} onPress={go} />
               )}
               {told.again && (
                 <Button
@@ -109,7 +78,7 @@ export function GivingRoute({
                   kind="quiet"
                   full
                   disabled={busy}
-                  onPress={() => void check()}
+                  onPress={check}
                 />
               )}
               {!told.go && <Button label="Done" full onPress={close} />}

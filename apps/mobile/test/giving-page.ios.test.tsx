@@ -138,7 +138,7 @@ describe('what people give to', () => {
     );
     await words(/The link can’t change later\./);
     await fireEvent.press(await screen.findByRole('radio', { name: 'Book' }));
-    await pullChoice('Yaba')!.press();
+    await pullChoice('Yaba', { on: 'top' })!.press();
     await tick('Add');
     await at(PURPOSES);
     expect((sent.mock.calls[0] as [{ body: object }])[0].body).toEqual({
@@ -184,7 +184,9 @@ describe('what people give to', () => {
         },
       }),
     );
-    await open(`${PURPOSES}/${id(1, 1)}`);
+    await open(PURPOSES);
+    await follow(/^Tithes/);
+    await at(`${PURPOSES}/${id(1, 1)}`);
     await words(/…\/grace-chapel-lekki\/tithes/);
     await words(/The link stays, so printed codes keep working\./);
     expect(barButton('Save')!.off).toBe(true);
@@ -204,7 +206,9 @@ describe('what people give to', () => {
       status: 409,
       error: { code: 'GIVING_CATEGORY_HAS_GIFTS' },
     }));
-    await open(`${PURPOSES}/${id(1, 5)}`);
+    await open(PURPOSES);
+    await follow(/^Welfare/);
+    await at(`${PURPOSES}/${id(1, 5)}`);
     await press('Remove');
     expect(asked.mock.calls[0]!.slice(0, 2)).toEqual([
       'Remove Welfare?',
@@ -267,7 +271,9 @@ describe('branches', () => {
     const closed = serves('POST', `${MINE}/branches/[\\w-]+/close`, () => ({
       data: null,
     }));
-    await open(`${BRANCHES}/${id(2, 3)}`);
+    await open(BRANCHES);
+    await follow(/^Yaba/);
+    await at(`${BRANCHES}/${id(2, 3)}`);
     await words(/…\/grace-chapel-lekki\/yaba/);
     await press('Close this branch');
     expect(asked.mock.calls[0]!.slice(0, 2)).toEqual([

@@ -40,31 +40,14 @@ import { PullRow } from '~/ui/pull';
 import { useTheme } from '~/ui/theme';
 import { Dot, Dots, Tile, TileRow } from '~/ui/tiles';
 import { say } from '~/ui/toast';
-import { FONT, MONEY_FONT, Txt } from '~/ui/type';
+import { Txt } from '~/ui/type';
+import { GROUND, Letters } from './letters';
 
 const LINKS = '/dashboard/settings/links';
 const MODES: readonly StudioMode[] = ['light', 'dark', 'auto'];
 const PRO_STYLES = STUDIO_STYLE_IDS.filter(
   (id) => !STUDIO_FREE_STYLES.includes(id),
 );
-/** A style in two letters, as the page writes a name: its ground, its ink and its own letters. */
-const LETTERS: Record<
-  StudioStyleId,
-  readonly [ground: string, ink: string, font: string]
-> = {
-  classic: ['#f3f2ee', '#000000', FONT[800]],
-  clear: ['#f5f5f7', '#1d1d1f', MONEY_FONT[600]],
-  journal: ['#ffffff', '#1c1b1a', 'Georgia-Bold'],
-  linen: ['#f6f1e8', '#2b2520', 'Georgia-Bold'],
-  stage: ['#0f0f12', '#f4f4f6', FONT[700]],
-  signboard: ['#faf8f3', '#17150f', FONT[800]],
-  sprint: ['#ffffff', '#111111', MONEY_FONT[700]],
-  tiles: ['#eeeef1', '#1d1d1f', MONEY_FONT[600]],
-  horizon: ['#ffffff', '#171a20', MONEY_FONT[500]],
-  creator: ['#f7f5fc', '#17131f', FONT[800]],
-  professional: ['#f2efea', '#16151a', MONEY_FONT[500]],
-};
-
 /** Style: how the page looks, its colour, light or dark, and templates. */
 export function StylePart({
   editor,
@@ -78,26 +61,19 @@ export function StylePart({
   const template = shownTemplate(draft);
   const hidden = hiddenTemplateLine(draft);
   const tile = (style: StudioStyleId) => {
-    const [ground, ink, font] = LETTERS[style];
     return (
       <Tile
         key={style}
         name={STUDIO_STYLES[style].name}
         label={styleCardLabel(style)}
         picked={draft.style === style}
-        ground={ground}
+        ground={GROUND[style]}
         onPick={() => {
           if (draft.style !== style)
             studio.change(withStyle(draft, style, editor.coverChoice));
         }}
       >
-        <Txt
-          color={ink}
-          maxFontSizeMultiplier={1}
-          style={[styles.letters, { fontFamily: font }]}
-        >
-          Aa
-        </Txt>
+        <Letters style={style} />
       </Tile>
     );
   };
@@ -247,7 +223,6 @@ function PageWords({ editor }: { editor: StudioEditorModel }) {
 }
 
 const styles = StyleSheet.create({
-  letters: { fontSize: 32, lineHeight: 42 },
   foot: { marginTop: 6 },
   starter: { marginTop: 16, marginBottom: -8 },
   mode: { marginTop: 18, marginBottom: 18 },
