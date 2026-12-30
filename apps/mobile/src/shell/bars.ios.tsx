@@ -1,6 +1,11 @@
 import { Stack } from 'expo-router';
-import type { ComponentProps, ReactNode } from 'react';
-import { Platform } from 'react-native';
+import {
+  useCallback,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { usePad } from '~/pad/room';
 import { Two, type Lasting } from '~/pad/two';
@@ -96,23 +101,35 @@ export function SheetPages({
   const t = useTheme();
   const bar = useBar();
   const sheet = !(usePad() && lasting);
+  const leave = useRef<(() => void) | null>(null);
+  const told = useCallback((now: (() => void) | null) => {
+    leave.current = now;
+  }, []);
   return (
-    <Rises value={sheet}>
+    <Rises value={sheet ? told : null}>
       <OnSheet value={sheet}>
-        <Two lasting={lasting} options={bar}>
-          <Stack
-            screenOptions={({ navigation, route }) => ({
-              ...bar,
-              ...(!sheet && isThere(navigation, route.key, lasting)
-                ? { animation: 'none' }
-                : {}),
-              contentStyle: { backgroundColor: sheet ? t.sheet : t.ground },
-            })}
-          >
-            {children}
-          </Stack>
-        </Two>
+        <View
+          testID="sheet-pages"
+          style={styles.fill}
+          onAccessibilityEscape={() => leave.current?.()}
+        >
+          <Two lasting={lasting} options={bar}>
+            <Stack
+              screenOptions={({ navigation, route }) => ({
+                ...bar,
+                ...(!sheet && isThere(navigation, route.key, lasting)
+                  ? { animation: 'none' }
+                  : {}),
+                contentStyle: { backgroundColor: sheet ? t.sheet : t.ground },
+              })}
+            >
+              {children}
+            </Stack>
+          </Two>
+        </View>
       </OnSheet>
     </Rises>
   );
 }
+
+const styles = StyleSheet.create({ fill: { flex: 1 } });

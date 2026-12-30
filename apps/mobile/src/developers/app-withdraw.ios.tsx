@@ -160,7 +160,7 @@ function useModel(
       if (answer.kind !== 'sent') return answer;
       buzz.done();
       // It is shown from the answer itself (`out`).
-      return { kind: 'blocked' };
+      return { kind: 'gone' };
     },
   };
   const out: Out | null = sent && {

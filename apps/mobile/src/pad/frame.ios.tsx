@@ -256,6 +256,10 @@ function OnPad({
           <Animated.View
             key={side}
             testID="sidebar"
+            accessibilityViewIsModal={side === 'over'}
+            onAccessibilityEscape={
+              side === 'over' ? () => sidebar.leave() : undefined
+            }
             entering={
               still
                 ? FadeIn.duration(150)

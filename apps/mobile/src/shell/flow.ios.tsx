@@ -67,123 +67,135 @@ export function Flow({
     setWas(open);
     away(false);
   }
+  // Escape is the button at the left of the bar, whichever that is now.
+  const last = pages.at(-1);
+  const escape = last?.held
+    ? undefined
+    : (last?.done ?? (pages.length > 1 ? onBack : leave?.onPress));
   const now = useRef(pages);
   useEffect(() => {
     now.current = pages;
   });
   return (
-    <ScreenStack
+    // It draws nothing: merged into what it is in, nobody would hear Escape.
+    <View
+      collapsable={false}
       style={styles.fill}
-      nativeContainerStyle={{ backgroundColor: t.ground }}
+      onAccessibilityEscape={escape}
     >
-      {pages.map((page, i) => {
-        const last = i === pages.length - 1;
-        const { done, search } = page;
-        return (
-          <ScreenStackItem
-            key={page.key}
-            screenId={page.key}
-            testID={page.own ? undefined : `page:${page.key}`}
-            style={StyleSheet.absoluteFill}
-            aria-hidden={!last}
-            activityState={2}
-            stackPresentation="push"
-            stackAnimation={still ? 'fade' : 'default'}
-            // One that takes the place of the last comes in as any next step does.
-            replaceAnimation="push"
-            gestureEnabled={i > 0 && !page.held && !page.asks}
-            // The button is answered here, a finger from the edge by the phone, which then says so.
-            nativeBackButtonDismissalEnabled={false}
-            // Pressed as the page began to wait, it is the wait that counts.
-            onHeaderBackButtonClicked={() => {
-              if (!now.current.find((one) => one.key === page.key)?.held)
-                onBack();
-            }}
-            // One taken off the list goes too, and nobody went back from that.
-            onDismissed={() => {
-              if (now.current.at(-1)?.key === page.key) onBack();
-            }}
-            freezeOnBlur={false}
-            contentStyle={{ backgroundColor: t.ground }}
-            headerConfig={{
-              hidden: page.own ?? false,
-              title: page.small || (last && gone) ? page.title : '',
-              translucent: !page.solid,
-              backgroundColor: page.solid ? t.ground : 'transparent',
-              blurEffect: GLASS ? undefined : 'systemChromeMaterial',
-              hideShadow: true,
-              color: t.ink,
-              titleColor: t.ink,
-              backButtonDisplayMode: 'minimal',
-              hideBackButton: i === 0 || page.held,
-              headerLeftBarButtonItems:
-                i === 0 && leave && !page.held && !done
+      <ScreenStack
+        style={styles.fill}
+        nativeContainerStyle={{ backgroundColor: t.ground }}
+      >
+        {pages.map((page, i) => {
+          const last = i === pages.length - 1;
+          const { done, search } = page;
+          return (
+            <ScreenStackItem
+              key={page.key}
+              screenId={page.key}
+              testID={page.own ? undefined : `page:${page.key}`}
+              style={StyleSheet.absoluteFill}
+              aria-hidden={!last}
+              activityState={2}
+              stackPresentation="push"
+              stackAnimation={still ? 'fade' : 'default'}
+              // One that takes the place of the last comes in as any next step does.
+              replaceAnimation="push"
+              gestureEnabled={i > 0 && !page.held && !page.asks}
+              // The button is answered here, a finger from the edge by the phone, which then says so.
+              nativeBackButtonDismissalEnabled={false}
+              // Pressed as the page began to wait, it is the wait that counts.
+              onHeaderBackButtonClicked={() => {
+                if (!now.current.find((one) => one.key === page.key)?.held)
+                  onBack();
+              }}
+              // One taken off the list goes too, and nobody went back from that.
+              onDismissed={() => {
+                if (now.current.at(-1)?.key === page.key) onBack();
+              }}
+              freezeOnBlur={false}
+              contentStyle={{ backgroundColor: t.ground }}
+              headerConfig={{
+                hidden: page.own ?? false,
+                title: page.small || (last && gone) ? page.title : '',
+                translucent: !page.solid,
+                backgroundColor: page.solid ? t.ground : 'transparent',
+                blurEffect: GLASS ? undefined : 'systemChromeMaterial',
+                hideShadow: true,
+                color: t.ink,
+                titleColor: t.ink,
+                backButtonDisplayMode: 'minimal',
+                hideBackButton: i === 0 || page.held,
+                headerLeftBarButtonItems:
+                  i === 0 && leave && !page.held && !done
+                    ? [
+                        {
+                          type: 'button',
+                          title: '',
+                          accessibilityLabel: leave.label,
+                          icon: { type: 'sfSymbol', name: leave.icon },
+                          onPress: leave.onPress,
+                        },
+                      ]
+                    : undefined,
+                headerRightBarButtonItems: done
                   ? [
                       {
                         type: 'button',
                         title: '',
-                        accessibilityLabel: leave.label,
-                        icon: { type: 'sfSymbol', name: leave.icon },
-                        onPress: leave.onPress,
+                        accessibilityLabel: 'Done',
+                        icon: { type: 'sfSymbol', name: 'checkmark' },
+                        variant: GLASS ? 'prominent' : 'done',
+                        tintColor: GLASS ? BRAND.purple : t.link,
+                        onPress: done,
                       },
                     ]
-                  : undefined,
-              headerRightBarButtonItems: done
-                ? [
-                    {
-                      type: 'button',
-                      title: '',
-                      accessibilityLabel: 'Done',
-                      icon: { type: 'sfSymbol', name: 'checkmark' },
-                      variant: GLASS ? 'prominent' : 'done',
-                      tintColor: GLASS ? BRAND.purple : t.link,
-                      onPress: done,
-                    },
-                  ]
-                : page.acts?.map((act) => ({
-                    type: 'button' as const,
-                    title: act.words ? act.label : '',
-                    accessibilityLabel: act.label,
-                    icon: act.words
-                      ? undefined
-                      : {
-                          type: 'sfSymbol' as const,
-                          name: symbol(act.icon ?? 'check'),
-                        },
-                    disabled: act.disabled,
-                    onPress: act.onPress,
-                    ...mainLook(act, t.link),
-                  })),
-              children: page.middle ? (
-                <ScreenStackHeaderCenterView>
-                  {page.middle}
-                </ScreenStackHeaderCenterView>
-              ) : search ? (
-                <ScreenStackHeaderSearchBarView>
-                  <SearchBar
-                    placeholder={search.placeholder}
-                    autoCapitalize="none"
-                    hideWhenScrolling={false}
-                    onChangeText={({ nativeEvent }) =>
-                      search.onChange(nativeEvent.text)
-                    }
-                    onCancelButtonPress={() => search.onChange('')}
-                  />
-                </ScreenStackHeaderSearchBarView>
-              ) : undefined,
-            }}
-          >
-            <Step
-              title={page.small ? undefined : page.title}
-              away={away}
-              open={last}
+                  : page.acts?.map((act) => ({
+                      type: 'button' as const,
+                      title: act.words ? act.label : '',
+                      accessibilityLabel: act.label,
+                      icon: act.words
+                        ? undefined
+                        : {
+                            type: 'sfSymbol' as const,
+                            name: symbol(act.icon ?? 'check'),
+                          },
+                      disabled: act.disabled,
+                      onPress: act.onPress,
+                      ...mainLook(act, t.link),
+                    })),
+                children: page.middle ? (
+                  <ScreenStackHeaderCenterView>
+                    {page.middle}
+                  </ScreenStackHeaderCenterView>
+                ) : search ? (
+                  <ScreenStackHeaderSearchBarView>
+                    <SearchBar
+                      placeholder={search.placeholder}
+                      autoCapitalize="none"
+                      hideWhenScrolling={false}
+                      onChangeText={({ nativeEvent }) =>
+                        search.onChange(nativeEvent.text)
+                      }
+                      onCancelButtonPress={() => search.onChange('')}
+                    />
+                  </ScreenStackHeaderSearchBarView>
+                ) : undefined,
+              }}
             >
-              <View style={styles.fill}>{page.body}</View>
-            </Step>
-          </ScreenStackItem>
-        );
-      })}
-    </ScreenStack>
+              <Step
+                title={page.small ? undefined : page.title}
+                away={away}
+                open={last}
+              >
+                <View style={styles.fill}>{page.body}</View>
+              </Step>
+            </ScreenStackItem>
+          );
+        })}
+      </ScreenStack>
+    </View>
   );
 }
 

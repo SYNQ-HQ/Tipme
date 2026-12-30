@@ -198,6 +198,7 @@ test('without a session every route is 401', async () => {
     ['GET', '/balance'],
     ['GET', '/withdrawal-quote'],
     ['GET', '/payout-destination'],
+    ['GET', '/withdrawals'],
     ['POST', '/withdrawals'],
   ])
     assert.equal((await call(method, `${base()}${path}`)).status, 401, path);
@@ -277,6 +278,7 @@ test('a location manager, or someone else, sees nothing of the money: 404', asyn
       '/payout-destination/code',
       { bankCode: '058', accountNumber: '0123456789' },
     ],
+    ['GET', '/withdrawals'],
     ['POST', '/withdrawals', { amountMinor: '500000' }],
   ]) {
     const response = await call(method, `${base()}${path}`, {
@@ -339,6 +341,14 @@ test('an owner withdraws: CSRF and a key are required, a retry replays, too much
     amount: '495000',
     fee: '5000',
   });
+  // It is on the list of them, as what reaches the bank.
+  const list = await call('GET', `${path}?limit=1`, { cookie: ada.cookie });
+  assert.equal(list.status, 200);
+  assert.equal(list.body.data.nextCursor, null);
+  assert.deepEqual(
+    list.body.data.items.map((one) => [one.payoutId, one.amountMinor]),
+    [[first.body.data.payoutId, '495000']],
+  );
   // Owner, 14 Nov 2026: a business withdraws at least the minimum tip (₦2,000), or everything.
   const tooSmall = await call('POST', path, {
     body: { amountMinor: '199999' },

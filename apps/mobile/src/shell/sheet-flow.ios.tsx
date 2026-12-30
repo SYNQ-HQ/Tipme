@@ -21,7 +21,7 @@ export function SheetFlow({
   const navigation = useNavigation();
   const rises = useContext(Rises);
   const first = useNavigationState((state) => state.index === 0);
-  const closes = rises && first;
+  const closes = rises !== null && first;
   // On an iPad the list it was opened from is beside it.
   const noBack = useNoBack();
   const last = pages.at(-1);

@@ -128,6 +128,7 @@ export function Sheet({
                 testID={testID}
                 busy={busy}
                 onLeave={held ? null : ask}
+                onEscape={ask}
               />
               {shown && <ToastInside />}
             </OnSheet>
@@ -149,6 +150,7 @@ export function SheetInside({
   testID,
   busy,
   onLeave,
+  onEscape = onLeave ?? undefined,
   heading,
   pane = false,
 }: Pick<
@@ -157,6 +159,8 @@ export function SheetInside({
 > & {
   busy: boolean;
   onLeave: (() => void) | null;
+  /** The Escape key, and VoiceOver's own way out. As its cross unless said otherwise. */
+  onEscape?: () => void;
   heading: RefObject<TextHandle | null>;
   /** It is a part of the page, and not a sheet over it. */
   pane?: boolean;
@@ -168,6 +172,7 @@ export function SheetInside({
     <View
       testID={testID}
       accessibilityViewIsModal={!pane}
+      onAccessibilityEscape={onEscape}
       style={
         half ? styles.fill : { maxHeight: height - SCREEN.insets.top - 10 }
       }

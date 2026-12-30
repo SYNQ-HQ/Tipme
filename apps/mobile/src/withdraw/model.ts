@@ -29,7 +29,8 @@ export interface AmountModel extends Pick<
         state: Pick<WithdrawDerived['state'], 'canWithdraw' | 'partsFor'>;
       })
     | null;
-  send: (pin?: string) => Promise<SendResult>;
+  /** `gone`: it has gone, and what it opened says so already. */
+  send: (pin?: string) => Promise<SendResult | { kind: 'gone' }>;
 }
 
 /** A withdrawal that has gone: what arrives, what it took, where to, and in how many payments. */

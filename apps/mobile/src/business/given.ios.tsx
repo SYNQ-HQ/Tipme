@@ -17,9 +17,15 @@ import { buzz, IconButton } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { RADIUS, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
-import { Given } from './home';
 import { inBusiness, type InBusiness } from './place';
-import { nairaOf, placesOf, useWeek, type WeekRead } from './use-week';
+import {
+  nairaOf,
+  placesOf,
+  useWeek,
+  useWeekMoney,
+  type WeekRead,
+} from './use-week';
+import { Given } from './week-card';
 
 const FACE = 40;
 
@@ -35,6 +41,7 @@ function Drawn(here: InBusiness) {
   // This week is what Home has; another is read here.
   const past = useWeek(business, latest ? null : week);
   const { read, reload } = latest ? here.week : past;
+  const before = useWeekMoney(business.id, stepWeek(week, -1));
   const step = (by: 1 | -1) => {
     buzz.step();
     setWeek(stepWeek(week, by));
@@ -79,7 +86,12 @@ function Drawn(here: InBusiness) {
               />
             </View>
             {read ? (
-              <Given business={business} read={read} />
+              <Given
+                key={read.week}
+                business={business}
+                read={read}
+                before={before}
+              />
             ) : (
               read === undefined && <Bone height={54} />
             )}

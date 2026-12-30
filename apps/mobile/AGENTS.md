@@ -33,6 +33,13 @@ supporters see stay on the web. Why it is built this way: `docs/adr/ADR-0018-pho
 - Notifications on the phone are `src/alerts` (ADR-0020), and only `phone.ts` asks the phone for anything. The phone's
   own question comes only after someone pressed a button that says so. A tap opens one of our screens or nothing.
 
+- **Face ID** (`src/withdraw/face-pin.ios.ts`, ADR-0022) stands in for typing the PIN, never for the PIN: the server
+  still gets it every time. A simulator's keychain gives the PIN without asking, so the app asks first; keep it so.
+- **The widgets** (`modules/home-widgets`, ADR-0023) show what the app left for them: never the sign-in, never an amount
+  while amounts are hidden, never an old figure as today's.
+- Whatever an iPhone keeps of someone outside our own screens goes in `forgetHere` (`src/shell/forget.ios.ts`), which
+  every way of being signed out calls.
+
 ## How it looks
 
 The website's redesigned dashboard, drawn by the phone. The board: `.claude/skills/tipme-redesign/references`.
@@ -118,6 +125,8 @@ words or the rules. Everything for it is in `~/pad`, and only iPhone files (`x.i
   and `plugins/menu-bar.js`: nothing in it can be chosen while anything stands in front of the pages, and the app
   needn't say so. Seen only after a native build.
 - `Press` lights up under a pointer by itself.
+- Escape does what the cross or the back button in front does. A view that only listens for it needs
+  `collapsable={false}`, or the phone merges it away.
 - Tests: `onPad()`, `turn(width)` and `offPad` (`test/pad`). Words are at their normal size there, twice that in
   the iPhone's.
 

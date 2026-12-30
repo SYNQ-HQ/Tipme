@@ -75,6 +75,45 @@ public enum MenuBar {
       .contains { !$0.isBeingDismissed }
   }
 
+  /// Not in the menus, and not in the card of shortcuts: nobody has to be told what Escape does.
+  public static func escape(_ action: Selector) -> UIKeyCommand {
+    UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: action)
+  }
+
+  /// Closes what is in front, the way VoiceOver does: each sheet says itself how it is left
+  /// (`onAccessibilityEscape`), so one that asks first asks, and one that has to stay stays.
+  public static func leave() {
+    guard let page = frontmost?.viewIfLoaded else { return }
+    if page.window?.rootViewController === frontmost {
+      // Nothing covers the pages. What lies over a part of them is modal for a screen reader too.
+      _ = first(in: page) { $0.accessibilityViewIsModal && leaves($0) }
+    } else {
+      _ = leaves(page)
+    }
+  }
+
+  /// The controller nobody has put anything over, in the window that has the keyboard.
+  private static var frontmost: UIViewController? {
+    let window =
+      UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .filter { $0.activationState == .foregroundActive }
+      .compactMap(\.keyWindow).first
+    var front = window?.rootViewController
+    while let next = front?.presentedViewController, !next.isBeingDismissed { front = next }
+    return front
+  }
+
+  private static func leaves(_ view: UIView) -> Bool {
+    first(in: view) { $0.accessibilityPerformEscape() }
+  }
+
+  /// The deepest, and of those side by side the one on top, before what it is in.
+  private static func first(in view: UIView, _ found: (UIView) -> Bool) -> Bool {
+    guard !view.isHidden else { return false }
+    return view.subviews.reversed().contains { first(in: $0, found) } || found(view)
+  }
+
   private static func group(_ part: String) -> UIMenu? {
     let own = entries.filter { $0.part == part }.map(command)
     guard !own.isEmpty else { return nil }

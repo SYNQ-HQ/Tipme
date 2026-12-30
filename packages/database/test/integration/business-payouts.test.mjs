@@ -9,6 +9,8 @@ import {
   createQuote,
   DEMO_PROFILES,
   freezeWithdrawals,
+  listBusinessWithdrawals,
+  listMyWithdrawals,
   mailForDomainEvent,
   mailSealing,
   markAttemptInitiated,
@@ -1159,6 +1161,86 @@ test('a business balance and its withdrawals', async (t) => {
       const again = await withdraw(shared.businessId, 500000n);
       assert.equal((await sentAndFee(again.payoutId))[0].fee_payer, 'user');
       await assertBalanced();
+    },
+  );
+
+  await t.test(
+    'its owners read its withdrawals, newest first, each with the bank it went to; a person’s own list has none of them',
+    async () => {
+      await database.fresh();
+      const shared = await atBusiness();
+      await paidTip(shared);
+      await paidTip(shared);
+      const read = (input = {}, userId = OWNER, id = shared.businessId) =>
+        listBusinessWithdrawals(db, { userId, businessId: id, ...input });
+      assert.deepEqual(await read(), { items: [], nextCursor: null });
+
+      const bank = (last4) =>
+        setBusinessBank(db, {
+          businessId: shared.businessId,
+          userId: OWNER,
+          provider: 'mock',
+          destinationRef: `mock_dest_${last4}`,
+          bankCode: '058',
+          bankName: 'Pretend Guaranty Bank',
+          last4,
+          status: 'usable',
+          bankAccountName: 'THE YELLOW CHILLI',
+          sealing,
+          now: new Date(Date.now() - 48 * 60 * 60 * 1000),
+        });
+      await bank('1111');
+      const first = await withdraw(shared.businessId, 500000n);
+      await settle(first.payoutId);
+      const second = await withdraw(shared.businessId, 600000n);
+      await settle(second.payoutId, 'failed');
+      await bank('2222');
+      const third = await withdraw(shared.businessId, 700000n);
+      // What reaches the bank, after the fee: as a person's own.
+      const all = await read();
+      assert.deepEqual(
+        all.items.map((row) => [row.payoutId, row.amountMinor, row.state]),
+        [
+          [third.payoutId, '695000', 'requested'],
+          [second.payoutId, '595000', 'failed'],
+          [first.payoutId, '495000', 'sent'],
+        ],
+      );
+      assert.ok(all.items[2].paidAt);
+      assert.deepEqual(
+        all.items.map((row) => row.bank),
+        ['2222', '1111', '1111'].map((last4) => ({
+          bankName: 'Pretend Guaranty Bank',
+          last4,
+        })),
+      );
+
+      // A page at a time.
+      const page = await read({ limit: 2 });
+      assert.equal(page.items.length, 2);
+      assert.deepEqual(
+        (await read({ limit: 2, cursor: page.nextCursor })).items.map(
+          (row) => row.payoutId,
+        ),
+        [first.payoutId],
+      );
+
+      // Nobody's own list has it: not the owner's, not the person who was tipped.
+      for (const { id } of [ADA, TOBI])
+        assert.deepEqual((await listMyWithdrawals(db, id, {})).items, []);
+
+      // A location manager, and anyone else, reads as for an unknown business.
+      await seedManager(database, {
+        businessId: shared.businessId,
+        userId: TOBI.userId,
+        locationId: shared.locationId,
+      });
+      for (const [who, id] of [
+        [TOBI.userId, shared.businessId],
+        [randomUUID(), shared.businessId],
+        [OWNER, randomUUID()],
+      ])
+        assert.equal(await codeOf(read({}, who, id)), 'NOT_A_MANAGER');
     },
   );
 });

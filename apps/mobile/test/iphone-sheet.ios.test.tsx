@@ -65,6 +65,24 @@ test('held, it has no cross, and pulling asks its own question', async () => {
   expect(onHeldDismiss).toHaveBeenCalledTimes(1);
   expect(onClose).not.toHaveBeenCalled();
 });
+test('Escape does what pulling it does', async () => {
+  const onClose = jest.fn();
+  const onHeldDismiss = jest.fn();
+  const escape = () =>
+    fireEvent(
+      screen.getByRole('header', { name: 'Sign out?' }),
+      'accessibilityEscape',
+    );
+  await render(sheet({ onClose }));
+  await escape();
+  expect(onClose).toHaveBeenCalledTimes(1);
+  await screen.rerender(sheet({ onClose, busy: true }));
+  await escape();
+  await screen.rerender(sheet({ onClose, held: true, onHeldDismiss }));
+  await escape();
+  expect(onHeldDismiss).toHaveBeenCalledTimes(1);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
 test('the tick keeps what was changed', async () => {
   const onPress = jest.fn();
   await render(sheet({ done: { label: 'Save', onPress } }));

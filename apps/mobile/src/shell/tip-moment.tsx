@@ -218,7 +218,12 @@ export function TipMoment({
           { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 26 },
         ]}
       >
-        <Pressable style={styles.inside} onPress={finish} accessible={false}>
+        <Pressable
+          style={styles.inside}
+          onPress={finish}
+          onAccessibilityEscape={onDone}
+          accessible={false}
+        >
           <Animated.View
             style={[
               { width: size, height: size, transformOrigin: '50% 92%' },

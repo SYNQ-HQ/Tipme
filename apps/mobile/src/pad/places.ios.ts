@@ -104,8 +104,8 @@ export const own = (developers: boolean): Places => ({
 });
 
 const BUSINESS = '/dashboard/business';
-/** A business's places. */
-export const business: Places = {
+/** A business's places. `money`: what it has withdrawn is theirs to see too. */
+export const business = (money: boolean): Places => ({
   main: [
     place('Home', 'home', BUSINESS, `${BUSINESS}/(tabs)/(home)`, /\/business$/),
     place(
@@ -145,9 +145,20 @@ export const business: Places = {
       `${BUSINESS}/(tabs)/(home)`,
       /\/business\/customers$/,
     ),
+    ...(money
+      ? [
+          place(
+            'Withdrawals',
+            'bank',
+            `${BUSINESS}/withdrawals`,
+            `${BUSINESS}/(tabs)/(home)`,
+            /\/business\/withdrawals$/,
+          ),
+        ]
+      : []),
   ],
   find: null,
-};
+});
 
 const GIVING = '/dashboard/giving';
 type Has = (

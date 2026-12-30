@@ -16,6 +16,7 @@ export function useConfirm({
   onSent,
   onPinRefused,
   onRefused,
+  onTaken,
 }: {
   model: Pick<AmountModel, 'send'>;
   needsPin: boolean;
@@ -26,12 +27,17 @@ export function useConfirm({
   onPinRefused: () => void;
   /** What was typed can't go on: the field takes the keyboard again. */
   onRefused?: () => void;
+  /** The server took this PIN: the money has gone. */
+  onTaken?: (pin: string) => void;
 }) {
   const [pin, setPin] = useState('');
   const [problem, setProblem] = useState('');
   const sending = useRef(false);
-  /** `typed`: the four digits, when they are sent as the last one is typed. */
-  const submit = async (typed = pin) => {
+  /**
+   * `typed`: the four digits, when they are sent as the last one is typed. `onWrong`: they weren't typed, so
+   * something else is said when they are wrong.
+   */
+  const submit = async (typed = pin, onWrong?: () => void) => {
     if (sending.current || !online) return;
     if (needsPin && typed.length !== 4) {
       setProblem('Enter all 4 digits.');
@@ -41,6 +47,8 @@ export function useConfirm({
     setProblem('');
     const result = await model.send(needsPin ? typed : undefined);
     sending.current = false;
+    if (needsPin && (result.kind === 'sent' || result.kind === 'gone'))
+      onTaken?.(typed);
     switch (result.kind) {
       case 'sent':
         buzz.done();
@@ -48,6 +56,7 @@ export function useConfirm({
       case 'pin':
         setPin('');
         if (result.code !== 'WITHDRAWAL_PIN_WRONG') return onPinRefused();
+        if (onWrong) return onWrong();
         setProblem(wrongPinWords(result.triesLeft));
         return onRefused?.();
       case 'refused':

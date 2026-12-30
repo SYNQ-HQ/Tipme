@@ -48,7 +48,7 @@ export function useBusinessWithdraw(businessId: string, suspended?: string) {
       const result = await money.send(pin);
       return result.kind === 'sent'
         ? // It has been shown since the answer came (`out`); the balance was only read again after it.
-          { kind: 'blocked' }
+          { kind: 'gone' }
         : result;
     },
   };

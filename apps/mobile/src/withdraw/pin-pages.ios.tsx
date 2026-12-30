@@ -1,3 +1,4 @@
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, StyleSheet, View } from 'react-native';
 import { WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
 import type { WithdrawalPin } from '@/components/dashboard-redesign/use-withdrawal-pin';
@@ -12,6 +13,7 @@ import { Screen } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
 import { moneyFace, Txt } from '~/ui/type';
 import type { Sent } from './confirm';
+import { useFacePin } from './face-pin';
 import type { AmountModel } from './model';
 import { AWAY, Lead, One, Wrong } from './page';
 import { useNairaWords } from './parts';
@@ -20,17 +22,25 @@ import { useConfirm } from './use-confirm';
 import { usePinSteps, WAIT_HOURS } from './use-pin-steps';
 
 const HELP = '/dashboard/help';
+/** The page has slid in and what will arrive can be read before the phone looks. */
+const PAGE_IN_MS = 600;
 
 /**
  * Setting the withdrawal PIN on the iPhone: the emailed code, the PIN, the PIN again, each a page that goes on
- * by itself once it is full. Also what stands in the amount's place while withdrawals are closed.
+ * by itself once it is full; then whether the phone may look instead. Also what stands in the amount's place while withdrawals are closed.
  */
 export function usePinPages(pin: WithdrawalPin) {
+  const face = useFacePin();
+  /** The PIN just saved, while the phone's own way is offered in its place. */
+  const [offered, setOffered] = useState<string | null>(null);
   const steps = usePinSteps({
     pin,
-    onSaved: () => {
+    onSaved: (_open, saved) => {
       buzz.done();
       AccessibilityInfo.announceForAccessibility('PIN saved');
+      // One they already use goes on with the new PIN.
+      if (face.on) void face.took(saved);
+      else if (face.name) setOffered(saved);
     },
     onNewCode: () => undefined,
   });
@@ -107,6 +117,44 @@ export function usePinPages(pin: WithdrawalPin) {
       ),
     });
 
+  if (offered !== null && face.name)
+    pages.push({
+      key: 'pin-face',
+      title: 'Withdrawal PIN',
+      small: true,
+      // The PIN is saved: there is nothing to go back to.
+      held: true,
+      body: (
+        <One
+          icon={face.icon}
+          title={`Use ${face.name} to withdraw?`}
+          body={`Your PIN still works if ${face.name} doesn’t.`}
+          foot={
+            <View style={styles.foot}>
+              <Button
+                full
+                kind="purple"
+                label={`Use ${face.name}`}
+                onPress={() =>
+                  void face.turnOn(offered).then((on) => {
+                    if (!on) return;
+                    buzz.done();
+                    setOffered(null);
+                  })
+                }
+              />
+              <Button
+                full
+                kind="plain"
+                label="Use PIN only"
+                onPress={() => setOffered(null)}
+              />
+            </View>
+          }
+        />
+      ),
+    });
+
   const email = held ? undefined : (
     <Button
       full
@@ -165,6 +213,7 @@ export function usePinPages(pin: WithdrawalPin) {
     /** Asking for the code failed, said where it was asked for. */
     problem: at ? '' : problem,
     back: () => {
+      if (offered !== null) return setOffered(null);
       // Back at a full row of boxes or dots there would be nothing to do.
       if (at === 'again') return steps.chooseAgain();
       steps.setCode('');
@@ -218,6 +267,9 @@ export function ConfirmPage({
 }) {
   const t = useTheme();
   const naira = useNairaWords();
+  const face = useFacePin();
+  /** What the phone had kept is an old PIN. */
+  const [changed, setChanged] = useState(false);
   const send = useConfirm({
     model,
     needsPin,
@@ -225,13 +277,45 @@ export function ConfirmPage({
     onClose,
     onSent,
     onPinRefused,
+    onTaken: (pin) => void face.took(pin),
   });
   const { derived, busy } = model;
+  const amount = derived?.figures ? naira(derived.figures.receiveMinor) : null;
+  const here = useRef(true);
+  const looking = useRef(false);
+  const look = async () => {
+    if (looking.current || !online || busy) return;
+    looking.current = true;
+    setChanged(false);
+    const pin = await face.read(amount ? `Withdraw ${amount}` : 'Withdraw');
+    looking.current = false;
+    // Gone back meanwhile: they are not sending it.
+    if (!pin || !here.current) return;
+    await send.submit(pin, () => {
+      void face.lost();
+      setChanged(true);
+    });
+    send.empty();
+  };
+  const first = useEffectEvent(() => {
+    if (needsPin && face.ready) void look();
+  });
+  useEffect(() => {
+    here.current = true;
+    const timer = setTimeout(() => first(), PAGE_IN_MS);
+    return () => {
+      here.current = false;
+      clearTimeout(timer);
+    };
+  }, []);
   if (!derived?.figures || derived.chosen === null) return null;
   const { figures, ready, chosen, state, firstNote } = derived;
   const parts = state.partsFor(chosen);
-  const amount = naira(figures.receiveMinor);
-  const wrong = send.problem || model.error || problem;
+  const wrong =
+    send.problem ||
+    (changed ? 'Your PIN has changed. Enter the new one.' : '') ||
+    model.error ||
+    problem;
   return (
     <Screen
       testID="withdraw-confirm"
@@ -255,13 +339,23 @@ export function ConfirmPage({
               <Wait label="Sending" />
             </View>
           ) : (
-            <Button
-              full
-              kind="plain"
-              label="Forgot PIN?"
-              busy={asking}
-              onPress={onForgot}
-            />
+            <>
+              {face.ready && (
+                <Button
+                  full
+                  kind="plain"
+                  label={`Use ${face.name}`}
+                  onPress={() => void look()}
+                />
+              )}
+              <Button
+                full
+                kind="plain"
+                label="Forgot PIN?"
+                busy={asking}
+                onPress={onForgot}
+              />
+            </>
           )}
         </View>
       }
@@ -292,7 +386,10 @@ export function ConfirmPage({
         <PinDots
           label="Withdrawal PIN"
           value={send.pin}
-          onChange={send.setPin}
+          onChange={(digits) => {
+            setChanged(false);
+            send.setPin(digits);
+          }}
           onFull={(digits) =>
             online ? void send.submit(digits).then(send.empty) : send.empty()
           }

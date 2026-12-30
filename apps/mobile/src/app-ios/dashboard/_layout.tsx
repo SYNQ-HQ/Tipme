@@ -5,6 +5,7 @@ import { opening } from '~/account/opening';
 import { standAt } from '~/native/go';
 import { usePad } from '~/pad/room';
 import { Arrivals } from '~/shell/arrivals';
+import { Widgets } from '~/shell/widgets';
 import { useBar, useRises } from '~/shell/bars';
 import { Session, useShell } from '~/shell/session';
 import { UnreadProvider } from '~/shell/unread';
@@ -55,7 +56,14 @@ function Screens() {
     </>
   );
   // A login with no page has no tips to tell of.
-  return profile ? <Arrivals>{stack}</Arrivals> : stack;
+  return profile ? (
+    <Arrivals>
+      <Widgets />
+      {stack}
+    </Arrivals>
+  ) : (
+    stack
+  );
 }
 /** On an iPad, a page being designed has all of it. */
 const WHOLE = { presentation: 'fullScreenModal', headerShown: false } as const;

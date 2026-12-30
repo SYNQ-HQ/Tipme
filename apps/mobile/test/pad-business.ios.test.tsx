@@ -45,6 +45,7 @@ describe('its places', () => {
       'Details',
       'Given',
       'From customers',
+      'Withdrawals',
       'Your account, Mama Put Lekki',
     ]);
     expect(chosen()).toEqual(['Home']);

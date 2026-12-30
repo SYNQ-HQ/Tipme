@@ -9,6 +9,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import type {
@@ -25,9 +26,11 @@ import type {
   PayoutDestinationView,
   WithdrawalQuoteResponse,
   WithdrawalRequestResult,
+  WithdrawalsPage,
 } from '@tipme/contracts';
 import {
   myWithdrawalRequestSchema,
+  myWithdrawalsQuerySchema,
   payoutBankResolveSchema,
   payoutDestinationCodeSchema,
   payoutDestinationUpdateSchema,
@@ -43,6 +46,7 @@ import {
   recordBusinessPaymentAccount,
   businessWithdrawalQuote,
   getPayoutDestination,
+  listBusinessWithdrawals,
   managerOf,
   OperationError,
   payoutBankChangesFrom,
@@ -289,6 +293,24 @@ export class BusinessPayoutsController {
               })),
             }
           : { ...quote, inReview },
+    };
+  }
+
+  /** Its withdrawals, newest request first, each with the bank it went to: a person's own, for its owners. */
+  @Get('withdrawals')
+  @Header('Cache-Control', 'private, no-store')
+  async withdrawals(
+    @CurrentUser() auth: AuthContext,
+    @Param('businessId') businessId: string,
+    @Query(new ZodValidationPipe(myWithdrawalsQuerySchema))
+    query: z.infer<typeof myWithdrawalsQuerySchema>,
+  ): Promise<ApiDataResponse<WithdrawalsPage>> {
+    return {
+      data: await listBusinessWithdrawals(this.database.db, {
+        userId: auth.userId,
+        businessId,
+        ...query,
+      }),
     };
   }
 

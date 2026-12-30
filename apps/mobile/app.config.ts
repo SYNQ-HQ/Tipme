@@ -73,6 +73,8 @@ const config: ExpoConfig = {
       // "Save Image" in the share sheet: a QR, a thank-you picture.
       NSPhotoLibraryAddUsageDescription:
         'TipMe saves the picture you choose to your photos.',
+      NSFaceIDUsageDescription:
+        'Face ID can stand in for your PIN when you withdraw.',
       ITSAppUsesNonExemptEncryption: false,
       // Simulator and local servers only; every other address must be https.
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
@@ -145,6 +147,8 @@ const config: ExpoConfig = {
     './plugins/accent.js',
     // The iPad's menu bar (modules/menu-bar).
     './plugins/menu-bar.js',
+    // The Home Screen's widgets (modules/home-widgets).
+    './plugins/widgets.js',
     [
       'expo-image-picker',
       {

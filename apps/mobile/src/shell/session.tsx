@@ -67,6 +67,7 @@ import { PhoneAlerts } from '~/alerts/phone-alerts';
 import { forgetVisit } from '~/native/window';
 import { Purchases } from '~/pro/purchases';
 import { LoadFailed } from '~/ui/parts';
+import { forgetHere } from './forget';
 import { useRelease } from './release';
 import { Waiting } from './waiting';
 
@@ -142,6 +143,7 @@ export function Session({ children }: { children: ReactNode }) {
       }
       keepJoinLink();
       if (outcome === 'signed_out') {
+        forgetHere();
         router.replace(`/start?next=${encodeURIComponent(pathname)}` as never);
         return;
       }
@@ -324,6 +326,7 @@ export function Session({ children }: { children: ReactNode }) {
       }
       forgetAllPendingInvites();
       forgetVisit();
+      forgetHere();
       // An invitation link they never answered was theirs, not the next person's.
       location.hash = '';
       router.replace('/start' as never);
@@ -336,6 +339,7 @@ export function Session({ children }: { children: ReactNode }) {
     if (signingOut.current) return;
     forgetAllPendingInvites();
     forgetVisit();
+    forgetHere();
     router.replace(`/start?next=${encodeURIComponent(pathname)}` as never);
   }, [router, pathname]);
 

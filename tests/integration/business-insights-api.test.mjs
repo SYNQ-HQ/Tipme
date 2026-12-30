@@ -281,6 +281,7 @@ test('sharing amounts: the person only, with CSRF; the business then sees their 
   const today = (await readWeek(ada.cookie)).body.data;
   assert.deepEqual(today.total, { hidden: true });
   assert.equal(today.countedTo, null);
+  assert.deepEqual(today.days, []);
   // ...and is once that day is over.
   await database.pool.query(
     `UPDATE tips SET completed_at = completed_at - interval '7 days' WHERE business_member_id = $1`,
@@ -290,6 +291,11 @@ test('sharing amounts: the person only, with CSRF; the business then sees their 
   const last = (await readWeek(ada.cookie, { w })).body.data;
   assert.deepEqual(last.total, { totalMinor: net });
   assert.equal(last.countedTo, lagosWeekRange(w).to.toISOString());
+  // The days are what the total is made of.
+  assert.equal(
+    last.days.reduce((sum, day) => sum + BigInt(day.totalMinor), 0n).toString(),
+    net,
+  );
   const off = await share(tobi.cookie, tobiMember, { share: false });
   assert.equal((await off.json()).data.shareAmounts, false);
   const hidden = (await read('insights', ada.cookie, { w })).body.data;
