@@ -1,4 +1,10 @@
-import { createContext, useContext } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+} from 'react';
 import type { SharedValue } from 'react-native-reanimated';
 import { TOP } from '~/ui/purple';
 
@@ -28,3 +34,25 @@ const NONE: Behind = {
 };
 export const BehindContext = createContext<Behind>(NONE);
 export const useBehind = (): Behind => useContext(BehindContext);
+
+/**
+ * Tells the frame how far a page has gone, from what its scroll says. `rest`: how far under the top it stands
+ * when it is all the way up. Turning the iPad changes that after the page has already been moved, so the last it
+ * said is measured again.
+ */
+export function useGone(
+  y: SharedValue<number> | null,
+  rest: number,
+): (said: number) => void {
+  const last = useRef<number | null>(null);
+  useEffect(() => {
+    if (last.current !== null) y?.set(last.current + rest);
+  }, [y, rest]);
+  return useCallback(
+    (said) => {
+      last.current = said;
+      y?.set(said + rest);
+    },
+    [y, rest],
+  );
+}

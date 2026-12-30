@@ -1,7 +1,14 @@
 import '~/native/boot';
-import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  renderHook,
+  waitFor,
+  within,
+} from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { screen } from 'expo-router/testing-library';
+import { useGone } from '~/pad/hero';
 import { roomFor } from '~/pad/room';
 import { open } from './open';
 import { offPad, onPad, turn } from './pad';
@@ -161,4 +168,28 @@ test('Home’s purple goes on behind the sidebar, and only Home’s', async () =
   await fireEvent.press(side().getByLabelText('Tips'));
   await waitFor(() => expect(screen).toHavePathname('/dashboard/tips'));
   expect(screen.queryByTestId('behind')).toBeNull();
+});
+
+test('turned, how far a page has gone is measured under its new bar', async () => {
+  const at = { now: 0 };
+  const y = { set: (to: number) => (at.now = to) } as never;
+  const page = await renderHook(
+    ({ rest }: { rest: number }) => useGone(y, rest),
+    { initialProps: { rest: 0 } },
+  );
+  await act(async () => page.result.current(0));
+  // The phone moves the page under its new bar before the app has been told it is turned.
+  await act(async () => page.result.current(-50));
+  await page.rerender({ rest: 50 });
+  expect(at.now).toBe(0);
+  await act(async () => page.result.current(70));
+  expect(at.now).toBe(120);
+});
+
+test('the page tells of every move, the last one too', async () => {
+  onPad();
+  await open('/dashboard');
+  const page = await screen.findByTestId('home');
+  // With a longer wait between them the phone drops the last, and never sends it.
+  expect(page.props.scrollEventThrottle).toBeLessThanOrEqual(17);
 });

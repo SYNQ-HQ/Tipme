@@ -4,7 +4,7 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bell } from '~/pad/bell-button';
 import { Columns } from '~/pad/columns';
-import { useBehind } from '~/pad/hero';
+import { useBehind, useGone } from '~/pad/hero';
 import { isPad, useColumns, useRoom } from '~/pad/room';
 import { useShell } from '~/shell/session';
 import { useUnread } from '~/shell/unread';
@@ -88,6 +88,7 @@ export function HeroScreen({
   const bar = bare ? 0 : room === 'phone' ? BAR : PAD_BAR;
   const end = tall ? insets.top + bar + tall : TOP;
   useEffect(() => setEnd(end), [end, setEnd]);
+  const gone = useGone(scrolled, bare ? 0 : insets.top + bar);
   useEffect(() => tellPast(past.bar), [past.bar, tellPast]);
   const on = past.bar ? t.ink : BRAND.white;
   const news = unread.length;
@@ -191,10 +192,11 @@ export function HeroScreen({
         testID={testID}
         style={styles.fill}
         contentInsetAdjustmentBehavior="automatic"
-        scrollEventThrottle={32}
+        // Every move: with a wait between them the phone drops the last one, and it is never told.
+        scrollEventThrottle={16}
         onScroll={({ nativeEvent }) => {
           const { y } = nativeEvent.contentOffset;
-          scrolled?.set(y + (bare ? 0 : insets.top + bar));
+          gone(y);
           const over = tall > 0 && y + insets.top + bar / 2 > tall;
           const clock = tall > 0 && y + CLOCK > tall + above;
           if (over !== past.bar || clock !== past.clock)
