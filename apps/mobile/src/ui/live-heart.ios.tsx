@@ -15,6 +15,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
+import type { HeartMood } from '@/components/dashboard-redesign/heart';
 import { gaze, leanOf, type Lean } from './gaze';
 import { Heart } from './heart';
 import { buzz } from './press';
@@ -31,10 +32,12 @@ const SQUEEZED = 650;
  */
 export function LiveHeart({
   size,
+  mood = 'glad',
   testID,
   onShown,
 }: {
   size: number;
+  mood?: HeartMood;
   testID?: string;
   onShown?: () => void;
 }) {
@@ -98,7 +101,7 @@ export function LiveHeart({
       <Pressable accessible={false} testID={testID} onPress={squeeze}>
         <Animated.View style={[styles.body, body]}>
           <View style={squeezed ? styles.gone : null}>
-            <Heart mood="glad" size={size} look={eyes} onShown={onShown} />
+            <Heart mood={mood} size={size} look={eyes} onShown={onShown} />
           </View>
           {squeezed && (
             <Image

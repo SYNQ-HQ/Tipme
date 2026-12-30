@@ -1,10 +1,13 @@
 import { Claim } from '~/account/claim';
 import { RobotCheck } from '~/account/robot-check';
+import { PurpleSide } from '~/pad/purple-side';
 
 export default function ClaimScreen() {
   return (
     <RobotCheck>
-      <Claim />
+      <PurpleSide>
+        <Claim />
+      </PurpleSide>
     </RobotCheck>
   );
 }

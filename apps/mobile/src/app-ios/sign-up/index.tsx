@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { putAsked } from '~/account/asked';
 import { RobotCheck } from '~/account/robot-check';
 import { SignUp } from '~/account/sign-up';
+import { PurpleSide } from '~/pad/purple-side';
 
 export default function SignUpScreen() {
   const asked = useLocalSearchParams<{ for?: string; handle?: string }>();
@@ -10,7 +11,9 @@ export default function SignUpScreen() {
   useState(() => putAsked(asked));
   return (
     <RobotCheck>
-      <SignUp />
+      <PurpleSide>
+        <SignUp />
+      </PurpleSide>
     </RobotCheck>
   );
 }

@@ -26,7 +26,7 @@ import { useOnline } from '@/components/use-online';
 import { useTwo } from '~/pad/beside';
 import { Keys, KeysContext, type KeyField } from '~/pad/keys';
 import { useColumns, usePad } from '~/pad/room';
-import { MOST, useGutter, useNameOnPage } from '~/pad/width';
+import { MOST, useGutter, useNameOnPage, useQuestion } from '~/pad/width';
 import { Bar, InFlow, type BarAct, type SearchField } from './bar';
 import { useWhiteClock } from './clock';
 import { Icon } from './icon';
@@ -73,6 +73,7 @@ export function Screen({
   small = false,
   held = false,
   middle = false,
+  centred = false,
   columns = false,
   offline,
 }: {
@@ -102,6 +103,8 @@ export function Screen({
   held?: boolean;
   /** What is on it stands in the middle: one picture and what it says. */
   middle?: boolean;
+  /** Nothing on it to type in: beside an iPad's purple, where there is room, it stands in the middle too. */
+  centred?: boolean;
   /** It has two columns where there is room for them (pad/columns.ios.tsx). */
   columns?: boolean;
   /** What not being online means here, when it is more than old news. */
@@ -122,12 +125,16 @@ export function Screen({
   const step = useContext(InFlow);
   // On an iPad a page's name stands over what is on it, in the same column.
   const across = useColumns() && columns;
-  const most = useTwo() ? MOST.beside : MOST.one;
+  const two = useTwo();
+  const question = useQuestion();
+  const most = question ? MOST.question : two ? MOST.beside : MOST.one;
   const gutter = useGutter(across ? MOST.two : most);
   const named = useNameOnPage() && !small && !step && !alone && !!title;
   const [gone, setGone] = useState(false);
   // On an iPad's sheet, a field of figures has its keys on the page.
   const [keys, setKeys] = useState<KeyField | null>(null);
+  // How tall the buttons under the page are.
+  const [under, setUnder] = useState(0);
   const pad = usePad();
   const draws = useContext(OnSheet) && pad;
   const heading = step ? step.title : alone || named ? title : undefined;
@@ -166,9 +173,8 @@ export function Screen({
               : undefined
         }
         scrollEventThrottle={32}
-        // Room for the button that follows what is being typed.
-        // The button above the keys, and two lines of what is wrong under the field.
-        bottomOffset={foot ? 128 : 60}
+        // Room for the buttons that ride above the keys, and two lines of what is wrong under the field.
+        bottomOffset={foot ? Math.max(128, under - insets.bottom + 44) : 60}
         refreshControl={
           reads ? (
             <RefreshControl refreshing={pulling} onRefresh={pull} />
@@ -179,12 +185,18 @@ export function Screen({
           Around === Fragment
             ? clear(insets, gutter)
             : { paddingHorizontal: gutter },
-          middle ? styles.middle : null,
+          question ? styles.question : null,
+          middle || (question && centred) ? styles.middle : null,
         ]}
       >
         {top}
         {heading && (
-          <Txt kind="title" color={t.ink} accessibilityRole="header">
+          <Txt
+            kind="title"
+            color={t.ink}
+            accessibilityRole="header"
+            style={question ? styles.beside : null}
+          >
             {heading}
           </Txt>
         )}
@@ -199,6 +211,8 @@ export function Screen({
       {(foot || keys) && (
         // It rides up with the keyboard, and stands 10 above either.
         <KeyboardStickyView
+          testID="page-foot"
+          onLayout={({ nativeEvent }) => setUnder(nativeEvent.layout.height)}
           offset={{ opened: insets.bottom }}
           style={[
             styles.foot,
@@ -263,6 +277,9 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   middle: { justifyContent: 'center', paddingBottom: 60 },
+  question: { paddingTop: 34 },
+  // In line with the words under it.
+  beside: { marginHorizontal: 4 },
   lead: { marginHorizontal: 4, marginBottom: 6 },
   offline: {
     flexDirection: 'row',

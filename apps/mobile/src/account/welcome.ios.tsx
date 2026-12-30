@@ -93,6 +93,7 @@ function Who({ welcome }: { welcome: WelcomeState }) {
   return (
     <Screen
       testID="welcome"
+      centred
       foot={
         <>
           <Button
@@ -216,6 +217,7 @@ function Looks({ plan, onSkip }: { plan: 'free' | 'pro'; onSkip: () => void }) {
   return (
     <Screen
       lead="You can change it any time."
+      centred
       foot={<Button label="Skip" kind="plain" full onPress={onSkip} />}
     >
       <Section>

@@ -73,6 +73,7 @@ export function Claim() {
             body: (
               <Screen
                 testID="claim"
+                centred
                 lead={
                   view.current
                     ? `Your username changes from @${view.current} to @${view.name}. Old links and QR codes keep working.`

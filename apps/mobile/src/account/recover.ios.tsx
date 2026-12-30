@@ -196,7 +196,10 @@ export function Recover() {
       key: 'none',
       title: 'No recovery email',
       body: (
-        <Screen lead="Write to us from an email you can open. We’ll check it’s you and send a code.">
+        <Screen
+          centred
+          lead="Write to us from an email you can open. We’ll check it’s you and send a code."
+        >
           <Section>
             <ListRow
               title={SUPPORT}
