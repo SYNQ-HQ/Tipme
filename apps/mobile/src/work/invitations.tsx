@@ -20,14 +20,7 @@ import { Button, TextButton } from '~/ui/press';
 import { useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import { Quiet } from '~/withdraw/parts';
-
-const PROBLEM_WORDS: Record<InvitationProblem, string> = {
-  not_live: 'Your TipMe page needs to be live first.',
-  invalid:
-    'This invitation isn’t valid any more. Ask the business for a new one.',
-  already: 'You’re already there, so there’s nothing to accept.',
-  failed: 'We couldn’t do that. Please try again.',
-};
+import { PROBLEM_WORDS } from './words';
 
 /** Invitations come above everything else on Work. */
 export function WorkInvitations({

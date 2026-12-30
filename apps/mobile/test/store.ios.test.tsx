@@ -2,6 +2,7 @@ import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import * as Iap from 'expo-iap';
 import { Alert, Linking } from 'react-native';
+import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import type { MyPro } from '@tipme/contracts';
 import { startPurchase, payFromBalance } from '@/lib/pro-buy';
 import { apiFetch } from '@/lib/session-client';
@@ -166,6 +167,16 @@ test('Pro is sold at the store’s own price, and is on only once our server has
   expect(screen.getAllByText('You’re on Pro')).toHaveLength(1);
   expect(iap.finishTransaction).toHaveBeenCalledTimes(1);
   expect(paid()).toEqual([]);
+});
+
+test('the price stays in sight while the person’s own money is hidden', async () => {
+  await planIs({});
+  writeAmountsHidden(true);
+  try {
+    await says(await open('/dashboard/pro'), PRICE);
+  } finally {
+    writeAmountsHidden(false);
+  }
 });
 
 test('two taps, and the store telling it twice, are one purchase', async () => {

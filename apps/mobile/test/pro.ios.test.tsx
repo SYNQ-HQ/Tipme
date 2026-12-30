@@ -17,7 +17,9 @@ beforeEach(() => {
   localStorage.clear();
   asked.mockReset();
 });
-afterEach(() => say(''));
+afterEach(() => {
+  say('');
+});
 const link = (name: string | RegExp) => screen.findByRole('link', { name });
 
 test('on Pro: that it is on, when it renews, and where what they pay for is used', async () => {

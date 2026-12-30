@@ -41,6 +41,7 @@ import { useShell } from './session';
 
 const FACE = 36;
 const SETTINGS = '/dashboard/settings';
+const WORK = '/dashboard/work';
 
 /**
  * The account, behind the photo on Home (the board, batches 20 and 22): the places this sign-in runs, what is
@@ -82,7 +83,7 @@ function Listed({
   const t = useTheme();
   const shell = useShell();
   const { account } = useAccount();
-  const { profile, hats, more } = shell;
+  const { profile, hats, more, roles } = shell;
   const here = currentHat([...hats], usePathname(), '');
   const recovery = usePanel<RecoveryEmailStatus>('/v1/me/recovery-email', {
     live: ['account.changed'],
@@ -92,7 +93,10 @@ function Listed({
   useReturn(() => all.forEach((read) => void read?.reload()));
   const noWayBack = recovery.data?.confirmed === false;
   const has = (href: string) => more.some((link) => link.href === href);
-  const invited = has('/dashboard/work') && !hats.some((h) => h.kind === 'work');
+  // One that waits, and an invitation's link that was opened: either way Work has it.
+  const invited =
+    (roles?.invitations ?? 0) > 0 ||
+    (has(WORK) && !hats.some((hat) => hat.kind === 'work'));
   const { canAddBusiness, giving } = shell;
   return (
     <Screen title="Account" small testID="more" reads={all}>
@@ -114,7 +118,7 @@ function Listed({
           <ListRow
             title="Invitation to work somewhere"
             before={<Face icon="shop" size={FACE} />}
-            href="/dashboard/work"
+            href={WORK}
           />
         )}
         {!profile && (
@@ -283,7 +287,7 @@ function Place({ hat, current }: { hat: Hat; current: boolean }) {
           />
         )
       }
-      href={hatHref(hat)}
+      href={hat.kind === 'work' ? `${WORK}?at=${hat.memberId}` : hatHref(hat)}
       chev={!current}
       end={current && <Icon name="check" color={t.link} size={17} width={3} />}
       label={`${name}, ${what}${current ? ', open now' : ''}`}

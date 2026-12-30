@@ -1,5 +1,5 @@
 import '~/native/boot';
-import { fireEvent, waitFor } from '@testing-library/react-native';
+import { act, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
 import { Alert } from 'react-native';
 import { say } from '~/ui/toast';
@@ -40,9 +40,7 @@ test('the list: the ways in, the PIN, where it is signed in, and the apps', asyn
   const words = wordsOn(screen);
   expect(words).toContain('Signed in');
   expect(words).toContain('Connected apps');
-  expect(words).toContain(
-    'They can never move money or change your bank.',
-  );
+  expect(words).toContain('They can never move money or change your bank.');
   // It needs its own yes first.
   expect(words).not.toContain('Face ID');
 });
@@ -97,6 +95,20 @@ describe('another email to sign in with', () => {
     await type('Code from your new email', '333333');
     await type('Code from your current email', '222222');
     await waitFor(() => expect(sentTo(CONFIRM)).toHaveLength(2));
+  });
+  test('while the codes are being checked nothing leaves the page, or sends them twice', async () => {
+    let answerNow: (response: Response) => void = () => undefined;
+    server.answers[`POST ${CONFIRM}`] = () =>
+      new Promise<Response>((resolve) => (answerNow = resolve));
+    await upToCodes();
+    await type('Code from your new email', '111111');
+    await type('Code from your current email', '222222');
+    await waitFor(() => expect(sentTo(CONFIRM)).toHaveLength(1));
+    await goBack();
+    expect(pages().at(-1)).toBe('email-now');
+    await act(async () => answerNow(refused('CODE_INVALID', 400)));
+    await waitFor(() => expect(wordsOn(screen)).toMatch(/codes?.*isn’t right/));
+    expect(sentTo(CONFIRM)).toHaveLength(1);
   });
   test('a new code goes to both, and starts at the first', async () => {
     await upToCodes();

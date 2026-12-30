@@ -13,11 +13,6 @@ import { API_ORIGIN, businessLogoSource, hasAvatar } from '@/lib/avatar-source';
 import { saveShareAmounts } from '@/lib/business/insights-api';
 import { shareDate } from '@/lib/business/shares-api';
 import {
-  setOwnShift,
-  shiftClock,
-  shiftProblem,
-} from '@/lib/business/shifts-api';
-import {
   noCodeWords,
   shareLines,
   shiftWords,
@@ -37,6 +32,7 @@ import { Quiet, useReadOut } from '~/withdraw/parts';
 import { WorkNotes } from './notes';
 import { ShareProposal, ShareStep } from './share';
 import { LeaveStep, ReportStep, ShownStep } from './sheets';
+import { useShift } from './use-work';
 
 type Open = 'shown' | 'share' | 'report' | 'leave';
 
@@ -168,55 +164,24 @@ export function WorkPlace({
 
 function Shift({ membership }: { membership: MyMembership }) {
   const online = useOnline();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
-  // This press's answer, until the page reads the membership again (a manager may end a shift too).
-  const [answer, setAnswer] = useState<{
-    of: MyMembership;
-    on: boolean;
-    startedAt: string | null;
-  } | null>(null);
-  const now =
-    answer?.of === membership
-      ? answer
-      : {
-          on: membership.onShift,
-          startedAt: membership.shiftStartedAt ?? null,
-        };
-  const words = shiftWords(membership, {
-    on: now.on,
-    since: now.startedAt && shiftClock(now.startedAt),
-  });
-  useReadOut(answer ? words.title : '');
-  const press = async () => {
-    if (busy) return;
-    setBusy(true);
-    setProblem('');
-    const result = await setOwnShift(membership.memberId, !now.on);
-    setBusy(false);
-    if (result.ok)
-      setAnswer({
-        of: membership,
-        on: result.data.onShift,
-        startedAt: result.data.startedAt ?? null,
-      });
-    else setProblem(shiftProblem(result));
-  };
+  const shift = useShift(membership);
+  const words = shiftWords(membership, shift);
+  useReadOut(shift.heard ? words.title : '');
   return (
     <Panel title={words.title} testID="work-shift">
       <Quiet>{words.small}</Quiet>
-      {(now.on || takesTips(membership)) && (
+      {(shift.on || takesTips(membership)) && (
         <Button
           full
-          kind={now.on ? 'quiet' : 'purple'}
-          label={now.on ? 'I’m done for today' : 'Start my shift'}
-          busy={busy}
+          kind={shift.on ? 'quiet' : 'purple'}
+          label={shift.on ? 'I’m done for today' : 'Start my shift'}
+          busy={shift.busy}
           disabled={!online}
-          onPress={() => void press()}
+          onPress={() => void shift.press()}
           style={{ marginTop: 14 }}
         />
       )}
-      <Problem>{problem}</Problem>
+      <Problem>{shift.problem}</Problem>
     </Panel>
   );
 }

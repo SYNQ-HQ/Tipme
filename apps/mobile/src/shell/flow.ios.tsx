@@ -94,7 +94,11 @@ export function Flow({
             gestureEnabled={i > 0 && !page.held && !page.asks}
             // The button is answered here, a finger from the edge by the phone, which then says so.
             nativeBackButtonDismissalEnabled={false}
-            onHeaderBackButtonClicked={onBack}
+            // Pressed as the page began to wait, it is the wait that counts.
+            onHeaderBackButtonClicked={() => {
+              if (!now.current.find((one) => one.key === page.key)?.held)
+                onBack();
+            }}
             // One taken off the list goes too, and nobody went back from that.
             onDismissed={() => {
               if (now.current.at(-1)?.key === page.key) onBack();

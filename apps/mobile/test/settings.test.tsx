@@ -39,7 +39,11 @@ const press = async (name: string | RegExp) =>
 const type = async (label: string, text: string) =>
   fireEvent.changeText(await screen.findByLabelText(label), text);
 
-test('the list says what is set now, and opens each part', async () => {
+// The iPhone's account is a sheet with its own pages: account-sheet, security, bank, data, notifications,
+// pro and store, each `.ios.test.tsx`, check the same behaviour there.
+const onAndroid = Platform.OS === 'android' ? test : test.skip;
+
+onAndroid('the list says what is set now, and opens each part', async () => {
   await open('/dashboard/settings');
   for (const words of [
     'Adaeze Okon. Live',
@@ -60,7 +64,6 @@ test('the list says what is set now, and opens each part', async () => {
 });
 
 // What people see of someone is in the iPhone's Page tab (page.ios.test.tsx).
-const onAndroid = Platform.OS === 'android' ? test : test.skip;
 onAndroid.each([
   ['page', 'People can open my page'],
   ['yours', 'What supporters see'],
@@ -71,16 +74,14 @@ onAndroid.each([
   await open(`/dashboard/settings/${part}`);
   await said(words);
 });
+const onIPhone = Platform.OS === 'ios';
 test.each([
   ['paid', 'Change bank account'],
   ['notifications', 'Each tip'],
   ['security', 'Chrome on Windows'],
-  ['plan', 'Side by side'],
-  [
-    'device',
-    Platform.OS === 'ios' ? 'follows your iPhone' : 'Dashboard colour',
-  ],
-  ['data', 'Close your account'],
+  ['plan', onIPhone ? 'Everything in Pro' : 'Side by side'],
+  ['device', onIPhone ? 'follows your iPhone' : 'Dashboard colour'],
+  ['data', onIPhone ? 'Close account' : 'Close your account'],
   // Ids other screens and emails use: a part, and the sheet they meant.
   ['recovery', 'A second way in, if you lose the first.'],
   ['get-paid', 'Change bank account'],
@@ -136,94 +137,109 @@ test('an email choice that isn’t saved goes back, with words', async () => {
   expect(screen.getByRole('switch', { name: 'Each tip' })).toBeChecked();
 });
 
-test('a new sign-in email needs a code from each address, and a sheet that is busy stays open', async () => {
-  await open('/dashboard/settings/security');
-  await fireEvent.press(await screen.findByText('Email you sign in with'));
-  await type('New email', 'okon@example.com');
-  expect(wordsOn(screen)).toContain('For 72 hours after');
-  let answer: (response: Response) => void = () => undefined;
-  const asked = watch({
-    'POST /v1/me/email/confirm': () =>
-      new Promise<Response>((resolve) => (answer = resolve)),
-  });
-  expect(wordsOn(screen)).toContain('Can’t open your current email?');
-  await press('Send a code to each');
-  await type('Code from your new email', '111111');
-  // One code of the two isn't enough.
-  await press('Change email');
-  await type('Code from your current email', '222222');
-  await press('Change email');
-  await press('Change email');
-  const confirms = () =>
-    asked.filter((one) => one === 'POST /v1/me/email/confirm').length;
-  await waitFor(() => expect(confirms()).toBe(1));
-  await press('Close');
-  expect(screen.getByLabelText('Code from your new email')).toBeTruthy();
-  await act(async () =>
-    answer(reply(400, { error: { code: 'CODE_INVALID', message: 'x' } })),
-  );
-  // Refused: the old email stays, and the code can be typed again.
-  await waitFor(() => expect(wordsOn(screen)).toMatch(/code/i));
-  expect(wordsOn(screen)).toContain('adaeze@example.com');
-  expect(wordsOn(screen)).not.toContain('Your email was changed');
-});
+onAndroid(
+  'a new sign-in email needs a code from each address, and a sheet that is busy stays open',
+  async () => {
+    await open('/dashboard/settings/security');
+    await fireEvent.press(await screen.findByText('Email you sign in with'));
+    await type('New email', 'okon@example.com');
+    expect(wordsOn(screen)).toContain('For 72 hours after');
+    let answer: (response: Response) => void = () => undefined;
+    const asked = watch({
+      'POST /v1/me/email/confirm': () =>
+        new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    expect(wordsOn(screen)).toContain('Can’t open your current email?');
+    await press('Send a code to each');
+    await type('Code from your new email', '111111');
+    // One code of the two isn't enough.
+    await press('Change email');
+    await type('Code from your current email', '222222');
+    await press('Change email');
+    await press('Change email');
+    const confirms = () =>
+      asked.filter((one) => one === 'POST /v1/me/email/confirm').length;
+    await waitFor(() => expect(confirms()).toBe(1));
+    await press('Close');
+    expect(screen.getByLabelText('Code from your new email')).toBeTruthy();
+    await act(async () =>
+      answer(reply(400, { error: { code: 'CODE_INVALID', message: 'x' } })),
+    );
+    // Refused: the old email stays, and the code can be typed again.
+    await waitFor(() => expect(wordsOn(screen)).toMatch(/code/i));
+    expect(wordsOn(screen)).toContain('adaeze@example.com');
+    expect(wordsOn(screen)).not.toContain('Your email was changed');
+  },
+);
 
-test('a recovery email is added with a code from each address, then the list stops asking for one', async () => {
-  await open('/dashboard/settings/recovery');
-  await type('Recovery email', 'okon.home@example.com');
-  await press('Send a code to each');
-  await type('Code from your recovery email', '222222');
-  await type('Code from your sign-in email', '333333');
-  await press('Confirm recovery email');
-  await said('Your recovery email is confirmed');
-  await said('o••••@example.com');
-});
+onAndroid(
+  'a recovery email is added with a code from each address, then the list stops asking for one',
+  async () => {
+    await open('/dashboard/settings/recovery');
+    await type('Recovery email', 'okon.home@example.com');
+    await press('Send a code to each');
+    await type('Code from your recovery email', '222222');
+    await type('Code from your sign-in email', '333333');
+    await press('Confirm recovery email');
+    await said('Your recovery email is confirmed');
+    await said('o••••@example.com');
+  },
+);
 
-test('for 72 hours after the sign-in email changed, the recovery email says when it can change', async () => {
-  watch({
-    'GET /v1/me/recovery-email': () =>
-      reply(200, {
-        data: {
-          confirmed: false,
-          hint: null,
-          changesFrom: '2026-12-31T13:05:00.000Z',
-        },
-      }),
-  });
-  await open('/dashboard/settings/recovery');
-  await said(/Your sign-in email changed recently.* from .*31 Dec/);
-  expect(screen.queryByLabelText('Recovery email')).toBeNull();
-  await press('OK');
-});
+onAndroid(
+  'for 72 hours after the sign-in email changed, the recovery email says when it can change',
+  async () => {
+    watch({
+      'GET /v1/me/recovery-email': () =>
+        reply(200, {
+          data: {
+            confirmed: false,
+            hint: null,
+            changesFrom: '2026-12-31T13:05:00.000Z',
+          },
+        }),
+    });
+    await open('/dashboard/settings/recovery');
+    await said(/Your sign-in email changed recently.* from .*31 Dec/);
+    expect(screen.queryByLabelText('Recovery email')).toBeNull();
+    await press('OK');
+  },
+);
 
-test('a withdrawal PIN is set from here, with a code from the email', async () => {
-  await open('/dashboard/settings/security');
-  await fireEvent.press(await screen.findByText('Set a withdrawal PIN'));
-  await press('Email me a code');
-  await type('6-digit code', '123456');
-  await press('Continue');
-  await type('New PIN', '4829');
-  await press('Continue');
-  await type('Repeat your PIN', '4829');
-  await press('Save PIN');
-  await said('Change withdrawal PIN');
-  await waitFor(() =>
-    expect(screen.queryByLabelText('Repeat your PIN')).toBeNull(),
-  );
-});
+onAndroid(
+  'a withdrawal PIN is set from here, with a code from the email',
+  async () => {
+    await open('/dashboard/settings/security');
+    await fireEvent.press(await screen.findByText('Set a withdrawal PIN'));
+    await press('Email me a code');
+    await type('6-digit code', '123456');
+    await press('Continue');
+    await type('New PIN', '4829');
+    await press('Continue');
+    await type('Repeat your PIN', '4829');
+    await press('Save PIN');
+    await said('Change withdrawal PIN');
+    await waitFor(() =>
+      expect(screen.queryByLabelText('Repeat your PIN')).toBeNull(),
+    );
+  },
+);
 
-test('signing out everywhere else asks first, and leaves this phone', async () => {
-  await open('/dashboard/settings/security');
-  await press('Sign out everywhere else');
-  await said('This one stays signed in.');
-  await press('Sign out the others');
-  await waitFor(() =>
-    expect(wordsOn(screen)).not.toContain('Chrome on Windows'),
-  );
-  expect(wordsOn(screen)).toContain('This device');
-});
+onAndroid(
+  'signing out everywhere else asks first, and leaves this phone',
+  async () => {
+    await open('/dashboard/settings/security');
+    await press('Sign out everywhere else');
+    await said('This one stays signed in.');
+    await press('Sign out the others');
+    await waitFor(() =>
+      expect(wordsOn(screen)).not.toContain('Chrome on Windows'),
+    );
+    expect(wordsOn(screen)).toContain('This device');
+  },
+);
 
-test('an app is disconnected only after its question', async () => {
+onAndroid('an app is disconnected only after its question', async () => {
   await open('/dashboard/settings/connected-apps');
   const asked = watch();
   await press('Disconnect Stream Alerts');
@@ -238,14 +254,17 @@ test('an app is disconnected only after its question', async () => {
   expect(revokes()).toBe(1);
 });
 
-test('the account can’t be closed with money in it, and the hidden amount stays hidden', async () => {
-  writeAmountsHidden(true);
-  await open('/dashboard/settings/data');
-  await press('Close my account');
-  await said('You can’t close an account with money in it.');
-  expect(screen.queryByLabelText('Type CLOSE to confirm')).toBeNull();
-  expect(wordsOn(screen)).not.toMatch(/₦\d/);
-});
+onAndroid(
+  'the account can’t be closed with money in it, and the hidden amount stays hidden',
+  async () => {
+    writeAmountsHidden(true);
+    await open('/dashboard/settings/data');
+    await press('Close my account');
+    await said('You can’t close an account with money in it.');
+    expect(screen.queryByLabelText('Type CLOSE to confirm')).toBeNull();
+    expect(wordsOn(screen)).not.toMatch(/₦\d/);
+  },
+);
 
 const EMPTY = () =>
   reply(200, {
@@ -284,82 +303,100 @@ const SENT = () => reply(202, { data: { sent: true } });
 const refuse = (status: number, code: string) => () =>
   reply(status, { error: { code, message: 'x' } });
 
-test('closing the account needs the word, then the emailed code, and says why it was refused', async () => {
-  const { go, times, bodies } = await closing({
-    [CODE]: SENT,
-    [END]: refuse(409, 'BUSINESS_LAST_OWNER'),
-  });
-  await type('Type CLOSE to confirm', 'close it');
-  await go();
-  await said('Type CLOSE to confirm.');
-  expect(times(CODE)).toBe(0);
-  await type('Type CLOSE to confirm', 'CLOSE');
-  await go();
-  await said(
-    'We’ve sent a code to your email. Enter it to close your account.',
-  );
-  expect(times(CODE)).toBe(1);
-  await type('6-digit code', '12345');
-  await go();
-  await said('Enter the 6-digit code from your email.');
-  expect(times(END)).toBe(0);
-  await type('6-digit code', '123456');
-  await go();
-  await said('You’re the only owner of a business on TipMe.');
-  expect(bodies).toEqual([{ confirm: 'DELETE', emailCode: '123456' }]);
-  expect(screen).toHavePathname('/dashboard/settings/data');
-});
-test('an old closing code says so, and a new one can be asked for', async () => {
-  const { go, times } = await closing({
-    [CODE]: SENT,
-    [END]: refuse(400, 'CODE_EXPIRED'),
-  });
-  await type('Type CLOSE to confirm', 'CLOSE');
-  await go();
-  await type('6-digit code', '000000');
-  await go();
-  await said('That code has expired. Send a new one.');
-  await press('Send a new code');
-  await said('We’ve sent a new code.');
-  expect(times(CODE)).toBe(2);
-  expect((await screen.findByLabelText('6-digit code')).props.value).toBe('');
-});
-test('an account with no email of its own closes on the word alone', async () => {
-  const { go, bodies } = await closing({
-    [CODE]: refuse(409, 'EMAIL_VERIFICATION_REQUIRED'),
-    [END]: refuse(409, 'HAS_BALANCE'),
-  });
-  await type('Type CLOSE to confirm', 'CLOSE');
-  await go();
-  await said(/You can’t close your account while money is still confirming/);
-  expect(bodies).toEqual([{ confirm: 'DELETE' }]);
-});
-test('with the balance unknown there is no way to close the account', async () => {
-  watch({
-    'GET /v1/me/dashboard': () =>
-      reply(500, { error: { code: 'INTERNAL_ERROR', message: 'x' } }),
-  });
-  await open('/dashboard/settings/data');
-  await press('Close my account');
-  await said('We couldn’t check your balance. Please try again.');
-  expect(screen.queryByLabelText('Type CLOSE to confirm')).toBeNull();
-});
+onAndroid(
+  'closing the account needs the word, then the emailed code, and says why it was refused',
+  async () => {
+    const { go, times, bodies } = await closing({
+      [CODE]: SENT,
+      [END]: refuse(409, 'BUSINESS_LAST_OWNER'),
+    });
+    await type('Type CLOSE to confirm', 'close it');
+    await go();
+    await said('Type CLOSE to confirm.');
+    expect(times(CODE)).toBe(0);
+    await type('Type CLOSE to confirm', 'CLOSE');
+    await go();
+    await said(
+      'We’ve sent a code to your email. Enter it to close your account.',
+    );
+    expect(times(CODE)).toBe(1);
+    await type('6-digit code', '12345');
+    await go();
+    await said('Enter the 6-digit code from your email.');
+    expect(times(END)).toBe(0);
+    await type('6-digit code', '123456');
+    await go();
+    await said('You’re the only owner of a business on TipMe.');
+    expect(bodies).toEqual([{ confirm: 'DELETE', emailCode: '123456' }]);
+    expect(screen).toHavePathname('/dashboard/settings/data');
+  },
+);
+onAndroid(
+  'an old closing code says so, and a new one can be asked for',
+  async () => {
+    const { go, times } = await closing({
+      [CODE]: SENT,
+      [END]: refuse(400, 'CODE_EXPIRED'),
+    });
+    await type('Type CLOSE to confirm', 'CLOSE');
+    await go();
+    await type('6-digit code', '000000');
+    await go();
+    await said('That code has expired. Send a new one.');
+    await press('Send a new code');
+    await said('We’ve sent a new code.');
+    expect(times(CODE)).toBe(2);
+    expect((await screen.findByLabelText('6-digit code')).props.value).toBe('');
+  },
+);
+onAndroid(
+  'an account with no email of its own closes on the word alone',
+  async () => {
+    const { go, bodies } = await closing({
+      [CODE]: refuse(409, 'EMAIL_VERIFICATION_REQUIRED'),
+      [END]: refuse(409, 'HAS_BALANCE'),
+    });
+    await type('Type CLOSE to confirm', 'CLOSE');
+    await go();
+    await said(/You can’t close your account while money is still confirming/);
+    expect(bodies).toEqual([{ confirm: 'DELETE' }]);
+  },
+);
+onAndroid(
+  'with the balance unknown there is no way to close the account',
+  async () => {
+    watch({
+      'GET /v1/me/dashboard': () =>
+        reply(500, { error: { code: 'INTERNAL_ERROR', message: 'x' } }),
+    });
+    await open('/dashboard/settings/data');
+    await press('Close my account');
+    await said('We couldn’t check your balance. Please try again.');
+    expect(screen.queryByLabelText('Type CLOSE to confirm')).toBeNull();
+  },
+);
 
-test('prices stay in sight while the person’s own money is hidden', async () => {
-  writeAmountsHidden(true);
-  await open('/dashboard/settings/plan');
-  await press(/^Manage in/);
-  await said('₦5,000');
-});
+onAndroid(
+  'prices stay in sight while the person’s own money is hidden',
+  async () => {
+    writeAmountsHidden(true);
+    await open('/dashboard/settings/plan');
+    await press(/^Manage in/);
+    await said('₦5,000');
+  },
+);
 
-test('a business is offered with no price for its plan, which the app doesn’t sell', async () => {
-  await open('/dashboard/settings/plan');
-  await said('One QR code for each place, and tips reach your staff.');
-  await screen.findByRole('link', { name: 'Open my business' });
-  expect(screen.queryByText(/Business Pro/)).toBeNull();
-});
+onAndroid(
+  'a business is offered with no price for its plan, which the app doesn’t sell',
+  async () => {
+    await open('/dashboard/settings/plan');
+    await said('One QR code for each place, and tips reach your staff.');
+    await screen.findByRole('link', { name: 'Open my business' });
+    expect(screen.queryByText(/Business Pro/)).toBeNull();
+  },
+);
 
-test('Pro can be ended and got again, at the made-up store', async () => {
+onAndroid('Pro can be ended and got again, at the made-up store', async () => {
   await open('/dashboard/settings/plan');
   await press(/^Manage in/);
   await said('You’re on Free');
@@ -370,13 +407,16 @@ test('Pro can be ended and got again, at the made-up store', async () => {
   await said('You’re on Pro');
 });
 
-test('the bank’s form opens from the saved bank, and can be left', async () => {
-  await open('/dashboard/settings/paid');
-  await press('Change bank account');
-  await screen.findByLabelText('Account number');
-  await press('Keep my current account');
-  await said('Usable');
-});
+onAndroid(
+  'the bank’s form opens from the saved bank, and can be left',
+  async () => {
+    await open('/dashboard/settings/paid');
+    await press('Change bank account');
+    await screen.findByLabelText('Account number');
+    await press('Keep my current account');
+    await said('Usable');
+  },
+);
 
 describe('a page whose tips go to its own payment account', () => {
   const account = (status: string | null, requirementsDue: string[] = []) =>

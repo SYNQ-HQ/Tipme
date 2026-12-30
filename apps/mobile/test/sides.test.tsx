@@ -12,7 +12,8 @@ test.each(['/dashboard/help', '/dashboard/tips'])(
   '%s keeps clear of what stands at the side',
   async (path) => {
     const screen = await open(path);
-    if (Platform.OS === 'ios') {
+    // A step of a flow has a box around it; it is that which keeps clear.
+    if (Platform.OS === 'ios' && path !== '/dashboard/help') {
       const scroll = screen.container
         .queryAll(
           (one) => one.type === 'RCTScrollView' && !one.props.horizontal,

@@ -150,7 +150,7 @@ test('Settings turns it on, changes each kind, and turns it off', async () => {
     return allowed(true);
   });
   await open('/dashboard/settings/notifications');
-  await screen.findByText('On this phone');
+  await screen.findByRole('switch', { name: /^Notifications on this phone/ });
   expect(screen.queryByRole('switch', { name: /^Withdrawals/ })).toBeNull();
   await toggle(/^Notifications on this phone/);
   const details = await screen.findByRole('switch', {

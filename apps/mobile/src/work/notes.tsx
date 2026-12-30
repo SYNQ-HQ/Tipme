@@ -7,7 +7,6 @@ import type {
 } from '@tipme/contracts';
 import { reportMyNote } from '@/lib/business/notes-api';
 import { tagLabel } from '@/lib/business/insights-api';
-import { stageDay } from '@/lib/referral-dates';
 import { Retry } from '~/business/parts';
 import { FAILED, Flow, SheetActs, Step, useRun } from '~/business/sheets';
 import { Quiet } from '~/withdraw/parts';
@@ -15,13 +14,7 @@ import { Bones, Card, Choices, Problem } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { RADIUS, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
-
-const REASONS: { id: NoteReport['reason']; label: string }[] = [
-  { id: 'abusive', label: 'Abusive or threatening' },
-  { id: 'spam', label: 'Spam or advertising' },
-  { id: 'other', label: 'Something else' },
-];
-export const noteDay = (date: string) => stageDay(`${date}T12:00:00Z`);
+import { NOTE_REASONS, noteDay } from './words';
 
 /** What customers wrote about this person at this place, newest first. */
 export function WorkNotes({
@@ -175,7 +168,7 @@ export function ReportNote({
     <Step title="What’s wrong with it?" busy={busy}>
       <Choices
         label="Reason"
-        options={REASONS}
+        options={NOTE_REASONS}
         value={reason}
         onChange={setReason}
       />

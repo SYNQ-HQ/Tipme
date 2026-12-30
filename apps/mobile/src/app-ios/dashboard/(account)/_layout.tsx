@@ -8,6 +8,7 @@ const OWN_BARS = [
   'settings/data',
   'settings/paid',
   'settings/security',
+  'work',
 ];
 
 export default function AccountPages() {

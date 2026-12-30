@@ -32,9 +32,7 @@ test('it opens on the places, what each is, and which one is open', async () => 
   server.answers['GET /v1/me/giving-roles'] = () =>
     json({ data: { organisations: [HOPE] } });
   await account();
-  expect(
-    await row('Adaeze Okon, @adaeze, open now'),
-  ).toBeOnTheScreen();
+  expect(await row('Adaeze Okon, @adaeze, open now')).toBeOnTheScreen();
   await row('Mama Put Lekki, Business');
   await row('Hope Chapel, Giving');
   const work = ROLES.works[0]!;
@@ -131,9 +129,7 @@ describe('signing out', () => {
 test('one thing to start: straight to it; two: a page with both', async () => {
   await account();
   await fireEvent.press(await row('Add a business or organisation'));
-  await waitFor(() =>
-    expect(screen).toHavePathname('/dashboard/settings/add'),
-  );
+  await waitFor(() => expect(screen).toHavePathname('/dashboard/settings/add'));
   await row(/^A business Codes for your places/);
   await row(/^An organisation A church, mosque or charity/);
 });

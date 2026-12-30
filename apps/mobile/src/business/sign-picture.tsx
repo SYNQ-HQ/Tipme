@@ -222,7 +222,16 @@ const HEART =
   'M16 29C6 21 1 15 1 9a7.5 7.5 0 0 1 15-2 7.5 7.5 0 0 1 15 2c0 6-5 12-15 20z';
 
 /** A place's code as its card shows it: rounded, with the heart (qr-code.tsx on the website). */
-export function PlaceCode({ text, label }: { text: string; label: string }) {
+export function PlaceCode({
+  text,
+  label,
+  side,
+}: {
+  text: string;
+  label: string;
+  /** Larger than on its card. */
+  side?: number;
+}) {
   const { n, d, eyes, logo } = useMemo(() => roundedQr(text), [text]);
   const middle = n / 2;
   return (
@@ -230,7 +239,7 @@ export function PlaceCode({ text, label }: { text: string; label: string }) {
       accessible
       accessibilityRole="image"
       accessibilityLabel={label}
-      style={styles.code}
+      style={[styles.code, side ? { width: side, height: side } : null]}
     >
       <Svg viewBox={`-1 -1 ${n + 2} ${n + 2}`} style={styles.fill}>
         <Rect x={-1} y={-1} width={n + 2} height={n + 2} fill="#fff" />

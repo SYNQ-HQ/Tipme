@@ -32,13 +32,13 @@ export function useRecoveryPages(onDone: () => void) {
     setSecond(false);
     done('Your recovery email is confirmed');
   };
+  // Its code has been asked for, and is waited for.
+  const [removing, setRemoving] = useState(false);
   const remove = useRemoveRecovery(() => {
     recovery.removed();
     setRemoving(false);
     done('Your recovery email was removed');
   });
-  // Its code has been asked for, and is waited for.
-  const [removing, setRemoving] = useState(false);
   const [removeBusy, setRemoveBusy] = useState(false);
   const runRemove = async (job: () => Promise<unknown>) => {
     if (removeBusy) return;

@@ -1,53 +1,13 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment } from 'react';
 import * as Linking from 'expo-linking';
-import type {
-  MyMembership,
-  MySharedTips,
-  ShareAgreementView,
-  WorkNoteView,
-} from '@tipme/contracts';
 import { useInvitations } from '@/app/dashboard/work/use-invitations';
-import { loadWork, WORK_CHANGED } from '@/lib/business/members-api';
-import { loadMyNotes } from '@/lib/business/notes-api';
-import { loadMyShares, loadMySharedTips } from '@/lib/business/shares-api';
-import { useBusinessLive } from '@/lib/business/use-business-live';
 import { Lead, PanelBones } from '~/business/parts';
 import { LoadFailed } from '~/ui/parts';
 import { Screen } from '~/ui/screen';
 import { say } from '~/ui/toast';
 import { WorkInvitations } from './invitations';
 import { PlaceTop, WorkPlace } from './place';
-
-/** Everything Work shows about the places, read together and again on every change (work.tsx's). */
-function useWork() {
-  const [places, setPlaces] = useState<MyMembership[] | null>();
-  const [notes, setNotes] = useState<WorkNoteView[] | null>();
-  const [shares, setShares] = useState<ShareAgreementView[] | null>();
-  const [shared, setShared] = useState<MySharedTips[]>([]);
-  const reload = useCallback(async () => {
-    const [work, wrote, agreements, sent] = await Promise.all([
-      loadWork(),
-      loadMyNotes(),
-      loadMyShares(),
-      loadMySharedTips(),
-    ]);
-    const list = <T,>(answer: { ok: true; data: T[] } | { ok: false }) =>
-      answer.ok && Array.isArray(answer.data) ? answer.data : null;
-    // A list already on the screen stays when a later read fails.
-    setPlaces((before) => list(work) ?? before ?? null);
-    setNotes((before) => wrote ?? before ?? null);
-    setShares(list(agreements));
-    setShared(list(sent) ?? []);
-  }, []);
-  useEffect(() => {
-    const read = () => void reload();
-    read();
-    window.addEventListener(WORK_CHANGED, read);
-    return () => window.removeEventListener(WORK_CHANGED, read);
-  }, [reload]);
-  useBusinessLive(() => void reload());
-  return { places, notes, shares, shared, reload };
-}
+import { useWork } from './use-work';
 
 /** Where this person works, for someone a business has invited. */
 export function Work() {
