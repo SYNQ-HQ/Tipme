@@ -6,6 +6,7 @@ import {
 } from '@/components/dashboard-poster/hidden-amount';
 import { formatNaira } from '@/lib/demo-amount';
 import { CountingMoney } from '~/home/counting';
+import { useColumns, usePad } from '~/pad/room';
 import { Logo } from './avatar';
 import { Icon, type IconName } from './icon';
 import { Bone } from './parts';
@@ -45,7 +46,8 @@ export const PlaceName = ({ children }: { children: ReactNode }) => (
     kind="strong"
     color={WHITE}
     accessibilityRole="header"
-    style={styles.name}
+    // An iPad has the mark in its sidebar, and nothing in the bar to stand beside.
+    style={usePad() ? styles.under : styles.name}
   >
     {children}
   </Txt>
@@ -61,10 +63,11 @@ export function PlaceBalance({
   testID: string;
 }) {
   const hidden = useAmountsHidden();
+  const columns = useColumns();
   return (
     <>
       <Txt color={WHITE}>{label}</Txt>
-      <View style={styles.line}>
+      <View style={[styles.line, columns ? styles.beside : null]}>
         <Txt
           testID={testID}
           kind="balance"
@@ -73,7 +76,7 @@ export function PlaceBalance({
           adjustsFontSizeToFit
           minimumFontScale={0.5}
           accessibilityLabel={hidden ? 'Amount hidden' : formatNaira(minor)}
-          style={styles.balance}
+          style={[styles.balance, columns ? styles.large : null]}
         >
           <CountingMoney minor={minor} />
         </Txt>
@@ -107,7 +110,7 @@ export const PlaceUnknown = ({ name }: { name?: string }) => (
 );
 
 export const PlaceActions = ({ children }: { children: ReactNode }) => (
-  <Pair style={styles.actions}>{children}</Pair>
+  <Pair>{children}</Pair>
 );
 /** `label`: what is loading, for a screen reader. */
 export const BalanceBones = ({ label }: { label: string }) => (
@@ -132,13 +135,13 @@ export const PlaceWaiting = ({
   <>
     {name && <PlaceName>{name}</PlaceName>}
     <BalanceBones label={label} />
-    <ButtonBones />
   </>
 );
 
 const styles = StyleSheet.create({
   // Beside the mark in the bar, as the drawing has it.
   name: { marginTop: -42, marginBottom: 12, marginRight: 56 },
+  under: { marginBottom: 12 },
   line: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -146,7 +149,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   balance: { flexShrink: 1, letterSpacing: -0.96 },
-  actions: { marginTop: 16 },
+  beside: { justifyContent: 'flex-start' },
+  large: { fontSize: 60, lineHeight: 70 },
   bones: { gap: 10 },
   mark: {
     width: 36,

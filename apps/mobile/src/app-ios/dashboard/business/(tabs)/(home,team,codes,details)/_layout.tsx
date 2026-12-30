@@ -1,5 +1,8 @@
-import { Stack } from 'expo-router';
-import { useBar } from '~/shell/bars';
+import { CODES, codeRow, Codes } from '~/business/code-list';
+import { Details, DETAILS } from '~/business/details-list';
+import { TEAM, Team, teamRow } from '~/business/team-list';
+import type { Lasting } from '~/pad/two';
+import { Pages } from '~/shell/bars';
 
 /** A page opened by a link has its tab's first page under it. */
 export const unstable_settings = {
@@ -9,15 +12,28 @@ export const unstable_settings = {
   details: { anchor: 'details/index' },
 };
 
-/** The pages of one tab. The bank is a flow, whose steps have bars of their own (shell/flow.ios.tsx). */
-export default function Tab() {
-  const bar = useBar();
-  return (
-    <Stack
-      screenOptions={({ route }) => ({
-        ...bar,
-        headerShown: route.name !== 'details/bank',
-      })}
-    />
-  );
+/** On an iPad, the list of a tab keeps its place beside its pages. */
+const LASTING: Record<string, Lasting> = {
+  '(team)': {
+    list: TEAM,
+    pages: ['team/index'],
+    rowOf: teamRow,
+    draw: () => <Team />,
+  },
+  '(codes)': {
+    list: CODES,
+    pages: ['codes/index'],
+    rowOf: codeRow,
+    draw: () => <Codes />,
+  },
+  '(details)': {
+    list: DETAILS,
+    pages: ['details/index'],
+    draw: () => <Details />,
+  },
+};
+
+/** The pages of one tab. */
+export default function Tab({ segment }: { segment?: string }) {
+  return <Pages lasting={LASTING[segment ?? '']} own="details/bank" />;
 }

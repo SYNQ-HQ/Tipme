@@ -36,8 +36,20 @@ export function useBar(): Options {
   };
 }
 
+/** What covers a place from below: on an iPad it stands in the middle, over the page it came from. */
+export const useRises = () => (usePad() ? CENTRED : RISES);
+const RISES = { presentation: 'modal', headerShown: false } as const;
+const CENTRED = { presentation: 'formSheet', headerShown: false } as const;
+
 /** The pages of one tab: they open over each other, and the tabs stay where they are. */
-export function Pages({ lasting = null }: { lasting?: Lasting | null }) {
+export function Pages({
+  lasting = null,
+  own,
+}: {
+  lasting?: Lasting | null;
+  /** The name of a flow among them, whose steps have bars of their own (shell/flow.ios.tsx). */
+  own?: string;
+}) {
   const bar = useBar();
   const pad = usePad();
   return (
@@ -45,6 +57,7 @@ export function Pages({ lasting = null }: { lasting?: Lasting | null }) {
       <Stack
         screenOptions={({ navigation, route }) => ({
           ...bar,
+          headerShown: route.name !== own,
           // Chosen in the sidebar or in the list beside it, a page is simply there.
           ...(pad && isThere(navigation, route.key, lasting)
             ? { animation: 'none' }

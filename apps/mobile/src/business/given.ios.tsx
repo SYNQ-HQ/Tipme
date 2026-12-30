@@ -9,6 +9,7 @@ import {
 } from '@/lib/business/insights-api';
 import { stampValue, weekCountedLine } from '@/lib/poster-business';
 import { busiestLine } from '@/lib/redesign-business';
+import { Columns } from '~/pad/columns';
 import { ListRow, Section } from '~/ui/list';
 import { Money } from '~/ui/money';
 import { Bone, Face, LoadFailed } from '~/ui/parts';
@@ -45,53 +46,79 @@ function Drawn(here: InBusiness) {
       small
       testID="business-week"
       reads={read ? [{ reload }] : undefined}
+      columns
     >
-      <Section foot={counted} bare>
-        <View style={[styles.card, { backgroundColor: t.card }]}>
-          <View style={styles.stepper}>
-            <IconButton
-              plain
-              icon="back"
-              label="Earlier"
-              color={t.link}
-              onPress={() => step(-1)}
-            />
-            <Txt
-              weight={600}
-              color={t.cardInk}
-              center
-              accessibilityRole="header"
-              accessibilityLiveRegion="polite"
-              style={styles.when}
-            >
-              {latest ? 'This week' : weekText(week)}
-            </Txt>
-            <IconButton
-              plain
-              icon="chev"
-              label="Later"
-              color={latest ? t.cardQuiet : t.link}
-              disabled={latest}
-              onPress={() => step(1)}
-            />
+      <Columns gap={0} aside={read && <Team here={here} read={read} />}>
+        <Section foot={counted} bare>
+          <View style={[styles.card, { backgroundColor: t.card }]}>
+            <View style={styles.stepper}>
+              <IconButton
+                plain
+                icon="back"
+                label="Earlier"
+                color={t.link}
+                onPress={() => step(-1)}
+              />
+              <Txt
+                weight={600}
+                color={t.cardInk}
+                center
+                accessibilityRole="header"
+                accessibilityLiveRegion="polite"
+                style={styles.when}
+              >
+                {latest ? 'This week' : weekText(week)}
+              </Txt>
+              <IconButton
+                plain
+                icon="chev"
+                label="Later"
+                color={latest ? t.cardQuiet : t.link}
+                disabled={latest}
+                onPress={() => step(1)}
+              />
+            </View>
+            {read ? (
+              <Given business={business} read={read} />
+            ) : (
+              read === undefined && <Bone height={54} />
+            )}
           </View>
-          {read ? (
-            <Given business={business} read={read} />
-          ) : (
-            read === undefined && <Bone height={54} />
-          )}
-        </View>
-      </Section>
-      {read === null && <LoadFailed onRetry={reload} />}
-      {read && <Week here={here} read={read} />}
+        </Section>
+        {read === null && <LoadFailed onRetry={reload} />}
+        {read && <Places here={here} read={read} />}
+      </Columns>
     </Screen>
   );
 }
 
-function Week({ here, read }: { here: InBusiness; read: WeekRead }) {
+function Places({ here, read }: { here: InBusiness; read: WeekRead }) {
+  const { places } = placesOf(here.business, read);
+  if (places.length < 2) return null;
+  return (
+    <Section name="Places">
+      {places.map((place) => {
+        const minor = nairaOf(
+          read.money?.places.find((row) => row.locationId === place.id)?.amount,
+        );
+        return (
+          <ListRow
+            key={place.id}
+            title={place.name}
+            small={tipsOf(place.tips)}
+            value={minor !== null ? <Money minor={minor} /> : undefined}
+            strong
+          />
+        );
+      })}
+    </Section>
+  );
+}
+
+/** Each person's part of it, and what stood out. */
+function Team({ here, read }: { here: InBusiness; read: WeekRead }) {
   const { business, staff } = here;
-  const { places } = placesOf(business, read);
-  const many = places.length > 1;
+  const many = placesOf(business, read).places.length > 1;
   const people = business.locations.flatMap(
     ({ id, name }) =>
       read.tips[id]?.people.map((person) => ({ ...person, place: name })) ?? [],
@@ -123,25 +150,6 @@ function Week({ here, read }: { here: InBusiness; read: WeekRead }) {
   });
   return (
     <>
-      {many && (
-        <Section name="Places">
-          {places.map((place) => {
-            const minor = nairaOf(
-              read.money?.places.find((row) => row.locationId === place.id)
-                ?.amount,
-            );
-            return (
-              <ListRow
-                key={place.id}
-                title={place.name}
-                small={tipsOf(place.tips)}
-                value={minor !== null ? <Money minor={minor} /> : undefined}
-                strong
-              />
-            );
-          })}
-        </Section>
-      )}
       {(people.length > 0 || hidden) && (
         <Section
           name="Team"

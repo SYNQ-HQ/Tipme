@@ -50,6 +50,7 @@ export function BusinessHome() {
         title="Home"
         mark={<PlaceMark icon="shop" />}
         hero={<PlaceWaiting name={name} label={LOADING} />}
+        acts={<ButtonBones />}
       >
         <Bones />
       </HeroScreen>
@@ -167,6 +168,49 @@ function Drawn(here: InBusiness) {
     balance && !canWithdraw && !steps && !suspended && worth
       ? money!.state.notice.body
       : null;
+  // Its room is kept while the week is being read.
+  const aside = ((open && week.read === undefined) ||
+    note ||
+    onTheWay > 0n ||
+    heldBack > 0n ||
+    page.accountOnly) && (
+    <>
+      {note && (
+        <Section
+          heading="From customers"
+          onHeading={() => go('/customers')}
+          bare
+        >
+          <CustomerNote note={note} lines={4} />
+        </Section>
+      )}
+      {(onTheWay > 0n || heldBack > 0n) && (
+        <Section>
+          {[
+            onTheWay > 0n && (
+              <ListRow
+                key="in"
+                title="Shares on the way in"
+                small="From tips that haven’t cleared yet"
+                value={<Money minor={onTheWay} />}
+                strong
+              />
+            ),
+            heldBack > 0n && (
+              <ListRow
+                key="back"
+                title="Held back"
+                small="A tip was refunded after you withdrew its share. It comes out of your next shares."
+                value={<Money minor={heldBack} />}
+                strong
+              />
+            ),
+          ].filter(Boolean)}
+        </Section>
+      )}
+      {page.accountOnly && <OwnPage />}
+    </>
+  );
   return (
     <HeroScreen
       title={business.name}
@@ -190,9 +234,10 @@ function Drawn(here: InBusiness) {
               <Sentence text={why} />
             </Txt>
           )}
-          {balance === undefined ? <ButtonBones /> : actions}
         </>
       }
+      acts={balance === undefined ? <ButtonBones /> : actions}
+      aside={aside}
     >
       <Banners home />
       {pending && (
@@ -319,40 +364,6 @@ function Drawn(here: InBusiness) {
           )}
         </Section>
       )}
-      {note && (
-        <Section
-          heading="From customers"
-          onHeading={() => go('/customers')}
-          bare
-        >
-          <CustomerNote note={note} lines={4} />
-        </Section>
-      )}
-      {(onTheWay > 0n || heldBack > 0n) && (
-        <Section>
-          {[
-            onTheWay > 0n && (
-              <ListRow
-                key="in"
-                title="Shares on the way in"
-                small="From tips that haven’t cleared yet"
-                value={<Money minor={onTheWay} />}
-                strong
-              />
-            ),
-            heldBack > 0n && (
-              <ListRow
-                key="back"
-                title="Held back"
-                small="A tip was refunded after you withdrew its share. It comes out of your next shares."
-                value={<Money minor={heldBack} />}
-                strong
-              />
-            ),
-          ].filter(Boolean)}
-        </Section>
-      )}
-      {page.accountOnly && <OwnPage />}
     </HeroScreen>
   );
 }

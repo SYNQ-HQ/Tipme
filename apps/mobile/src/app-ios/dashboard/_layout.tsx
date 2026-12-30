@@ -5,7 +5,7 @@ import { opening } from '~/account/opening';
 import { standAt } from '~/native/go';
 import { usePad } from '~/pad/room';
 import { Arrivals } from '~/shell/arrivals';
-import { useBar } from '~/shell/bars';
+import { useBar, useRises } from '~/shell/bars';
 import { Session, useShell } from '~/shell/session';
 import { UnreadProvider } from '~/shell/unread';
 
@@ -26,7 +26,7 @@ export default function Dashboard() {
 function Screens() {
   const { profile } = useShell();
   const pad = usePad();
-  const rises = pad ? CENTRED : RISES;
+  const rises = useRises();
   const segments = useSegments() as string[];
   // The person's own: a business has tabs too.
   const tabs = segments[1] === '(tabs)';
@@ -42,9 +42,9 @@ function Screens() {
       <StatusBar style="auto" />
       <Stack screenOptions={useBar()}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="(account)" options={pad ? BESIDE : RISES} />
+        <Stack.Screen name="(account)" options={pad ? BESIDE : rises} />
         <Stack.Screen name="withdraw" options={rises} />
-        <Stack.Screen name="studio" options={pad ? WHOLE : RISES} />
+        <Stack.Screen name="studio" options={pad ? WHOLE : rises} />
         <Stack.Screen name="report-note" options={rises} />
         <Stack.Screen name="dev/[what]" options={rises} />
         <Stack.Screen name="business" options={PLACE} />
@@ -57,9 +57,6 @@ function Screens() {
   // A login with no page has no tips to tell of.
   return profile ? <Arrivals>{stack}</Arrivals> : stack;
 }
-const RISES = { presentation: 'modal', headerShown: false } as const;
-/** On an iPad a sheet stands in the middle, over the page it came from. */
-const CENTRED = { presentation: 'formSheet', headerShown: false } as const;
 /** On an iPad, a page being designed has all of it. */
 const WHOLE = { presentation: 'fullScreenModal', headerShown: false } as const;
 /** On an iPad the account is a place in the sidebar, not a sheet. */

@@ -24,8 +24,12 @@ const TEAM = '/dashboard/business/team';
 const GONE = 'This person isn’t on your team';
 
 /** The one this page is about; undefined while the team is read, null when they aren't on it. */
-function useOne({ staff }: InBusiness): MemberRow | null | undefined {
-  const { memberId } = useLocalSearchParams<{ memberId: string }>();
+function useOne(
+  { staff }: InBusiness,
+  given?: string,
+): MemberRow | null | undefined {
+  const params = useLocalSearchParams<{ memberId: string }>();
+  const memberId = given ?? params.memberId;
   // Read again without them (they were just removed): the page stays theirs until it has gone.
   const [last, setLast] = useState<MemberRow>();
   const one = staff.members?.find((row) => row.memberId === memberId);
@@ -39,11 +43,13 @@ const pausedHere = ({ business }: InBusiness, one: MemberRow) => {
   );
 };
 
-/** Someone on the team: whether they are on, their week, their share, their code. */
-export const Person = inBusiness('', APerson, { rows: 5 });
+/** Someone on the team: whether they are on, their week, their share, their code. `memberId`: not the address's. */
+export const Person = inBusiness<{ memberId?: string }>('', APerson, {
+  rows: 5,
+});
 
-function APerson(here: InBusiness) {
-  const one = useOne(here);
+function APerson({ memberId, ...here }: InBusiness & { memberId?: string }) {
+  const one = useOne(here, memberId);
   const { staff } = here;
   if (staff.members === null)
     return (

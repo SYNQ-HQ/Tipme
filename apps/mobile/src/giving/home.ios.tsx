@@ -72,6 +72,7 @@ export function GivingHome() {
         title="Home"
         mark={<PlaceMark icon="tips" />}
         hero={<PlaceWaiting name={name} label={LOADING} />}
+        acts={<ButtonBones />}
       >
         <Bones />
       </HeroScreen>
@@ -275,9 +276,9 @@ function Drawn({ organisation, page, has, money }: InGiving) {
               {waits.title}
             </Txt>
           )}
-          {main && (unread && seesMoney ? <ButtonBones /> : actions)}
         </>
       }
+      acts={main && (unread && seesMoney ? <ButtonBones /> : actions)}
     >
       <Banners home />
       <Invitation />

@@ -20,7 +20,9 @@ import Animated, {
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useDeveloperOpen } from '@/lib/developers/use-developer-open';
 import { useShell } from '~/shell/session';
-import { Photo } from '~/ui/parts';
+import { Logo } from '~/ui/avatar';
+import type { IconName } from '~/ui/icon';
+import { Face, Photo } from '~/ui/parts';
 import { TOP } from '~/ui/purple';
 import { useTheme } from '~/ui/theme';
 import { BehindContext, useBehind, type Behind } from './hero';
@@ -208,6 +210,38 @@ function Purple() {
         style={[StyleSheet.absoluteFill, { backgroundColor: t.ground }, slides]}
       />
     </View>
+  );
+}
+
+/** The places of a business or an organisation, with its picture and name: the account is behind them. */
+export function PlaceFrame({
+  places,
+  name = '',
+  small,
+  icon,
+  src,
+  children,
+}: {
+  places: Places;
+  /** None until it is read. */
+  name?: string;
+  small: string;
+  icon: IconName;
+  src: string | null;
+  children: ReactNode;
+}) {
+  const mark = (
+    <Logo
+      name={name}
+      src={src}
+      size={36}
+      letter={<Face icon={icon} size={36} />}
+    />
+  );
+  return (
+    <Frame places={places} who={{ name, small, mark }}>
+      {children}
+    </Frame>
   );
 }
 
