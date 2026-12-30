@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,7 +7,7 @@ import { Wordmark } from '~/ui/avatar';
 import { LiveHeart } from '~/ui/live-heart';
 import { Purple } from '~/ui/purple';
 import { BRAND } from '~/ui/theme';
-import { isPad, usePad } from './room';
+import { isPad, useRoom } from './room';
 import {
   QuestionContext,
   SideFaceContext,
@@ -23,7 +23,9 @@ const SHARE = 0.44;
  * nothing typed goes when the window is pulled.
  */
 export function PurpleSide({ children }: { children: ReactNode }) {
-  const pad = usePad();
+  const room = useRoom();
+  // An Android tablet held upright has the question alone, in the middle.
+  const pad = Platform.OS === 'android' ? room === 'wide' : room !== 'phone';
   const { width } = useWindowDimensions();
   const [face, setFace] = useState<SideFace>('glad');
   if (!isPad()) return children;
@@ -32,9 +34,13 @@ export function PurpleSide({ children }: { children: ReactNode }) {
     <View style={styles.all}>
       {pad && <Side key="side" width={side} face={face} />}
       <View key="question" style={styles.fill}>
-        <WidthContext value={pad ? width - side : null}>
-          <QuestionContext value={pad}>
-            <SideFaceContext value={setFace}>{children}</SideFaceContext>
+        <WidthContext
+          value={room === 'phone' ? null : pad ? width - side : width}
+        >
+          <QuestionContext value={room !== 'phone'}>
+            <SideFaceContext value={pad ? setFace : null}>
+              {children}
+            </SideFaceContext>
           </QuestionContext>
         </WidthContext>
       </View>
@@ -74,6 +80,13 @@ function Side({ width, face }: { width: number; face: SideFace }) {
 const styles = StyleSheet.create({
   all: { flex: 1, flexDirection: 'row' },
   fill: { flex: 1 },
-  side: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  side: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    ...(Platform.OS === 'android'
+      ? { borderTopRightRadius: 32, borderBottomRightRadius: 32 }
+      : null),
+  },
   logo: { position: 'absolute', left: 40 },
 });

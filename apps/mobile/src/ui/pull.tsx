@@ -3,16 +3,20 @@ import { StyleSheet, View } from 'react-native';
 import { PulledContext } from './held';
 import { Icon } from './icon';
 import { ListRow } from './list';
-import { MenuBox, spotOf, type MenuItem, type Spot } from './menu';
+import type { MenuItem } from './menu';
+import { MenuBox, spotOf, type Spot } from './menu-box';
 import { Press } from './press';
 import { useTheme } from './theme';
 
 /** What it is around opens a menu at a touch; a line stands between its groups. */
 export function Pull({
   groups,
+  label,
   children,
 }: {
   groups: readonly (readonly MenuItem[])[];
+  /** What it is, for a screen reader, where that isn't written on it. */
+  label?: string;
   children: ReactNode;
 }) {
   const own = useRef<ComponentRef<typeof View>>(null);
@@ -20,12 +24,14 @@ export function Pull({
   return (
     <View ref={own} collapsable={false}>
       <Press
+        accessibilityLabel={label}
         accessibilityHint="Opens a menu"
         onPress={() => spotOf(own.current, setFrom)}
       >
         <PulledContext value>{children}</PulledContext>
       </Press>
       <MenuBox
+        kind="row"
         // Against its far side, where what it changes is written.
         from={from && { ...from, x: from.x + from.width - 1, width: 1 }}
         groups={groups}

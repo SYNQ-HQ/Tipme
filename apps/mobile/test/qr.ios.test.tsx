@@ -5,6 +5,7 @@ import { paperCode, paperCodeSvg } from '@/lib/qr-paper';
 import { json, refused, stubServer } from './growing-server';
 import recorded from './made-up/data/me.json';
 import { open, wordsOn } from './open';
+import { linkOf, sharedPictures } from './shared-picture';
 import { pullChoice } from './pull';
 
 jest.mock('react-native-view-shot', () => ({
@@ -118,10 +119,10 @@ test('what is shared is a picture named for the page, with its link', async () =
   });
   const screen = await qr('/dashboard/qr?c=mirror', `${LINK}/mirror`);
   await press(screen, 'Share your code');
-  await waitFor(() => expect(share).toHaveBeenCalled());
-  expect(share.mock.calls[0]?.[0]).toEqual({
-    url: 'file:///cache/tipme-adaeze-mirror-qr.png',
-    message: 'https://www.usetipme.xyz/@adaeze/mirror',
+  await waitFor(() => expect(sharedPictures(share)).toHaveLength(1));
+  expect(sharedPictures(share)[0]).toEqual({
+    file: 'file:///cache/tipme-adaeze-mirror-qr.png',
+    ...linkOf('https://www.usetipme.xyz/@adaeze/mirror'),
   });
 });
 

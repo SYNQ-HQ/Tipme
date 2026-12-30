@@ -8,6 +8,7 @@ import { answer, churchAs, forgetAnswers, MONEY } from './giving-help';
 import { open, wordsOn } from './open';
 import { pages } from './steps';
 import { at, button, link, press, type, words } from './seen';
+import { typeSearch } from './typed-search';
 
 // What an organisation withdraws, with the code from an email, and its bank, on the iPhone (the board, batch
 // 25).
@@ -251,12 +252,7 @@ describe('Withdraw', () => {
 
 describe('its bank', () => {
   const choose = async (name: string) => {
-    const [search] = screen.container.queryAll(
-      (one) => one.type === 'RNSSearchBar',
-    );
-    await fireEvent(search!, 'changeText', {
-      nativeEvent: { text: name.slice(0, 3) },
-    });
+    await typeSearch(name.slice(0, 3));
     await press(name);
   };
   const names = (accountName: string | null) =>

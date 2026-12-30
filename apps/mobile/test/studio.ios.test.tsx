@@ -3,13 +3,16 @@ import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { checkDesign, type StudioDocument } from '@tipme/contracts';
 import { router } from 'expo-router';
 import { screen } from 'expo-router/testing-library';
-import { Alert, AppState, type AlertButton } from 'react-native';
+import { AppState, type AlertButton } from 'react-native';
 import { PICTURE_COVERS } from '@/lib/redesign-studio';
 import { barButton } from './bar-menu';
 import { flip, open, wordsOn } from './open';
+import { goBack } from './steps';
 import { pullChoice } from './pull';
 import { say } from '~/ui/toast';
 import { putBack, refusal, serve, watch } from './studio-server';
+import { Ask } from '~/ui/ask';
+import { pickDate } from './typed-search';
 
 /** Design on the iPhone (the board, batch 24): one sheet, the page above, what changes it below. */
 
@@ -27,7 +30,7 @@ const PATH = '/dashboard/studio';
 let alerts: jest.SpyInstance;
 beforeEach(() => {
   localStorage.clear();
-  alerts = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  alerts = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
 });
 afterEach(() => {
   alerts.mockRestore();
@@ -340,7 +343,7 @@ test('a block has its own page: the tick keeps it, back without the tick asks', 
   await block(/^Quote/);
   expect(barButton('Done')?.off).toBe(true);
   await fireEvent.changeText(on().getByLabelText('Quote'), 'Best in Yaba.');
-  await fireEvent(top(), 'headerBackButtonClicked');
+  await goBack();
   await asked('Discard changes?');
   await answer('Keep editing');
   expect(on().getByLabelText('Quote')).toHaveDisplayValue('Best in Yaba.');
@@ -446,21 +449,11 @@ test('an event has the phone’s own date and time', async () => {
   const sent = watch();
   await opened();
   await block(/^Events/);
-  await fireEvent(
-    on().getByTestId('event-date'),
-    'valueChange',
-    {},
-    new Date(2027, 1, 20, 12),
-  );
+  await pickDate('event-date', new Date(2027, 1, 20, 12));
   expect(on().queryByTestId('event-time')).toBeTruthy();
   await fireEvent.press(on().getByRole('button', { name: 'Remove time' }));
   await fireEvent.press(on().getByRole('button', { name: 'Add time' }));
-  await fireEvent(
-    on().getByTestId('event-time'),
-    'valueChange',
-    {},
-    new Date(2027, 1, 20, 18, 5),
-  );
+  await pickDate('event-time', new Date(2027, 1, 20, 18, 5));
   await bar('Done');
   await waitFor(() => expect(sent).toHaveLength(1), { timeout: 3000 });
   const events = sent[0]?.body.draft?.blocks.find(
@@ -527,7 +520,7 @@ test('a fix that needs words opens that block', async () => {
   await pullChoice('Add a description')!.press();
   await waitFor(() => expect(on().getByLabelText('Description')).toBeTruthy());
   // Back from it, unfixed, is what is still to fix.
-  await fireEvent(top(), 'headerBackButtonClicked');
+  await goBack();
   await said('Before you publish');
   expect(on().queryByLabelText('Description')).toBeNull();
   // Fixed, it is Design again, on its blocks.

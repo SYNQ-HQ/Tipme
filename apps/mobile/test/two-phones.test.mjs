@@ -6,7 +6,7 @@ import { test } from 'node:test';
 const here = path.resolve(import.meta.dirname, '..');
 
 /** Android's alone, with no half for the iPhone, whose own switch and menu are the phone's. */
-const ALONE = ['src/ui/switch.tsx'];
+const ALONE = ['src/ui/fab.tsx', 'src/ui/menu-box.tsx', 'src/ui/switch.tsx'];
 
 // A file with a twin for the iPhone is Android's alone. The iPhone's type check leaves exactly those out.
 test('the iPhone’s type check leaves out Android’s half of each pair, and nothing else', () => {

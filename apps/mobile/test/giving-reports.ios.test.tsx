@@ -5,6 +5,7 @@ import { answer, churchAs, forgetAnswers, MINE } from './giving-help';
 import { open, wordsOn } from './open';
 import { pullChoice } from './pull';
 import { at, button, press, words } from './seen';
+import { pickDate } from './typed-search';
 
 const mockDownload = jest.fn(async (..._asked: unknown[]) => ({ ok: true }));
 jest.mock('@/lib/session-client', () => ({
@@ -48,10 +49,7 @@ describe('Reports', () => {
       6 * 86_400_000,
     );
     await pullChoice('Choose dates')!.press();
-    const [from] = screen.container.queryAll(
-      (one) => one.type === 'DatePicked' && one.props.testID === 'from',
-    );
-    await fireEvent(from!, 'valueChange', {}, new Date('2020-01-01T12:00:00'));
+    await pickDate('from', new Date('2020-01-01T12:00:00'));
     await words('Choose up to three years at a time.');
     await file('PDF')?.press();
     expect(mockDownload).toHaveBeenCalledTimes(1);

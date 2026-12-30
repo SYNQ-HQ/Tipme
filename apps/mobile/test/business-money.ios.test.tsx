@@ -8,7 +8,7 @@ import { weekDays } from '@/lib/business/week-days';
 import { API, AT, manager, seenAs } from './business-help';
 import { json, refused, stubServer } from './growing-server';
 import { startOver } from './made-up';
-import { open, wordsOn } from './open';
+import { onIphone, open, wordsOn } from './open';
 import { offPad, onPad } from './pad';
 import { button, link, press, words } from './seen';
 
@@ -187,17 +187,20 @@ describe('Withdrawals', () => {
     await press('Try again');
     await words(/₦10,000/);
   });
-  test('a manager who isn’t an owner has no way to it, and finds nothing there', async () => {
-    onPad();
-    await seenAs(server, manager);
-    await open(AT);
-    await button('Your account, Mama Put Lekki');
-    const side = within(screen.getByTestId('sidebar'));
-    await side.findByLabelText('Given');
-    expect(side.queryByLabelText('Withdrawals')).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Withdrawals' })).toBeNull();
-  });
-  test('it is one of the places in an iPad’s sidebar', async () => {
+  onIphone(
+    'a manager who isn’t an owner has no way to it, and finds nothing there',
+    async () => {
+      onPad();
+      await seenAs(server, manager);
+      await open(AT);
+      await button('Your account, Mama Put Lekki');
+      const side = within(screen.getByTestId('sidebar'));
+      await side.findByLabelText('Given');
+      expect(side.queryByLabelText('Withdrawals')).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Withdrawals' })).toBeNull();
+    },
+  );
+  onIphone('it is one of the places in an iPad’s sidebar', async () => {
     onPad();
     await open(AT);
     const side = within(await screen.findByTestId('sidebar'));

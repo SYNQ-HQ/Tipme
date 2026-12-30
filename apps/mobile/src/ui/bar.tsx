@@ -15,6 +15,7 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useInList, useNoBack } from '~/pad/beside';
 import { Icon, type IconName } from './icon';
+import { Leaves } from './leaves';
 import { MenuButton, type BarMenu } from './menu';
 import { IconButton, Press } from './press';
 import { RADIUS, TAP, useTheme } from './theme';
@@ -128,7 +129,7 @@ export function BarLook({
   const asks = search?.whole ? search : undefined;
   return (
     <Animated.View
-      testID="bar"
+      testID="top-bar"
       style={[
         fades,
         { paddingTop: top, backgroundColor: over ? t.bar : t.ground },
@@ -301,6 +302,7 @@ export function Bar({
   title,
   end,
   menu,
+  first,
   act,
   search,
   held = false,
@@ -315,6 +317,8 @@ export function Bar({
   end?: ReactNode;
   /** A menu at the right, after `act` if there is both. */
   menu?: BarMenu | null;
+  /** Before the rest: searching a list. */
+  first?: BarAct | null;
   act?: BarAct | null;
   search?: SearchField;
   /** Something is on its way that this page must stay for: no way back, the phone's own neither. */
@@ -327,18 +331,25 @@ export function Bar({
   const rises = useContext(Rises);
   const goesBack = useContext(GoesBack);
   const navigation = useNavigation();
-  const { first, noWay } = useWay();
+  const { first: outermost, noWay } = useWay();
+  const leaves = useContext(Leaves);
   const inSight = useIsFocused();
   const out = () =>
-    first ? navigation.getParent()?.goBack() : navigation.goBack();
+    leaves
+      ? leaves()
+      : outermost
+        ? navigation.getParent()?.goBack()
+        : navigation.goBack();
   const leave = useEffectEvent(out);
   useEffect(() => {
     if (!rises || !inSight) return;
     rises(held ? null : () => leave());
     return () => rises(null);
   }, [rises, inSight, held]);
-  useHardwareBack(held && inSight, () => undefined);
-  const crosses = first && rises !== null && !goesBack;
+  useHardwareBack((held || leaves !== null) && inSight, () => {
+    if (!held) leaves?.();
+  });
+  const crosses = outermost && !leaves && rises !== null && !goesBack;
   return (
     <BarLook
       title={title}
@@ -348,10 +359,10 @@ export function Bar({
       gutter={gutter}
       end={end}
       menu={menu}
-      acts={act ? [act] : []}
+      acts={[first, act].filter((one) => one != null)}
       search={search}
       way={
-        held || noWay
+        held || (noWay && !leaves)
           ? null
           : {
               icon: crosses ? 'x' : 'back',

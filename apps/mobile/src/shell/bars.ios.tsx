@@ -42,7 +42,7 @@ export function useBar(): Options {
 }
 
 /** What covers a place from below: on an iPad it stands in the middle, over the page it came from. */
-export const useRises = () => (usePad() ? CENTRED : RISES);
+export const useRises = (_page = false) => (usePad() ? CENTRED : RISES);
 const RISES = { presentation: 'modal', headerShown: false } as const;
 const CENTRED = { presentation: 'formSheet', headerShown: false } as const;
 

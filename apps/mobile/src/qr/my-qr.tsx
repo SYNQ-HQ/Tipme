@@ -1,6 +1,6 @@
 import { Stack, useRouter } from 'expo-router';
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   cubicBezier,
   useReducedMotion,
@@ -262,7 +262,7 @@ function Whole({ start }: { start: string }) {
 }
 
 /** The bar and the page's large name. */
-const HEAD = 96;
+const HEAD = Platform.OS === 'android' ? 72 : 96;
 /** What stands under the small code: its design's name, with room around it. */
 const NAME = 44;
 

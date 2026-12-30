@@ -7,6 +7,7 @@ import { barButton } from './bar-menu';
 import { answer, churchAs, forgetAnswers, MINE, ORG } from './giving-help';
 import { giving } from './made-up/parts/giving';
 import { open, wordsOn } from './open';
+import { linkOf, sharedPictures } from './shared-picture';
 import { pullChoice } from './pull';
 import { at, button, link, press, words } from './seen';
 
@@ -77,10 +78,10 @@ describe('its codes', () => {
     await code('Grace Chapel Lekki');
     await pullChoice('Yaba')!.press();
     await act(async () => barButton('Share this code')!.press());
-    await waitFor(() => expect(shared).toHaveBeenCalledTimes(1));
-    expect(shared.mock.calls[0]![0]).toMatchObject({
-      message: 'https://www.usetipme.xyz/give/grace-chapel-lekki/yaba',
-    });
+    await waitFor(() => expect(sharedPictures(shared)).toHaveLength(1));
+    expect(sharedPictures(shared)[0]).toMatchObject(
+      linkOf('https://www.usetipme.xyz/give/grace-chapel-lekki/yaba'),
+    );
     shared.mockRestore();
   });
   test('all are printed, or only the one that was chosen', async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   FadeIn,
   FadeOut,
@@ -9,10 +9,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SheetInside, type SheetProps } from '~/ui/sheet';
-import { OnSheet, useTheme } from '~/ui/theme';
+import { OnSheet, RADIUS, useTheme } from '~/ui/theme';
 import { GridSide } from '~/ui/tiles';
 import { readFrom, type TextHandle } from '~/ui/type';
-import { useSidebar } from './room';
+import { useRoom, useSidebar } from './room';
 
 /** How wide the pane is: beside the sidebar, and where the page has the whole window. */
 const WIDE = { beside: 380, alone: 340 } as const;
@@ -21,6 +21,17 @@ const GAPS = 24;
 const EDGES = 33;
 /** The ring round a picture. */
 const RING = 10;
+
+/** Android's is a page of its own with round corners, clear of the edges, and no wider than the window allows. */
+const FLOATS = Platform.OS === 'android';
+const SHARE = 0.54;
+function useWide(): number {
+  const sidebar = useSidebar();
+  const upright = useRoom() === 'upright';
+  const { width } = useWindowDimensions();
+  if (!FLOATS) return WIDE[sidebar === 'beside' ? 'beside' : 'alone'];
+  return upright ? Math.min(WIDE.beside, Math.round(width * SHARE)) : 380;
+}
 
 /** How wide a picture is, three across a pane this wide. */
 export const pictureSide = (width: number): number =>
@@ -44,7 +55,7 @@ export function Inspector({
   const insets = useSafeAreaInsets();
   const still = useReducedMotion();
   const heading = useRef<TextHandle>(null);
-  const width = WIDE[useSidebar() === 'beside' ? 'beside' : 'alone'];
+  const width = useWide();
   // A screen reader starts at the pane's name, once it is in its place.
   useEffect(() => {
     if (!open) return;
@@ -65,9 +76,16 @@ export function Inspector({
         styles.pane,
         {
           width,
-          paddingTop: Math.max(0, insets.top - 6),
           backgroundColor: t.sheet,
-          borderLeftColor: t.cardLine,
+          ...(FLOATS
+            ? {
+                marginTop: insets.top,
+                marginBottom: Math.max(GAPS, insets.bottom),
+              }
+            : {
+                paddingTop: Math.max(0, insets.top - 6),
+                borderLeftColor: t.cardLine,
+              }),
         },
       ]}
     >
@@ -120,7 +138,14 @@ export function Changing({
 }
 
 const styles = StyleSheet.create({
-  pane: { borderLeftWidth: StyleSheet.hairlineWidth },
+  pane: FLOATS
+    ? {
+        marginRight: GAPS,
+        borderRadius: RADIUS.sheet,
+        paddingTop: 8,
+        overflow: 'hidden',
+      }
+    : { borderLeftWidth: StyleSheet.hairlineWidth },
   sides: { flex: 1, flexDirection: 'row' },
   middle: {
     flex: 1,

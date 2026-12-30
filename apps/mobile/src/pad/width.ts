@@ -16,6 +16,9 @@ export type SideFace = HeartMood | 'none';
 export const SideFaceContext = createContext<((face: SideFace) => void) | null>(
   null,
 );
+/** Whether there is a heart on the purple beside this page. */
+export const useHeartBeside = (): boolean =>
+  useContext(SideFaceContext) !== null;
 /** While this page is here the heart beside it wears its face: there is never a second one. */
 export function useSideFace(face: SideFace): void {
   const wear = useContext(SideFaceContext);

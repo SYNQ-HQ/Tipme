@@ -3,7 +3,7 @@ import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
 import { screen } from 'expo-router/testing-library';
-import { Alert } from 'react-native';
+
 import type { AppEarningsView, OAuthAppView } from '@tipme/contracts';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { apiFetch } from '@/lib/session-client';
@@ -13,6 +13,7 @@ import { answer, APP, forgetAnswers, watch } from './developers-help';
 import { flip, open, wordsOn } from './open';
 import { at, button, follow, link, press, type, words } from './seen';
 import { answer as choose, pages } from './steps';
+import { Ask } from '~/ui/ask';
 
 // What other people connect their page to, on the iPhone (the board, batch 26): the apps, one app and what it
 // earned, and what is made or changed in a sheet.
@@ -23,7 +24,7 @@ const AMOUNT = 'Amount to withdraw, in naira';
 let alert: jest.SpyInstance;
 let copy: jest.SpyInstance;
 beforeEach(() => {
-  alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  alert = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
   copy = jest.spyOn(Clipboard, 'setStringAsync').mockResolvedValue(true);
 });
 afterEach(() => {

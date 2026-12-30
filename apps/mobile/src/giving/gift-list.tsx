@@ -8,6 +8,7 @@ import { giftsPath } from '@/lib/giving/dashboard-api';
 import { groupGifts, type GiftFilters } from '@/lib/redesign-giving-gifts';
 import { useOpenRow } from '~/pad/beside';
 import { FirstOf } from '~/pad/two';
+import { Finds } from '~/tips/finds';
 import { ListScreen } from '~/tips/list-screen';
 import { BarSoon, type BarAct } from '~/ui/bar';
 import { Group } from '~/ui/list';
@@ -20,6 +21,7 @@ import { Txt } from '~/ui/type';
 import { useReturn, WhenSeen } from '~/withdraw/parts';
 import { seesBranches } from './branch-rule';
 import { DateRows } from './date-rows';
+import { FindGifts } from './find';
 import { OneGift } from './gift-page';
 import { GiftRow } from './gift-row';
 import { useLagosToday } from './lagos-day';
@@ -52,7 +54,9 @@ export const Gifts = () => (
   <>
     <BarSoon title="Gifts" />
     <WhenSeen>
-      <List />
+      <Finds label="Search gifts" find={<FindGifts />}>
+        <List />
+      </Finds>
     </WhenSeen>
   </>
 );

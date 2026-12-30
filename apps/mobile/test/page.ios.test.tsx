@@ -2,12 +2,13 @@ import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { Alert, type AlertButton } from 'react-native';
+import { type AlertButton } from 'react-native';
 import { barButton } from './bar-menu';
 import { json, refused, stubServer } from './growing-server';
 import recorded from './made-up/data/me.json';
 import { flip, open, wordsOn } from './open';
 import { pullChoice } from './pull';
+import { Ask } from '~/ui/ask';
 
 jest.mock('expo-web-browser', () => ({
   WebBrowserPresentationStyle: { PAGE_SHEET: 'pageSheet' },
@@ -54,7 +55,7 @@ const at = (screen: Screen, path: string) =>
   waitFor(() => expect(screen).toHavePathname(path));
 /** What the phone asks, and answering it. */
 const asks = () => {
-  const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const spy = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
   return {
     spy,
     answer: async (label: string) => {

@@ -1,4 +1,11 @@
 import 'react-native-gesture-handler/jestSetup';
+import { Dimensions, Platform } from 'react-native';
+
+// React Native's own pretend window is as wide as a small tablet, where Android lays a page out for one.
+if (Platform.OS === 'android') {
+  const phone = { width: 412, height: 915, scale: 2.625, fontScale: 1 };
+  Dimensions.set({ window: phone, screen: phone });
+}
 
 jest.mock('expo-sqlite/localStorage/install', () => {
   const kept = new Map<string, string>();
@@ -20,23 +27,34 @@ jest.mock('react-native-keyboard-controller', () =>
 );
 
 // A tab that isn't the one open is off the screen, for eyes and screen readers alike: the phone takes it away.
+const mockTab = (own: { default: string }) => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  return {
+    __esModule: true,
+    default: (props: { pointerEvents?: string }) =>
+      createElement(own.default, {
+        ...props,
+        'aria-hidden': props.pointerEvents === 'none',
+      } as never),
+  };
+};
 jest.mock(
   'react-native-screens/lib/commonjs/fabric/tabs/TabsScreenIOSNativeComponent',
-  () => {
-    const own = jest.requireActual<{ default: string }>(
-      'react-native-screens/lib/commonjs/fabric/tabs/TabsScreenIOSNativeComponent',
-    );
-    const { createElement } =
-      jest.requireActual<typeof import('react')>('react');
-    return {
-      __esModule: true,
-      default: (props: { pointerEvents?: string }) =>
-        createElement(own.default, {
-          ...props,
-          'aria-hidden': props.pointerEvents === 'none',
-        } as never),
-    };
-  },
+  () =>
+    mockTab(
+      jest.requireActual(
+        'react-native-screens/lib/commonjs/fabric/tabs/TabsScreenIOSNativeComponent',
+      ),
+    ),
+);
+jest.mock(
+  'react-native-screens/lib/commonjs/fabric/tabs/TabsScreenAndroidNativeComponent',
+  () =>
+    mockTab(
+      jest.requireActual(
+        'react-native-screens/lib/commonjs/fabric/tabs/TabsScreenAndroidNativeComponent',
+      ),
+    ),
 );
 
 // Held down, a row shows what can be done with it: here its choices are always there to be pressed.
@@ -74,6 +92,16 @@ jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => {
         children as never,
         renderRightActions?.(null, null, { close() {} }) as never,
       ),
+  };
+});
+
+// Android's own menu comes up over the page at a touch: here what it offers is always there (test/menus-shown.ts).
+jest.mock('~/ui/menu-box', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  return {
+    spotOf: () => undefined,
+    MenuBox: ({ groups, kind }: { groups: unknown; kind: string }) =>
+      createElement('MenuShown', { groups, kind } as never),
   };
 });
 
@@ -144,3 +172,11 @@ jest.mock('expo-iap', () => ({
   purchaseUpdatedListener: () => ({ remove() {} }),
   purchaseErrorListener: () => ({ remove() {} }),
 }));
+
+// Android hands a file to other apps through this one.
+jest.mock('expo-sharing', () => ({ shareAsync: jest.fn(async () => {}) }));
+beforeEach(() => {
+  const { shareAsync } =
+    jest.requireMock<typeof import('expo-sharing')>('expo-sharing');
+  if (jest.isMockFunction(shareAsync)) shareAsync.mockClear();
+});

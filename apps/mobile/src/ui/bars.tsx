@@ -1,7 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import { BAR_SHAPE, useBarColour } from './bars-look';
 import { buzz, Press } from './press';
-import { BRAND, useTheme } from './theme';
+import { useTheme } from './theme';
 import { Txt } from './type';
 
 /** The tallest bar, and the stump that stands for nothing. */
@@ -39,6 +40,7 @@ export function Bars({
   picture?: string;
 }) {
   const t = useTheme();
+  const colour = useBarColour();
   // As many names as there is room for, counted from the last.
   const every = bars.length > 7 && !picture ? 2 : 1;
   const column = (bar: BarOf, i: number) => {
@@ -51,11 +53,7 @@ export function Bars({
             styles.bar,
             {
               height: flat ? STUMP * 2 : Math.max(STUMP, bar.scale * TALL),
-              backgroundColor: on
-                ? BRAND.purple
-                : t.dark
-                  ? '#5a4a86'
-                  : BRAND.lilac,
+              backgroundColor: colour(on),
             },
           ]}
         />
@@ -170,7 +168,7 @@ const styles = StyleSheet.create({
     gap: 6,
     minHeight: TALL + 24,
   },
-  bar: { alignSelf: 'stretch', borderRadius: 6, borderCurve: 'continuous' },
+  bar: { alignSelf: 'stretch', ...BAR_SHAPE },
   // Wider than its bar: a date runs under the bars beside it.
   name: { width: 60, marginHorizontal: -30 },
 });

@@ -1,15 +1,16 @@
 import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
-import { Alert, Share } from 'react-native';
+import { Share } from 'react-native';
 import { say } from '~/ui/toast';
 import { barButton } from './bar-menu';
 import { answer as serves, churchAs, forgetAnswers, MINE } from './giving-help';
 import { giving } from './made-up/parts/giving';
-import { flip, open, wordsOn } from './open';
+import { flip, isOn, open, wordsOn } from './open';
 import { pullChoice } from './pull';
 import { at, button, follow, link, press, type, words } from './seen';
 import { answer } from './steps';
+import { Ask } from '~/ui/ask';
 
 // Who helps run an organisation, and asking someone to, on the iPhone (the board, batch 25).
 const AT = '/dashboard/giving';
@@ -33,7 +34,7 @@ const invited = (...rows: unknown[]) =>
   serves('GET', `${MINE}/invitations`, () => ({ data: rows }));
 let asked: jest.SpyInstance;
 beforeEach(() => {
-  asked = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  asked = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
 });
 afterEach(() => {
   asked.mockRestore();
@@ -118,7 +119,7 @@ describe('one of them', () => {
     await show(/^Chinedu Obi/);
     await flip(await screen.findByLabelText('Can withdraw'));
     await words('That didn’t go through. Please try again.');
-    expect(screen.getByLabelText('Can withdraw')).toHaveProp('value', true);
+    expect(isOn(screen.getByLabelText('Can withdraw'))).toBe(true);
   });
   test('anyone else only sees whether they may', async () => {
     await churchAs({ role: 'hq_admin' });

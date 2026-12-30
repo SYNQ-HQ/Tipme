@@ -1,7 +1,7 @@
 import '~/native/boot';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
-import { Alert } from 'react-native';
+
 import type { MyPro } from '@tipme/contracts';
 import { apiFetch } from '@/lib/session-client';
 import { say } from '~/ui/toast';
@@ -9,10 +9,11 @@ import { barButton } from './bar-menu';
 import { json, refused, stubServer } from './growing-server';
 import { open, wordsOn } from './open';
 import { answer } from './steps';
+import { Ask } from '~/ui/ask';
 
 // Pro on an iPhone (the board, batch 22): one page, whichever address leads to it, and what is in it a page in.
 const server = stubServer();
-const asked = jest.spyOn(Alert, 'alert');
+const asked = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
 beforeEach(() => {
   localStorage.clear();
   asked.mockReset();
@@ -25,11 +26,13 @@ const link = (name: string | RegExp) => screen.findByRole('link', { name });
 test('on Pro: that it is on, when it renews, and where what they pay for is used', async () => {
   await open('/dashboard/settings/plan');
   await screen.findByText('You’re on Pro');
-  expect(wordsOn(screen)).toContain('through the App Store');
+  expect(wordsOn(screen)).toMatch(/through (the App Store|Google Play)/);
   await link('Design your page');
   await link('QR designs');
   await link('Your own amounts');
-  await screen.findByRole('button', { name: 'Manage in the App Store' });
+  await screen.findByRole('button', {
+    name: /^Manage in (the App Store|Google Play)$/,
+  });
   await fireEvent.press(await link('Everything in Pro'));
   await waitFor(() => expect(screen).toHavePathname('/dashboard/pro/all'));
   await screen.findByText('Your own tip amounts');

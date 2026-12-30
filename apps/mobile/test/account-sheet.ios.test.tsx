@@ -5,6 +5,7 @@ import { ActionSheetIOS } from 'react-native';
 import { json, refused, stubServer } from './growing-server';
 import me from './made-up/data/me.json';
 import { barButton } from './bar-menu';
+import { outOfAccount } from './steps';
 import { open, wordsOn } from './open';
 
 // The account behind the photo on Home (the board, batches 20 and 22): one list of what is set, closed by its
@@ -92,7 +93,7 @@ test('the old address of Settings opens the same list', async () => {
 });
 test('the cross closes it, back to Home', async () => {
   await account();
-  await barButton('Close')!.press();
+  await outOfAccount();
   await waitFor(() => expect(screen).toHavePathname('/dashboard'));
 });
 

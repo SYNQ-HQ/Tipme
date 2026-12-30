@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Bell } from '~/pad/bell-button';
 import { Columns } from '~/pad/columns';
-import { useColumns, usePad } from '~/pad/room';
+import { useAllPlaces, useColumns, usePad } from '~/pad/room';
 import { useShell } from '~/shell/session';
 import { Wordmark } from './avatar';
 import { Face, Photo } from './parts';
@@ -40,6 +40,8 @@ export function HeroScreen({
   const { profile } = useShell();
   const pad = usePad();
   const wide = useColumns();
+  // With every place named at the side, TipMe's mark is over them: here is the name of this one.
+  const named = useAllPlaces();
   const face =
     mark ??
     (profile ? (
@@ -59,7 +61,7 @@ export function HeroScreen({
       testID={testID}
       reads={reads}
       columns
-      mark={<Wordmark height={26} />}
+      mark={named ? undefined : <Wordmark height={26} />}
       end={
         <>
           {/* The bell is about their own page. */}

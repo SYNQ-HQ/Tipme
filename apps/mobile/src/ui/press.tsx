@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { followHref } from '~/native/links';
 import { useGoes } from '~/pad/beside';
-import { HeldContext } from './held';
+import { HeldContext, PulledContext } from './held';
 import { Icon, type IconName } from './icon';
 import { BRAND, RADIUS, TAP, useBigWords, useTheme } from './theme';
 import { Txt } from './type';
@@ -66,9 +66,12 @@ export function Press({
   const t = useTheme();
   const router = useGoes();
   const held = useContext(HeldContext);
+  const pulled = useContext(PulledContext);
   const flat = StyleSheet.flatten(style) ?? {};
   // Room to press past its own edge, which cutting at the edge would take away again.
   const past = Boolean(hitSlop);
+  // The whole of what it stands in opens a menu: a button of its own would keep the touch from it.
+  if (pulled) return <View style={style}>{children}</View>;
   return (
     <View
       style={[

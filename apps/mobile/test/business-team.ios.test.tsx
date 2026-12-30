@@ -1,14 +1,16 @@
 import '~/native/boot';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
-import { Alert, Share } from 'react-native';
+import { Share } from 'react-native';
 import type { InvitationRow, ManagerRow } from '@tipme/contracts';
 import { API, AT, changed, ID, manager, PEOPLE, seenAs } from './business-help';
 import { barButton } from './bar-menu';
 import { json, refused, stubServer } from './growing-server';
-import { open, wordsOn } from './open';
+import { flip, open, wordsOn } from './open';
+import { sharedPictures } from './shared-picture';
 import { at, button, follow, link, press, words } from './seen';
 import { answer } from './steps';
+import { Ask } from '~/ui/ask';
 
 jest.mock('react-native-view-shot', () => ({
   captureRef: async () => 'file:///tmp/taken.png',
@@ -34,7 +36,7 @@ const server = stubServer();
 const TEAM = `${AT}/team`;
 let asked: jest.SpyInstance;
 beforeEach(() => {
-  asked = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  asked = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
 });
 afterEach(() => asked.mockRestore());
 const sent = (path: RegExp) =>
@@ -119,7 +121,7 @@ describe('one of them', () => {
     await open(zuri);
     const on = await screen.findByRole('switch', { name: 'On shift' });
     expect(on).toBeChecked();
-    await fireEvent(on, 'valueChange', false);
+    await flip(on);
     await sent(/shift\/end$/);
     await waitFor(() =>
       expect(
@@ -128,11 +130,7 @@ describe('one of them', () => {
     );
     server.answers[`POST ${API}/members/${PEOPLE.zuri}/shift/start`] = () =>
       refused('TIPS_PAUSED_HERE', 409);
-    await fireEvent(
-      screen.getByRole('switch', { name: 'On shift' }),
-      'valueChange',
-      true,
-    );
+    await flip(screen.getByRole('switch', { name: 'On shift' }));
     await words(/Tips here are paused right now/);
     expect(screen.getByRole('switch', { name: 'On shift' })).not.toBeChecked();
   });
@@ -171,7 +169,7 @@ describe('one of them', () => {
     await open(`${zuri}/code`);
     await words(/Tip Zuri/);
     await press('Share');
-    await waitFor(() => expect(shared).toHaveBeenCalled());
+    await waitFor(() => expect(sharedPictures(shared)).toHaveLength(1));
     shared.mockRestore();
     await follow('Print');
     await at(`${AT}/codes/print`);

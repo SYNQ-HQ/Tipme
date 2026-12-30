@@ -14,8 +14,9 @@ import {
   MONEY,
   ORG,
 } from './giving-help';
-import { open, wordsOn } from './open';
+import { open, sharedLink, wordsOn } from './open';
 import { at, button, follow, link, press, words } from './seen';
+import { pickDate } from './typed-search';
 
 // Giving on the iPhone (the board, batch 25): four places of its own and Search, what an organisation can
 // withdraw on purple, and the account behind its mark.
@@ -49,9 +50,9 @@ describe('its Home', () => {
       .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
     await open(AT);
     await press('Share page');
-    expect(shared.mock.calls[0]![0]).toMatchObject({
-      url: 'https://www.usetipme.xyz/give/grace-chapel-lekki',
-    });
+    expect(sharedLink(shared)).toBe(
+      'https://www.usetipme.xyz/give/grace-chapel-lekki',
+    );
     shared.mockRestore();
   });
   test('amounts hidden, none shows, in words or for a screen reader', async () => {
@@ -367,12 +368,7 @@ describe('what was given', () => {
     await open(`${AT}/given`);
     await fireEvent.press(await screen.findByRole('radio', { name: 'Dates' }));
     const before = asked.length;
-    const [from] = screen.container.queryAll(
-      (one) => one.type === 'DatePicked',
-    );
-    await act(async () =>
-      from!.props.onValueChange({}, new Date('2026-01-01T11:00:00Z')),
-    );
+    await pickDate('from', new Date('2026-01-01T11:00:00Z'));
     await words(/Giving Free shows up to 92 days at a time/);
     await link('See your plan');
     expect(asked.length).toBe(before);

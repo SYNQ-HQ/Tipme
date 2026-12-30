@@ -2,14 +2,15 @@ import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
 import { screen, type RenderRouterResult } from 'expo-router/testing-library';
-import { Alert } from 'react-native';
+
 import type { WebhookEndpointView } from '@tipme/contracts';
 import { say } from '~/ui/toast';
 import { barButton } from './bar-menu';
 import { answer, forgetAnswers, HOOK, watch } from './developers-help';
-import { flip, open, wordsOn } from './open';
+import { flip, isOn, open, wordsOn } from './open';
 import { at, button, follow, press, type, words } from './seen';
 import { answer as choose, pages } from './steps';
+import { Ask } from '~/ui/ask';
 
 // What is made in Developers on the iPhone: each in a sheet, and a key or a secret shown this once.
 const AT = '/dashboard/developers';
@@ -20,7 +21,7 @@ let alert: jest.SpyInstance;
 beforeEach(() => {
   localStorage.removeItem('tipme-developer-mode');
   copy = jest.spyOn(Clipboard, 'setStringAsync').mockResolvedValue(true);
-  alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  alert = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
 });
 afterEach(() => {
   forgetAnswers();
@@ -195,7 +196,7 @@ test('a webhook is added for what is chosen, and its secret is shown once', asyn
     await screen.findByRole('radio', { name: 'Only what I choose' }),
   );
   for (const one of await screen.findAllByRole('switch'))
-    if (one.props.value) await flip(one);
+    if (isOn(one)) await flip(one);
   await tap('Add');
   await words('Choose at least one.');
   await flip(await screen.findByRole('switch', { name: /^A tip arrived/ }));
@@ -236,7 +237,7 @@ test('what one is told about is changed, and shows on its page', async () => {
     await screen.findByRole('radio', { name: 'Only what I choose' }),
   );
   for (const one of screen.getAllByRole('switch'))
-    if (one.props.value) await flip(one);
+    if (isOn(one)) await flip(one);
   await flip(await screen.findByRole('switch', { name: /^A tip arrived/ }));
   await tap('Save');
   await at(`${AT}/webhooks`);

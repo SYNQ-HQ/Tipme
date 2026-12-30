@@ -29,6 +29,8 @@ import { BRAND, RADIUS, useTheme } from '~/ui/theme';
 import { TipRow } from '~/ui/tip-row';
 import { Txt } from '~/ui/type';
 import { useReturn, WhenSeen } from '~/withdraw/parts';
+import { Find } from './find';
+import { Finds } from './finds';
 import { ListScreen } from './list-screen';
 import { useNoteActs, useNoteGone } from './note-acts';
 
@@ -53,7 +55,9 @@ export const Tips = () => (
   <>
     <BarSoon title="Tips" />
     <WhenSeen>
-      <TipsList />
+      <Finds label="Search tips" find={<Find />}>
+        <TipsList />
+      </Finds>
     </WhenSeen>
   </>
 );

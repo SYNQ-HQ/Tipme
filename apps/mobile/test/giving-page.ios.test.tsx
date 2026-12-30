@@ -1,14 +1,15 @@
 import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
-import { Alert } from 'react-native';
+
 import { barButton } from './bar-menu';
 import { answer as serves, churchAs, forgetAnswers, MINE } from './giving-help';
 import { giving } from './made-up/parts/giving';
-import { flip, open, wordsOn } from './open';
+import { flip, isOn, open, wordsOn } from './open';
 import { pullChoice } from './pull';
 import { at, button, follow, link, press, type, words } from './seen';
 import { answer } from './steps';
+import { Ask } from '~/ui/ask';
 
 // The Page tab of an organisation on the iPhone (the board, batch 25): what people see when they give, and
 // what TipMe knows about it.
@@ -19,7 +20,7 @@ const id = (kind: number, n: number) =>
   `a1c0de0${kind}-0000-4000-8000-${String(n).padStart(12, '0')}`;
 let asked: jest.SpyInstance;
 beforeEach(() => {
-  asked = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  asked = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
 });
 afterEach(() => {
   asked.mockRestore();
@@ -258,12 +259,11 @@ describe('branches', () => {
     const choose = await screen.findByRole('switch', {
       name: /People choose a branch/,
     });
-    expect(choose.props.value).toBe(true);
+    expect(isOn(choose)).toBe(true);
     await flip(choose);
     await waitFor(() =>
       expect(
-        screen.getByRole('switch', { name: /People choose a branch/ }).props
-          .value,
+        isOn(screen.getByRole('switch', { name: /People choose a branch/ })),
       ).toBe(false),
     );
   });
@@ -319,10 +319,10 @@ describe('what people are asked', () => {
     serves('PATCH', MINE, () => FAILS);
     await open(ASKED);
     const theirName = { name: /Their name/ };
-    const before = (await screen.findByRole('switch', theirName)).props.value;
+    const before = isOn(await screen.findByRole('switch', theirName));
     await flip(screen.getByRole('switch', theirName));
     await words(/We couldn’t save that\./);
-    expect(screen.getByRole('switch', theirName).props.value).toBe(before);
+    expect(isOn(screen.getByRole('switch', theirName))).toBe(before);
   });
   test('the three amounts wait for the tick, and one that is too small says so', async () => {
     const sent = serves('PATCH', MINE, () => FAILS);

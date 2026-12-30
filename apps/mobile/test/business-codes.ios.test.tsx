@@ -2,14 +2,15 @@ import '~/native/boot';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import * as Print from 'expo-print';
 import { screen } from 'expo-router/testing-library';
-import { Alert, Share } from 'react-native';
+import { Share } from 'react-native';
 import { barButton } from './bar-menu';
 import { API, AT, changed, manager, PEOPLE, seenAs } from './business-help';
 import { json, refused, stubServer } from './growing-server';
-import { open, wordsOn } from './open';
+import { open, sharedLink, wordsOn } from './open';
 import { pullChoice } from './pull';
 import { at, button, follow, link, press, type, words } from './seen';
 import { answer } from './steps';
+import { Ask } from '~/ui/ask';
 
 jest.mock('expo-print', () => ({ printAsync: jest.fn(async () => undefined) }));
 
@@ -20,7 +21,7 @@ const DETAILS = `${AT}/details`;
 const YABA = '888ee8a3-2596-4419-b280-7e2aae6f2ebd';
 let asked: jest.SpyInstance;
 beforeEach(() => {
-  asked = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  asked = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
   jest.mocked(Print.printAsync).mockClear();
 });
 afterEach(() => asked.mockRestore());
@@ -36,9 +37,7 @@ describe('its codes', () => {
     });
     await words('14 Herbert Macaulay Way, Lagos');
     await press('Share Yaba');
-    expect(shared.mock.calls[0]![0]).toMatchObject({
-      url: 'https://www.usetipme.xyz/b/mama-put/yaba',
-    });
+    expect(sharedLink(shared)).toBe('https://www.usetipme.xyz/b/mama-put/yaba');
     shared.mockRestore();
     await link('Print codes');
     await follow('Edit Yaba');

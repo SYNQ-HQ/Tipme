@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useContext } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { CampaignList } from '@tipme/contracts';
 import { useTips, type TipsFilter } from '@/app/dashboard/tips/use-tips';
@@ -7,6 +7,7 @@ import { usePanel } from '@/components/dashboard/use-panel';
 import { POSTER_PAGE, tipCountWord } from '@/lib/poster-tips';
 import { useGoes, useInList, useOpenRow } from '~/pad/beside';
 import { BarSoon } from '~/ui/bar';
+import { Leaves } from '~/ui/leaves';
 import { Group, ListRow, Section } from '~/ui/list';
 import { Alone, LoadFailed, RowBones } from '~/ui/parts';
 import { Button } from '~/ui/press';
@@ -18,8 +19,8 @@ import { WhenSeen } from '~/withdraw/parts';
 import { useNoteGone } from './note-acts';
 
 /**
- * The Search tab: the phone opens its bar into a field at the bottom, where a thumb is. On an iPad the field is
- * at the top of the list, and what is found opens beside it.
+ * The Search tab: an iPhone opens its bar into a field at the bottom, where a thumb is. On an iPad the field is
+ * at the top of the list, and what is found opens beside it. On Android it opens from the list's bar (finds.tsx).
  */
 export const Find = () => (
   <>
@@ -111,10 +112,13 @@ function FindTips() {
 /** Before a word is typed: places people look, each with how many it has. */
 function Starts({ model }: { model: ReturnType<typeof useTips> }) {
   const router = useRouter();
+  const leave = useContext(Leaves);
   const campaigns = usePanel<CampaignList>('/v1/me/campaigns');
   const totals = model.totals.data;
-  const show = (filter: TipsFilter) =>
+  const show = (filter: TipsFilter) => {
+    leave?.();
     router.navigate(`/dashboard/tips?show=${filter}` as never);
+  };
   // Their counts are a part of Pro: without them, there is nothing to say here.
   const busy = (campaigns.data?.campaigns ?? [])
     .map((one) => ({ ...one, tips: one.tips ?? 0 }))

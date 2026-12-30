@@ -2,7 +2,8 @@ import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { Share } from 'react-native';
-import { open, ROUTES, wordsOn } from './open';
+import { open, ROUTES, sharedLink, wordsOn } from './open';
+import { goBack } from './steps';
 import {
   bodies,
   press,
@@ -47,12 +48,6 @@ const pages = () =>
   screen
     .getAllByTestId(/^page:/, { includeHiddenElements: true })
     .map((one) => String(one.props.testID).slice(5));
-/** The phone's own back: its button, or a finger from the edge. */
-const goBack = () =>
-  fireEvent(
-    screen.getAllByTestId(/^page:/, { includeHiddenElements: true }).at(-1)!,
-    'headerBackButtonClicked',
-  );
 const digits = (text: string) => type('6-digit code', text);
 
 /** From opening the app to a page of your own (the board, "From opening the app to the first Home"). */
@@ -391,9 +386,7 @@ describe('the welcome', () => {
     await act(async () => press(/^(Make page live|Save)$/));
     await screen.findByText('Your page is live');
     await press('Share link');
-    expect(share).toHaveBeenCalledWith(
-      expect.objectContaining({ url: 'https://web.test/@adaeze' }),
-    );
+    expect(sharedLink(share)).toBe('https://web.test/@adaeze');
   });
   /** The made-up Adaeze before her page is online. */
   const privately = () => {

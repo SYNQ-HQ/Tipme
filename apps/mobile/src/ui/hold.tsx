@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactElement } from 'react';
 import { HeldContext } from './held';
-import { MenuBox, type MenuItem, type Spot } from './menu';
+import type { MenuItem } from './menu';
+import { MenuBox, type Spot } from './menu-box';
 import { buzz } from './press';
 
 /**
@@ -37,7 +38,12 @@ export function Hold({
   return (
     <HeldContext value={held}>
       {children}
-      <MenuBox from={from} groups={groups} onClose={() => setFrom(null)} />
+      <MenuBox
+        kind="held"
+        from={from}
+        groups={groups}
+        onClose={() => setFrom(null)}
+      />
     </HeldContext>
   );
 }

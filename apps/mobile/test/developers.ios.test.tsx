@@ -2,7 +2,7 @@ import '~/native/boot';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
 import { screen } from 'expo-router/testing-library';
-import { Alert } from 'react-native';
+
 import type { WebhookEndpointView } from '@tipme/contracts';
 import { firstCall } from '@/lib/redesign-developers';
 import { say } from '~/ui/toast';
@@ -11,6 +11,8 @@ import { answer, forgetAnswers, HOOK, watch } from './developers-help';
 import { flip, open, wordsOn } from './open';
 import { at, follow, link, press, words } from './seen';
 import { answer as choose } from './steps';
+import { Ask } from '~/ui/ask';
+import { typeSearch } from './typed-search';
 
 // Developers on the iPhone (the board, batch 26): its own page and what each part shows. What is made or
 // changed in a sheet is in developers-sheets.ios.test.tsx; apps in developers-apps.ios.test.tsx.
@@ -20,7 +22,7 @@ const MODE = 'Test or live';
 let alert: jest.SpyInstance;
 beforeEach(() => {
   localStorage.removeItem('tipme-developer-mode');
-  alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  alert = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
 });
 afterEach(() => {
   forgetAnswers();
@@ -345,15 +347,10 @@ describe('Log', () => {
     await open(`${AT}/log`);
     await words(/\/v1\/checkouts/);
     const before = asked.mock.calls.length;
-    const [field] = screen.container.queryAll(
-      (one) => one.type === 'RNSSearchBar',
-    );
-    const search = (text: string) =>
-      fireEvent(field!, 'changeText', { nativeEvent: { text } });
-    await search('req_nope');
+    await typeSearch('req_nope');
     await words(/A request id starts with req_/);
     expect(asked).toHaveBeenCalledTimes(before);
-    await search('req_demo00000000000000001004');
+    await typeSearch('req_demo00000000000000001004');
     await waitFor(() =>
       expect(asked.mock.lastCall![0].query.get('requestId')).toBe(
         'req_demo00000000000000001004',

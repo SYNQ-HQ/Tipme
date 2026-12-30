@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { json, refused, stubServer } from './growing-server';
 import me from './made-up/data/me.json';
 import { tipArrives } from './made-up/arriving';
-import { open, wordsOn } from './open';
+import { onIphone, flip, open, wordsOn } from './open';
 
 // Home as the iPhone has it (the board, batches 20 and 21): the balance on purple, the two things people do
 // with it, one thing to know at a time, and what came in.
@@ -72,7 +72,7 @@ test('the balance has the two things people do with it, and nothing else asks fo
     /Good (morning|afternoon|evening)|For your account|Your page is live|Edit page|Privacy/,
   );
 });
-test('the bell and your own photo are in the phone’s bar', async () => {
+onIphone('the bell and your own photo are in the phone’s bar', async () => {
   server.answers['GET /v1/me/notifications?unreadOnly=1'] = () =>
     json({ data: me['/v1/me/notifications'].data.slice(0, 2) });
   const screen = await home();
@@ -140,21 +140,24 @@ test('with amounts hidden no bar gives one away, by its height or its name', asy
   expect(names.join(' ')).not.toMatch(/₦\s?\d/);
   await fireEvent.press(screen.getByRole('button', { name: 'Hide amounts' }));
 });
-test('scrolled down, the bar says the balance; at the top it says nothing', async () => {
-  const screen = await home();
-  expect(barTitles(screen)).not.toContain('₦72,400');
-  const scroll = (y: number) =>
-    fireEvent.scroll(screen.getByTestId('home'), {
-      nativeEvent: { contentOffset: { x: 0, y } },
+onIphone(
+  'scrolled down, the bar says the balance; at the top it says nothing',
+  async () => {
+    const screen = await home();
+    expect(barTitles(screen)).not.toContain('₦72,400');
+    const scroll = (y: number) =>
+      fireEvent.scroll(screen.getByTestId('home'), {
+        nativeEvent: { contentOffset: { x: 0, y } },
+      });
+    await fireEvent(screen.getByTestId('hero'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 393, height: 180 } },
     });
-  await fireEvent(screen.getByTestId('hero'), 'layout', {
-    nativeEvent: { layout: { x: 0, y: 0, width: 393, height: 180 } },
-  });
-  await scroll(600);
-  expect(barTitles(screen)).toContain('₦72,400');
-  await scroll(0);
-  expect(barTitles(screen)).not.toContain('₦72,400');
-});
+    await scroll(600);
+    expect(barTitles(screen)).toContain('₦72,400');
+    await scroll(0);
+    expect(barTitles(screen)).not.toContain('₦72,400');
+  },
+);
 
 describe('one thing to know at a time', () => {
   test('money on its way, and where to follow it', async () => {
@@ -231,7 +234,7 @@ describe('one thing to know at a time', () => {
     await screen.findByText('10 tips');
     const card = within(screen.getByTestId('home-now'));
     expect(card.getByText('People keep coming back to tip you.')).toBeVisible();
-    await fireEvent(card.getByRole('switch'), 'valueChange', true);
+    await flip(card.getByRole('switch'));
     await waitFor(() =>
       expect(server.sent.map(({ url }) => url)).toContain(
         '/v1/me/moments/moment-1/share',
@@ -371,27 +374,30 @@ const backdrop = (screen: Screen) =>
       ?.style,
   );
 
-test('the clock is white while purple is behind it, and only then', async () => {
-  const screen = await home();
-  expect(clock(screen)).toBe('light');
-  await scrolled(screen, 600);
-  expect(clock(screen)).not.toBe('light');
-  await scrolled(screen, 0);
-  expect(clock(screen)).toBe('light');
-  await act(async () => router.push('/dashboard/notifications'));
-  await waitFor(() =>
-    expect(screen).toHavePathname('/dashboard/notifications'),
-  );
-  expect(clock(screen)).not.toBe('light');
-});
-test('scrolled down, no purple is left behind the bar', async () => {
+onIphone(
+  'the clock is white while purple is behind it, and only then',
+  async () => {
+    const screen = await home();
+    expect(clock(screen)).toBe('light');
+    await scrolled(screen, 600);
+    expect(clock(screen)).not.toBe('light');
+    await scrolled(screen, 0);
+    expect(clock(screen)).toBe('light');
+    await act(async () => router.push('/dashboard/notifications'));
+    await waitFor(() =>
+      expect(screen).toHavePathname('/dashboard/notifications'),
+    );
+    expect(clock(screen)).not.toBe('light');
+  },
+);
+onIphone('scrolled down, no purple is left behind the bar', async () => {
   const screen = await home();
   expect(backdrop(screen)).toContain('#823cfb');
   await scrolled(screen, 600);
   expect(backdrop(screen)).not.toContain('#823cfb');
 });
 
-test('and it stays white while a sheet stands over Home', async () => {
+onIphone('and it stays white while a sheet stands over Home', async () => {
   const screen = await open('/dashboard');
   await screen.findAllByText(/Femi/);
   await fireEvent.press(screen.getByRole('button', { name: 'Withdraw' }));

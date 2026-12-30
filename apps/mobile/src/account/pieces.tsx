@@ -7,7 +7,7 @@ import {
 } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import type { HeartMood } from '@/components/dashboard-redesign/heart';
-import { useQuestion, useSideFace } from '~/pad/width';
+import { useHeartBeside, useSideFace } from '~/pad/width';
 import { Heart } from '~/ui/heart';
 import { Icon, type IconName } from '~/ui/icon';
 import { Problem } from '~/ui/parts';
@@ -136,13 +136,13 @@ export function Said({
   testID?: string;
 }) {
   const t = useTheme();
-  const question = useQuestion();
+  const beside = useHeartBeside();
   useSideFace(heart ?? (icon === 'lock' || icon === 'warn' ? 'none' : 'glad'));
   return (
     <Screen middle foot={foot} testID={testID}>
       <View style={styles.said}>
         {/* Beside an iPad's purple there is one already. */}
-        {heart && !question && (
+        {heart && !beside && (
           <View testID="said-heart">
             <Heart mood={heart} size={200} />
           </View>

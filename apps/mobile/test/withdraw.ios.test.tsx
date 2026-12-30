@@ -7,13 +7,16 @@ import type {
 } from '@tipme/contracts';
 import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { renderRouter, screen } from 'expo-router/testing-library';
-import { Alert } from 'react-native';
+
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { apiFetch } from '@/lib/session-client';
 import { barButton } from './bar-menu';
 import { json, refused, stubServer } from './growing-server';
 import { startOver } from './made-up';
 import { ROUTES, wordsOn } from './open';
+import { canLeave, goBack } from './steps';
+import { Ask } from '~/ui/ask';
+import { typeSearch } from './typed-search';
 
 // Withdrawing on the iPhone (the board, batches 20 and 23): one sheet from start to finish, whose steps slide
 // in inside it. What the last digit completes is sent by it: there is no button after a code or a PIN.
@@ -38,7 +41,7 @@ const withdrawals = () => sent('/v1/me/withdrawals');
 const top = () =>
   screen.getAllByTestId(/^page:/, { includeHiddenElements: true }).at(-1)!;
 /** The phone's own back: its button, or a finger from the edge. */
-const back = () => fireEvent(top(), 'headerBackButtonClicked');
+const back = goBack;
 
 /** Withdraw with a PIN already set. */
 async function openWithPin(path = '/dashboard/withdraw') {
@@ -120,7 +123,7 @@ describe('the PIN', () => {
       pin: PIN,
     });
     screen.getByLabelText('Sending');
-    expect(top()).toHaveProp('gestureEnabled', false);
+    expect(canLeave()).toBe(false);
     await act(async () =>
       answer(
         json(
@@ -134,7 +137,7 @@ describe('the PIN', () => {
     await screen.findByText('That PIN isn’t right. 3 tries left.');
     // Typed again, never kept.
     expect(screen.getByLabelText('Withdrawal PIN')).toHaveProp('value', '');
-    expect(top()).toHaveProp('gestureEnabled', true);
+    expect(canLeave()).toBe(true);
     // The phone's field can still hold the four when the next digit comes: that is no second try.
     await type('Withdrawal PIN', `${PIN}1`);
     expect(screen.getByLabelText('Withdrawal PIN')).toHaveProp('value', '1');
@@ -161,7 +164,7 @@ describe('the PIN', () => {
     expect(field).not.toHaveProp('textContentType', 'password');
   });
   test('forgotten: it is said first that withdrawals then wait, and they do', async () => {
-    const ask = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const ask = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
     await openWithPin();
     await toPin();
     await press('Forgot PIN?');
@@ -270,12 +273,7 @@ describe('following one', () => {
 
 describe('the bank', () => {
   const choose = async (name: string) => {
-    const [field] = screen.container.queryAll(
-      (one) => one.type === 'RNSSearchBar',
-    );
-    await fireEvent(field!, 'changeText', {
-      nativeEvent: { text: name.slice(0, 3) },
-    });
+    await typeSearch(name.slice(0, 3));
     await press(name);
   };
   test('is changed inside the same sheet: the bank, the number, the name it has, and a code', async () => {

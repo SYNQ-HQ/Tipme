@@ -10,7 +10,7 @@ import { whereTo } from '~/native/links';
 import { API, AT, changed, ID, manager, seenAs } from './business-help';
 import { json, refused, stubServer } from './growing-server';
 import me from './made-up/data/me.json';
-import { open, wordsOn } from './open';
+import { onIphone, open, sharedLink, wordsOn } from './open';
 import { button, link, press, words } from './seen';
 
 // A business on the iPhone (the board, batch 24): four places of its own over the person's tabs, its money on
@@ -37,9 +37,7 @@ describe('its Home', () => {
       .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
     await open(AT);
     await press('Share link');
-    expect(shared.mock.calls[0]![0]).toMatchObject({
-      url: 'https://www.usetipme.xyz/b/mama-put',
-    });
+    expect(sharedLink(shared)).toBe('https://www.usetipme.xyz/b/mama-put');
     shared.mockRestore();
   });
   test('amounts hidden, none shows', async () => {
@@ -238,18 +236,23 @@ const screens = (node: unknown): Drawn[] => {
     ...(one.children ?? []).flatMap(screens),
   ];
 };
-test('the clock is dark again on its pages with no purple behind it', async () => {
-  await open('/dashboard');
-  await waitFor(() =>
-    expect(screens(screen.toJSON())[0]?.props?.statusBarStyle).toBe('light'),
-  );
-  await act(async () => router.push(`${AT}/team` as never));
-  await words(/Admiralty Way/);
-  // The phone asks the outermost one while a sheet is open, and for a while after.
-  await waitFor(() =>
-    expect(screens(screen.toJSON())[0]?.props?.statusBarStyle).toBeUndefined(),
-  );
-});
+onIphone(
+  'the clock is dark again on its pages with no purple behind it',
+  async () => {
+    await open('/dashboard');
+    await waitFor(() =>
+      expect(screens(screen.toJSON())[0]?.props?.statusBarStyle).toBe('light'),
+    );
+    await act(async () => router.push(`${AT}/team` as never));
+    await words(/Admiralty Way/);
+    // The phone asks the outermost one while a sheet is open, and for a while after.
+    await waitFor(() =>
+      expect(
+        screens(screen.toJSON())[0]?.props?.statusBarStyle,
+      ).toBeUndefined(),
+    );
+  },
+);
 
 const week = async () => {
   await open(`${AT}/week`);

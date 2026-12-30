@@ -10,6 +10,7 @@ import { refused, stubServer } from './growing-server';
 import { startOver } from './made-up';
 import { open, ROUTES, wordsOn } from './open';
 import { at, button, link, press, type, words } from './seen';
+import { typeSearch } from './typed-search';
 
 // A business's share of tips to its bank, and that bank, on the iPhone (the board, batch 24): Withdraw's own
 // steps, with the business's figures.
@@ -156,12 +157,7 @@ describe('its share of tips', () => {
 
 describe('its bank', () => {
   const choose = async (name: string) => {
-    const [search] = screen.container.queryAll(
-      (one) => one.type === 'RNSSearchBar',
-    );
-    await fireEvent(search!, 'changeText', {
-      nativeEvent: { text: name.slice(0, 3) },
-    });
+    await typeSearch(name.slice(0, 3));
     await press(name);
   };
   test('Details shows it, and changing it takes a code; then withdrawals wait', async () => {

@@ -36,6 +36,7 @@ import {
   type SearchField,
 } from './bar';
 import { useWhiteClock } from './clock';
+import { FAB, Fab } from './fab';
 import { Icon } from './icon';
 import type { BarMenu } from './menu';
 import { useTheme } from './theme';
@@ -180,6 +181,7 @@ export function Screen({
   const [under, setUnder] = useState(0);
   const heading = step ? step.title : alone || tall ? title : undefined;
   const asks = step ? step.search : search;
+  const adds = act?.icon === 'plus' ? act : null;
   return (
     <View
       testID="page"
@@ -194,7 +196,7 @@ export function Screen({
           over={over}
           end={end}
           menu={menu}
-          act={act}
+          act={adds ? null : act}
           search={search}
           held={held}
           gutter={gutter}
@@ -220,7 +222,9 @@ export function Screen({
           styles.page,
           { paddingHorizontal: gutter },
           alone ? { paddingTop: insets.top + 16 } : null,
-          foot ? null : { paddingBottom: insets.bottom + 32 },
+          foot
+            ? null
+            : { paddingBottom: insets.bottom + (adds ? FAB : 0) + 32 },
           question ? styles.question : null,
           middle || (question && centred) ? styles.middle : null,
         ]}
@@ -263,7 +267,8 @@ export function Screen({
           {foot}
         </KeyboardStickyView>
       )}
-      <Toasts />
+      {adds && <Fab act={adds} bottom={insets.bottom} />}
+      <Toasts above={adds ? FAB - 16 : 0} />
     </View>
   );
 }

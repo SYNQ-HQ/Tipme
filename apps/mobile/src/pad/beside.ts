@@ -8,6 +8,7 @@ import {
   useMemo,
 } from 'react';
 import type { Goes } from '~/native/go';
+import { Leaves } from '~/ui/leaves';
 import { isPlacePage } from './places';
 import { useAllPlaces, usePad } from './room';
 
@@ -43,7 +44,9 @@ export function useOpenRow(
 ): string | null {
   const two = useTwo();
   const inList = useInList();
-  const tell = inList ? two?.tell : undefined;
+  // A search over the list says nothing for it.
+  const over = useContext(Leaves) !== null;
+  const tell = inList && !over ? two?.tell : undefined;
   useEffect(() => tell?.(first, alone), [tell, first, alone]);
   return inList && two ? (two.open ?? two.first) : null;
 }

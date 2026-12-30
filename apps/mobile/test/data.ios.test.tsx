@@ -2,7 +2,7 @@ import '~/native/boot';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import * as Sharing from 'expo-sharing';
 import { screen } from 'expo-router/testing-library';
-import { Alert } from 'react-native';
+
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { say } from '~/ui/toast';
 import { json, refused, stubServer } from './growing-server';
@@ -10,6 +10,7 @@ import me from './made-up/data/me.json';
 import { open, wordsOn } from './open';
 import { press, type } from './signed-out';
 import { answer, goBack, pages } from './steps';
+import { Ask } from '~/ui/ask';
 
 jest.mock('expo-sharing', () => ({ shareAsync: jest.fn(async () => {}) }));
 jest.mock('expo-file-system', () => ({
@@ -24,8 +25,8 @@ jest.mock('expo-file-system', () => ({
 // Your data on an iPhone (the board, batch 22): your copies, and closing the account. The phone's own question
 // stands for the word the website has typed; the code from the email comes after it, as there.
 const server = stubServer();
-const asked = jest.spyOn(Alert, 'alert');
-const prompted = jest.spyOn(Alert, 'prompt');
+const asked = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
+const prompted = jest.spyOn(Ask, 'prompt').mockImplementation(() => undefined);
 beforeEach(() => {
   localStorage.clear();
   asked.mockReset();

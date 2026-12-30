@@ -10,6 +10,7 @@ import { Offline, sides, useRefresh, useUnder } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
 import { Toasts } from '~/ui/toast';
 import { Txt } from '~/ui/type';
+import { useFinds } from './finds';
 
 /** ui/screen.tsx's page for a long list, drawing only the rows in sight. */
 export function ListScreen<T>({
@@ -51,6 +52,7 @@ export function ListScreen<T>({
   onEnd?: () => void;
 }) {
   useWhiteClock(false);
+  const finds = useFinds();
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const refresh = useRefresh(onPull);
@@ -69,6 +71,7 @@ export function ListScreen<T>({
         over={over}
         end={end}
         menu={menu}
+        first={finds}
         act={act}
         search={search}
         gutter={gutter}

@@ -1,13 +1,14 @@
 import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import * as Iap from 'expo-iap';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import type { MyPro } from '@tipme/contracts';
 import { startPurchase, payFromBalance } from '@/lib/pro-buy';
 import { apiFetch } from '@/lib/session-client';
 import { json, refused, stubServer } from './growing-server';
 import { open, wordsOn } from './open';
+import { Ask } from '~/ui/ask';
 
 // The made-up store (setup.ts) gives way to the real one, with the phone's half of it acted out here.
 jest.mock('~/pro/shop', () => jest.requireActual('~/pro/shop'));
@@ -490,7 +491,7 @@ test('closing the account says the store goes on charging', async () => {
       },
     });
   const screen = await open('/dashboard/settings/data');
-  const asked = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const asked = jest.spyOn(Ask, 'alert').mockImplementation(() => {});
   await fireEvent.press(
     await screen.findByRole('button', { name: 'Close account' }),
   );

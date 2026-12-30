@@ -28,6 +28,7 @@ function Screens() {
   const { profile } = useShell();
   const pad = usePad();
   const rises = useRises();
+  const comes = useRises(true);
   const segments = useSegments() as string[];
   // The person's own: a business has tabs too.
   const tabs = segments[1] === '(tabs)';
@@ -43,7 +44,7 @@ function Screens() {
       <StatusBar style="auto" />
       <Stack screenOptions={useBar()}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="(account)" options={pad ? BESIDE : rises} />
+        <Stack.Screen name="(account)" options={pad ? BESIDE : comes} />
         <Stack.Screen name="withdraw" options={rises} />
         <Stack.Screen name="studio" options={pad ? WHOLE : rises} />
         <Stack.Screen name="report-note" options={rises} />

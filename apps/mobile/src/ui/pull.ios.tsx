@@ -14,6 +14,8 @@ export function Pull({
   children,
 }: {
   groups: readonly (readonly MenuItem[])[];
+  /** For Android: here what is in it says it. */
+  label?: string;
   children: ReactNode;
 }) {
   // The menu's own frame is only as wide as what is in it, so that is told how wide the row is.

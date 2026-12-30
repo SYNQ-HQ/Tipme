@@ -3,10 +3,14 @@ import {
   type screen as Screen,
 } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
+import { Platform, type Share } from 'react-native';
 import { startOver } from './made-up';
 
 /** One map of pages for both phones. */
 export const ROUTES = './src/app';
+
+/** For what only an iPhone has, in a file both phones run. */
+export const onIphone = Platform.OS === 'ios' ? test : test.skip;
 
 /** Opens the app, signed in as the made-up Adaeze, at one of its addresses, as a phone does with a link. */
 export async function open(path: string) {
@@ -22,6 +26,24 @@ export function flip(
   return own.type === 'RCTSwitch'
     ? fireEvent(own, 'valueChange', !own.props.value)
     : fireEvent.press(own);
+}
+
+/** Whether a switch is on, on either phone. */
+export const isOn = (own: ReturnType<(typeof Screen)['getByRole']>): boolean =>
+  Boolean(
+    own.type === 'RCTSwitch'
+      ? own.props.value
+      : (own.props.accessibilityState as { checked?: boolean } | undefined)
+          ?.checked,
+  );
+
+/** The link that was given to the phone's own sharing: an iPhone has a place for one, Android takes it as words. */
+export function sharedLink(
+  share: jest.SpyInstance<unknown, Parameters<typeof Share.share>>,
+): string | undefined {
+  const said = share.mock.calls.at(-1)?.[0];
+  if (!said) return undefined;
+  return 'url' in said ? said.url : said.message.match(/https:\S+/g)?.at(-1);
 }
 
 /**

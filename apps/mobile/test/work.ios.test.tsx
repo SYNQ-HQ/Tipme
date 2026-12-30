@@ -1,7 +1,7 @@
 import '~/native/boot';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
-import { Alert, Share } from 'react-native';
+import { Share } from 'react-native';
 import type { MyInvitation } from '@tipme/contracts';
 import { say } from '~/ui/toast';
 import { barButton } from './bar-menu';
@@ -10,8 +10,10 @@ import me from './made-up/data/me.json';
 import { ADAEZE } from './made-up/parts/business';
 import { noPage } from './no-page';
 import { flip, open, wordsOn } from './open';
+import { linkOf, sharedPictures } from './shared-picture';
 import { press, type } from './signed-out';
 import { answer, goBack, pages } from './steps';
+import { Ask } from '~/ui/ask';
 
 jest.mock('react-native-view-shot', () => ({
   captureRef: () => Promise.resolve('file:///taken.png'),
@@ -33,7 +35,7 @@ jest.mock('expo-file-system', () => {
 
 // Where someone works, on an iPhone (the board, batch 22): a place is one list, and what is on it pages of its own.
 const server = stubServer();
-const asked = jest.spyOn(Alert, 'alert');
+const asked = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
 beforeEach(() => {
   localStorage.clear();
   asked.mockReset();
@@ -253,10 +255,10 @@ test('their code there is a card to share', async () => {
     .spyOn(Share, 'share')
     .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
   await press('Share');
-  await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
-  expect(share.mock.calls[0]![0]).toMatchObject({
-    url: expect.stringContaining('tipme-mama-put-admiralty-badge.png'),
-    message: expect.stringContaining('/b/mama-put/admiralty/adaeze?src=qr'),
+  await waitFor(() => expect(sharedPictures(share)).toHaveLength(1));
+  expect(sharedPictures(share)[0]).toMatchObject({
+    file: expect.stringContaining('tipme-mama-put-admiralty-badge.png'),
+    ...linkOf(expect.stringContaining('/b/mama-put/admiralty/adaeze?src=qr')),
   });
 });
 test('a note is reported from the note, and then says so', async () => {

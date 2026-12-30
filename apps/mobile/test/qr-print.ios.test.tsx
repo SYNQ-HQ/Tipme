@@ -2,7 +2,7 @@ import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
 import { Share } from 'react-native';
-import { open, wordsOn } from './open';
+import { onIphone, open, wordsOn } from './open';
 
 /** Print on the iPhone (the board, batch 23). What the sheet says is in qr-print.test.tsx, for both phones. */
 
@@ -56,16 +56,19 @@ test('closing the printer says nothing; a printer that fails is said', async () 
   );
 });
 
-test('its design is changed on QR, and a print shop gets a file', async () => {
-  const share = jest
-    .spyOn(Share, 'share')
-    .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
-  await open('/dashboard/qr/print?c=mirror');
-  await waitFor(() => expect(button('Print')).toBeEnabled());
-  await fireEvent.press(button('File for a print shop'));
-  await waitFor(() => expect(share).toHaveBeenCalled());
-  share.mockRestore();
-  await fireEvent.press(screen.getByRole('link', { name: /^Design/ }));
-  await waitFor(() => expect(screen).toHavePathname('/dashboard/qr'));
-  expect(screen).toHaveSearchParams({ c: 'mirror' });
-});
+onIphone(
+  'its design is changed on QR, and a print shop gets a file',
+  async () => {
+    const share = jest
+      .spyOn(Share, 'share')
+      .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+    await open('/dashboard/qr/print?c=mirror');
+    await waitFor(() => expect(button('Print')).toBeEnabled());
+    await fireEvent.press(button('File for a print shop'));
+    await waitFor(() => expect(share).toHaveBeenCalled());
+    share.mockRestore();
+    await fireEvent.press(screen.getByRole('link', { name: /^Design/ }));
+    await waitFor(() => expect(screen).toHavePathname('/dashboard/qr'));
+    expect(screen).toHaveSearchParams({ c: 'mirror' });
+  },
+);

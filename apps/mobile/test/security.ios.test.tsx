@@ -1,18 +1,20 @@
 import '~/native/boot';
 import { act, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
-import { Alert } from 'react-native';
+
 import { say } from '~/ui/toast';
 import { json, refused, stubServer } from './growing-server';
 import { barButton } from './bar-menu';
 import { flip, open, wordsOn } from './open';
 import { press, type } from './signed-out';
-import { answer, goBack, pages } from './steps';
+import { answer, canLeave, goBack, outOfAccount, pages } from './steps';
+import { ownDevice } from '~/pad/room';
+import { Ask } from '~/ui/ask';
 
 // Sign-in and security as the iPhone has it (the board, batch 22): one list, and each thing on it a page of
 // its own that slides in. A code is checked as soon as its six digits are there.
 const server = stubServer();
-const asked = jest.spyOn(Alert, 'alert');
+const asked = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
 beforeEach(() => {
   localStorage.clear();
   asked.mockReset();
@@ -46,7 +48,7 @@ test('the list: the ways in, the PIN, where it is signed in, and the apps', asyn
 });
 test('opened by a link it is a sheet of its own, closed by its cross', async () => {
   await security();
-  await barButton('Close')!.press();
+  await outOfAccount();
   await waitFor(() => expect(screen).toHavePathname('/dashboard'));
 });
 test('the email shows on the page only once the server has saved it', async () => {
@@ -246,13 +248,13 @@ describe('where it is signed in', () => {
     await press('Sign out everywhere else');
     expect(asked.mock.calls[0]!.slice(0, 2)).toEqual([
       'Sign out everywhere else?',
-      'Other phones and computers will need a new code. This iPhone stays signed in.',
+      `Other phones and computers will need a new code. This ${ownDevice()} stays signed in.`,
     ]);
     await answer(asked, 'Sign out');
     await waitFor(() =>
       expect(wordsOn(screen)).not.toContain('Chrome on Windows'),
     );
-    expect(wordsOn(screen)).toContain('This iPhone');
+    expect(wordsOn(screen)).toContain(`This ${ownDevice()}`);
     // Nothing is left to sign out.
     expect(
       screen.queryByRole('button', { name: 'Sign out everywhere else' }),

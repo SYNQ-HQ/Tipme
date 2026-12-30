@@ -2,12 +2,15 @@ import '~/native/boot';
 import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { screen } from 'expo-router/testing-library';
-import { Alert } from 'react-native';
+
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { barMenu } from './bar-menu';
 import { json, refused, stubServer } from './growing-server';
 import recorded from './made-up/data/tips.json';
-import { open, wordsOn } from './open';
+import { onIphone, open, wordsOn } from './open';
+import { Ask } from '~/ui/ask';
+import { heldChoices } from './pull';
+import { typeSearch } from './typed-search';
 
 // Tips as the iPhone has them (the board, batches 20 and 21): rows by date, what can be done with one held or
 // swiped, a page for each, and a search of its own.
@@ -24,20 +27,14 @@ const TIP = `/dashboard/tips/${noted.tipId}`;
 /** Home is mounted behind the tab, and says some of the same. */
 const list = async () => within(await screen.findByTestId('tips'));
 const page = async () => within(await screen.findByTestId('one-tip'));
-/** What a row offers when it is held. */
-const held = (title: string) =>
-  screen.container.queryAll(
-    (one) =>
-      (one.type as unknown) === 'HeldChoice' && one.props.title === title,
-  );
 const hold = async (title: string) => {
-  const choice = held(title)[0];
+  const [choice] = heldChoices(title);
   if (!choice) throw new Error(`Nothing here offers “${title}”`);
-  await fireEvent(choice, 'selected');
+  await choice.press();
 };
 /** Answers the phone's own question by pressing `answer`. */
 const asked = (answer: string) =>
-  jest.spyOn(Alert, 'alert').mockImplementation((_title, _body, buttons) => {
+  jest.spyOn(Ask, 'alert').mockImplementation((_title, _body, buttons) => {
     void act(async () =>
       buttons?.find((one) => one.text === answer)?.onPress?.(),
     );
@@ -151,9 +148,9 @@ describe('a note', () => {
       });
     await open('/dashboard/tips');
     await (await list()).findByText('Femi');
-    expect(held('Hide note')).toEqual([]);
-    expect(held('Report note')).toEqual([]);
-    expect(held('Something wrong?').length).toBe(3);
+    expect(heldChoices('Hide note')).toEqual([]);
+    expect(heldChoices('Report note')).toEqual([]);
+    expect(heldChoices('Something wrong?').length).toBe(3);
   });
   test('is reported with what is wrong with it, and leaves the list', async () => {
     await open('/dashboard/tips');
@@ -239,14 +236,7 @@ describe('one tip', () => {
 });
 
 describe('search', () => {
-  const type = async (words: string) => {
-    const field = screen.container.queryAll(
-      (one) => (one.type as unknown) === 'RNSSearchBar',
-    )[0];
-    if (!field) throw new Error('No search field in the phone’s bar');
-    await fireEvent(field, 'changeText', { nativeEvent: { text: words } });
-  };
-  test('before a word is typed it offers places to start', async () => {
+  onIphone('before a word is typed it offers places to start', async () => {
     await open('/dashboard/find');
     const find = within(await screen.findByTestId('find'));
     await fireEvent.press(
@@ -257,19 +247,22 @@ describe('search', () => {
     await tips.findByText(NOTE);
     await waitFor(() => expect(tips.queryByText('Femi')).toBeNull());
   });
-  test('it finds a name or a word of a note, and says when there is none', async () => {
-    await open('/dashboard/find');
-    const find = within(await screen.findByTestId('find'));
-    await find.findByRole('button', { name: /^Tips with a note/ });
-    await type('sister');
-    await find.findByText('Ifeoma');
-    expect(find.getByText('1 tip')).toBeVisible();
-    expect(find.queryByText('Femi')).toBeNull();
-    // The word that matched is marked.
-    expect(find.getByTestId('match')).toHaveTextContent('sister');
-    await type('zebra');
-    await find.findByText('No tips for “zebra”');
-    await type('');
-    await find.findByRole('button', { name: /^Tips with a note/ });
-  });
+  onIphone(
+    'it finds a name or a word of a note, and says when there is none',
+    async () => {
+      await open('/dashboard/find');
+      const find = within(await screen.findByTestId('find'));
+      await find.findByRole('button', { name: /^Tips with a note/ });
+      await typeSearch('sister');
+      await find.findByText('Ifeoma');
+      expect(find.getByText('1 tip')).toBeVisible();
+      expect(find.queryByText('Femi')).toBeNull();
+      // The word that matched is marked.
+      expect(find.getByTestId('match')).toHaveTextContent('sister');
+      await typeSearch('zebra');
+      await find.findByText('No tips for “zebra”');
+      await typeSearch('');
+      await find.findByRole('button', { name: /^Tips with a note/ });
+    },
+  );
 });

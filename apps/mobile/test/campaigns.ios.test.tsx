@@ -2,11 +2,12 @@ import '~/native/boot';
 import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { screen } from 'expo-router/testing-library';
-import { Alert, Share, type AlertButton } from 'react-native';
+import { Share, type AlertButton } from 'react-native';
 import { apiFetch } from '@/lib/session-client';
 import { barButton, barMenu } from './bar-menu';
 import { json, refused, stubServer } from './growing-server';
-import { flip, open, wordsOn } from './open';
+import { flip, open, sharedLink, wordsOn } from './open';
+import { Ask } from '~/ui/ask';
 
 /** Campaigns on the iPhone (the board, batch 23): the list, a new one, one campaign, its code and its own page. */
 
@@ -25,8 +26,8 @@ let alerts: jest.SpyInstance;
 let prompts: jest.SpyInstance;
 beforeEach(() => {
   localStorage.clear();
-  alerts = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-  prompts = jest.spyOn(Alert, 'prompt').mockImplementation(() => undefined);
+  alerts = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
+  prompts = jest.spyOn(Ask, 'prompt').mockImplementation(() => undefined);
 });
 afterEach(() => {
   alerts.mockRestore();
@@ -191,9 +192,7 @@ test('a campaign’s link is shared, and copied from its menu', async () => {
   await open(MIRROR);
   await said('₦49,000');
   await barButton('Share link')!.press();
-  expect(share).toHaveBeenLastCalledWith({
-    url: 'https://www.usetipme.xyz/@adaeze/mirror',
-  });
+  expect(sharedLink(share)).toBe('https://www.usetipme.xyz/@adaeze/mirror');
   await barMenu('More')!.choose('Copy link');
   expect(mockCopied).toHaveBeenLastCalledWith(
     'https://www.usetipme.xyz/@adaeze/mirror',

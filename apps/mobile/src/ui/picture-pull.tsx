@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { PulledContext } from './held';
 import { Icon } from './icon';
 import { Pull } from './pull';
 import { useTheme } from './theme';
@@ -25,8 +26,11 @@ export function PicturePull({
   children: ReactNode;
 }) {
   const t = useTheme();
+  const label =
+    what === 'logo' ? 'Change your logo' : has ? 'Change photo' : 'Add a photo';
   return (
     <Pull
+      label={label}
       groups={[
         [
           { label: 'Choose photo', icon: 'photo', onPress: choose },
@@ -44,17 +48,7 @@ export function PicturePull({
           : [],
       ]}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={
-          what === 'logo'
-            ? 'Change your logo'
-            : has
-              ? 'Change photo'
-              : 'Add a photo'
-        }
-        accessibilityState={{ busy }}
-      >
+      <Touched label={label} busy={busy}>
         <View style={busy ? styles.sending : null}>{children}</View>
         <View style={[styles.pen, { backgroundColor: t.card }]}>
           {busy ? (
@@ -63,8 +57,30 @@ export function PicturePull({
             <Icon name="pen" size={15} color={t.link} />
           )}
         </View>
-      </Pressable>
+      </Touched>
     </Pull>
+  );
+}
+
+/** On Android the menu around it is the button (pull.tsx). */
+function Touched({
+  label,
+  busy,
+  children,
+}: {
+  label: string;
+  busy: boolean;
+  children: ReactNode;
+}) {
+  if (useContext(PulledContext)) return <View>{children}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy }}
+    >
+      {children}
+    </Pressable>
   );
 }
 

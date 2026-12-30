@@ -1,10 +1,11 @@
 import '~/native/boot';
-import { act, waitFor } from '@testing-library/react-native';
+import { waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
 import { barButton, barMenu } from './bar-menu';
 import { answer, churchAs, forgetAnswers, MINE, MONEY } from './giving-help';
-import { open, wordsOn } from './open';
+import { onIphone, open, wordsOn } from './open';
 import { at, button, follow, link, press, words } from './seen';
+import { dates, pickDate, typeSearch } from './typed-search';
 
 const mockDownload = jest.fn(async (..._asked: unknown[]) => ({ ok: true }));
 jest.mock('@/lib/session-client', () => ({
@@ -63,18 +64,14 @@ describe('Gifts', () => {
     await open(`${AT}/gifts`);
     await link(/^Emeka Nwosu/);
     await waitFor(() => expect(barMenu('Filter')).not.toBeNull());
-    const pickers = () =>
-      screen.container.queryAll((one) => one.type === 'DatePicked');
-    expect(pickers()).toHaveLength(0);
+    expect(dates()).toHaveLength(0);
     await barMenu('Filter')!.choose('Dates');
-    await waitFor(() => expect(pickers()).toHaveLength(2));
-    await act(async () =>
-      pickers()[1]!.props.onValueChange({}, new Date('2020-01-01T11:00:00Z')),
-    );
+    await waitFor(() => expect(dates()).toHaveLength(2));
+    await pickDate('to', new Date('2020-01-01T11:00:00Z'));
     await words(/No gifts match/);
     await barMenu(/^Filter/)!.choose('Dates');
     await link(/^Emeka Nwosu/);
-    expect(pickers()).toHaveLength(0);
+    expect(dates()).toHaveLength(0);
   });
   test('downloaded with the same filters', async () => {
     await open(`${AT}/gifts`);
@@ -156,21 +153,17 @@ describe('one gift', () => {
 });
 
 describe('Search', () => {
-  const type = (text: string) =>
-    act(async () => {
-      const [bar] = screen.container.queryAll(
-        (one) => one.type === 'RNSSearchBar',
-      );
-      bar!.props.onChangeText({ nativeEvent: { text } });
-    });
-  test('by the reference, and only it: names aren’t looked through', async () => {
-    await open(`${AT}/find`);
-    await words(/Search by reference/);
-    await type('zzzz');
-    await words(/No gift has “zzzz”/);
-    await type('TMG');
-    await words(/Emeka Nwosu/);
-  });
+  onIphone(
+    'by the reference, and only it: names aren’t looked through',
+    async () => {
+      await open(`${AT}/find`);
+      await words(/Search by reference/);
+      await typeSearch('zzzz');
+      await words(/No gift has “zzzz”/);
+      await typeSearch('TMG');
+      await words(/Emeka Nwosu/);
+    },
+  );
 });
 
 describe('the money so far', () => {
