@@ -21,8 +21,27 @@ afterEach(() => {
 });
 
 const AMOUNT = 'Amount to withdraw, in naira';
-const escape = (from: Parameters<typeof fireEvent>[0]) =>
-  fireEvent(from, 'accessibilityEscape');
+type Host = ReturnType<typeof screen.getByLabelText>;
+/**
+ * React Native merges a view that draws nothing into the one it is in, and what it answers goes with it:
+ * the one that hears Escape has to be there on the phone too (ViewShadowNode::initialize).
+ */
+function escape(from: Host) {
+  let hears: Host | null = from;
+  while (hears && !hears.props.onAccessibilityEscape) hears = hears.parent;
+  const { testID, collapsable, accessible, accessibilityViewIsModal } =
+    hears?.props ?? {};
+  expect(
+    Boolean(
+      !hears ||
+      testID ||
+      collapsable === false ||
+      accessible ||
+      accessibilityViewIsModal,
+    ),
+  ).toBe(true);
+  return fireEvent(from, 'accessibilityEscape');
+}
 
 async function toPin() {
   const set = await apiFetch('/v1/me/withdrawal-pin', {

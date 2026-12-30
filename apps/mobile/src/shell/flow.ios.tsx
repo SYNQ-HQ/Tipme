@@ -77,7 +77,12 @@ export function Flow({
     now.current = pages;
   });
   return (
-    <View style={styles.fill} onAccessibilityEscape={escape}>
+    // It draws nothing: merged into what it is in, nobody would hear Escape.
+    <View
+      collapsable={false}
+      style={styles.fill}
+      onAccessibilityEscape={escape}
+    >
       <ScreenStack
         style={styles.fill}
         nativeContainerStyle={{ backgroundColor: t.ground }}
