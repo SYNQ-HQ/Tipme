@@ -20,6 +20,10 @@ import Animated, {
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAccount } from '@/components/account/account-context';
 import { maskEmail } from '@/components/account/use-email-code';
+import {
+  useAmountsHidden,
+  writeAmountsHidden,
+} from '@/components/dashboard-poster/hidden-amount';
 import { useDeveloperOpen } from '@/lib/developers/use-developer-open';
 import { go } from '~/native/go';
 import { useShell } from '~/shell/session';
@@ -32,6 +36,7 @@ import { BehindContext, useBehind, type Behind } from './hero';
 import { own, placeAt, run, tabOf, type Place, type Places } from './places';
 import { bell as notices, useBellOpen } from './bell';
 import { Bell } from './bell-button';
+import { useMenuBar } from './menu-bar';
 import { Notices } from './notices';
 import { isPad, sidebar, useRoom, useSidebar, useWindowed } from './room';
 import { Sidebar, TopBar, type Who } from './sidebar';
@@ -42,6 +47,8 @@ export const SIDE = 266;
 export const ABOVE = 80;
 /** A window of its own has no clock at the top. */
 const CLOCK = 24;
+const CAMPAIGNS = '/dashboard/campaigns';
+const PRINT = '/dashboard/qr/print';
 /** The first page of someone's place: its purple goes on behind the frame. */
 const FIRST = /^\/dashboard(\/business|\/giving)?$/;
 
@@ -122,6 +129,76 @@ function OnPad({
     sidebar.leave();
     if (!account) router.push('/dashboard/more' as never);
   }, [router, account]);
+
+  const hidden = useAmountsHidden();
+  const campaigns = places.more.find((one) => one.href === CAMPAIGNS);
+  const print = places.more.find((one) => one.href === PRINT);
+  useMenuBar([
+    {
+      id: 'account',
+      title: 'Account',
+      part: 'settings',
+      key: ',',
+      run: onAccount,
+    },
+    ...(campaigns
+      ? [
+          {
+            id: 'campaign',
+            title: 'New campaign',
+            part: 'file' as const,
+            key: 'n',
+            run: () => {
+              onPlace(campaigns);
+              router.push(`${CAMPAIGNS}/new` as never);
+            },
+          },
+        ]
+      : []),
+    ...(print
+      ? [
+          {
+            id: 'print',
+            title: 'Print your code',
+            part: 'file' as const,
+            key: 'p',
+            run: () => onPlace(print),
+          },
+        ]
+      : []),
+    ...(places.find
+      ? [
+          {
+            id: 'find',
+            title: 'Search',
+            part: 'edit' as const,
+            key: 'f',
+            run: () => places.find && onPlace(places.find),
+          },
+        ]
+      : []),
+    ...places.main.slice(0, 9).map((place, i) => ({
+      id: place.href,
+      title: place.label,
+      part: 'places' as const,
+      key: String(i + 1),
+      run: () => onPlace(place),
+    })),
+    {
+      id: 'amounts',
+      title: hidden ? 'Show amounts' : 'Hide amounts',
+      part: 'view',
+      run: () => writeAmountsHidden(!hidden),
+    },
+    {
+      id: 'sidebar',
+      title: side ? 'Hide sidebar' : 'Show sidebar',
+      part: 'view',
+      // A narrow window has no room for one.
+      off: room === 'phone',
+      run: () => sidebar.toggle(room),
+    },
+  ]);
 
   const pad = room !== 'phone';
   const { width } = useWindowDimensions();

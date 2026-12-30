@@ -143,6 +143,8 @@ const config: ExpoConfig = {
     // The iPhone's own, in place of the one above.
     './plugins/launch-screen.js',
     './plugins/accent.js',
+    // The iPad's menu bar (modules/menu-bar).
+    './plugins/menu-bar.js',
     [
       'expo-image-picker',
       {

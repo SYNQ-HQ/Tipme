@@ -12,6 +12,7 @@ import {
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { followHref } from '~/native/links';
 import { useGoes } from '~/pad/beside';
+import { isPad } from '~/pad/room';
 import { Glass } from './glass';
 import { Icon, type IconName } from './icon';
 import { BRAND, RADIUS, TAP, useBigWords, useTheme } from './theme';
@@ -54,6 +55,8 @@ export function Press({
         style={[
           row ? null : styles.rest,
           style,
+          // An iPad may have a pointer: what can be pressed lights up under it, as the phone draws it.
+          isPad() && !rest.disabled ? styles.pointed : null,
           down &&
             !rest.disabled &&
             (row
@@ -326,6 +329,7 @@ export const buzz = {
 };
 
 const styles = StyleSheet.create({
+  pointed: { cursor: 'pointer' },
   rest: {
     transform: [{ scale: 1 }],
     transitionProperty: ['transform', 'opacity'],
