@@ -41,6 +41,13 @@ export const ownTab = (to: string): string => {
   );
 };
 
+/** A withdrawal or a design, asked for from the account, takes its place; false when that is not the case. */
+export function inPlaceOfAccount(to: string): boolean {
+  if (!inAccount || !SHEET.test(to)) return false;
+  main.replace(to as never);
+  return true;
+}
+
 /**
  * Opens one of the app's screens. A page of a tab, asked for from a sheet over the tabs, closes the sheet and
  * opens there: pushed, it would come with a second set of tabs on top of the first. A withdrawal or a design,
@@ -51,6 +58,6 @@ export function go(router: Goes, href: string, how: 'push' | 'replace'): void {
   const to = (part && onPage(part)) || href;
   if (!onTabs && to.startsWith('/dashboard') && !OVER.test(to))
     main.dismissTo(ownTab(to) as never);
-  else if (inAccount && SHEET.test(to)) main.replace(to as never);
+  else if (inPlaceOfAccount(to)) return;
   else router[how](to as never);
 }

@@ -994,7 +994,6 @@ const styles = StyleSheet.create({
   foot: { paddingHorizontal: 16 },
   note: {
     gap: 10,
-    marginBottom: 12,
     paddingVertical: 16,
     paddingHorizontal: 16,
     borderRadius: RADIUS.card,

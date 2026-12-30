@@ -79,6 +79,13 @@ The website's redesigned dashboard, drawn by the phone. The board: `.claude/skil
 - The purple in what the phone draws itself (questions, date pickers) comes from `plugins/accent.js`: seen only
   after a native build.
 - Design's preview is the real page, drawn smaller and without its pinned bar (`LOW`, `studio/preview-bridge.ts`).
+- Account is one sheet: `~/shell/more` is its list, `places.ts` who it is for, `~/settings/lines.ts` what each row
+  says. A page of it whose steps have no address is a `SheetFlow`; its route's name then goes in `OWN_BARS`
+  (`app-ios/dashboard/(account)/_layout.tsx`), and a part of Settings also in `PARTS` (`settings/[part].tsx`).
+- A sheet never stands on another: `go` and the links from outside put a withdrawal or a design in the account
+  sheet's place (`inPlaceOfAccount`), and close the sheet for a page of a tab.
+- `Section` and `Group` draw a line between children: a row that may draw nothing leaves a stray one, and rows in a
+  Fragment count as one. Decide in the parent, or hand them rows with keys.
 - `npm run typecheck` reads the app twice, once as each phone (`tsconfig.ios.json`). Tests run as both; one for
   a single phone is `x.ios.test.tsx` or `x.android.test.tsx`.
 - A `View` around a field whose style comes and goes (`busy ? styles.dim : null`) needs `collapsable={false}`: without it the phone takes the field out and puts it back, and the keyboard closes.
