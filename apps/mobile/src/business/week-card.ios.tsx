@@ -3,7 +3,12 @@ import { View } from 'react-native';
 import type { BusinessWeek } from '@tipme/contracts';
 import { useAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { currentWeek } from '@/lib/business/insights-api';
-import { sameDays, weekDays, type WeekDay } from '@/lib/business/week-days';
+import {
+  dayLine,
+  dayWords,
+  sameDays,
+  weekDays,
+} from '@/lib/business/week-days';
 import { formatNaira } from '@/lib/demo-amount';
 import { weekFewerLine } from '@/lib/poster-business';
 import { tipCountWord } from '@/lib/poster-tips';
@@ -14,12 +19,6 @@ import { Txt } from '~/ui/type';
 import type { InBusiness } from './place';
 import { nairaOf, placesOf, type WeekRead } from './use-week';
 
-/** What a day with no amount says instead. */
-const NOT_SAID: Record<Exclude<WeekDay['when'], 'past'>, string> = {
-  today: 'Shows after midnight',
-  waits: 'Too few tips to show without giving one away',
-  ahead: 'Still to come',
-};
 const upper = (text: string) => `${text[0]!.toUpperCase()}${text.slice(1)}`;
 
 /** What a business's team was given in a week, and each of its days: the one pressed shows its own amount. */
@@ -67,11 +66,7 @@ export function Given({
         </Txt>
         <Txt kind="small" color={t.cardQuiet}>
           {day ? (
-            day.when === 'past' ? (
-              `Given on ${day.name}`
-            ) : (
-              NOT_SAID[day.when]
-            )
+            dayLine(day)
           ) : beside ? (
             <Sentence text={`${upper(tips)}, ${beside}`} />
           ) : (
@@ -88,13 +83,7 @@ export function Given({
             label: one.label,
             scale: one.scale,
             best: one.scale > 0 && one === best,
-            words: `${one.weekday}, ${
-              one.minor === null
-                ? 'not counted yet'
-                : hidden
-                  ? 'amount hidden'
-                  : formatNaira(one.minor)
-            }${one.minor !== null && one.name !== one.weekday ? ` for ${one.name}` : ''}`,
+            words: dayWords(one, hidden),
           }))}
           picked={picked}
           onPick={setPicked}

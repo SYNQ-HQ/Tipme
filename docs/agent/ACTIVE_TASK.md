@@ -1,12 +1,19 @@
-# Current task: Escape, a business's withdrawals and days, Face ID, widgets (30 December 2026)
+# Current task: a business's week by day and its withdrawals, on the website (30 December 2026)
 
-- The owner asked for these four the same day. Branch `feat/sheet-escape` from `dev` (after #691). On this Mac only: not pushed, merged or released.
+- The owner approved both drawings (review board, batch 30) the same day. Branch `feat/business-money-web` from `dev` (after #692), one pull request into `dev`.
+- **This week** has a bar for each day; pressing one shows its own amount. A business with several places sees them in "All places", one with a single place in that place's week.
+- **Money** lists the business's withdrawals, each opening its own sheet. Owners only, as the rest of Money.
+- Only the redesigned dashboard (`dashboard_redesign`). No new route, migration or switch: both reads came with #692.
+
+# Earlier task: Escape, a business's withdrawals and days, Face ID, widgets (30 December 2026)
+
+- The owner asked for these four the same day. Branch `feat/sheet-escape` from `dev` (after #691). Merged into `dev` as #692 on 30 December; not released.
 - **Escape** closes a sheet, a step or the full-screen code, as its cross or back button does.
 - **A business's withdrawals and its days**, in the iPhone and iPad app: one new route (`GET /v1/me/businesses/:id/withdrawals`, owners only) and `days` on the business week. No migration, no switch.
 - **Face ID in the withdrawal PIN's place** (ADR-0022). The server is unchanged: the phone keeps the PIN and sends it as if typed.
 - **Three widgets** (ADR-0023): today, the QR code, the newest note. No server change.
 - Not asked for: the choices when the icon is held, and the Lock Screen look.
-- What is left: the owner's yes to push it; a try of Face ID and the widgets on a real iPhone; a shared group and a second app ID in Apple's account before the app can go to the store.
+- What is left: a try of Face ID and the widgets on a real iPhone; a shared group and a second app ID in Apple's account before the app can go to the store.
 
 # Earlier task: the app on the iPad (30 December 2026)
 

@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sameDays, weekDays } from '../src/lib/business/week-days.ts';
+import {
+  dayLine,
+  dayWords,
+  sameDays,
+  weekDays,
+} from '../src/lib/business/week-days.ts';
 
 // What a business was given day by day (packages/database business-insights.ts, `businessWeek`): the server adds
 // a day up once it is over, and a day too quiet to say by itself is in a later one.
@@ -139,4 +144,50 @@ test('two weeks counted to their end are compared whole', () => {
     countedTo: '2026-12-27T23:00:00.000Z',
   };
   assert.deepEqual(sameDays(now, then), { byMinor: '-300000', whole: true });
+});
+
+test('a day’s bar says its amount, unless it has none yet or amounts are hidden', () => {
+  const days = weekDays(
+    week([
+      day('2026-12-29', '1420000', '2026-12-28'),
+      day('2026-12-30', '1810000'),
+    ]),
+    at('2026-12-31T09:00:00Z'),
+  );
+  assert.deepEqual(
+    days.slice(0, 5).map((one) => dayWords(one, false)),
+    [
+      'Monday, ₦14,200 for Monday and Tuesday',
+      'Tuesday, ₦14,200 for Monday and Tuesday',
+      'Wednesday, ₦18,100',
+      'Thursday, not counted yet',
+      'Friday, not counted yet',
+    ],
+  );
+  for (const one of days) assert.doesNotMatch(dayWords(one, true), /\d/);
+  assert.equal(dayWords(days[2], true), 'Wednesday, amount hidden');
+  // Named by the word under the bar, where someone may say it out loud to press it.
+  assert.equal(dayWords(days[2], false, days[2].label), 'Wed, ₦18,100');
+  assert.equal(
+    dayWords(days[0], false, days[0].label),
+    'Mon, ₦14,200 for Monday and Tuesday',
+  );
+  assert.equal(
+    dayWords(days[3], false, days[3].label),
+    'Today, not counted yet',
+  );
+  assert.deepEqual([days[0], days[2], days[3], days[4]].map(dayLine), [
+    'Given on Monday and Tuesday',
+    'Given on Wednesday',
+    'Shows after midnight',
+    'Still to come',
+  ]);
+  const quiet = weekDays(
+    week([day('2026-12-28', '1420000')]),
+    at('2026-12-31T09:00:00Z'),
+  );
+  assert.equal(
+    dayLine(quiet[1]),
+    'Too few tips to show without giving one away',
+  );
 });
