@@ -8,7 +8,7 @@ import {
   useRef,
   type ReactNode,
 } from 'react';
-import { useInList, useNoBack } from '~/pad/beside';
+import { useNoBack, useTwo } from '~/pad/beside';
 import { GLASS } from '~/shell/bars';
 import { symbol, type IconName } from './icon';
 import { barMenuItem, type BarItem, type BarMenu } from './menu';
@@ -101,7 +101,7 @@ export function Bar({
   const rises = useContext(Rises);
   const navigation = useNavigation();
   const noBack = useNoBack();
-  const inList = useInList();
+  const beside = useTwo() !== null;
   const first = useNavigationState((state) => state.index === 0);
   return (
     <Stack.Screen
@@ -121,8 +121,8 @@ export function Bar({
           placeholder: search.placeholder,
           autoCapitalize: 'none',
           hideWhenScrolling: false,
-          // In a list on an iPad: under its name, not in the corner.
-          ...(inList ? { placement: 'stacked' as const } : {}),
+          // In a list on an iPad, or beside one: under its name, not in the corner.
+          ...(beside ? { placement: 'stacked' as const } : {}),
           onChangeText: ({ nativeEvent }) => search.onChange(nativeEvent.text),
           onCancelButtonPress: () => search.onChange(''),
         },

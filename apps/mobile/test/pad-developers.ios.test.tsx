@@ -149,6 +149,17 @@ test('a key that was turned off is out of the count at once', async () => {
   await row(/^Keys\s*1$/);
 });
 
+test('the field that searches the log is under its name, not beside it', async () => {
+  onPad();
+  await open(`${AT}/log`);
+  await waitFor(() => {
+    const fields = screen.container.queryAll(
+      (one) => (one.type as unknown) === 'RNSSearchBar',
+    );
+    expect(fields.map((one) => one.props.placement)).toEqual(['stacked']);
+  }, wait);
+});
+
 test('the tip button is a place of its own, with no list beside it', async () => {
   onPad();
   await open(AT);
