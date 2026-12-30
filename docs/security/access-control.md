@@ -260,6 +260,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/businesses/{businessId}/payout-destination/code` | yes | `auth_code` | – |
 | POST | `/v1/me/businesses/{businessId}/payout-destination/resolve` | yes | `bank_resolve` | – |
 | GET | `/v1/me/businesses/{businessId}/withdrawal-quote` | n/a (read) | – | – |
+| GET | `/v1/me/businesses/{businessId}/withdrawals` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{businessId}/withdrawals` | yes | – | – |
 | GET | `/v1/me/businesses/{id}` | n/a (read) | – | – |
 | PATCH | `/v1/me/businesses/{id}` | yes | – | – |
