@@ -23,6 +23,7 @@ import {
   useGivingSettlement,
   useGivingWithdrawals,
 } from '@/app/dashboard/giving/settlement/use-giving-settlement';
+import { useGivingAdmins } from '@/app/dashboard/giving/sections/use-giving-admins';
 import { useGivingBranches } from '@/app/dashboard/giving/sections/use-giving-branches';
 import { useGivingCategories } from '@/app/dashboard/giving/sections/use-giving-categories';
 import { useGivingPage } from '@/app/dashboard/giving/use-giving-page';
@@ -49,6 +50,7 @@ type Withdrawals = ReturnType<typeof useGivingWithdrawals>;
 type Join = ReturnType<typeof useJoinInvitation>;
 export type Cats = ReturnType<typeof useGivingCategories>;
 export type Branches = ReturnType<typeof useGivingBranches>;
+export type People = ReturnType<typeof useGivingAdmins>;
 /** A withdrawal with no answer yet, and the ones the list had before it. */
 export type Asking = {
   kept: KeptRequest | null;
@@ -58,7 +60,7 @@ interface Of<T> {
   id: string;
   is: T;
 }
-type List = 'cats' | 'branches';
+type List = 'cats' | 'branches' | 'people';
 interface All {
   page: Page | null;
   join: Join | null;
@@ -66,6 +68,7 @@ interface All {
   withdrawals: Of<Withdrawals> | null;
   cats: Of<Cats> | null;
   branches: Of<Branches> | null;
+  people: Of<People> | null;
   /** A page needs one of its lists: from then on it is kept, for that page and for the sheet over it. */
   want: (list: List) => void;
   /** Reads which organisations they run afresh. */
@@ -78,6 +81,7 @@ const Here = createContext<All>({
   withdrawals: null,
   cats: null,
   branches: null,
+  people: null,
   want: () => undefined,
   again: () => undefined,
 });
@@ -97,6 +101,7 @@ export function GivingPlace({ children }: { children: ReactNode }) {
   const [withdrawals, setWithdrawals] = useState<Of<Withdrawals> | null>(null);
   const [cats, setCats] = useState<Of<Cats> | null>(null);
   const [branches, setBranches] = useState<Of<Branches> | null>(null);
+  const [people, setPeople] = useState<Of<People> | null>(null);
   const [wanted, setWanted] = useState<readonly List[]>([]);
   const want = useCallback(
     (list: List) =>
@@ -123,8 +128,18 @@ export function GivingPlace({ children }: { children: ReactNode }) {
   }, [chosen]);
   const detail = page?.detail ?? null;
   const all = useMemo(
-    () => ({ page, join, money, withdrawals, cats, branches, want, again }),
-    [page, join, money, withdrawals, cats, branches, want, again],
+    () => ({
+      page,
+      join,
+      money,
+      withdrawals,
+      cats,
+      branches,
+      people,
+      want,
+      again,
+    }),
+    [page, join, money, withdrawals, cats, branches, people, want, again],
   );
   const reads = page && detail && detail.status !== 'pending';
   return (
@@ -172,6 +187,13 @@ export function GivingPlace({ children }: { children: ReactNode }) {
             organisation={detail}
             onChange={page.onChange}
             tell={setBranches}
+          />
+        )}
+        {detail && wanted.includes('people') && (
+          <ReadPeople
+            key={`people ${detail.id}`}
+            organisation={detail}
+            tell={setPeople}
           />
         )}
         <Here value={all}>{children}</Here>
@@ -317,6 +339,17 @@ const ReadBranches = memo(function ReadBranches({
   useEffect(() => tell({ id: organisation.id, is }));
   return null;
 });
+const ReadPeople = memo(function ReadPeople({
+  organisation,
+  tell,
+}: {
+  organisation: GivingOrganisationDetail;
+  tell: (people: Of<People>) => void;
+}) {
+  const is = useGivingAdmins(organisation, KEEP);
+  useEffect(() => tell({ id: organisation.id, is }));
+  return null;
+});
 /** A later read that fails leaves what is shown. */
 const KEEP = { keep: true };
 
@@ -331,6 +364,12 @@ export function useBranches(): Branches | null {
   const { branches, page, want } = useContext(Here);
   useEffect(() => want('branches'), [want]);
   return branches && branches.id === page?.detail?.id ? branches.is : null;
+}
+/** Who helps run it, and who is asked to. */
+export function usePeople(): People | null {
+  const { people, page, want } = useContext(Here);
+  useEffect(() => want('people'), [want]);
+  return people && people.id === page?.detail?.id ? people.is : null;
 }
 
 function KeepsAsking({ children }: { children: ReactNode }) {

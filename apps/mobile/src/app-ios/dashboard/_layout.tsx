@@ -27,7 +27,8 @@ function Screens() {
   const segments = useSegments() as string[];
   // The person's own: a business has tabs too.
   const tabs = segments[1] === '(tabs)';
-  const account = segments.includes('(account)');
+  // Its own sheets, or the one that adds a place: what they open takes their place.
+  const account = segments.includes('(account)') || segments.includes('(new)');
   useEffect(() => standAt(tabs, account), [tabs, account]);
   // Straight to Home: the first screen, after signing out, has nothing left to open out of.
   useEffect(() => {

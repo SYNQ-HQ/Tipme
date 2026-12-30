@@ -7,31 +7,15 @@ import type {
   GivingInvitationRow,
   GivingOrganisationDetail,
 } from '@tipme/contracts';
-import {
-  branchesInForce,
-  GIVING_FREE_ADMIN_LIMIT,
-  GIVING_PRO_ADMIN_LIMIT,
-} from '@tipme/domain';
+import { GIVING_PRO_ADMIN_LIMIT } from '@tipme/domain';
 import {
   useGivingAdmins,
   type InvitedRole,
 } from '@/app/dashboard/giving/sections/use-giving-admins';
 import { useOnline } from '@/components/use-online';
-import { setAdminMayWithdraw } from '@/lib/giving/giving-settlement-api';
-import {
-  announceGivingRolesChanged,
-  inviteGivingAdmin,
-  removeGivingAdmin,
-  revokeGivingInvitation,
-} from '@/lib/giving/setup-api';
+import { announceGivingRolesChanged } from '@/lib/giving/setup-api';
 import { roleLine } from '@/lib/redesign-giving';
-import {
-  invitedLine,
-  refusedBy,
-  roleDoes,
-  whoLine,
-  whyRefused,
-} from '@/lib/redesign-giving-lists';
+import { invitedLine, roleDoes, whoLine } from '@/lib/redesign-giving-lists';
 import { Field } from '~/ui/field';
 import {
   Chips,
@@ -63,6 +47,13 @@ import {
   type Busy,
 } from './parts';
 import { shareLink } from './share';
+import {
+  cancelInvitation,
+  noRoom,
+  removePerson,
+  useAsking,
+  useMaySend,
+} from './use-team';
 
 type Open =
   | { kind: 'invite' | 'full' }
@@ -97,12 +88,7 @@ export function GivingPeople({
   const inside = loaded.admins.filter((person) => !person.paused);
   const outside = loaded.admins.filter((person) => person.paused);
   const free = plan === 'free';
-  // An open invitation holds its place until it is answered.
-  const full =
-    free &&
-    inside.filter((person) => person.role !== 'owner').length +
-      list.open.length >=
-      GIVING_FREE_ADMIN_LIMIT;
+  const full = noRoom(organisation, loaded.admins, list.open);
   const gone = (words: string) => {
     sheet.close();
     say(words);
@@ -124,23 +110,18 @@ export function GivingPeople({
   );
   const open = sheet.what;
   const remove = async (person: GivingAdminRow) => {
-    const result = await removeGivingAdmin(id, person.adminId);
-    // 404: someone else had already removed them.
-    if (!result.ok && result.status !== 404) return whyRefused(result);
-    if (!person.you)
-      return gone(result.ok ? 'Removed' : 'They aren’t here any more');
+    const result = await removePerson(id, person);
+    if ('refused' in result) return result.refused;
+    if (!person.you) return gone(result.done);
     sheet.close();
     announceGivingRolesChanged();
     router.dismissAll();
     router.replace('/dashboard');
   };
   const cancel = async (invitation: GivingInvitationRow) => {
-    const result = await revokeGivingInvitation(id, invitation.id);
-    if (result.ok) return gone('Invitation cancelled');
-    // Answered, cancelled or too late while this was open.
-    if (result.status !== 404 && result.status !== 409)
-      return whyRefused(result);
-    gone('That invitation isn’t open any more');
+    const result = await cancelInvitation(id, invitation);
+    if ('refused' in result) return result.refused;
+    gone(result.done);
   };
   return (
     <Screen title="People" testID="giving-people" reads={reads}>
@@ -302,24 +283,14 @@ function Person({
   onSaved: () => void;
   onRemove: () => void;
 }) {
-  const [on, setOn] = useState(person.mayWithdraw);
-  const [problem, setProblem] = useState('');
+  const { on, problem, change } = useMaySend({
+    organisationId: organisation.id,
+    person,
+    setBusy,
+    onSaved,
+  });
   const { role } = person;
   if (role === 'owner') return null;
-  const may = async (next: boolean) => {
-    setBusy(true);
-    setProblem('');
-    setOn(next);
-    const result = await setAdminMayWithdraw(
-      organisation.id,
-      person.adminId,
-      next,
-    );
-    setBusy(false);
-    if (result.ok) return onSaved();
-    setOn(!next);
-    setProblem(whyRefused(result));
-  };
   return (
     <>
       <Soft>{whoLine({ role, mayWithdraw: false }, branch)}</Soft>
@@ -337,7 +308,7 @@ function Person({
               first
               value={on}
               busy={busy}
-              onChange={(next) => void may(next)}
+              onChange={(next) => void change(next)}
             />
             <Problem>{problem}</Problem>
           </>
@@ -356,8 +327,6 @@ function Person({
     </>
   );
 }
-
-const EMAIL = 'Enter an email, like name@example.com.';
 
 /** Asking someone to help. They use their own TipMe account. */
 function Invite({
@@ -380,51 +349,20 @@ function Invite({
   onClose: () => void;
 }) {
   const free = organisation.plan === 'free';
-  const [role, setRole] = useState<InvitedRole>('hq_admin');
-  const [branchId, setBranchId] = useState('');
-  const [by, setBy] = useState<'email' | 'link'>('email');
-  const [email, setEmail] = useState('');
-  const [told, setTold] = useState<ReturnType<typeof refusedBy>>({
-    fields: {},
-    form: '',
-  });
   /** Who was just asked, by email. */
   const [made, setMade] = useState<string | null>(null);
-  const noBranch = !branches.length
-    ? 'You have no open branch yet. Add one in Branches first.'
-    : !branchesInForce(organisation)
-      ? 'Turn on “People choose a branch” in Branches first.'
-      : '';
-  const send = async () => {
-    setTold({ fields: {}, form: '' });
-    if (role === 'branch_admin' && (noBranch || !branchId))
-      return setTold({
-        fields: { branchId: noBranch || 'Choose a branch.' },
-        form: '',
-      });
-    setBusy(true);
-    const result = await inviteGivingAdmin(organisation.id, {
-      role,
-      ...(role === 'branch_admin' ? { branchId } : {}),
-      target: by === 'email' ? { kind: 'email', email } : { kind: 'link' },
-    });
-    setBusy(false);
-    if (result.ok) {
+  const asking = useAsking({
+    organisation,
+    branches,
+    setBusy,
+    onAsked: (asked) => {
+      if (asked === 'full') return onFull();
       onInvited();
-      const { link } = result.data;
-      return link
-        ? onLink(new URL(link, window.location.origin).toString())
-        : setMade(email.trim());
-    }
-    if (free && result.code === 'GIVING_ADMIN_LIMIT') return onFull();
-    setTold(
-      refusedBy(result, {
-        'target.email': EMAIL,
-        email: EMAIL,
-        branchId: 'That branch isn’t open. Choose another.',
-      }),
-    );
-  };
+      if (asked.kind === 'link') onLink(asked.link);
+      else setMade(asked.email);
+    },
+  });
+  const { role, by, noBranch, wrong } = asking;
   if (made)
     return (
       <View accessibilityLiveRegion="polite">
@@ -437,7 +375,7 @@ function Invite({
               // Giving Free has one place, and that invitation holds it.
               if (free) return onFull();
               setMade(null);
-              setEmail('');
+              asking.setEmail('');
             }}
           />
           <Button label="Done" kind="quiet" full onPress={onClose} />
@@ -454,7 +392,7 @@ function Invite({
           small: roleDoes(option),
         }))}
         value={role}
-        onChange={setRole}
+        onChange={asking.setRole}
       />
       {free && <Soft>Giving Pro adds Branch admin, Finance and Viewer.</Soft>}
       {role === 'branch_admin' && (
@@ -465,13 +403,11 @@ function Invite({
               id: branch.id,
               label: branch.name,
             }))}
-            value={branchId}
-            onChange={setBranchId}
+            value={asking.branchId}
+            onChange={asking.setBranchId}
           />
-          {noBranch !== '' && !told.fields['branchId'] && (
-            <Soft>{noBranch}</Soft>
-          )}
-          <Problem>{told.fields['branchId']}</Problem>
+          {noBranch !== '' && !wrong.branch && <Soft>{noBranch}</Soft>}
+          <Problem>{wrong.branch}</Problem>
         </>
       )}
       <View style={styles.by}>
@@ -484,7 +420,7 @@ function Invite({
             { id: 'link', label: 'Link' },
           ]}
           value={by}
-          onChange={setBy}
+          onChange={asking.setBy}
         />
       </View>
       {by === 'email' ? (
@@ -496,21 +432,21 @@ function Invite({
           autoCorrect={false}
           autoComplete="off"
           maxLength={254}
-          value={email}
+          value={asking.email}
           editable={!busy}
-          problem={told.fields['target.email'] ?? told.fields['email']}
-          onChangeText={setEmail}
+          problem={wrong.email || undefined}
+          onChangeText={asking.setEmail}
         />
       ) : (
         <Soft>Send it in any chat. It works for one person.</Soft>
       )}
-      <Problem>{told.form}</Problem>
+      <Problem>{wrong.form}</Problem>
       <SheetActs>
         <Button
           label={by === 'link' ? 'Make a link' : 'Send invitation'}
           full
           busy={busy}
-          onPress={() => void send()}
+          onPress={() => void asking.send()}
         />
       </SheetActs>
     </>

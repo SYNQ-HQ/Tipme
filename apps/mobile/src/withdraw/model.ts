@@ -3,6 +3,7 @@ import type {
   WithdrawDerived,
   WithdrawModel,
 } from '@/app/dashboard/withdraw/use-withdraw';
+import type { bankLabel } from '@/lib/withdrawal-bank';
 
 /**
  * What asking for an amount and confirming it need, of a person's own balance or of a business's share. The
@@ -29,4 +30,12 @@ export interface AmountModel extends Pick<
       })
     | null;
   send: (pin?: string) => Promise<SendResult>;
+}
+
+/** A withdrawal that has gone: what arrives, what it took, where to, and in how many payments. */
+export interface Out {
+  receiveMinor: bigint;
+  takenMinor: bigint;
+  bank: NonNullable<Parameters<typeof bankLabel>[0]>;
+  parts: number;
 }

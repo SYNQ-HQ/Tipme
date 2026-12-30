@@ -342,60 +342,64 @@ function NameRow({ name }: { name: string }) {
 }
 
 /** The number, and the name its bank has for it, looked up as soon as all ten digits are there. */
-function DirectNumber({
-  given,
+export function NumberPage({
   bankName,
+  value,
+  onType,
+  busy,
+  wrong,
+  hint,
+  check,
+  ready,
+  onAgain,
+  onContinue,
+  children,
 }: {
-  given: ReturnType<typeof useDirectBank>;
   bankName: string;
+  value: string;
+  onType: (digits: string) => void;
+  busy: boolean;
+  /** What is wrong, or ''. */
+  wrong: string;
+  /** Said in its place while nothing is. */
+  hint?: string;
+  check: { kind: string; accountName?: string };
+  /** There is a name to go on with. */
+  ready: boolean;
+  /** The bank couldn't be asked, and may be again. */
+  onAgain?: () => void;
+  onContinue: () => void;
+  children?: ReactNode;
 }) {
   const t = useTheme();
-  const { check, busy, typing, accountNumber } = given;
   const field = useRef<InputHandle>(null);
   useComeBack(() => field.current?.focus());
-  const wrong =
-    given.error && given.step === 'details'
-      ? given.error
-      : check.kind === 'failed'
-        ? check.code === 'RATE_LIMITED'
-          ? CHECKS_USED
-          : bankFormMessage(check.code)
-        : check.kind === 'not_found' && !typing
-          ? bankFormMessage('BANK_NAME_UNKNOWN')
-          : '';
   return (
     <Screen
       foot={
-        check.kind === 'failed' && check.code !== 'RATE_LIMITED' ? (
-          <Button
-            full
-            kind="purple"
-            label="Check again"
-            onPress={given.checkAgain}
-          />
+        onAgain ? (
+          <Button full kind="purple" label="Check again" onPress={onAgain} />
         ) : (
           <Button
             full
             kind="purple"
             label="Continue"
             busy={busy}
-            disabled={!given.accountName}
-            onPress={() => void given.sendCode()}
+            disabled={!ready}
+            onPress={onContinue}
           />
         )
       }
     >
-      <Section foot={wrong || undefined} bad>
+      <Section foot={wrong || hint} bad={wrong !== ''}>
         <ValueRow label="Bank">{bankName}</ValueRow>
         <ListField
           {...NUMBER}
           ref={field}
           autoFocus
-          value={accountNumber}
+          value={value}
           editable={!busy}
-          onChangeText={(text) =>
-            given.setAccountNumber(digitsOf(text).slice(0, 10))
-          }
+          onChangeText={(text) => onType(digitsOf(text).slice(0, 10))}
         />
       </Section>
       {check.kind === 'checking' && (
@@ -407,7 +411,48 @@ function DirectNumber({
           />
         </Section>
       )}
-      {check.kind === 'found' && <NameRow name={check.accountName} />}
+      {check.kind === 'found' && check.accountName && (
+        <NameRow name={check.accountName} />
+      )}
+      {children}
+    </Screen>
+  );
+}
+
+function DirectNumber({
+  given,
+  bankName,
+}: {
+  given: ReturnType<typeof useDirectBank>;
+  bankName: string;
+}) {
+  const { check, busy, typing } = given;
+  const wrong =
+    given.error && given.step === 'details'
+      ? given.error
+      : check.kind === 'failed'
+        ? check.code === 'RATE_LIMITED'
+          ? CHECKS_USED
+          : bankFormMessage(check.code)
+        : check.kind === 'not_found' && !typing
+          ? bankFormMessage('BANK_NAME_UNKNOWN')
+          : '';
+  return (
+    <NumberPage
+      bankName={bankName}
+      value={given.accountNumber}
+      onType={given.setAccountNumber}
+      busy={busy}
+      wrong={wrong}
+      check={check}
+      ready={Boolean(given.accountName)}
+      onAgain={
+        check.kind === 'failed' && check.code !== 'RATE_LIMITED'
+          ? given.checkAgain
+          : undefined
+      }
+      onContinue={() => void given.sendCode()}
+    >
       {typing && (
         <Section foot="We couldn’t find this name at the bank. Enter it as your bank shows it.">
           <ListField
@@ -421,7 +466,7 @@ function DirectNumber({
           />
         </Section>
       )}
-    </Screen>
+    </NumberPage>
   );
 }
 

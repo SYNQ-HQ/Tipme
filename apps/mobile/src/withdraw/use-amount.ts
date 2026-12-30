@@ -13,7 +13,7 @@ export function useAmount({
   online,
   sending,
 }: {
-  model: AmountModel;
+  model: Omit<AmountModel, 'send'>;
   online: boolean;
   /** The last step is open: the amount must not move under it. */
   sending: boolean;

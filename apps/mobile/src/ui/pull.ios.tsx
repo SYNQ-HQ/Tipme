@@ -52,9 +52,12 @@ export function Pull({
 /** One of a few words, in the phone's own menu. */
 export function PullRow({
   title,
+  value,
   options,
 }: {
   title: string;
+  /** What it says; the words of the one that is on, unless said. */
+  value?: string;
   options: readonly { label: string; on: boolean; onPress: () => void }[];
 }) {
   const t = useTheme();
@@ -71,7 +74,7 @@ export function PullRow({
     >
       <ListRow
         title={title}
-        value={options.find((one) => one.on)?.label}
+        value={value ?? options.find((one) => one.on)?.label}
         role="button"
         end={
           <View style={styles.updown}>

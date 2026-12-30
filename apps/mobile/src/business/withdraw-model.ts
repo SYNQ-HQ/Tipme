@@ -1,24 +1,15 @@
 import { useState } from 'react';
-import type { bankLabel } from '@/lib/withdrawal-bank';
 import { useBusinessMoney } from '@/app/dashboard/business/sections/use-business-money';
 import { businessAmountProblem } from '@/lib/business/money-state';
 import { formatNaira } from '@/lib/demo-amount';
-import type { AmountModel } from '~/withdraw/model';
-
-/** A withdrawal that has gone: what arrives, what it took, where to, and in how many payments. */
-export interface BusinessOut {
-  receiveMinor: bigint;
-  takenMinor: bigint;
-  bank: NonNullable<Parameters<typeof bankLabel>[0]>;
-  parts: number;
-}
+import type { AmountModel, Out } from '~/withdraw/model';
 
 /** A business's money as Withdraw's own amount and PIN steps read it; every rule stays useBusinessMoney()'s. */
 export function useBusinessWithdraw(businessId: string, suspended?: string) {
   const money = useBusinessMoney(businessId, suspended);
   const { loaded, state, chosen, summary, raw, setRaw, done, payments } = money;
   const [checked, setChecked] = useState(false);
-  const [asked, setAsked] = useState<BusinessOut | null>(null);
+  const [asked, setAsked] = useState<Out | null>(null);
   const quote = loaded.kind === 'ready' ? loaded.quote : null;
   const ready = quote?.state === 'ready' ? quote : null;
   const withdrawable = state.withdrawableMinor;

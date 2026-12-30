@@ -30,16 +30,20 @@ export function Amount({
   sending,
   top,
   children,
+  note = FEE_DIFFERENCE_NOTE,
   onBank,
   onContinue,
 }: {
-  model: AmountModel;
+  model: Omit<AmountModel, 'send'>;
   online: boolean;
   sending: boolean;
   /** Said before anything else. */
   top?: ReactNode;
   children?: ReactNode;
-  onBank: () => void;
+  /** Under what arrives, for someone who pays the fee themselves. */
+  note?: string;
+  /** None for someone who can't change where it goes. */
+  onBank?: () => void;
   onContinue: () => void;
 }) {
   const t = useTheme();
@@ -136,12 +140,12 @@ export function Amount({
       </View>
       {/* The largest words need the room over the number pad for the figures. */}
       {big && chips}
-      <Section foot={user ? FEE_DIFFERENCE_NOTE : undefined}>
+      <Section foot={(user && note) || undefined}>
         {ready && (
           <ListRow
             title="To"
             value={bankLabel(ready.destination)}
-            chev
+            chev={Boolean(onBank)}
             onPress={onBank}
           />
         )}

@@ -21,14 +21,9 @@ import { useTheme } from '~/ui/theme';
 import { moneyFace, Txt } from '~/ui/type';
 import { DigitsField } from '~/withdraw/digits-field';
 import type { Asking } from './money';
+import { codeWords, neverAnswered } from './withdraw-words';
 import { Big, Pairbtns, PRESSED, SheetActs, Soft } from './parts';
 
-const REFUSALS = GIVING_SETTLEMENT_COPY.withdraw.refusals;
-/** What the shared words say when no answer came; about a code, that would be untrue. */
-const codeWords = (words: string) =>
-  words === REFUSALS.fallback
-    ? 'We couldn’t send your code. Check your connection and try again.'
-    : words;
 const MASK = '••••';
 
 type Props = {
@@ -100,11 +95,7 @@ function Steps({
         <Soft>{step.words}</Soft>
       </Told>
     );
-  } else if (
-    unsure &&
-    (codeError === REFUSALS.fallback ||
-      codeError === REFUSALS.IDEMPOTENCY_CONFLICT)
-  ) {
+  } else if (neverAnswered({ unsure, codeError })) {
     title = 'We’re not sure it went through';
     body = (
       <Told button="See withdrawals" onPress={onSee}>

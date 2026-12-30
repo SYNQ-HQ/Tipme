@@ -48,10 +48,11 @@ export function useTakeAway() {
   return {
     busy,
     problem,
-    /** `run` answers what to say once it is done, or a refusal. */
-    take: (run: () => Promise<{ done: string } | { refused: string }>) =>
+    /** `run` answers what to say once it is done, or a refusal; null when it has gone somewhere itself. */
+    take: (run: () => Promise<{ done: string } | { refused: string } | null>) =>
       void go(async () => {
         const answer = await run();
+        if (!answer) return;
         if ('refused' in answer) {
           buzz.refused();
           return answer.refused;

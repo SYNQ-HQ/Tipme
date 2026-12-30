@@ -297,7 +297,14 @@ export function ListRow({
       {inside}
     </Press>
   ) : (
-    <View testID={testID} accessible accessibilityLabel={label}>
+    // Around it may be a menu, which opens at a touch: then it is a button all the same.
+    <View
+      testID={testID}
+      accessible
+      accessibilityRole={role}
+      accessibilityLabel={label}
+      accessibilityState={role && { disabled, busy }}
+    >
       {inside}
     </View>
   );
