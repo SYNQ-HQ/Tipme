@@ -23,6 +23,13 @@ import { Lead } from '~/withdraw/page';
 import { inGiving, type InGiving } from './place';
 
 const WORDS = GIVING_SETTLEMENT_COPY.bank;
+/** Why the name couldn't be checked. The website's last resort is about saving, which this isn't. */
+const unchecked = (code: string) => {
+  const words = bankRefusal(code);
+  return words === WORDS.refusals.fallback
+    ? 'We couldn’t check the name just now. Please try again.'
+    : words;
+};
 type At = 'account' | 'banks' | 'number';
 
 /**
@@ -115,7 +122,7 @@ export function useGivingBankPages({
                 : nameCheck.kind === 'not_found'
                   ? WORDS.notFound
                   : nameCheck.kind === 'failed'
-                    ? bankRefusal(nameCheck.code)
+                    ? unchecked(nameCheck.code)
                     : ''
           }
           hint="It must be in your registered name."

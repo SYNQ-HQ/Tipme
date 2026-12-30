@@ -332,6 +332,19 @@ describe('its bank', () => {
     await words(/couldn’t find a name for this account/);
     expect(await button('Continue')).toBeDisabled();
   });
+  test('the name couldn’t be checked: said as that, and checked again', async () => {
+    answer('POST', `${MONEY}/bank/resolve`, () =>
+      refusal('INTERNAL_ERROR', 500),
+    );
+    await open(BANK);
+    await press('Change bank account');
+    await choose('Kuda');
+    await type('Account number', '0123456789');
+    await words('We couldn’t check the name just now. Please try again.');
+    names('GRACE CHAPEL LEKKI');
+    await press('Check again');
+    await words(/GRACE CHAPEL LEKKI\s+Name on the account/);
+  });
   test('none yet: adding one is the one thing to do', async () => {
     answer('GET', `${MONEY}/bank`, () => ({ data: null }));
     await open(BANK);
