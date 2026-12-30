@@ -18,6 +18,7 @@ import { RowBones } from '~/ui/parts';
 import { Screen } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
+import { useFacePin } from '~/withdraw/face-pin';
 import { usePinPages } from '~/withdraw/pin-pages';
 import { useEmailChangePages } from './email-page';
 import { Moves } from './moves';
@@ -42,6 +43,7 @@ export function SecurityPage({ first }: { first?: 'email' | 'recovery' }) {
   const [app, setApp] = useState<ConnectedAppView | null>(null);
   const pin = useWithdrawalPin();
   const pins = usePinPages(pin);
+  const face = useFacePin();
   // A PIN that was just saved: withdrawals are open, and the list says so.
   if (at === 'pin' && pin.known && !pins.closed) setAt(null);
 
@@ -58,12 +60,27 @@ export function SecurityPage({ first }: { first?: 'email' | 'recovery' }) {
           onOpen={(to) => setAt(to)}
         />
         {hasPage && pin.state?.required && (
-          <Section foot={pins.problem || undefined} bad>
+          <Section
+            foot={
+              pins.problem ||
+              (face.on && !face.ready
+                ? `Enter your PIN the next time you withdraw. ${face.name} does it after that.`
+                : undefined)
+            }
+            bad={Boolean(pins.problem)}
+          >
             <PinRow
               pin={pin}
               busy={pins.busy}
               onPress={() => (pins.closed ? setAt('pin') : pins.forgot())}
             />
+            {face.name && pin.state.set && (
+              <ListSwitch
+                label={`Use ${face.name} to withdraw`}
+                value={face.on}
+                onChange={(on) => (on ? void face.turnOn() : face.turnOff())}
+              />
+            )}
           </Section>
         )}
         <SignedIn

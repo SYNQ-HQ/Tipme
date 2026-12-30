@@ -22,7 +22,7 @@ export function usePinSteps({
 }: {
   pin: WithdrawalPin;
   /** Saved; `true` when withdrawals are open now. */
-  onSaved: (open: boolean) => void;
+  onSaved: (open: boolean, pin: string) => void;
   /** Another code is on its way. */
   onNewCode: () => void;
   /** What was typed can't go on: the field takes the keyboard again. */
@@ -60,7 +60,7 @@ export function usePinSteps({
     setProblem('');
     const result = await pin.save(emailCode, value);
     setBusy(false);
-    if (result.ok) return onSaved(result.data.withdrawalsFrom === null);
+    if (result.ok) return onSaved(result.data.withdrawalsFrom === null, value);
     if (result.code === 'WITHDRAWAL_PIN_TOO_EASY') {
       setChosen('');
       setAgain('');
