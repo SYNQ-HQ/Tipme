@@ -26,6 +26,8 @@ export interface Lasting {
   pages: readonly string[];
   /** The pages of its rows, when those can be opened without the list under them. */
   opened?: readonly string[];
+  /** The pages a row's own page leads to: with a way back to it, also when the list opened it by itself. */
+  inner?: readonly string[];
   /** The tab it is in, for one whose rows have their address elsewhere: `rows`. */
   tab?: string;
   rows?: string;

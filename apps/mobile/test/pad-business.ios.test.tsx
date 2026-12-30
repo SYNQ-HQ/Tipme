@@ -5,7 +5,7 @@ import { screen } from 'expo-router/testing-library';
 import { AT, PEOPLE } from './business-help';
 import { stubServer } from './growing-server';
 import { open } from './open';
-import { offPad, onPad, turn } from './pad';
+import { backOf, offPad, onPad, turn } from './pad';
 
 // A business on an iPad (the board, batch 29): its own places in the sidebar, and its pages laid out as the
 // person's own are.
@@ -106,6 +106,15 @@ describe('Team', () => {
     );
     await screen.findByTestId('business-invitation');
     lit(/Waiting$/);
+  });
+  test('the code of whoever was open already has a way back', async () => {
+    onPad();
+    await open(`${AT}/team`);
+    await screen.findByTestId('business-person');
+    await fireEvent.press(
+      await screen.findByRole('link', { name: 'Their code' }),
+    );
+    await waitFor(() => expect(backOf(/code/i)).toBe(true));
   });
   test('in a narrow window it is the iPhone’s list', async () => {
     onPad(430);

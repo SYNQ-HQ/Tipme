@@ -14,6 +14,8 @@ import {
   StretchCard,
   StretchFailed,
 } from '~/earnings/stretch';
+import { Columns } from '~/pad/columns';
+import { useColumns } from '~/pad/room';
 import { Section } from '~/ui/list';
 import { Chips, Notice } from '~/ui/parts';
 import { buzz } from '~/ui/press';
@@ -53,22 +55,24 @@ function Drawn(here: InGiving) {
   // Never asked for: the server would refuse them.
   const refused = tooManyDays(organisation.plan, period);
   return (
-    <Screen title="Given" small testID="giving-given">
-      <Chips
-        fill
-        label="How long"
-        options={KINDS}
-        value={kind}
-        onChange={(next) => {
-          // The dates start as what is on screen.
-          if (next === 'custom') setDates(period);
-          setBack(0);
-          setKind(next);
-        }}
-      />
-      {kind === 'custom' && (
-        <DateRows {...dates} today={today} onChange={setDates} />
-      )}
+    <Screen title="Given" small columns testID="giving-given">
+      <Columns aside={null}>
+        <Chips
+          fill
+          label="How long"
+          options={KINDS}
+          value={kind}
+          onChange={(next) => {
+            // The dates start as what is on screen.
+            if (next === 'custom') setDates(period);
+            setBack(0);
+            setKind(next);
+          }}
+        />
+        {kind === 'custom' && (
+          <DateRows {...dates} today={today} onChange={setDates} />
+        )}
+      </Columns>
       {refused ? (
         <TooMany here={here} />
       ) : (
@@ -118,6 +122,7 @@ function Answer({
 }) {
   const { data, error, failedStatus, reload } = usePanel<GivingOverview>(path);
   const hidden = useAmountsHidden();
+  const wide = useColumns();
   // The plan ended while this page was open.
   if (failedStatus === 409) return <TooMany here={here} />;
   if (!data || data.count === 0)
@@ -151,7 +156,38 @@ function Answer({
     ));
   const { qr, link } = data.bySource;
   return (
-    <>
+    <Columns
+      gap={0}
+      aside={
+        <View style={wide ? null : styles.rest}>
+          <Section name="What for">{rows(data.byCategory)}</Section>
+          {data.byBranch && data.byBranch.length > 0 && (
+            <Section name="Where">{rows(data.byBranch)}</Section>
+          )}
+          <Section
+            name="How"
+            foot={
+              !data.byMethod && here.organisation.plan === 'free'
+                ? 'Giving Pro also shows card and bank transfer.'
+                : undefined
+            }
+          >
+            {[
+              ...rows([
+                { name: 'QR code', ...qr },
+                { name: 'Your link', ...link },
+              ]),
+              ...(data.byMethod
+                ? rows([
+                    { name: 'Card', ...data.byMethod.card },
+                    { name: 'Bank transfer', ...data.byMethod.bank_transfer },
+                  ])
+                : []),
+            ]}
+          </Section>
+        </View>
+      }
+    >
       <StretchCard name={name} steps={steps}>
         <Kept
           verb="Given"
@@ -162,34 +198,7 @@ function Answer({
           name={name}
         />
       </StretchCard>
-      <View style={styles.rest}>
-        <Section name="What for">{rows(data.byCategory)}</Section>
-        {data.byBranch && data.byBranch.length > 0 && (
-          <Section name="Where">{rows(data.byBranch)}</Section>
-        )}
-        <Section
-          name="How"
-          foot={
-            !data.byMethod && here.organisation.plan === 'free'
-              ? 'Giving Pro also shows card and bank transfer.'
-              : undefined
-          }
-        >
-          {[
-            ...rows([
-              { name: 'QR code', ...qr },
-              { name: 'Your link', ...link },
-            ]),
-            ...(data.byMethod
-              ? rows([
-                  { name: 'Card', ...data.byMethod.card },
-                  { name: 'Bank transfer', ...data.byMethod.bank_transfer },
-                ])
-              : []),
-          ]}
-        </Section>
-      </View>
-    </>
+    </Columns>
   );
 }
 

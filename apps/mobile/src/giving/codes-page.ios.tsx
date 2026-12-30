@@ -4,6 +4,7 @@ import type { GivingOrganisationDetail } from '@tipme/contracts';
 import type { GivingCode } from '@/lib/giving/codes';
 import { codeGroups, codesTitle } from '@/lib/redesign-giving-lists';
 import { useCodeCard } from '~/business/code-card';
+import { Columns } from '~/pad/columns';
 import { ListRow, Section } from '~/ui/list';
 import { Bone, LoadFailed } from '~/ui/parts';
 import { PullRow } from '~/ui/pull';
@@ -135,6 +136,7 @@ function OneCode({
   return (
     <Screen
       title={TITLE}
+      columns
       testID="giving-codes"
       reads={[{ reload: async () => retry() }]}
       act={{
@@ -144,20 +146,28 @@ function OneCode({
         onPress: () => void share(),
       }}
     >
-      <View style={styles.card}>{card}</View>
-      {children.length > 0 && <Section>{children}</Section>}
-      <Section>
-        <ListRow
-          title="Print codes"
-          value={String(count)}
-          href={printPlace(id, count === 1 ? code.path : undefined)}
-        />
-        <ListRow
-          title="Copy link"
-          ink="link"
-          onPress={() => void copyLink(link)}
-        />
-      </Section>
+      <Columns
+        gap={0}
+        aside={
+          <>
+            {children.length > 0 && <Section>{children}</Section>}
+            <Section>
+              <ListRow
+                title="Print codes"
+                value={String(count)}
+                href={printPlace(id, count === 1 ? code.path : undefined)}
+              />
+              <ListRow
+                title="Copy link"
+                ink="link"
+                onPress={() => void copyLink(link)}
+              />
+            </Section>
+          </>
+        }
+      >
+        <View style={styles.card}>{card}</View>
+      </Columns>
     </Screen>
   );
 }

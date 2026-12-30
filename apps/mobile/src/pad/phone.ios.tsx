@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, useColorScheme, View } from 'react-native';
 import { PagePicture } from '~/studio/page-picture';
 import type { Drawn } from '~/studio/preview-payload';
@@ -13,15 +13,40 @@ const EDGE = 9;
  * What people see, on a phone, on an iPad (the board, batches 27 and 28): as wide as a phone is, so nothing on it
  * is drawn smaller than they have it. Null while it is being read.
  */
-export function Phone({
+export const Phone = ({
   editor,
   label,
   testID,
-  top = 0,
+  top,
 }: {
   editor: Drawn | null;
   label: string;
   testID: string;
+  top?: number;
+}) => (
+  <OnPhone top={top} busy={!editor}>
+    {(size) =>
+      editor && (
+        <PagePicture
+          editor={editor}
+          size={size}
+          label={label}
+          testID={testID}
+        />
+      )
+    }
+  </OnPhone>
+);
+
+/** The phone itself, with whatever is on it. */
+export function OnPhone({
+  children,
+  busy = false,
+  top = 0,
+}: {
+  children: (size: { w: number; h: number }) => ReactNode;
+  /** What is on it is still being read. */
+  busy?: boolean;
   /** Room for a bar over it. */
   top?: number;
 }) {
@@ -50,16 +75,9 @@ export function Phone({
         >
           <View
             style={[styles.screen, { width: size.w, height: size.h }]}
-            accessibilityState={editor ? undefined : { busy: true }}
+            accessibilityState={busy ? { busy } : undefined}
           >
-            {editor && (
-              <PagePicture
-                editor={editor}
-                size={size}
-                label={label}
-                testID={testID}
-              />
-            )}
+            {children(size)}
           </View>
         </View>
       </View>

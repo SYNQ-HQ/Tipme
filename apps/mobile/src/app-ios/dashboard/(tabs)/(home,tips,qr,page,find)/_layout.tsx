@@ -25,6 +25,7 @@ const LASTING: Record<string, Lasting> = {
     list: '/dashboard/campaigns',
     pages: ['campaigns/index'],
     opened: ['campaigns/[id]/index'],
+    inner: ['campaigns/[id]/code', 'campaigns/[id]/own'],
     tab: '(qr)',
     part: true,
     draw: () => <Campaigns />,

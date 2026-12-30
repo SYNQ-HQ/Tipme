@@ -16,7 +16,7 @@ import { RecipientContext } from '@/components/account/recipient-context';
 import { PRO } from '@/lib/dashboard-nav';
 import { failureWords, type Part } from '@/lib/redesign-studio';
 import { followHref } from '~/native/links';
-import { pictureSide } from '~/pad/inspector';
+import { Designing } from '~/pad/designing';
 import { Phone } from '~/pad/phone';
 import { usePad } from '~/pad/room';
 import { Flow, type FlowPage } from '~/shell/flow';
@@ -25,7 +25,6 @@ import { Alone, Bone, Chips, LoadFailed, Notice } from '~/ui/parts';
 import { buzz } from '~/ui/press';
 import { Offline, Screen } from '~/ui/screen';
 import { OnSheet, useTheme } from '~/ui/theme';
-import { GridSide } from '~/ui/tiles';
 import { say, Toasts } from '~/ui/toast';
 import { useBlockPage } from './block-page';
 import { BlocksPart } from './blocks-part';
@@ -304,12 +303,21 @@ function Editor({ initial, ...opened }: Opened & { initial: MyStudio }) {
     held: busy,
     acts,
     body: pad ? (
-      <Beside editor={editor}>
+      <Designing
+        shown={(top) => (
+          <Phone
+            editor={editor}
+            label="Preview of your page"
+            testID="studio-preview"
+            top={top}
+          />
+        )}
+      >
         <Flow
           pages={[{ key: 'choices', own: true, body: chosen }, ...further]}
           onBack={back}
         />
-      </Beside>
+      </Designing>
     ) : (
       <Main editor={editor}>{chosen}</Main>
     ),
@@ -337,42 +345,6 @@ function Main({
       <LivePreview editor={editor} />
       <View style={[styles.panel, { backgroundColor: t.ground }]}>
         {children}
-      </View>
-      <Toasts />
-    </View>
-  );
-}
-
-/** On an iPad: the whole page on a phone at the left, and at the right what changes it (the board, batch 28). */
-function Beside({
-  editor,
-  children,
-}: {
-  editor: StudioEditorModel;
-  children: React.ReactNode;
-}) {
-  const t = useTheme();
-  const top = useSafeAreaInsets().top + BAR;
-  return (
-    <View style={styles.sides}>
-      <Phone
-        editor={editor}
-        label="Preview of your page"
-        testID="studio-preview"
-        top={top}
-      />
-      <View
-        testID="design-pane"
-        style={[
-          styles.pane,
-          {
-            paddingTop: top,
-            backgroundColor: t.ground,
-            borderLeftColor: t.cardLine,
-          },
-        ]}
-      >
-        <GridSide value={pictureSide(PANE)}>{children}</GridSide>
       </View>
       <Toasts />
     </View>
@@ -493,13 +465,8 @@ function useSetupQuestion(editor: StudioEditorModel) {
   }, [setupAsk, plan]);
 }
 
-/** The phone's bar over the page, and how wide what stands beside it is. */
-const BAR = 54;
-const PANE = 390;
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  sides: { flex: 1, flexDirection: 'row' },
-  pane: { width: PANE, borderLeftWidth: StyleSheet.hairlineWidth },
   wait: { gap: 14, alignSelf: 'stretch' },
   // It rises over the foot of the page above it.
   panel: {

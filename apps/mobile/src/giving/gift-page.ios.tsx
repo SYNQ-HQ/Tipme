@@ -23,12 +23,15 @@ const GAVE = {
   failed: 'tried to give',
 } as const;
 
-/** One gift, on a page of the tab it was opened in. */
-export const OneGift = inGiving('Gift', Drawn, { part: 'gifts' });
+/** One gift, on a page of the tab it was opened in; `giftId` beside its list on an iPad, with none in the address. */
+export const OneGift = inGiving<{ giftId?: string }>('Gift', Drawn, {
+  part: 'gifts',
+});
 
-function Drawn({ organisation }: InGiving) {
+function Drawn({ organisation, ...own }: InGiving & { giftId?: string }) {
   const router = useRouter();
-  const { giftId } = useLocalSearchParams<{ giftId: string }>();
+  const asked = useLocalSearchParams<{ giftId: string }>();
+  const giftId = own.giftId ?? asked.giftId;
   const panel = usePanel<GiftDetailWithSettlement>(
     giftPath(organisation.id, giftId),
   );

@@ -20,6 +20,7 @@ export interface TwoSides {
     list: string;
     pages: readonly string[];
     opened?: readonly string[];
+    inner?: readonly string[];
   };
   /** What is open at the right: the end of its address. Nothing chosen: the first of the list. */
   open: string | null;
@@ -85,7 +86,8 @@ export function useNoBack(): boolean {
   const [before = '', own = ''] = names;
   if (isPlacePage(own)) return true;
   if (!two) return false;
-  const { pages, opened = [] } = two.lasting;
+  const { pages, opened = [], inner = [] } = two.lasting;
+  if (inner.includes(own)) return false;
   return pages.includes(before) || pages.includes(own) || opened.includes(own);
 }
 

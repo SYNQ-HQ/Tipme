@@ -6,7 +6,7 @@ import {
 } from '@/components/dashboard-poster/hidden-amount';
 import { formatNaira } from '@/lib/demo-amount';
 import { CountingMoney } from '~/home/counting';
-import { useColumns, usePad } from '~/pad/room';
+import { isPad, useColumns } from '~/pad/room';
 import { Logo } from './avatar';
 import { Icon, type IconName } from './icon';
 import { Bone } from './parts';
@@ -46,8 +46,8 @@ export const PlaceName = ({ children }: { children: ReactNode }) => (
     kind="strong"
     color={WHITE}
     accessibilityRole="header"
-    // An iPad has the mark in its sidebar, and nothing in the bar to stand beside.
-    style={usePad() ? styles.under : styles.name}
+    // An iPad has the mark in its sidebar, and in a small window the window's own buttons at that end of the bar.
+    style={isPad() ? styles.under : styles.name}
   >
     {children}
   </Txt>

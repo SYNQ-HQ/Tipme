@@ -32,11 +32,14 @@ export function LookPreview({
   categories,
   branches,
   look,
+  whole = false,
 }: {
   organisation: GivingOrganisationDetail;
   categories: GivingCategoryRow[];
   branches: GivingBranchRow[];
   look: Choice;
+  /** It is all of a phone's screen, not a card of its own. */
+  whole?: boolean;
 }) {
   const { id, name, logoPath, coverPath, status } = organisation;
   const logo = usePrivateLogo(givingImagePreviewPath(id, 'logo'), logoPath);
@@ -58,7 +61,10 @@ export function LookPreview({
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.page, { backgroundColor: bg, borderColor: line }]}
+      style={[
+        whole ? styles.whole : styles.page,
+        { backgroundColor: bg, borderColor: line },
+      ]}
     >
       {cover && (
         <Image source={cover} style={styles.cover} contentFit="cover" />
@@ -126,6 +132,7 @@ export function LookPreview({
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   page: { overflow: 'hidden', borderRadius: 28, borderWidth: 1 },
+  whole: { flex: 1, overflow: 'hidden' },
   cover: { width: '100%', aspectRatio: 3 },
   inner: { padding: 18, gap: 12 },
   who: { flexDirection: 'row', alignItems: 'center', gap: 12 },

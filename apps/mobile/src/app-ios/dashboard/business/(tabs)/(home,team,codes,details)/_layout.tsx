@@ -17,6 +17,7 @@ const LASTING: Record<string, Lasting> = {
   '(team)': {
     list: TEAM,
     pages: ['team/index'],
+    inner: ['team/[memberId]/code', 'team/share/[memberId]'],
     rowOf: teamRow,
     draw: () => <Team />,
   },

@@ -12,7 +12,16 @@ export const standsAt = (status: GiftStatus) => {
 };
 
 /** One gift in a list: who gave it, for what and at which branch (or where it stands), and how much. */
-export function GiftRow({ gift, branches }: { gift: Gift; branches: boolean }) {
+export function GiftRow({
+  gift,
+  branches,
+  open,
+}: {
+  gift: Gift;
+  branches: boolean;
+  /** On an iPad: it is open beside its list. */
+  open?: boolean;
+}) {
   const spoken = useSpoken();
   const tag = standsAt(gift.status);
   const what = [gift.category, branches && gift.branch]
@@ -27,6 +36,7 @@ export function GiftRow({ gift, branches }: { gift: Gift; branches: boolean }) {
       strong={!tag}
       href={`/dashboard/giving/gifts/${gift.id}`}
       chev={false}
+      open={open}
       label={spoken(
         [gift.giver, what, tag?.text, formatNaira(gift.amountMinor)]
           .filter(Boolean)

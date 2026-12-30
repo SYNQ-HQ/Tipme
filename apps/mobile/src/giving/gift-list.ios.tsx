@@ -6,6 +6,8 @@ import { givingMay } from '@tipme/domain';
 import { useOnline } from '@/components/use-online';
 import { giftsPath } from '@/lib/giving/dashboard-api';
 import { groupGifts, type GiftFilters } from '@/lib/redesign-giving-gifts';
+import { useOpenRow } from '~/pad/beside';
+import { FirstOf } from '~/pad/two';
 import { ListScreen } from '~/tips/list-screen';
 import { Bar } from '~/ui/bar';
 import { Group } from '~/ui/list';
@@ -18,6 +20,7 @@ import { Txt } from '~/ui/type';
 import { useReturn, WhenSeen } from '~/withdraw/parts';
 import { seesBranches } from './branch-rule';
 import { DateRows } from './date-rows';
+import { OneGift } from './gift-page';
 import { GiftRow } from './gift-row';
 import { useLagosToday } from './lagos-day';
 import { inGiving, type InGiving } from './place';
@@ -42,6 +45,7 @@ const STANDS = [
   ['refunded', 'Refunded'],
 ] as const;
 
+export const GIFTS = '/dashboard/giving/gifts';
 const List = inGiving('Gifts', Drawn, { part: 'gifts', small: false, rows: 6 });
 /** The Gifts tab. Its name is there from the start: given later, the phone would draw it small. */
 export const Gifts = () => (
@@ -51,6 +55,13 @@ export const Gifts = () => (
       <List />
     </WhenSeen>
   </>
+);
+/** On an iPad, where the list keeps its place, the newest of them open beside it. */
+export const GiftsBeside = () => (
+  <FirstOf
+    list={<Gifts />}
+    draw={(giftId) => <OneGift key={giftId} giftId={giftId} />}
+  />
 );
 
 function Drawn(here: InGiving) {
@@ -180,9 +191,10 @@ function Pages({
       ]),
     [rows, today],
   );
+  const beside = useOpenRow(rows?.[0]?.id ?? null, !rows?.length);
   const renderItem: ListRenderItem<Line> = ({ item }) =>
     item.kind === 'gift' ? (
-      <Row {...item} branches={branches} />
+      <Row {...item} branches={branches} open={item.gift.id === beside} />
     ) : (
       <Txt
         weight={600}
@@ -289,11 +301,13 @@ const Row = memo(function Row({
   first,
   last,
   branches,
+  open,
 }: {
   gift: Gift;
   first: boolean;
   last: boolean;
   branches: boolean;
+  open: boolean;
 }) {
   const t = useTheme();
   return (
@@ -305,7 +319,7 @@ const Row = memo(function Row({
         last ? styles.last : null,
       ]}
     >
-      <GiftRow gift={gift} branches={branches} />
+      <GiftRow gift={gift} branches={branches} open={open} />
       {!first && (
         <View
           pointerEvents="none"
