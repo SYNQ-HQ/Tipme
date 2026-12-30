@@ -21,6 +21,7 @@ import {
 } from '@/lib/developers/app-words';
 import { developerAppsApi } from '@/lib/developers/developer-api';
 import { refusal } from '@/lib/developers/developer-words';
+import type { PickerOutcome } from '@/lib/photo-errors';
 import { useRun } from '~/business/sheets';
 import type { Once } from './once';
 
@@ -229,6 +230,49 @@ export function useAppForm({
       set('logoFile', chosen.file);
     },
     removeLogo: () => setForm({ ...form, logoUploadId: null, logoFile: null }),
+  };
+}
+
+/** The app's logo, changed on its own page: nothing goes up before Save. */
+export function useAppLogo({
+  app,
+  onSaved,
+}: {
+  app: OAuthAppView;
+  onSaved: (saved: SavedApp) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const keep = async (logoUploadId: string | null) => {
+    const result = await developerAppsApi.update(app.clientId, {
+      ...changesOf(formOf(app), app),
+      logoUploadId,
+    });
+    if (result.ok) onSaved(savedOf(result.data, app));
+    return result;
+  };
+  return {
+    busy,
+    error,
+    save: async (picture: Blob): Promise<PickerOutcome> => {
+      setBusy(true);
+      setError('');
+      const logo = await developerAppsApi.uploadLogo(picture);
+      const result = logo.ok ? await keep(logo.data.id) : logo;
+      setBusy(false);
+      if (result.ok) return { ok: true };
+      return !logo.ok &&
+        ['INVALID_IMAGE', 'IMAGE_TOO_LARGE'].includes(logo.code)
+        ? { ok: false, message: LOGO_REFUSED }
+        : { ok: false, message: refusal(result), retry: true };
+    },
+    remove: async () => {
+      setBusy(true);
+      setError('');
+      const result = await keep(null);
+      setBusy(false);
+      if (!result.ok) setError(refusal(result));
+    },
   };
 }
 

@@ -1,1 +1,5 @@
-export { default } from '../../../../../../app/dashboard/developers/apps/index';
+import { AppsPage } from '~/developers/app-pages';
+
+export default function AppsScreen() {
+  return <AppsPage />;
+}

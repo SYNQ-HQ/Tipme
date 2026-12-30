@@ -12,6 +12,12 @@ export const devPlace = {
   /** One call. */
   call: (request: string) => `${DEVELOPERS}/log/${id(request)}`,
   plans: `${DEVELOPERS}/usage/plans`,
+  /** What one app is set to, what TipMe says about it, or what it earned. */
+  app: (
+    app: string,
+    tab: 'fee' | 'ask' | 'credentials' | 'review' | 'earnings',
+  ) => `${DEVELOPERS}/apps/${id(app)}?tab=${tab}`,
+  fees: (app: string) => `${DEVELOPERS}/apps/${id(app)}?tab=earnings&view=fees`,
   step: (step: 'call' | 'payment') => `${DEVELOPERS}/step/${step}`,
 } as const;
 
