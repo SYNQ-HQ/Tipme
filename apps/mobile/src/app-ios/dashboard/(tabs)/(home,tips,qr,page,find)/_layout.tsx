@@ -17,20 +17,20 @@ export const unstable_settings = {
 const LASTING: Record<string, Lasting> = {
   '(tips)': {
     list: '/dashboard/tips',
-    page: 'tips/index',
+    pages: ['tips/index'],
     draw: () => <Tips />,
   },
   '(qr)': {
     list: '/dashboard/campaigns',
-    page: 'campaigns/index',
-    row: 'campaigns/[id]/index',
+    pages: ['campaigns/index'],
+    opened: ['campaigns/[id]/index'],
     tab: '(qr)',
     part: true,
     draw: () => <Campaigns />,
   },
   '(find)': {
     list: '/dashboard/find',
-    page: 'find',
+    pages: ['find'],
     tab: '(find)',
     rows: '/dashboard/tips',
     draw: () => <Find />,

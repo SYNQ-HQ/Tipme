@@ -15,12 +15,12 @@ import { usePad } from './room';
 // two there is nothing to say, and everything here is as on an iPhone.
 
 export interface TwoSides {
-  /** The list's own address: its tab, or a place in it, begins there. */
-  list: string;
-  /** Its page's name in the tab. */
-  page: string;
-  /** The page of one of its rows, when it can be opened without the list under it. */
-  row?: string;
+  /** The list's own address, the names of its pages, and of its rows' that need no list under them. */
+  lasting: {
+    list: string;
+    pages: readonly string[];
+    opened?: readonly string[];
+  };
   /** What is open at the right: the end of its address. Nothing chosen: the first of the list. */
   open: string | null;
   first: string | null;
@@ -55,7 +55,7 @@ export function useGoes(): Goes {
   const router = useRouter();
   const two = useTwo();
   const inList = useInList();
-  const cut = inList && two?.open ? two.list : null;
+  const cut = inList && two?.open ? two.lasting.list : null;
   return useMemo(
     () =>
       cut
@@ -82,12 +82,11 @@ export function useNoBack(): boolean {
     return [routes[at - 1]?.name, routes[at]?.name] as const;
   });
   if (!pad || inList) return false;
-  const [before, own] = names;
-  return (
-    isPlacePage(own) ||
-    (two !== null &&
-      (before === two.page || (own !== undefined && own === two.row)))
-  );
+  const [before = '', own = ''] = names;
+  if (isPlacePage(own)) return true;
+  if (!two) return false;
+  const { pages, opened = [] } = two.lasting;
+  return pages.includes(before) || pages.includes(own) || opened.includes(own);
 }
 
 /** The lists in sight that read again when a page beside them changes one of their rows. */

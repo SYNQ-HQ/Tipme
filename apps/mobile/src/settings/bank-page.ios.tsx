@@ -27,6 +27,7 @@ import {
 } from '@/lib/owner-attention';
 import { paymentAccountCopy } from '@/lib/payment-account-copy';
 import { PRESSED } from '~/account/form';
+import { changed } from '~/pad/beside';
 import { SheetFlow } from '~/shell/sheet-flow';
 import { Icon } from '~/ui/icon';
 import { ListRow, Section, ValueRow } from '~/ui/list';
@@ -61,6 +62,7 @@ export function BankPage({ linked }: { linked: boolean }) {
     wanted: false,
     onSaved: () => {
       void readAll();
+      changed('/dashboard/more');
       say('Bank account saved');
     },
   });

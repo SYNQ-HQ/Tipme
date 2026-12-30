@@ -22,13 +22,15 @@ const LIST = { wide: 352, upright: 320, phone: 0 } as const;
 export interface Lasting {
   /** Its address: what is after it in a page's address is the row that is open. */
   list: string;
-  /** Its page's name in the tab. */
-  page: string;
-  /** The page of one of its rows, when it can be opened without the list under it. */
-  row?: string;
+  /** The names of its own pages in the stack: one, or more when it has other addresses. */
+  pages: readonly string[];
+  /** The pages of its rows, when those can be opened without the list under them. */
+  opened?: readonly string[];
   /** The tab it is in, for one whose rows have their address elsewhere: `rows`. */
   tab?: string;
   rows?: string;
+  /** For rows with addresses of their own: which one an address is in; null for the list, undefined for neither. */
+  rowOf?: (path: string) => string | null | undefined;
   /** The tab has other pages too: the list is there only while one of its own is open. */
   part?: boolean;
   draw: () => ReactNode;
@@ -65,19 +67,18 @@ function Sides({ lasting, options, children }: ComponentProps<typeof Two>) {
   const [last, setLast] = useState(path);
   const segments = useSegments() as string[];
   const here = !lasting?.tab || segments.includes(lasting.tab);
-  const rows = lasting?.rows ?? lasting?.list ?? '';
   if (
     lasting &&
     here &&
     last !== path &&
-    (lasting.part || inside(rows, path) || path === lasting.list)
+    (lasting.part || rowIn(lasting, path) !== undefined)
   )
     setLast(path);
   const beside =
     room !== 'phone' &&
     lasting !== null &&
     (!lasting.part || inside(lasting.list, last));
-  const open = lasting ? after(rows, last) : null;
+  const open = lasting ? (rowIn(lasting, last) ?? null) : null;
   const [said, setSaid] = useState<{ first: string | null; alone: boolean }>({
     first: null,
     alone: true,
@@ -86,15 +87,10 @@ function Sides({ lasting, options, children }: ComponentProps<typeof Two>) {
     (first: string | null, alone: boolean) => setSaid({ first, alone }),
     [],
   );
-  const list = lasting?.list;
-  const page = lasting?.page;
-  const row = lasting?.row;
   const two = useMemo(
     () =>
-      beside && list && page
-        ? { list, page, row, open, first: said.first, tell }
-        : null,
-    [beside, list, page, row, open, said.first, tell],
+      beside && lasting ? { lasting, open, first: said.first, tell } : null,
+    [beside, lasting, open, said.first, tell],
   );
   const alone = beside && said.alone && !open;
   const width = usePageWidth();
@@ -127,10 +123,17 @@ function Sides({ lasting, options, children }: ComponentProps<typeof Two>) {
 }
 const inside = (list: string, path: string) =>
   path === list || path.startsWith(`${list}/`);
-const after = (list: string, path: string) =>
-  path.startsWith(`${list}/`)
-    ? decodeURIComponent(path.slice(list.length + 1).split('/')[0]!)
-    : null;
+/** The row an address is in; null when it is the list's own, undefined when it is somewhere else. */
+function rowIn(
+  { list, rows = list, rowOf }: Lasting,
+  path: string,
+): string | null | undefined {
+  if (rowOf) return rowOf(path);
+  if (path === list || path === rows) return null;
+  return inside(rows, path)
+    ? decodeURIComponent(path.slice(rows.length + 1).split('/')[0]!)
+    : undefined;
+}
 
 const never = () => false;
 const nothing = () => undefined;

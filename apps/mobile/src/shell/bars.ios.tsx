@@ -46,7 +46,7 @@ export function Pages({ lasting = null }: { lasting?: Lasting | null }) {
         screenOptions={({ navigation, route }) => ({
           ...bar,
           // Chosen in the sidebar or in the list beside it, a page is simply there.
-          ...(pad && isThere(navigation, route.key, lasting?.page)
+          ...(pad && isThere(navigation, route.key, lasting)
             ? { animation: 'none' }
             : {}),
         })}
@@ -59,40 +59,46 @@ const isThere = (
     getState: () => { routes: { key: string; name: string }[] } | undefined;
   },
   key: string | undefined,
-  list: string | undefined,
+  lasting: Lasting | null,
 ) => {
   const routes = navigation.getState()?.routes ?? [];
   const found = routes.findIndex((one) => one.key === key);
   // Asked about before the tab has it: it comes after the rest.
   const at = found < 0 ? routes.length : found;
-  return at < 2 || routes[at - 1]?.name === list;
+  const before = routes[at - 1]?.name;
+  return at < 2 || (before !== undefined && lasting?.pages.includes(before));
 };
 
 /**
- * The pages of a sheet that covers the screen: the first is closed by its cross (ui/bar.ios.tsx). `place`: on an
- * iPad they are a place with the sidebar beside it, and nothing closes them.
+ * The pages of a sheet that covers the screen: the first is closed by its cross (ui/bar.ios.tsx). `lasting`: on
+ * an iPad they are a place with the sidebar and that list beside it, and nothing closes them.
  */
 export function SheetPages({
   children,
-  place = false,
+  lasting = null,
 }: {
   children?: ReactNode;
-  place?: boolean;
+  lasting?: Lasting | null;
 }) {
   const t = useTheme();
   const bar = useBar();
-  const sheet = !(usePad() && place);
+  const sheet = !(usePad() && lasting);
   return (
     <Rises value={sheet}>
       <OnSheet value={sheet}>
-        <Stack
-          screenOptions={{
-            ...bar,
-            contentStyle: { backgroundColor: sheet ? t.sheet : t.ground },
-          }}
-        >
-          {children}
-        </Stack>
+        <Two lasting={lasting} options={bar}>
+          <Stack
+            screenOptions={({ navigation, route }) => ({
+              ...bar,
+              ...(!sheet && isThere(navigation, route.key, lasting)
+                ? { animation: 'none' }
+                : {}),
+              contentStyle: { backgroundColor: sheet ? t.sheet : t.ground },
+            })}
+          >
+            {children}
+          </Stack>
+        </Two>
       </OnSheet>
     </Rises>
   );

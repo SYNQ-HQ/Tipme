@@ -1,5 +1,7 @@
-import { usePathname } from 'expo-router';
+import { useGlobalSearchParams, usePathname } from 'expo-router';
 import {
+  createContext,
+  useContext,
   useRef,
   useState,
   type ComponentRef,
@@ -21,6 +23,7 @@ import { usePanel } from '@/components/dashboard/use-panel';
 import { REFERRALS, WHATS_NEW } from '@/lib/dashboard-nav';
 import { DEVELOPERS } from '@/lib/developers/developer-paths';
 import { currentHat, hatHref, type Hat } from '@/lib/hats';
+import { useChanged, useOpenRow } from '~/pad/beside';
 import {
   planLine,
   planNeeds,
@@ -38,9 +41,11 @@ import { useTheme } from '~/ui/theme';
 import { useReturn } from '~/withdraw/parts';
 import { keyOf, logoOf } from './places';
 import { useShell } from './session';
+import { rowOf } from './more-rows';
 import { standing } from './standing';
 
 const FACE = 36;
+const MORE = '/dashboard/more';
 const SETTINGS = '/dashboard/settings';
 const WORK = '/dashboard/work';
 
@@ -93,7 +98,15 @@ function Listed({
   });
   const all = [...reads, recovery];
   // Back from a page of it: what that changed shows here.
-  useReturn(() => all.forEach((read) => void read?.reload()));
+  const again = () => all.forEach((read) => void read?.reload());
+  useReturn(again);
+  useChanged(MORE, again);
+  // On an iPad, what is open beside it.
+  const open = useOpenRow(profile ? 'paid' : 'security', false);
+  const { at } = useGlobalSearchParams<{ at?: string }>();
+  const work = hats.find(
+    (hat) => hat.kind === 'work' && (!at || hat.memberId === at),
+  );
   const noWayBack = recovery.data?.confirmed === false;
   const has = (href: string) => more.some((link) => link.href === href);
   // One that waits, and an invitation's link that was opened: either way Work has it.
@@ -102,101 +115,114 @@ function Listed({
     (has(WORK) && !hats.some((hat) => hat.kind === 'work'));
   const { canAddBusiness, giving } = shell;
   return (
-    <Screen title="Account" small testID="more" reads={all}>
-      <Moves />
-      {shell.test && (
-        <Notice
-          quiet
-          icon="info"
-          body={[shell.test.label, shell.test.sentence]
-            .filter(Boolean)
-            .join('. ')}
-        />
-      )}
-      <Section inset="face" testID="places">
-        {hats.map((hat) => (
-          <Place key={keyOf(hat)} hat={hat} current={hat === here} />
-        ))}
-        {invited && (
-          <ListRow
-            title="Invitation to work somewhere"
-            before={<Face icon="shop" size={FACE} />}
-            href={WORK}
+    <OpenContext value={open}>
+      <Screen title="Account" small testID="more" reads={all}>
+        <Moves />
+        {shell.test && (
+          <Notice
+            quiet
+            icon="info"
+            body={[shell.test.label, shell.test.sentence]
+              .filter(Boolean)
+              .join('. ')}
           />
         )}
-        {!profile && (
-          <ListRow
-            title="Turn on your own page"
-            ink="link"
-            chev={false}
-            href={`${SETTINGS}/own-page`}
-          />
-        )}
-        {(canAddBusiness || giving) && (
-          <ListRow
-            title={
-              !giving
-                ? 'Add a business'
-                : !canAddBusiness
-                  ? GIVING_COPY.setup.hatAdd
-                  : 'Add a business or organisation'
-            }
-            ink="link"
-            chev={false}
-            href={
-              !giving
-                ? '/dashboard/business/apply'
-                : !canAddBusiness
-                  ? '/dashboard/giving/register'
-                  : `${SETTINGS}/add`
-            }
-          />
-        )}
-      </Section>
-      <Section inset="icon">
-        {[
-          ...page,
+        <Section inset="face" testID="places">
+          {hats.map((hat) => (
+            <Place
+              key={keyOf(hat)}
+              hat={hat}
+              current={hat === here}
+              open={open === 'work' && hat === work}
+            />
+          ))}
+          {invited && (
+            <ListRow
+              title="Invitation to work somewhere"
+              before={<Face icon="shop" size={FACE} />}
+              href={WORK}
+              open={open === 'work' && !work}
+            />
+          )}
+          {!profile && (
+            <ListRow
+              title="Turn on your own page"
+              ink="link"
+              chev={false}
+              href={`${SETTINGS}/own-page`}
+              open={open === 'own-page'}
+            />
+          )}
+          {(canAddBusiness || giving) && (
+            <ListRow
+              title={
+                !giving
+                  ? 'Add a business'
+                  : !canAddBusiness
+                    ? GIVING_COPY.setup.hatAdd
+                    : 'Add a business or organisation'
+              }
+              ink="link"
+              chev={false}
+              href={
+                !giving
+                  ? '/dashboard/business/apply'
+                  : !canAddBusiness
+                    ? '/dashboard/giving/register'
+                    : `${SETTINGS}/add`
+              }
+              open={open === 'add'}
+            />
+          )}
+        </Section>
+        <Section inset="icon">
+          {[
+            ...page,
+            <Item
+              key="security"
+              icon="lock"
+              title="Sign-in and security"
+              small={
+                noWayBack
+                  ? 'Add a recovery email'
+                  : account?.email
+                    ? maskEmail(account.email)
+                    : ''
+              }
+              needs={noWayBack}
+            />,
+          ]}
+        </Section>
+        <Section inset="icon">
+          <Item icon="bell" title="Notifications" />
+          {profile && <Item icon="box" title="Your data" />}
+          {has(REFERRALS) && (
+            <Item icon="tips" title="Referrals" href={REFERRALS} />
+          )}
+          {/* With a page it is under the QR code. */}
+          {!profile && has(DEVELOPERS) && (
+            <Item icon="code" title="Developers" href={DEVELOPERS} />
+          )}
+          <Item icon="help" title="Help" href="/dashboard/help" />
           <Item
-            key="security"
-            icon="lock"
-            title="Sign-in and security"
-            small={
-              noWayBack
-                ? 'Add a recovery email'
-                : account?.email
-                  ? maskEmail(account.email)
-                  : ''
-            }
-            needs={noWayBack}
-          />,
-        ]}
-      </Section>
-      <Section inset="icon">
-        <Item icon="bell" title="Notifications" />
-        {profile && <Item icon="box" title="Your data" />}
-        {has(REFERRALS) && (
-          <Item icon="tips" title="Referrals" href={REFERRALS} />
-        )}
-        {/* With a page it is under the QR code. */}
-        {!profile && has(DEVELOPERS) && (
-          <Item icon="code" title="Developers" href={DEVELOPERS} />
-        )}
-        <Item icon="help" title="Help" href="/dashboard/help" />
-        <Item
-          icon="news"
-          title="What’s new"
-          href={WHATS_NEW}
-          end={shell.newUpdates && <Dot label="something new" />}
-        />
-      </Section>
-      <SignOut email={Boolean(account?.email)} />
-      <View style={styles.links}>
-        <TextButton label="Privacy" color={t.link} href="/legal/privacy" />
-        <TextButton label="Terms" color={t.link} href="/legal/terms" />
-      </View>
-    </Screen>
+            icon="news"
+            title="What’s new"
+            href={WHATS_NEW}
+            end={shell.newUpdates && <Dot label="something new" />}
+          />
+        </Section>
+        <SignOut email={Boolean(account?.email)} />
+        <View style={styles.links}>
+          <TextButton label="Privacy" color={t.link} href="/legal/privacy" />
+          <TextButton label="Terms" color={t.link} href="/legal/terms" />
+        </View>
+      </Screen>
+    </OpenContext>
   );
 }
+
+/** On an iPad: the row that is open beside the list. */
+const OpenContext = createContext<string | null>(null);
 
 const PART: Record<string, string> = {
   'Bank account': 'paid',
@@ -223,8 +249,10 @@ const Item = ({
   end?: ReactNode;
 }) => {
   const t = useTheme();
+  const open = useContext(OpenContext);
   return (
     <ListRow
+      open={open !== null && open === rowOf(href)}
       icon={icon}
       title={title}
       small={small}
@@ -249,7 +277,16 @@ function placeWords(hat: Hat): string {
   if (hat.status === 'suspended') return 'Business, paused by TipMe';
   return 'Business';
 }
-function Place({ hat, current }: { hat: Hat; current: boolean }) {
+function Place({
+  hat,
+  current,
+  open,
+}: {
+  hat: Hat;
+  current: boolean;
+  /** On an iPad: it is what is open beside the list. */
+  open: boolean;
+}) {
   const t = useTheme();
   const { profile } = useShell();
   const name =
@@ -292,6 +329,7 @@ function Place({ hat, current }: { hat: Hat; current: boolean }) {
       }
       href={hat.kind === 'work' ? `${WORK}?at=${hat.memberId}` : hatHref(hat)}
       chev={!current}
+      open={open}
       end={current && <Icon name="check" color={t.link} size={17} width={3} />}
       label={`${name}, ${what}${current ? ', open now' : ''}`}
     />

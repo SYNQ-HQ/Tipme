@@ -1,1 +1,1 @@
-export { More as default } from '~/shell/more';
+export { Account as default } from '~/shell/more-beside';
