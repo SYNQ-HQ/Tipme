@@ -99,9 +99,9 @@ export function RedesignWithdraw({
     return (
       <WithdrawalSheet
         key={followed.payoutId}
-        model={model}
+        history={model.history}
         payoutId={followed.payoutId}
-        sent={null}
+        changeBank={GET_PAID}
         onClose={sheet.onClose}
         onRetry={() => setFollowing(null)}
       />
@@ -286,9 +286,11 @@ export function RedesignWithdraw({
       {open && (
         <WithdrawalSheet
           key={open}
-          model={model}
+          history={model.history}
           payoutId={open}
           sent={sent}
+          notice={model.copy.withdrawNotice}
+          changeBank={GET_PAID}
           onClose={() => {
             setOpen(null);
             // Sent from Home: done, so its sheet goes too.
@@ -379,7 +381,11 @@ export function RedesignWithdraw({
           {pilotNotice}
         </div>
         <div>
-          <WithdrawHistory model={model} onOpen={setOpen} />
+          <WithdrawHistory
+            history={model.history}
+            onReload={model.reloadAll}
+            onOpen={setOpen}
+          />
           <details className="dr-card dr-why">
             <summary>Why is money sometimes held?</summary>
             <p>

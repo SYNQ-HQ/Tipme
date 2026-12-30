@@ -1,3 +1,4 @@
+import { useBusinessOuts } from '@/lib/business/use-business-outs';
 import { ListRow, Section } from '~/ui/list';
 import { LoadFailed, Notice, RowBones } from '~/ui/parts';
 import { Button } from '~/ui/press';
@@ -5,7 +6,6 @@ import { Screen } from '~/ui/screen';
 import { OutRow } from '~/withdraw/all';
 import { useReturn } from '~/withdraw/parts';
 import { inBusiness, type InBusiness } from './place';
-import { useOuts } from './use-outs';
 
 /** What the business has withdrawn, for its owners: when, and how each one went. */
 export const Outs = inBusiness('Withdrawals', (here) =>
@@ -21,7 +21,7 @@ export const Outs = inBusiness('Withdrawals', (here) =>
 );
 
 function Listed({ business }: InBusiness) {
-  const { rows, failed, reload, more } = useOuts(business.id);
+  const { rows, failed, reload, more } = useBusinessOuts(business.id);
   useReturn(() => void reload());
   return (
     <Screen

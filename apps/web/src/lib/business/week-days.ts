@@ -1,5 +1,6 @@
 import type { BusinessDay, BusinessWeek } from '@tipme/contracts';
 import { lagosDateOf, lagosWeekRange } from '@tipme/domain';
+import { formatNaira } from '../demo-amount.ts';
 
 const DAY_MS = 86_400_000;
 const NAMES = [
@@ -78,6 +79,27 @@ export function weekDays(
             : 'waits',
     };
   });
+}
+
+const NOT_SAID: Record<Exclude<WeekDay['when'], 'past'>, string> = {
+  today: 'Shows after midnight',
+  waits: 'Too few tips to show without giving one away',
+  ahead: 'Still to come',
+};
+
+/** Under a day's figure: the days it is of, or why there is none. */
+export const dayLine = (day: WeekDay): string =>
+  day.when === 'past' ? `Given on ${day.name}` : NOT_SAID[day.when];
+
+/** A day's bar, read aloud: by its whole name, or by `called`. */
+export function dayWords(
+  day: WeekDay,
+  hidden: boolean,
+  called = day.weekday,
+): string {
+  if (day.minor === null) return `${called}, not counted yet`;
+  const amount = hidden ? 'amount hidden' : formatNaira(day.minor);
+  return `${called}, ${amount}${day.name === day.weekday ? '' : ` for ${day.name}`}`;
 }
 
 /**

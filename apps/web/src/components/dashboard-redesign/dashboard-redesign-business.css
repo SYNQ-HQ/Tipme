@@ -82,6 +82,69 @@
 }
 
 /* ---------- this week ---------- */
+/* Room for the pressed day's own words, so the bars stay where they are. */
+.dr .dr-days__top {
+  min-height: 64px;
+}
+.dr .dr-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  height: 126px;
+  margin: 14px -7px 0;
+}
+.dr .dr-days button {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 7px;
+  align-items: end;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--dr-card-quiet);
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.4;
+  text-align: center;
+  cursor: pointer;
+}
+.dr .dr-days i {
+  height: max(3px, var(--p));
+  margin: 0 4px;
+  border-radius: 7px;
+  background: #7a32f9;
+}
+.dr .dr-days [data-best],
+.dr .dr-days [aria-pressed='true'] {
+  color: var(--dr-card-ink);
+}
+.dr .dr-days [data-best] i {
+  background: #b58cff;
+}
+.dr .dr-days [aria-pressed='true'] i {
+  background: var(--dr-card-ink);
+}
+.dr .dr-days [data-ahead]:not([aria-pressed='true']) i {
+  opacity: 0.4;
+}
+.dr .dr-days + .dr-quiet {
+  margin-top: 12px;
+  font-size: 14px;
+}
+.dr .dr-days ~ .dr-biz__places {
+  border-top: 1px solid var(--dr-card-line);
+}
+@media (max-width: 360px) {
+  .dr .dr-days {
+    margin-inline: -20px;
+  }
+  .dr .dr-days button {
+    font-size: 13px;
+  }
+}
 .dr .dr-biz__total {
   margin: 2px 0 4px;
   font-weight: 700;

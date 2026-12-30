@@ -1,3 +1,4 @@
+'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WithdrawalRow, WithdrawalsPage } from '@tipme/contracts';
 import { useBusinessRevision } from '@/lib/business/use-business-live';
@@ -11,7 +12,7 @@ const pageOf = (businessId: string, cursor: string | null) =>
   );
 
 /** A business's withdrawals, newest first, a page at a time. `rows` is null until the first of them is read. */
-export function useOuts(businessId: string) {
+export function useBusinessOuts(businessId: string) {
   const [list, setList] = useState<WithdrawalsPage | null>(null);
   const [failed, setFailed] = useState(false);
   // Read again, or a page more: only the last one asked for counts.
@@ -35,10 +36,12 @@ export function useOuts(businessId: string) {
   const revision = useBusinessRevision();
   useEffect(() => void reload(), [reload, revision]);
   const rows: WithdrawalRow[] | null = list?.items ?? null;
+  const next = list?.nextCursor ?? null;
   return {
     rows,
     failed,
     reload,
-    more: list?.nextCursor ? () => void read(list) : null,
+    next,
+    more: next ? () => void read(list) : null,
   };
 }
