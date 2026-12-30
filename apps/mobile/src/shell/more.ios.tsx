@@ -21,7 +21,6 @@ import { useAccount } from '@/components/account/account-context';
 import { maskEmail } from '@/components/account/use-email-code';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { REFERRALS, WHATS_NEW } from '@/lib/dashboard-nav';
-import { DEVELOPERS } from '@/lib/developers/developer-paths';
 import { currentHat, hatHref, type Hat } from '@/lib/hats';
 import { useChanged, useOpenRow } from '~/pad/beside';
 import {
@@ -199,10 +198,6 @@ function Listed({
           {profile && <Item icon="box" title="Your data" />}
           {has(REFERRALS) && (
             <Item icon="tips" title="Referrals" href={REFERRALS} />
-          )}
-          {/* With a page it is under the QR code. */}
-          {!profile && has(DEVELOPERS) && (
-            <Item icon="code" title="Developers" href={DEVELOPERS} />
           )}
           <Item icon="help" title="Help" href="/dashboard/help" />
           <Item

@@ -87,7 +87,8 @@ export function useNoBack(): boolean {
   if (isPlacePage(own)) return true;
   if (!two) return false;
   const { pages, opened = [], inner = [] } = two.lasting;
-  if (inner.includes(own)) return false;
+  // One webhook has the address of all of them: over its own list it is a page further in.
+  if (inner.includes(own) || own === before) return false;
   return pages.includes(before) || pages.includes(own) || opened.includes(own);
 }
 

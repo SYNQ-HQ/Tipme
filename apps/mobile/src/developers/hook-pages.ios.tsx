@@ -10,10 +10,11 @@ import {
   triesOf,
   whenAt,
 } from '@/lib/developers/developer-words';
-import { developerHref } from '@/lib/developers/developer-paths';
+import { DEVELOPERS, developerHref } from '@/lib/developers/developer-paths';
 import { answerWords, lowerWhen, toldAbout } from '@/lib/redesign-developers';
 import { useRun } from '~/business/sheets';
 import { askFirst, useTakeAway } from '~/business/team-pages';
+import { changed } from '~/pad/beside';
 import { ListRow, ListSwitch, Section, ValueRow } from '~/ui/list';
 import { Alone, LoadFailed, Notice, RowBones, Tag } from '~/ui/parts';
 import { Button, buzz } from '~/ui/press';
@@ -138,7 +139,7 @@ const WHY = {
 };
 
 function OneHook({
-  dev: { mode, setMode, overview, reads },
+  dev: { setMode, overview, reads },
   id,
 }: {
   dev: DevHere;
@@ -153,10 +154,10 @@ function OneHook({
   );
   const sent = useRead(useCallback(() => developerApi.deliveries(id), [id]));
   // Going back leads to the list it is in.
-  const own = found.value.kind === 'ok' ? found.value.data.mode : mode;
+  const own = found.value.kind === 'ok' ? found.value.data.mode : null;
   useEffect(() => {
-    if (own !== mode) setMode(own);
-  }, [own, mode, setMode]);
+    if (own) setMode(own);
+  }, [own, setMode]);
   if (found.value.kind === 'failed' && found.value.status === 404)
     return (
       <Gone
@@ -294,9 +295,9 @@ function OneHook({
               () =>
                 away.take(async () => {
                   const result = await developerApi.deleteEndpoint(id);
-                  return result.ok
-                    ? { done: 'Removed' }
-                    : { refused: refusal(result) };
+                  if (!result.ok) return { refused: refusal(result) };
+                  changed(DEVELOPERS);
+                  return { done: 'Removed' };
                 }),
             )
           }

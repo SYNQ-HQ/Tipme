@@ -1,3 +1,4 @@
+import { hatHref, type Hat } from '@/lib/hats';
 import type { IconName } from '~/ui/icon';
 
 /** One place in the sidebar. */
@@ -212,6 +213,25 @@ export const giving = (has: Has, page: boolean): Places => ({
     `${GIVING}/(tabs)/(find)/find`,
     /\/giving\/find$/,
   ),
+});
+
+const NEVER = /(?!)/;
+/** What a login with no page of its own has instead: every business and organisation it helps run. */
+export const run = (hats: readonly Hat[]): Places => ({
+  main: hats.flatMap((hat) => {
+    if (hat.kind === 'page' || hat.kind === 'work') return [];
+    const href = hatHref(hat);
+    // Each has a frame of its own: none of them is ever the open one here.
+    return place(
+      hat.name,
+      hat.kind === 'giving' ? 'tips' : 'shop',
+      href,
+      href,
+      NEVER,
+    );
+  }),
+  more: [],
+  find: null,
 });
 
 /** Every place there is. */

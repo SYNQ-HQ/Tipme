@@ -162,6 +162,40 @@ test('with no page of their own, how they sign in comes first', async () => {
   expect(screen.queryByTestId('bank-part')).toBeNull();
 });
 
+test('with no page of their own, what they run is in the sidebar, and leads there', async () => {
+  noPage(server);
+  onPad();
+  await open(MORE);
+  await screen.findByTestId('security');
+  const side = within(await screen.findByTestId('sidebar'));
+  await side.findByLabelText('Grace Chapel Lekki');
+  expect(
+    side.getAllByRole('button').map((one) => one.props.accessibilityLabel),
+  ).toEqual([
+    'Hide sidebar',
+    'Mama Put Lekki',
+    'Grace Chapel Lekki',
+    'Your account, c•••@example.com',
+  ]);
+  expect(
+    side.getByLabelText(/^Your account/).props.accessibilityState.selected,
+  ).toBe(true);
+  await fireEvent.press(side.getByLabelText('Mama Put Lekki'));
+  await waitFor(() => expect(screen).toHavePathname('/dashboard/business'));
+});
+
+test('Developers, which needs a page, is not offered without one', async () => {
+  noPage(server);
+  await open(MORE);
+  await row(/^What’s new/);
+  await act(async () => jest.advanceTimersByTimeAsync(500));
+  expect(
+    within(screen.getByTestId('more')).queryByRole('link', {
+      name: /^Developers/,
+    }),
+  ).toBeNull();
+});
+
 test('a window made narrow has the list alone, and its cross', async () => {
   onPad();
   await open(MORE);

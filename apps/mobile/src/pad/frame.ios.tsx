@@ -18,7 +18,10 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useAccount } from '@/components/account/account-context';
+import { maskEmail } from '@/components/account/use-email-code';
 import { useDeveloperOpen } from '@/lib/developers/use-developer-open';
+import { go } from '~/native/go';
 import { useShell } from '~/shell/session';
 import { Logo } from '~/ui/avatar';
 import type { IconName } from '~/ui/icon';
@@ -26,7 +29,7 @@ import { Face, Photo } from '~/ui/parts';
 import { TOP } from '~/ui/purple';
 import { useTheme } from '~/ui/theme';
 import { BehindContext, useBehind, type Behind } from './hero';
-import { own, placeAt, tabOf, type Place, type Places } from './places';
+import { own, placeAt, run, tabOf, type Place, type Places } from './places';
 import { bell as notices, useBellOpen } from './bell';
 import { Bell } from './bell-button';
 import { Notices } from './notices';
@@ -56,6 +59,7 @@ function OnPad({
   who,
   account = false,
   bell = false,
+  leads = false,
   children,
 }: {
   places: Places;
@@ -64,6 +68,8 @@ function OnPad({
   account?: boolean;
   /** These are the person's own places: what happened is behind a bell on Home. */
   bell?: boolean;
+  /** Each place has a frame of its own: this one is left for it. */
+  leads?: boolean;
   children: ReactNode;
 }) {
   const t = useTheme();
@@ -102,11 +108,15 @@ function OnPad({
   const onPlace = useCallback(
     (place: Place) => {
       sidebar.leave();
+      if (leads) {
+        go(router, place.href, 'push');
+        return;
+      }
       // The first page of its tab, and then the page over it: a window made narrow has a way back.
       router.dismissTo(place.tab as never);
       if (!isFirst(place)) router.push(place.href as never);
     },
-    [router],
+    [router, leads],
   );
   const onAccount = useCallback(() => {
     sidebar.leave();
@@ -256,8 +266,7 @@ export function OwnFrame({
   const { profile } = useShell();
   const developers = useDeveloperOpen();
   const places = useMemo(() => own(developers), [developers]);
-  // A login with only a business has none of these places.
-  if (!profile) return children;
+  if (!profile) return account ? <NoPage>{children}</NoPage> : children;
   return (
     <Frame
       places={places}
@@ -275,6 +284,27 @@ export function OwnFrame({
             size={36}
           />
         ),
+      }}
+    >
+      {children}
+    </Frame>
+  );
+}
+
+/** The account of a login with no page: beside it, what the person runs. */
+function NoPage({ children }: { children: ReactNode }) {
+  const { hats } = useShell();
+  const { account } = useAccount();
+  const places = useMemo(() => run(hats), [hats]);
+  return (
+    <Frame
+      places={places}
+      account
+      leads
+      who={{
+        name: account?.email ? maskEmail(account.email) : '',
+        small: 'Your account',
+        mark: <Face icon="person" size={36} />,
       }}
     >
       {children}

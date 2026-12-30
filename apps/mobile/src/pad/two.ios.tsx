@@ -79,12 +79,15 @@ function Sides({ lasting, options, children }: ComponentProps<typeof Two>) {
   const beside =
     room !== 'phone' &&
     lasting !== null &&
-    (!lasting.part || inside(lasting.list, last));
+    (!lasting.part || rowIn(lasting, last) !== undefined);
   const open = lasting ? (rowIn(lasting, last) ?? null) : null;
-  const [said, setSaid] = useState<{ first: string | null; alone: boolean }>({
-    first: null,
-    alone: true,
-  });
+  const [said, setSaid] = useState(NOTHING_SAID);
+  // What one list said of itself is nothing to the next one in the same tab.
+  const [saying, setSaying] = useState(lasting?.list);
+  if (saying !== lasting?.list) {
+    setSaying(lasting?.list);
+    setSaid(NOTHING_SAID);
+  }
   const tell = useCallback(
     (first: string | null, alone: boolean) => setSaid({ first, alone }),
     [],
@@ -111,7 +114,9 @@ function Sides({ lasting, options, children }: ComponentProps<typeof Two>) {
           >
             <ListContext value>
               <WidthContext value={alone ? width : least}>
-                <Pane options={options}>{lasting.draw()}</Pane>
+                <Pane key={lasting.list} options={options}>
+                  {lasting.draw()}
+                </Pane>
               </WidthContext>
             </ListContext>
           </View>
@@ -123,6 +128,21 @@ function Sides({ lasting, options, children }: ComponentProps<typeof Two>) {
     </TwoContext>
   );
 }
+const NOTHING_SAID: { first: string | null; alone: boolean } = {
+  first: null,
+  alone: true,
+};
+
+/** For a tab with more than one such list: the one the open page is in, or the last that was open. */
+export function useListOf(lists: readonly Lasting[], tab: string): Lasting {
+  const path = usePathname();
+  const here = (useSegments() as string[]).includes(tab);
+  const of = here && lists.find((one) => rowIn(one, path) !== undefined);
+  const [open, setOpen] = useState(of || lists[0]!);
+  if (of && of !== open) setOpen(of);
+  return open;
+}
+
 const inside = (list: string, path: string) =>
   path === list || path.startsWith(`${list}/`);
 /** The row an address is in; null when it is the list's own, undefined when it is somewhere else. */

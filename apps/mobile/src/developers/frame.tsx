@@ -23,7 +23,7 @@ import { Failed, Mark, Wait } from './parts';
 
 /** The website keeps the chosen mode under this name too. */
 const MODE_KEY = 'tipme-developer-mode';
-const keptMode = (): ApiKeyMode =>
+export const keptMode = (): ApiKeyMode =>
   localStorage.getItem(MODE_KEY) === 'live' ? 'live' : 'test';
 
 /** The one every screen starts in next. */

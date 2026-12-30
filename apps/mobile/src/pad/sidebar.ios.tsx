@@ -172,7 +172,11 @@ function Row({
       <View style={styles.icon}>
         <Icon name={icon} color={t.link} size={20} />
       </View>
-      <Txt weight={chosen ? 600 : undefined} style={styles.fill}>
+      <Txt
+        weight={chosen ? 600 : undefined}
+        numberOfLines={2}
+        style={styles.fill}
+      >
         {label}
       </Txt>
       {fix && <Dot label="Needs a look" />}
@@ -265,6 +269,8 @@ export function TopBar({
               <Txt
                 weight={chosen ? 600 : undefined}
                 color={chosen && !white ? t.link : ink}
+                numberOfLines={1}
+                style={styles.name}
                 maxFontSizeMultiplier={1.25}
               >
                 {place.label}
@@ -349,17 +355,24 @@ const styles = StyleSheet.create({
   end: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   last: { justifyContent: 'flex-end' },
   round: { borderRadius: TAP / 2 },
-  places: { flexDirection: 'row', borderRadius: TAP / 2, paddingHorizontal: 2 },
+  places: {
+    flexDirection: 'row',
+    flexShrink: 1,
+    borderRadius: TAP / 2,
+    paddingHorizontal: 2,
+  },
   place: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
+    flexShrink: 1,
     minWidth: TAP,
     height: TAP,
     paddingHorizontal: 18,
     borderRadius: TAP / 2,
   },
+  name: { flexShrink: 1 },
   me: {
     width: TAP,
     height: TAP,

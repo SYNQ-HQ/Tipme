@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import type { ApiKeyView } from '@tipme/contracts';
 import { useOnline } from '@/components/use-online';
 import { developerApi } from '@/lib/developers/developer-api';
-import { developerHref } from '@/lib/developers/developer-paths';
+import { DEVELOPERS, developerHref } from '@/lib/developers/developer-paths';
 import {
   madeOn,
   maskKey,
@@ -14,6 +14,7 @@ import { livePause, splitKeys } from '@/lib/developers/key-form';
 import { longDateOf } from '@/lib/lagos-time';
 import { lowerWhen, SCOPES } from '@/lib/redesign-developers';
 import { askFirst, useTakeAway } from '~/business/team-pages';
+import { changed } from '~/pad/beside';
 import { ListRow, Section, ValueRow } from '~/ui/list';
 import { Alone, Notice, Tag } from '~/ui/parts';
 import { Button } from '~/ui/press';
@@ -278,9 +279,9 @@ function OneKey({
                 () =>
                   take(async () => {
                     const result = await developerApi.revokeKey(key.id);
-                    return result.ok
-                      ? { done: 'Turned off' }
-                      : { refused: refusal(result) };
+                    if (!result.ok) return { refused: refusal(result) };
+                    changed(DEVELOPERS);
+                    return { done: 'Turned off' };
                   }),
               )
             }
