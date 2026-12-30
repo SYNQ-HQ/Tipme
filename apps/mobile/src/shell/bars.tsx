@@ -154,6 +154,22 @@ function Inside({
   );
 }
 
+/** One page or flow that covers a place, with no pages after it at addresses of their own: a withdrawal, an invite. */
+export function Raised({ children }: { children: ReactNode }) {
+  const pad = usePad();
+  const leave = useRef<(() => void) | null>(null);
+  const told = useCallback((now: (() => void) | null) => {
+    leave.current = now;
+  }, []);
+  return (
+    <Rises value={pad ? told : null}>
+      <Box on={pad} onLeave={() => leave.current?.()}>
+        {children}
+      </Box>
+    </Rises>
+  );
+}
+
 /** Google's widest for a question that is a page long, and as tall as one needs. */
 const WIDE = 560;
 const TALL = 680;
@@ -188,6 +204,7 @@ function Box({
     >
       {on && (
         <Pressable
+          testID="beside-box"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
           onPress={onLeave}

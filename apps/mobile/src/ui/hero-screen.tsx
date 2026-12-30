@@ -57,7 +57,8 @@ export function HeroScreen({
     ));
   return (
     <Screen
-      title={title}
+      // A person's own is "Home"; a business has its name.
+      title={named && !mark ? 'Home' : title}
       testID={testID}
       reads={reads}
       columns

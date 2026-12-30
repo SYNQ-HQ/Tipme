@@ -1,182 +1,210 @@
 import '~/native/boot';
-import { fireEvent, waitFor } from '@testing-library/react-native';
-import { renderRouter, screen } from 'expo-router/testing-library';
-import { Platform } from 'react-native';
+import { fireEvent, waitFor, within } from '@testing-library/react-native';
+import { screen } from 'expo-router/testing-library';
+import type { BusinessWeek, WithdrawalRow } from '@tipme/contracts';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
-import { apiFetch } from '@/lib/session-client';
+import { currentWeek, stepWeek } from '@/lib/business/insights-api';
+import { weekDays } from '@/lib/business/week-days';
+import { API, AT, manager, seenAs } from './business-help';
+import { json, refused, stubServer } from './growing-server';
 import { startOver } from './made-up';
-import { BUSINESS } from './made-up/parts/business';
-import { open, wordsOn, ROUTES } from './open';
+import { onIphone, open, wordsOn } from './open';
+import { offPad, onPad } from './pad';
+import { button, link, press, words } from './seen';
 
-// The iPhone has its own pages for these, and their own tests (business*.ios.test.tsx).
-const onAndroid = Platform.OS === 'ios' ? test.skip : test;
-
-const AT = `/dashboard/business?business=${BUSINESS.id}&part=money`;
-const AMOUNT = 'Amount to withdraw, in naira';
-const PIN = '4829';
-const answerMadeUp = globalThis.fetch;
+// A business's money over time (the board, batches 24 and 29): what each day brought its team, and what it has
+// withdrawn.
+const server = stubServer();
+beforeEach(() => {
+  localStorage.clear();
+  startOver();
+});
 afterEach(() => {
-  globalThis.fetch = answerMadeUp;
+  offPad();
   writeAmountsHidden(false);
 });
 
-/** Every withdrawal asked for, and what the server is made to say to it. */
-function watch(answer?: () => Promise<Response>) {
-  const asked: { key: string; body: Record<string, unknown> }[] = [];
-  globalThis.fetch = (async (input: string, init?: RequestInit) => {
-    if (init?.method === 'POST' && input.endsWith('/withdrawals')) {
-      asked.push({
-        key: new Headers(init.headers).get('idempotency-key') ?? '',
-        body: JSON.parse(init.body as string) as Record<string, unknown>,
-      });
-      if (answer) return answer();
-    }
-    return answerMadeUp(input, init);
-  }) as typeof fetch;
-  return asked;
-}
-const press = async (name: string | RegExp) =>
-  fireEvent.press(screen.getByRole('button', { name }));
-async function openWithPin(before?: () => void) {
-  startOver();
-  const set = await apiFetch('/v1/me/withdrawal-pin', {
-    method: 'PUT',
-    body: { emailCode: '123456', pin: PIN },
-  });
-  expect(set.ok).toBe(true);
-  before?.();
-  await renderRouter(ROUTES, { initialUrl: AT });
-}
-async function toPin() {
-  await screen.findByText('Ready to withdraw');
-  await press('Withdraw');
-  await screen.findByLabelText(AMOUNT);
-}
+const LAST = stepWeek(currentWeek(), -1);
+/** Monday to Sunday of a week. */
+const dates = (week: string) =>
+  weekDays({
+    week,
+    total: { totalMinor: '0' },
+    countedTo: null,
+    days: [{ from: '2000-01-01', date: '2000-01-01', totalMinor: '0' }],
+    places: [],
+  })!.map((day) => day.date);
+const week = (
+  of: string,
+  each: (days: string[]) => [string, string, string][],
+  upTo = 7,
+): BusinessWeek => {
+  const at = dates(of);
+  const days = each(at).map(([from, date, totalMinor]) => ({
+    from,
+    date,
+    totalMinor,
+  }));
+  return {
+    week: of,
+    total: {
+      totalMinor: String(
+        days.reduce((sum, day) => sum + Number(day.totalMinor), 0),
+      ),
+    },
+    // Midnight in Lagos is 23:00 the evening before.
+    countedTo: `${at[upTo - 1]}T23:00:00.000Z`,
+    days,
+    places: [],
+  };
+};
+const says = (one: BusinessWeek) => {
+  server.answers[`GET ${API}/week?week=${one.week}`] = () =>
+    json({ data: one });
+};
 
-onAndroid(
-  'an owner withdraws the business’s share, and the balance is lower after',
-  async () => {
-    await openWithPin();
-    await toPin();
-    // It opens on everything that can go.
-    expect(screen.getByLabelText(AMOUNT)).toHaveProp('value', '38,650');
-    await fireEvent.changeText(screen.getByLabelText(AMOUNT), '20000');
-    await fireEvent.changeText(screen.getByLabelText('Withdrawal PIN'), PIN);
-    const asked = watch();
-    await press('Withdraw ₦20,000');
-    await screen.findByText('On its way');
-    expect(asked).toHaveLength(1);
-    expect(asked[0]?.body).toMatchObject({ amountMinor: '2000000', pin: PIN });
-    await press('Done');
-    await waitFor(() => expect(wordsOn(screen)).toContain('₦18,650'));
-  },
-);
-
-/** The quote, with some of it changed. */
-function quoted(more: Record<string, unknown>) {
-  const at = `/v1/me/businesses/${BUSINESS.id}/withdrawal-quote`;
-  const made = globalThis.fetch;
-  globalThis.fetch = (async (input: string, init?: RequestInit) => {
-    const response = await made(input, init);
-    if (!input.endsWith(at)) return response;
-    const { data } = (await response.json()) as { data: object };
-    return new Response(JSON.stringify({ data: { ...data, ...more } }), {
-      headers: { 'content-type': 'application/json' },
-    });
-  }) as typeof fetch;
-}
-onAndroid(
-  'a business over its limit for a day is told so, and how much can go now',
-  async () => {
-    await openWithPin(() =>
-      quoted({
-        withdrawableMinor: '3000000',
-        dailyLimit: { limitMinor: '3000000', leftMinor: '3000000' },
-      }),
-    );
-    await screen.findByText(/can withdraw up to ₦30,000 a day/);
-    await press('Withdraw');
-    await fireEvent.changeText(await screen.findByLabelText(AMOUNT), '35000');
-    await screen.findByText(
-      'That’s over today’s limit. You can withdraw up to ₦30,000 now.',
-    );
-  },
-);
-
-onAndroid(
-  'two presses send one withdrawal, and the sheet can’t be closed until the answer is back',
-  async () => {
-    await openWithPin();
-    await toPin();
-    await fireEvent.changeText(screen.getByLabelText('Withdrawal PIN'), PIN);
-    let answer: (response: Response) => void = () => undefined;
-    const asked = watch(() => new Promise((resolve) => (answer = resolve)));
-    const send = screen.getByRole('button', { name: 'Withdraw ₦38,650' });
-    await fireEvent.press(send);
-    await fireEvent.press(send);
-    await waitFor(() => expect(asked).toHaveLength(1));
-    await press('Close');
-    expect(screen.getByLabelText(AMOUNT)).toBeTruthy();
-    // No answer that can be read: a second try is the same request.
-    answer(new Response('', { status: 502 }));
-    await waitFor(() =>
-      expect(screen.getByLabelText('Withdrawal PIN')).toHaveProp('value', ''),
-    );
-    await fireEvent.changeText(screen.getByLabelText('Withdrawal PIN'), PIN);
-    await press('Withdraw ₦38,650');
-    await waitFor(() => expect(asked).toHaveLength(2));
-    expect(asked[1]?.key).toBe(asked[0]?.key);
-    answer(new Response('', { status: 502 }));
-  },
-);
-
-onAndroid('a wrong PIN is said at the PIN, and nothing leaves', async () => {
-  await openWithPin();
-  await toPin();
-  await fireEvent.changeText(screen.getByLabelText('Withdrawal PIN'), '1111');
-  watch(async () =>
-    Response.json(
-      { error: { code: 'WITHDRAWAL_PIN_WRONG', triesLeft: 4 } },
-      { status: 400 },
-    ),
-  );
-  await press('Withdraw ₦38,650');
-  await screen.findByText(/4 tries left/);
-  expect(screen.queryByText('On its way')).toBeNull();
-});
-
-test('with no PIN yet, setting one stands before the amount', async () => {
-  await open(AT);
-  await screen.findByText('Ready to withdraw');
-  await press('Withdraw');
-  await screen.findByText('Set a withdrawal PIN');
-  expect(screen.queryByLabelText(AMOUNT)).toBeNull();
-});
-
-onAndroid(
-  'hidden amounts stay hidden, down to the button that sends them',
-  async () => {
-    writeAmountsHidden(true);
-    await openWithPin();
-    await toPin();
-    expect(screen.getByLabelText(AMOUNT)).toHaveProp('value', '');
-    expect(wordsOn(screen)).not.toMatch(/38,650|4,200/);
-    // The fee is the same for everyone, so it stays in sight.
-    expect(wordsOn(screen)).toMatch(/₦\s?50/);
-  },
-);
-
-onAndroid(
-  'another bank account takes a code, and withdrawals wait a day after it',
-  async () => {
+describe('each day', () => {
+  const now = () =>
+    says(week(currentWeek(), ([mon]) => [[mon!, mon!, '980000']], 1));
+  test('stands under the week on Home, and says what it brought', async () => {
+    now();
     await open(AT);
-    await screen.findByText('Pretend bank ••4417');
-    expect(wordsOn(screen)).toContain(
-      'withdrawals wait 24 hours after a change',
+    await words(/₦9,800\s+Given to your team, 45 tips/);
+    await press('Monday, ₦9,800');
+    await words(/₦9,800\s+Given on Monday/);
+    // Let go, it is the week again.
+    await press('Monday, ₦9,800');
+    await words(/Given to your team, 45 tips/);
+  });
+  test('of a week that is over, beside the week before it', async () => {
+    says(
+      week(LAST, ([mon, tue, wed, thu, , , sun]) => [
+        [mon!, mon!, '100000'],
+        [tue!, wed!, '300000'],
+        [thu!, sun!, '600000'],
+      ]),
     );
-    await press('Change bank account');
-    await screen.findByLabelText('Account number');
-    await press('Keep my current account');
-    expect(screen.queryByLabelText('Account number')).toBeNull();
-  },
-);
+    says(
+      week(stepWeek(LAST, -1), ([mon, , , , , , sun]) => [
+        [mon!, sun!, '870000'],
+      ]),
+    );
+    await open(`${AT}/week`);
+    await press('Earlier');
+    await words(/₦10,000/);
+    await words(/₦1,300\s+more than the week before/);
+    // Two days too quiet to say apart are one amount, whichever is pressed.
+    await press('Tuesday, ₦3,000 for Tuesday and Wednesday');
+    await words(/₦3,000\s+Given on Tuesday and Wednesday/);
+    await press('Later');
+    await words(/This week/);
+    expect(wordsOn(screen)).not.toContain('Tuesday and Wednesday');
+  });
+  test('this week is beside the same days of the last', async () => {
+    now();
+    says(
+      week(LAST, ([mon, tue, , , , , sun]) => [
+        [mon!, mon!, '1080000'],
+        [tue!, sun!, '9900000'],
+      ]),
+    );
+    await open(`${AT}/week`);
+    await words(/₦1,000\s+less than the same days last week/);
+  });
+  test('hidden, nothing gives an amount away: not the heights, not in words', async () => {
+    writeAmountsHidden(true);
+    now();
+    await open(AT);
+    await press('Monday, amount hidden');
+    expect(wordsOn(screen)).not.toMatch(/₦\s?\d/);
+    const tall = screen
+      .getAllByTestId('bar', { includeHiddenElements: true })
+      .map((bar) => [bar.props.style].flat(9).at(-1).height);
+    expect(new Set(tall).size).toBe(1);
+  });
+  test('where the server keeps the amount to itself there are no days', async () => {
+    says({
+      ...week(currentWeek(), () => []),
+      total: { hidden: true },
+      countedTo: null,
+    });
+    await open(AT);
+    await words(/45 tips/i);
+    expect(screen.queryAllByTestId('bar')).toHaveLength(0);
+  });
+});
+
+const out = (n: number, more: Partial<WithdrawalRow> = {}): WithdrawalRow => ({
+  payoutId: `80d4c081-3bc7-402a-88ab-00000000000${n}`,
+  requestedAt: `2026-12-1${n}T08:20:00.000000Z`,
+  paidAt: `2026-12-1${n}T08:21:00.000000Z`,
+  currency: 'NGN',
+  amountMinor: `${n}000000`,
+  state: 'sent',
+  bank: { bankName: 'Zenith Bank', last4: '4821' },
+  parts: null,
+  ...more,
+});
+const PATH = `${API}/withdrawals`;
+const lists = (query: string, items: WithdrawalRow[], next: string | null) => {
+  server.answers[`GET ${PATH}${query}`] = () =>
+    json({ data: { items, nextCursor: next } });
+};
+
+describe('Withdrawals', () => {
+  test('from Home: each with when it was asked for and how it went', async () => {
+    lists(
+      '',
+      [
+        out(3, { state: 'processing', paidAt: null }),
+        out(2, { state: 'failed', paidAt: null }),
+      ],
+      'more',
+    );
+    lists('?cursor=more', [out(1)], null);
+    await open(AT);
+    await fireEvent.press(await link('Withdrawals'));
+    await waitFor(() => expect(screen).toHavePathname(`${AT}/withdrawals`));
+    await words(/₦30,000\s+13 Dec, 09:20\s+On its way/);
+    await words(/₦20,000\s+Back in your balance\s+Failed/);
+    await press('Show more');
+    await words(/₦10,000\s+11 Dec, 09:20\s+Sent/);
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+  test('the made-up business has two', async () => {
+    await open(`${AT}/withdrawals`);
+    await words(/₦60,000/);
+    await words(/₦42,000/);
+  });
+  test('none yet, and a list that didn’t load', async () => {
+    lists('', [], null);
+    await open(`${AT}/withdrawals`);
+    await words('Withdrawals show here');
+    server.answers[`GET ${PATH}`] = () => refused('INTERNAL_ERROR');
+    await open(`${AT}/withdrawals`);
+    await words(/didn’t load/);
+    lists('', [out(1)], null);
+    await press('Try again');
+    await words(/₦10,000/);
+  });
+  onIphone(
+    'a manager who isn’t an owner has no way to it, and finds nothing there',
+    async () => {
+      onPad();
+      await seenAs(server, manager);
+      await open(AT);
+      await button('Your account, Mama Put Lekki');
+      const side = within(screen.getByTestId('sidebar'));
+      await side.findByLabelText('Given');
+      expect(side.queryByLabelText('Withdrawals')).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Withdrawals' })).toBeNull();
+    },
+  );
+  onIphone('it is one of the places in an iPad’s sidebar', async () => {
+    onPad();
+    await open(AT);
+    const side = within(await screen.findByTestId('sidebar'));
+    await fireEvent.press(await side.findByLabelText('Withdrawals'));
+    await waitFor(() => expect(screen).toHavePathname(`${AT}/withdrawals`));
+  });
+});

@@ -2,6 +2,7 @@ import { useIsFocused } from 'expo-router/react-navigation';
 import {
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -15,6 +16,7 @@ import {
   BarLook,
   GoesBack,
   InFlow,
+  Rises,
   useHardwareBack,
   type BarAct,
   type SearchField,
@@ -87,6 +89,15 @@ export function Flow({
       Boolean(last?.held || last?.done || pages.length > 1 || leave),
     back,
   );
+  // On a tablet a touch beside its box does what going back does.
+  const rises = useContext(Rises);
+  const outside = useEffectEvent(back);
+  const mine = inSight && !last?.own;
+  useEffect(() => {
+    if (!rises || !mine) return;
+    rises(() => outside());
+    return () => rises(null);
+  }, [rises, mine]);
   return (
     <ScreenStack
       style={styles.fill}

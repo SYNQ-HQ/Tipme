@@ -87,6 +87,9 @@ const isThere = (
   return at < 2 || (before !== undefined && lasting?.pages.includes(before));
 };
 
+/** One page or flow that covers a place: the phone's own sheet has all there is to it. */
+export const Raised = ({ children }: { children: ReactNode }) => children;
+
 /**
  * The pages of a sheet that covers the screen: the first is closed by its cross (ui/bar.ios.tsx). `lasting`: on
  * an iPad they are a place with the sidebar and that list beside it, and nothing closes them.
