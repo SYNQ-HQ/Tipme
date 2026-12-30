@@ -1,15 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { BusinessDetail } from '@tipme/contracts';
 import { useOwnPageOffer } from '@/components/business/own-page-card';
 import { longDateOf } from '@/lib/lagos-time';
-import { freeNotice } from '@/lib/redesign-business';
-import { apiFetch } from '@/lib/session-client';
 import { Quiet } from '~/withdraw/parts';
 import { Panel, Steps } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { RADIUS, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
+import { freeWords, useVerifiedMoment } from './moments';
 import { Acts, Lead, partHref, printHref } from './parts';
 import type { PlanModel } from './use-plan';
 
@@ -31,15 +30,7 @@ export function BusinessNotices({
   onChoose: () => void;
 }) {
   const owner = business.you.role === 'owner';
-  // Seen once: it stays for this visit, though the business read again no longer says so.
-  const [celebrate] = useState(signup && business.you.celebrate === true);
-  useEffect(() => {
-    if (celebrate)
-      void apiFetch(`/v1/me/businesses/${business.id}/verified-seen`, {
-        method: 'POST',
-        body: {},
-      });
-  }, [celebrate, business.id]);
+  const celebrate = useVerifiedMoment(business, signup);
 
   if (business.status === 'pending')
     return (
@@ -96,12 +87,7 @@ export function BusinessNotices({
       </Told>
     );
 
-  const told = freeNotice({
-    free: business.freeLimits,
-    staff,
-    lapsedAt: business.proLapsedAt ?? null,
-    graceEndsAt: plan?.graceEndsAt ?? null,
-  });
+  const told = freeWords(business, staff, plan);
   return (
     <>
       {celebrate && (
@@ -149,13 +135,7 @@ export function BusinessNotices({
             )
           }
         >
-          {plan?.graceEndsAt && told.kind === 'grace'
-            ? // Not the website's "Pay by": the app takes no payment for it.
-              told.body.replace(
-                /^Pay by .*? to keep it\./,
-                `You keep it until ${longDateOf(plan.graceEndsAt)}.`,
-              )
-            : told.body}
+          {told.body}
         </Told>
       )}
     </>

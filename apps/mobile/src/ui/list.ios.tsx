@@ -414,6 +414,7 @@ export type InputHandle = ComponentRef<typeof TextInput>;
 /** Something to fill in: its name at the left, what's typed at the right, and a cross to empty it. */
 export function ListField({
   label,
+  says,
   lead,
   hideLabel = false,
   digits = false,
@@ -427,6 +428,8 @@ export function ListField({
   ...rest
 }: Omit<TextInputProps, 'style' | 'accessibilityLabel'> & {
   label: string;
+  /** Read out in its place, where a page has several of the same name. */
+  says?: string;
   /** Fixed words in front of what is typed: "usetipme.xyz/@". */
   lead?: string;
   hideLabel?: boolean;
@@ -463,7 +466,7 @@ export function ListField({
         {lead && <Txt color={t.cardQuiet}>{lead}</Txt>}
         <TextInput
           ref={ref}
-          accessibilityLabel={label}
+          accessibilityLabel={says ?? label}
           placeholderTextColor={t.cardQuiet}
           selectionColor={t.link}
           keyboardAppearance={t.dark ? 'dark' : 'light'}

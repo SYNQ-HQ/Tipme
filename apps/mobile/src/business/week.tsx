@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
-  BUSINESS_NOTE_TAGS,
   type BusinessNoteView,
   type BusinessWeek,
   type LocationInsights,
@@ -42,6 +41,7 @@ import { usePull } from './again';
 import type { PartProps } from './page';
 import { Lead, Retry } from './parts';
 import { Flow } from './sheets';
+import { saidMost } from './use-week';
 
 type Read = {
   insights: LocationInsights;
@@ -359,17 +359,6 @@ function PlaceRow({
       )}
     </Press>
   );
-}
-
-/** What customers said most about this person; words only, as any count under 3 is never shown. */
-function saidMost(person: MemberWeek): string {
-  const rank = (id: (typeof BUSINESS_NOTE_TAGS)[number]['id']) => {
-    // A tag this app knows and the API doesn't yet counts as never said.
-    const shown: MemberWeek['tags'][typeof id] | undefined = person.tags[id];
-    return !shown ? 0 : 'n' in shown ? shown.n : 1;
-  };
-  const [top] = [...BUSINESS_NOTE_TAGS].sort((a, b) => rank(b.id) - rank(a.id));
-  return top && rank(top.id) > 0 ? top.label : '–';
 }
 
 function PlaceWeek({

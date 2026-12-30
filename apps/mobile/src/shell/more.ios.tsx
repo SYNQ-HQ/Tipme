@@ -38,6 +38,7 @@ import { useTheme } from '~/ui/theme';
 import { useReturn } from '~/withdraw/parts';
 import { keyOf, logoOf } from './places';
 import { useShell } from './session';
+import { standing } from './standing';
 
 const FACE = 36;
 const SETTINGS = '/dashboard/settings';
@@ -84,7 +85,9 @@ function Listed({
   const shell = useShell();
   const { account } = useAccount();
   const { profile, hats, more, roles } = shell;
-  const here = currentHat([...hats], usePathname(), '');
+  const own = currentHat([...hats], usePathname(), '');
+  // The sheet has covered the address of whatever place is under it.
+  const here = hats.find((hat) => keyOf(hat) === standing.at) ?? own;
   const recovery = usePanel<RecoveryEmailStatus>('/v1/me/recovery-email', {
     live: ['account.changed'],
   });

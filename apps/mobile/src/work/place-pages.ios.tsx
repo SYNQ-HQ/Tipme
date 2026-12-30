@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import {
   SHARE_OPTIONS_BPS,
@@ -31,16 +31,9 @@ import {
   shiftWords,
   takesTips,
 } from '@/lib/redesign-work';
+import { CodeCard } from '~/business/code-card';
 import { FAILED, useRun } from '~/business/sheets';
-import { PlaceCode } from '~/business/sign-picture';
 import { WEB_ORIGIN } from '~/native/config';
-import {
-  PICTURE_FAILED,
-  PICTURE_SIDE,
-  sendPicture,
-  type ViewHandle,
-} from '~/qr/files';
-import { OutOfSight } from '~/qr/use-card';
 import type { FlowPage } from '~/shell/flow';
 import { useShell } from '~/shell/session';
 import { askDiscard } from '~/studio/leaving';
@@ -57,7 +50,7 @@ import { Money } from '~/ui/money';
 import { Alone, LoadFailed, Notice, RowBones } from '~/ui/parts';
 import { Button, buzz } from '~/ui/press';
 import { Screen } from '~/ui/screen';
-import { BRAND, RADIUS, useTheme } from '~/ui/theme';
+import { RADIUS, useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
 import { Beside } from './invitation-page';
@@ -728,8 +721,6 @@ function CodePage({ membership }: { membership: MyMembership }) {
     () => codeUrl(WEB_ORIGIN, path.includes('?') ? path : `${path}?src=qr`),
     [path],
   );
-  const view = useRef<ViewHandle>(null);
-  const [busy, setBusy] = useState(false);
   if (!takesTips(membership))
     return (
       <Screen middle testID="work-code">
@@ -740,52 +731,18 @@ function CodePage({ membership }: { membership: MyMembership }) {
         />
       </Screen>
     );
-  const share = async () => {
-    if (busy) return;
-    setBusy(true);
-    const how = await sendPicture(view, {
-      file: `tipme-${business.slug}-${location.slug}-badge.png`,
-      save: false,
-      link: url,
-    });
-    setBusy(false);
-    if (how === 'failed') say(PICTURE_FAILED);
-  };
-  const card = (side: number, square = false) => (
-    <View style={[styles.card, square ? null : styles.round]}>
-      <Txt kind="lead" color={BRAND.white} center maxFontSizeMultiplier={1.3}>
-        {`Tip ${shownName}`}
-      </Txt>
-      <View style={[styles.white, { borderRadius: side * 0.1 }]}>
-        <PlaceCode
-          text={url}
-          side={side}
-          label={`Your code at ${placeName(membership)}: QR code for ${printedLink(url)}`}
-        />
-      </View>
-      <Txt weight={600} color={BRAND.white} center maxFontSizeMultiplier={1.3}>
-        {placeName(membership)}
-      </Txt>
-    </View>
-  );
   return (
     <Screen testID="work-code">
-      {card(236)}
-      <Button
-        full
-        kind="purple"
-        label="Share"
-        busy={busy}
-        onPress={() => void share()}
+      <CodeCard
+        top={`Tip ${shownName}`}
+        foot={placeName(membership)}
+        url={url}
+        label={`Your code at ${placeName(membership)}: QR code for ${printedLink(url)}`}
+        file={`tipme-${business.slug}-${location.slug}-badge.png`}
       />
       <Txt kind="small" color={t.cardQuiet} center style={styles.under}>
         If you leave, it opens your own page.
       </Txt>
-      <OutOfSight>
-        <View ref={view} collapsable={false} style={{ width: PICTURE_SIDE }}>
-          {card(PICTURE_SIDE * 0.7, true)}
-        </View>
-      </OutOfSight>
     </Screen>
   );
 }
@@ -976,20 +933,6 @@ function ReportPage<T extends string>({
 
 const styles = StyleSheet.create({
   said: { gap: 4, paddingHorizontal: 16, paddingVertical: 14 },
-  card: {
-    alignItems: 'center',
-    gap: 14,
-    paddingVertical: 24,
-    paddingHorizontal: 20,
-    backgroundColor: BRAND.purple,
-  },
-  round: {
-    marginBottom: 16,
-    borderRadius: RADIUS.card,
-    borderCurve: 'continuous',
-  },
-  // The white around it is part of the code: without it a camera can't find its edges on purple.
-  white: { padding: 12, backgroundColor: '#ffffff', borderCurve: 'continuous' },
   under: { marginTop: 14 },
   foot: { paddingHorizontal: 16 },
   note: {

@@ -1,6 +1,5 @@
 import { AccessibilityInfo, Alert, StyleSheet, View } from 'react-native';
 import { WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
-import type { WithdrawModel } from '@/app/dashboard/withdraw/use-withdraw';
 import type { WithdrawalPin } from '@/components/dashboard-redesign/use-withdrawal-pin';
 import { arrivesLine, whenAt } from '@/lib/redesign-withdraw';
 import { bankLabel } from '@/lib/withdrawal-bank';
@@ -13,6 +12,7 @@ import { Screen } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
 import { moneyFace, Txt } from '~/ui/type';
 import type { Sent } from './confirm';
+import type { AmountModel } from './model';
 import { AWAY, Lead, One, Wrong } from './page';
 import { useNairaWords } from './parts';
 import { PinDots } from './pin-dots';
@@ -203,7 +203,7 @@ export function ConfirmPage({
   onPinRefused,
   onForgot,
 }: {
-  model: WithdrawModel;
+  model: AmountModel;
   holder: string | null;
   needsPin: boolean;
   online: boolean;

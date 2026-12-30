@@ -1,4 +1,10 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import type {
   CollectStatusView,
@@ -52,6 +58,9 @@ export function useBankPages({
   own,
   wanted,
   onSaved,
+  path = '/v1/me/payout-destination',
+  nameFromBank = false,
+  about,
 }: {
   /** Null for someone whose tips go straight to their own account with the partner. */
   collect: CollectStatusView | null;
@@ -60,6 +69,12 @@ export function useBankPages({
   /** The next thing to do is to choose a bank: the list is read before it is asked for. */
   wanted: boolean;
   onSaved: () => void;
+  /** Whose bank it is: a business's has its own address. */
+  path?: string;
+  /** Only the name the bank gives will do: it can't be typed. */
+  nameFromBank?: boolean;
+  /** Under the account there is: what it waits for, or why it can't be used. */
+  about?: ReactNode;
 }) {
   const [trail, setTrail] = useState<readonly At[]>([]);
   const [words, setWords] = useState('');
@@ -79,7 +94,8 @@ export function useBankPages({
     onNewCode: () => undefined,
   });
   const direct = useDirectBank({
-    path: '/v1/me/payout-destination',
+    path,
+    nameFromBank,
     onSaved: () => done(),
     onHeld: () => void own.reload(),
     onNewCode: () => undefined,
@@ -131,7 +147,9 @@ export function useBankPages({
           collect={collect}
           own={own}
           onChange={() => setTrail([...trail, 'banks'])}
-        />
+        >
+          {about}
+        </AccountPage>
       ),
     }),
     banks: () => ({
@@ -229,14 +247,16 @@ export function useBankPages({
 }
 
 /** The account there is, and changing it. */
-function AccountPage({
+export function AccountPage({
   collect,
   own,
   onChange,
+  children,
 }: {
   collect: CollectStatusView | null;
   own: Pick<Panel<OwnPayoutDestinationState>, 'data' | 'error' | 'reload'>;
   onChange: () => void;
+  children?: ReactNode;
 }) {
   if (!own.data)
     return (
@@ -251,11 +271,18 @@ function AccountPage({
       </Screen>
     );
   const { bankChangesFrom } = own.data;
-  const bank = collect ? collect.bank : own.data.destination;
+  const { destination } = own.data;
+  const bank = collect ? collect.bank : destination;
+  const refused = !collect && destination?.status === 'rejected';
   return (
     <Screen reads={[own]}>
       {bank && (
-        <Section>
+        <Section
+          foot={
+            refused ? 'We can’t pay to this account. Add another.' : undefined
+          }
+          bad
+        >
           <ValueRow label="Bank">{bank.bankName}</ValueRow>
           <ValueRow label="Account">{`••${bank.last4}`}</ValueRow>
           {bank.accountName && (
@@ -263,12 +290,15 @@ function AccountPage({
           )}
         </Section>
       )}
+      {children}
       {bankChangesFrom ? (
         <BankHeld until={bankChangesFrom} />
       ) : (
         <Section>
           <ListRow
-            title={bank ? 'Change bank account' : 'Add bank account'}
+            title={
+              bank && !refused ? 'Change bank account' : 'Add bank account'
+            }
             ink="link"
             onPress={onChange}
           />
@@ -330,7 +360,9 @@ function DirectNumber({
         ? check.code === 'RATE_LIMITED'
           ? CHECKS_USED
           : bankFormMessage(check.code)
-        : '';
+        : check.kind === 'not_found' && !typing
+          ? bankFormMessage('BANK_NAME_UNKNOWN')
+          : '';
   return (
     <Screen
       foot={

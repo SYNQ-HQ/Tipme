@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
-import type { WithdrawModel } from '@/app/dashboard/withdraw/use-withdraw';
 import { wrongPinWords } from '@/lib/redesign-withdraw';
 import { buzz } from '~/ui/press';
 import type { Sent } from './confirm';
+import type { AmountModel } from './model';
 
 /**
  * Sending a withdrawal, without its drawing. One press, or the PIN's last digit, sends one request;
@@ -17,7 +17,7 @@ export function useConfirm({
   onPinRefused,
   onRefused,
 }: {
-  model: WithdrawModel;
+  model: Pick<AmountModel, 'send'>;
   needsPin: boolean;
   online: boolean;
   onClose: () => void;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 import type {
   BusinessDetail,
@@ -13,12 +13,7 @@ import {
 } from '@/components/dashboard-redesign/business-reads';
 import { removeMember, revokeInvitation } from '@/lib/business/members-api';
 import { OWNER_CANCELLED } from '@/lib/business/owner-code-words';
-import {
-  announceRolesChanged,
-  listManagers,
-  removeManager,
-} from '@/lib/business/setup-api';
-import { useBusinessLive } from '@/lib/business/use-business-live';
+import { announceRolesChanged, removeManager } from '@/lib/business/setup-api';
 import { stageDay } from '@/lib/referral-dates';
 import { Bones, Panel, Row, Tag } from '~/ui/parts';
 import { Button, TextButton } from '~/ui/press';
@@ -32,19 +27,9 @@ import type { PartProps } from './page';
 import { Caption, Lead, limitsNow, Line, ListPanel } from './parts';
 import { Ask, FAILED, Flow, Step } from './sheets';
 import { StaffBadge } from './sign-picture';
+import { ASK_TIPME, invited } from './team-words';
 import { StaffWait } from './today';
-
-function useManagers(businessId: string) {
-  const [rows, setRows] = useState<ManagerRow[] | null | undefined>();
-  const reload = useCallback(() => {
-    void listManagers(businessId).then((result) =>
-      setRows((shown) => (result.ok ? result.data : (shown ?? null))),
-    );
-  }, [businessId]);
-  useEffect(reload, [reload]);
-  useBusinessLive(reload);
-  return { rows, reload };
-}
+import { useManagers } from './use-managers';
 
 type Open =
   | { kind: 'invite'; again?: InvitationRow }
@@ -54,14 +39,6 @@ type Open =
   | { kind: 'cancel'; row: InvitationRow }
   | { kind: 'manager'; row: ManagerRow };
 
-const invited = (row: InvitationRow) =>
-  row.target === 'email'
-    ? (row.email ?? 'By email')
-    : row.target === 'user'
-      ? row.handle
-        ? `@${row.handle}`
-        : 'A TipMe page'
-      : 'A link you made';
 const roleOf = (row: InvitationRow) =>
   row.kind === 'staff' ? 'Staff' : row.role === 'owner' ? 'Owner' : 'Manager';
 
@@ -250,10 +227,7 @@ export function BusinessTeam({ business, page }: PartProps) {
                 (entry) => entry.role === 'owner' && !entry.you,
               ) && (
                 <>
-                  <Quiet>
-                    To remove another owner, ask TipMe. We check with both of
-                    you first.
-                  </Quiet>
+                  <Quiet>{ASK_TIPME}</Quiet>
                   <TextButton
                     label="Ask TipMe"
                     color={t.sheetLink}

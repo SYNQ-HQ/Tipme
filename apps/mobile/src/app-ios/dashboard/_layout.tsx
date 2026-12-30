@@ -25,7 +25,8 @@ export default function Dashboard() {
 function Screens() {
   const { profile } = useShell();
   const segments = useSegments() as string[];
-  const tabs = segments.includes('(tabs)');
+  // The person's own: a business has tabs too.
+  const tabs = segments[1] === '(tabs)';
   const account = segments.includes('(account)');
   useEffect(() => standAt(tabs, account), [tabs, account]);
   // Straight to Home: the first screen, after signing out, has nothing left to open out of.
@@ -41,6 +42,8 @@ function Screens() {
         <Stack.Screen name="withdraw" options={RISES} />
         <Stack.Screen name="studio" options={RISES} />
         <Stack.Screen name="report-note" options={RISES} />
+        <Stack.Screen name="business" options={PLACE} />
+        <Stack.Screen name="(new)" options={RISES} />
         <Stack.Screen name="welcome" options={ALONE} />
       </Stack>
     </>
@@ -49,5 +52,11 @@ function Screens() {
   return profile ? <Arrivals>{stack}</Arrivals> : stack;
 }
 const RISES = { presentation: 'modal', headerShown: false } as const;
+/** Another place, not a page further in: it is changed for this one, and left the same way, by the account. */
+const PLACE = {
+  animation: 'fade',
+  headerShown: false,
+  gestureEnabled: false,
+} as const;
 /** Its pages have their own bars, and it is left by its own buttons. */
 const ALONE = { headerShown: false, gestureEnabled: false } as const;

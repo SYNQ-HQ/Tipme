@@ -1,7 +1,6 @@
 import { useFocusEffect } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {
   STUDIO_STYLES,
   type MyProfile,
@@ -26,13 +25,13 @@ import { CoverSheet } from '~/settings/cover-sheet';
 import { Moves } from '~/settings/moves';
 import { Words } from '~/settings/parts';
 import { Avatar } from '~/ui/avatar';
-import { Icon } from '~/ui/icon';
 import { ListRow, ListSwitch, Section } from '~/ui/list';
 import { Notice } from '~/ui/parts';
 import { buzz, TextButton } from '~/ui/press';
-import { Pull } from '~/ui/pull';
+import { PicturePull } from '~/ui/picture-pull';
 import { Screen } from '~/ui/screen';
-import { BRAND, useTheme } from '~/ui/theme';
+import { seeOnWeb } from '~/ui/see';
+import { useTheme } from '~/ui/theme';
 import { copyLink } from '~/ui/toast';
 import { Txt } from '~/ui/type';
 
@@ -85,13 +84,7 @@ export function Page() {
       act={{
         label: 'See your page',
         icon: 'eye',
-        onPress: () =>
-          void WebBrowser.openBrowserAsync(`${WEB_ORIGIN}/@${profile.handle}`, {
-            controlsColor: BRAND.purple,
-            dismissButtonStyle: 'close',
-            presentationStyle:
-              WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET,
-          }),
+        onPress: () => seeOnWeb(`/@${profile.handle}`),
       }}
     >
       <Moves />
@@ -190,7 +183,6 @@ export function Page() {
 
 /** The photo, with a pen on its edge: pressed, what can be done with it. */
 function Photo() {
-  const t = useTheme();
   const { profile } = useRecipient();
   const photo = usePhoto();
   const shown = hasAvatar(profile.avatarPath ?? null);
@@ -219,39 +211,16 @@ function Photo() {
         const busy = saving || photo.busy;
         return (
           <View style={styles.photo}>
-            <Pull
-              groups={[
-                [
-                  { label: 'Choose photo', icon: 'photo', onPress: choose },
-                  { label: 'Take photo', icon: 'camera', onPress: take },
-                ],
-                shown
-                  ? [
-                      {
-                        label: 'Remove photo',
-                        icon: 'trash',
-                        bad: true,
-                        onPress: () => void photo.removePhoto(),
-                      },
-                    ]
-                  : [],
-              ]}
+            <PicturePull
+              what="photo"
+              has={shown}
+              busy={busy}
+              choose={choose}
+              take={take}
+              remove={() => void photo.removePhoto()}
             >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={shown ? 'Change photo' : 'Add a photo'}
-                accessibilityState={{ busy }}
-              >
-                <View style={busy ? styles.sending : null}>{picture}</View>
-                <View style={[styles.pen, { backgroundColor: t.card }]}>
-                  {busy ? (
-                    <ActivityIndicator size="small" color={t.link} />
-                  ) : (
-                    <Icon name="pen" size={15} color={t.link} />
-                  )}
-                </View>
-              </Pressable>
-            </Pull>
+              {picture}
+            </PicturePull>
           </View>
         );
       }}
@@ -261,17 +230,5 @@ function Photo() {
 
 const styles = StyleSheet.create({
   photo: { alignSelf: 'center', width: 96 },
-  sending: { opacity: 0.5 },
-  pen: {
-    position: 'absolute',
-    right: -4,
-    bottom: -2,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: '0 0 0 0.5px #0000001f, 0 2px 8px #00000022',
-  },
   who: { alignItems: 'center', marginBottom: 4 },
 });

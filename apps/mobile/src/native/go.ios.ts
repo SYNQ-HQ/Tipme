@@ -1,4 +1,5 @@
 import { router as main } from 'expo-router';
+import { partOf, type BusinessPart } from '@/lib/redesign-business';
 import { placeOf } from '@/lib/redesign-settings';
 
 export interface Goes {
@@ -10,10 +11,13 @@ export interface Goes {
 const OVER =
   /^\/dashboard\/(settings|help|referrals|whats-new|pro|work|welcome|more|withdraw|report-note|studio|business|giving)([/?#]|$)/;
 /** The sheets that are not the account's. */
-const SHEET = /^\/dashboard\/(withdraw|studio|report-note)([/?#]|$)/;
+const SHEET =
+  /^\/dashboard\/(withdraw|studio|report-note|business\/apply)([/?#]|$)/;
+/** A business: four places of its own, over the tabs. */
+const PLACE = /^\/dashboard\/business([/?#]|$)/;
 let onTabs = true;
 let inAccount = false;
-/** What is on screen: the tabs, or the account's sheet (app-ios/dashboard/_layout.tsx says). */
+/** What is on screen: the person's own tabs, or the account's sheet (app-ios/dashboard/_layout.tsx says). */
 export const standAt = (tabs: boolean, account: boolean): void => {
   onTabs = tabs;
   inAccount = account;
@@ -29,22 +33,56 @@ export function onPage(part: string): string | null {
     : '/dashboard/page';
 }
 
+/** Where each part of a business on the website is here. */
+const BUSINESS: Record<BusinessPart, string> = {
+  week: '/week',
+  today: '/team',
+  team: '/team',
+  places: '/codes',
+  share: '/team/share',
+  money: '',
+  plan: '/details/plan',
+  details: '/details',
+};
+/** `?business=…&part=team`: a part of the business's one page on the website, a page of its own here. */
+function inBusiness(to: string): string {
+  const [path, question = ''] = to.split('?');
+  const query = new URLSearchParams(question);
+  const asked = query.get('part');
+  if (path !== '/dashboard/business' || !asked) return to;
+  query.delete('part');
+  const part = partOf(asked);
+  const page =
+    asked === 'business-bank' ? '/details/bank' : part ? BUSINESS[part] : '';
+  return `${path}${page}${query.size > 0 ? `?${query}` : ''}`;
+}
+
 /**
  * The address a page has on this phone. One tip can be opened in any tab that lists tips, and stays there;
- * arriving from outside, it opens in Tips: unsaid, the router would pick a tab by the alphabet.
+ * arriving from outside, it opens in Tips (someone at a business, in Team): unsaid, the router would pick a tab by the alphabet.
  */
 export const ownTab = (to: string): string => {
   const [, part] = /^\/dashboard\/settings\/([^/?#]+)$/.exec(to) ?? [];
   return (
     (part && onPage(part)) ??
-    to.replace(/^\/dashboard\/tips\/(?=.)/, '/dashboard/(tabs)/(tips)/tips/')
+    inBusiness(to)
+      .replace(/^\/dashboard\/tips\/(?=.)/, '/dashboard/(tabs)/(tips)/tips/')
+      .replace(
+        /^\/dashboard\/business\/team\/(?=.)/,
+        '/dashboard/business/(tabs)/(team)/team/',
+      )
   );
 };
 
-/** A withdrawal or a design, asked for from the account, takes its place; false when that is not the case. */
+/**
+ * A withdrawal, a design or a business, asked for from the account, takes its place; false when that is not
+ * the case. A business that is open under the account is gone back to: there is only ever one.
+ */
 export function inPlaceOfAccount(to: string): boolean {
-  if (!inAccount || !SHEET.test(to)) return false;
-  main.replace(to as never);
+  if (!inAccount) return false;
+  if (SHEET.test(to)) main.replace(to as never);
+  else if (PLACE.test(to)) main.dismissTo(to as never);
+  else return false;
   return true;
 }
 
@@ -55,7 +93,7 @@ export function inPlaceOfAccount(to: string): boolean {
  */
 export function go(router: Goes, href: string, how: 'push' | 'replace'): void {
   const [, part] = /^\/dashboard\/settings\/([^/?#]+)$/.exec(href) ?? [];
-  const to = (part && onPage(part)) || href;
+  const to = (part && onPage(part)) || inBusiness(href);
   if (!onTabs && to.startsWith('/dashboard') && !OVER.test(to))
     main.dismissTo(ownTab(to) as never);
   else if (inPlaceOfAccount(to)) return;

@@ -28,6 +28,7 @@ export function HeroScreen({
   hero,
   children,
   reads,
+  mark,
   testID,
 }: {
   /** What the bar says once the top has scrolled away. */
@@ -35,6 +36,8 @@ export function HeroScreen({
   hero: ReactNode;
   children?: ReactNode;
   reads?: Reads;
+  /** Whose place this is, when it isn't the person's own: it stands where their photo would. */
+  mark?: ReactNode;
   testID?: string;
 }) {
   const t = useTheme();
@@ -55,6 +58,17 @@ export function HeroScreen({
   const end = tall ? insets.top + BAR + tall : TOP;
   const on = past.bar ? t.ink : BRAND.white;
   const news = unread.length;
+  const face =
+    mark ??
+    (profile && (
+      <Photo
+        who={{
+          name: profile.displayName,
+          avatarPath: profile.avatarPath ?? null,
+        }}
+        size={36}
+      />
+    ));
   return (
     <View
       testID="page"
@@ -78,27 +92,37 @@ export function HeroScreen({
           // Glass on purple is dark glass: the light kind turns pink.
           headerUserInterfaceStyle: past.bar ? undefined : 'dark',
           unstable_headerRightItems: () => [
-            {
-              type: 'button',
-              label: 'Notifications',
-              accessibilityLabel: `Notifications, ${news === 0 ? 'none' : news} unread`,
-              icon: {
-                type: 'sfSymbol',
-                name: news > 0 && !GLASS ? 'bell.badge.fill' : symbol('bell'),
-              },
-              tintColor: on,
-              sharesBackground: false,
-              ...(news > 0
-                ? {
-                    badge: {
-                      value: news > 99 ? '99+' : String(news),
-                      style: { color: BRAND.white, backgroundColor: '#d70015' },
+            // The bell is about their own page.
+            ...(mark
+              ? []
+              : [
+                  {
+                    type: 'button' as const,
+                    label: 'Notifications',
+                    accessibilityLabel: `Notifications, ${news === 0 ? 'none' : news} unread`,
+                    icon: {
+                      type: 'sfSymbol' as const,
+                      name:
+                        news > 0 && !GLASS ? 'bell.badge.fill' : symbol('bell'),
                     },
-                  }
-                : {}),
-              onPress: () => router.push('/dashboard/notifications' as never),
-            },
-            ...(profile
+                    tintColor: on,
+                    sharesBackground: false,
+                    ...(news > 0
+                      ? {
+                          badge: {
+                            value: news > 99 ? '99+' : String(news),
+                            style: {
+                              color: BRAND.white,
+                              backgroundColor: '#d70015',
+                            },
+                          },
+                        }
+                      : {}),
+                    onPress: () =>
+                      router.push('/dashboard/notifications' as never),
+                  },
+                ]),
+            ...(face
               ? [
                   {
                     type: 'custom' as const,
@@ -110,13 +134,7 @@ export function HeroScreen({
                         accessibilityLabel="Your account"
                         style={styles.me}
                       >
-                        <Photo
-                          who={{
-                            name: profile.displayName,
-                            avatarPath: profile.avatarPath ?? null,
-                          }}
-                          size={36}
-                        />
+                        {face}
                       </Press>
                     ),
                   },

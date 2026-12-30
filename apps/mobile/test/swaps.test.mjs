@@ -34,7 +34,7 @@ function namesIn(text) {
 }
 const original = (rel) =>
   ['.ts', '.tsx']
-    .map((end) => path.join(web, rel.replace(/\.tsx?$/, end)))
+    .map((end) => path.join(web, rel.replace(/(\.ios)?\.tsx?$/, end)))
     .find((file) => existsSync(file));
 
 for (const entry of readdirSync(swaps, { recursive: true }).filter((file) =>

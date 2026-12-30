@@ -1,12 +1,16 @@
 import '~/native/boot';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
+import { Platform } from 'react-native';
 import type { BusinessDetail } from '@tipme/contracts';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { answerFrom } from './made-up/answer';
 import { PARTS } from './made-up/parts';
 import { BUSINESS } from './made-up/parts/business';
 import { flip, open, wordsOn } from './open';
+
+// The iPhone has its own pages for these, and their own tests (business*.ios.test.tsx).
+const onAndroid = Platform.OS === 'ios' ? test.skip : test;
 
 const ID = BUSINESS.id;
 const AT = `/dashboard/business?business=${ID}`;
@@ -61,14 +65,17 @@ const press = async (name: string | RegExp) =>
 const pressInSheet = async (name: string) =>
   fireEvent.press(screen.getAllByRole('button', { name }).at(-1)!);
 
-test('the business opens on its week and where each part stands', async () => {
-  await open('/dashboard/business');
-  await screen.findByText('Mama Put Lekki');
-  await waitFor(() => expect(wordsOn(screen)).toMatch(/45\s+tips/));
-  const words = wordsOn(screen);
-  for (const part of ['Team', 'Places and codes', 'Share of tips', 'Money'])
-    expect(words).toContain(part);
-});
+onAndroid(
+  'the business opens on its week and where each part stands',
+  async () => {
+    await open('/dashboard/business');
+    await screen.findByText('Mama Put Lekki');
+    await waitFor(() => expect(wordsOn(screen)).toMatch(/45\s+tips/));
+    const words = wordsOn(screen);
+    for (const part of ['Team', 'Places and codes', 'Share of tips', 'Money'])
+      expect(words).toContain(part);
+  },
+);
 
 test('the week names what each person made only where they share it', async () => {
   await open(`${AT}&part=week`);
@@ -80,43 +87,49 @@ test('the week names what each person made only where they share it', async () =
   expect(words).toMatch(/Private|Not shared/);
 });
 
-test('someone starts a shift for a person, and a refusal puts the switch back', async () => {
-  await open(`${AT}&part=today`);
-  const halima = () => screen.getByRole('switch', { name: 'Halima' });
-  await screen.findByRole('switch', { name: 'Halima' });
-  expect(halima()).not.toBeChecked();
-  watch(({ path }) =>
-    path.endsWith('/shift/start')
-      ? say(409, { error: { code: 'TIPS_PAUSED_HERE' } })
-      : null,
-  );
-  await flip(halima());
-  await screen.findByText(/a shift can’t start/);
-  expect(halima()).not.toBeChecked();
-  globalThis.fetch = answerMadeUp;
-  await flip(halima());
-  await waitFor(() => expect(halima()).toBeChecked());
-});
+onAndroid(
+  'someone starts a shift for a person, and a refusal puts the switch back',
+  async () => {
+    await open(`${AT}&part=today`);
+    const halima = () => screen.getByRole('switch', { name: 'Halima' });
+    await screen.findByRole('switch', { name: 'Halima' });
+    expect(halima()).not.toBeChecked();
+    watch(({ path }) =>
+      path.endsWith('/shift/start')
+        ? say(409, { error: { code: 'TIPS_PAUSED_HERE' } })
+        : null,
+    );
+    await flip(halima());
+    await screen.findByText(/a shift can’t start/);
+    expect(halima()).not.toBeChecked();
+    globalThis.fetch = answerMadeUp;
+    await flip(halima());
+    await waitFor(() => expect(halima()).toBeChecked());
+  },
+);
 
-test('each place shows its code, and a new place joins the list', async () => {
-  await open(`${AT}&part=places`);
-  await screen.findByLabelText('QR code for Yaba');
-  expect(wordsOn(screen)).toContain('usetipme.xyz/b/mama-put/yaba');
-  await press('Add a place');
-  await fireEvent.changeText(await screen.findByLabelText('Name'), 'Ikeja');
-  expect(screen.getByLabelText('Address on TipMe')).toHaveProp(
-    'value',
-    'ikeja',
-  );
-  await press('Add it');
-  await screen.findByText('Enter the address, up to 200 characters.');
-  await fireEvent.changeText(
-    screen.getByLabelText('Street address'),
-    '4 Allen Avenue, Lagos',
-  );
-  await press('Add it');
-  await screen.findByLabelText('QR code for Ikeja');
-});
+onAndroid(
+  'each place shows its code, and a new place joins the list',
+  async () => {
+    await open(`${AT}&part=places`);
+    await screen.findByLabelText('QR code for Yaba');
+    expect(wordsOn(screen)).toContain('usetipme.xyz/b/mama-put/yaba');
+    await press('Add a place');
+    await fireEvent.changeText(await screen.findByLabelText('Name'), 'Ikeja');
+    expect(screen.getByLabelText('Address on TipMe')).toHaveProp(
+      'value',
+      'ikeja',
+    );
+    await press('Add it');
+    await screen.findByText('Enter the address, up to 200 characters.');
+    await fireEvent.changeText(
+      screen.getByLabelText('Street address'),
+      '4 Allen Avenue, Lagos',
+    );
+    await press('Add it');
+    await screen.findByLabelText('QR code for Ikeja');
+  },
+);
 
 test('a business TipMe paused says why, and that its money waits', async () => {
   await seenAs((detail) => ({
@@ -139,7 +152,7 @@ test('the week’s naira says when it was last added up', async () => {
   );
 });
 
-test('a manager gets no owner’s button, and never the money', async () => {
+onAndroid('a manager gets no owner’s button, and never the money', async () => {
   await seenAs(manager);
   await open(`${AT}&part=places`);
   await screen.findByLabelText('QR code for Yaba');
@@ -148,46 +161,52 @@ test('a manager gets no owner’s button, and never the money', async () => {
   await screen.findByLabelText('Street address');
   expect(screen.queryByRole('button', { name: 'Close this place' })).toBeNull();
 });
-test('a manager who follows a link to the money gets the business instead', async () => {
-  await seenAs(manager);
-  await open(`${AT}&part=money`);
-  await screen.findByText('Mama Put Lekki');
-  await screen.findByText('Team');
-  expect(screen.queryByText('Ready to withdraw')).toBeNull();
-  expect(screen.queryByText('Money')).toBeNull();
-});
+onAndroid(
+  'a manager who follows a link to the money gets the business instead',
+  async () => {
+    await seenAs(manager);
+    await open(`${AT}&part=money`);
+    await screen.findByText('Mama Put Lekki');
+    await screen.findByText('Team');
+    expect(screen.queryByText('Ready to withdraw')).toBeNull();
+    expect(screen.queryByText('Money')).toBeNull();
+  },
+);
 
-test('an invitation joins the list; an owner’s needs the code from the email first', async () => {
-  await open(`${AT}&part=team`);
-  await screen.findByText('Waiting to join');
-  const asked = watch();
-  await press('Invite someone');
-  await fireEvent.changeText(
-    await screen.findByLabelText('Their email'),
-    'not an email',
-  );
-  await press('Send invitation');
-  await screen.findByText('Enter an email address.');
-  expect(asked).toHaveLength(0);
-  await fireEvent.press(screen.getByRole('radio', { name: 'Owner' }));
-  await fireEvent.changeText(
-    screen.getByLabelText('Their email'),
-    'ngozi@example.com',
-  );
-  await press('Email me a code');
-  await screen.findByLabelText('6-digit code');
-  await press('Invite as an owner');
-  await screen.findByText('Enter the 6 digits from the email.');
-  await fireEvent.changeText(screen.getByLabelText('6-digit code'), '123456');
-  await press('Invite as an owner');
-  await screen.findByText(/ngozi@example.com has 7 days to answer/);
-  expect(asked.at(-1)?.body).toMatchObject({
-    role: 'owner',
-    emailCode: '123456',
-  });
-});
+onAndroid(
+  'an invitation joins the list; an owner’s needs the code from the email first',
+  async () => {
+    await open(`${AT}&part=team`);
+    await screen.findByText('Waiting to join');
+    const asked = watch();
+    await press('Invite someone');
+    await fireEvent.changeText(
+      await screen.findByLabelText('Their email'),
+      'not an email',
+    );
+    await press('Send invitation');
+    await screen.findByText('Enter an email address.');
+    expect(asked).toHaveLength(0);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Owner' }));
+    await fireEvent.changeText(
+      screen.getByLabelText('Their email'),
+      'ngozi@example.com',
+    );
+    await press('Email me a code');
+    await screen.findByLabelText('6-digit code');
+    await press('Invite as an owner');
+    await screen.findByText('Enter the 6 digits from the email.');
+    await fireEvent.changeText(screen.getByLabelText('6-digit code'), '123456');
+    await press('Invite as an owner');
+    await screen.findByText(/ngozi@example.com has 7 days to answer/);
+    expect(asked.at(-1)?.body).toMatchObject({
+      role: 'owner',
+      emailCode: '123456',
+    });
+  },
+);
 
-test('removing someone asks first, and a refusal keeps them', async () => {
+onAndroid('removing someone asks first, and a refusal keeps them', async () => {
   await open(`${AT}&part=team`);
   await fireEvent.press(await screen.findByText('Halima'));
   await screen.findByLabelText(/Halima’s badge: QR code/);
@@ -209,18 +228,21 @@ test('removing someone asks first, and a refusal keeps them', async () => {
   );
 });
 
-test('a split someone suggested waits for the owner’s answer', async () => {
-  await open(`${AT}&part=share`);
-  await fireEvent.press(await screen.findByText('They suggest keeping 90%'));
-  await screen.findByText('Femi suggests a split');
-  const asked = watch();
-  await press('Accept');
-  await waitFor(() => expect(asked).toHaveLength(1));
-  expect(asked[0]?.path).toMatch(/\/accept$/);
-  await waitFor(() =>
-    expect(screen.queryByText('They suggest keeping 90%')).toBeNull(),
-  );
-});
+onAndroid(
+  'a split someone suggested waits for the owner’s answer',
+  async () => {
+    await open(`${AT}&part=share`);
+    await fireEvent.press(await screen.findByText('They suggest keeping 90%'));
+    await screen.findByText('Femi suggests a split');
+    const asked = watch();
+    await press('Accept');
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0]?.path).toMatch(/\/accept$/);
+    await waitFor(() =>
+      expect(screen.queryByText('They suggest keeping 90%')).toBeNull(),
+    );
+  },
+);
 
 test('the plan says what is paid for and what it covers', async () => {
   await open(`${AT}&part=plan`);
@@ -228,95 +250,106 @@ test('the plan says what is paid for and what it covers', async () => {
   await waitFor(() => expect(wordsOn(screen)).toMatch(/7\s+of 25/));
 });
 
-test('when its month has ended, Business Pro says until when, and asks for no payment', async () => {
-  const day = 86_400_000;
-  const ended = (body: { data: object }) => ({
-    data: {
-      ...body.data,
-      plan: 'pro',
-      next: null,
-      openPurchase: null,
-      paymentUnderReview: false,
-      current: {
-        startsAt: new Date(Date.now() - 31 * day).toISOString(),
-        endsAt: new Date(Date.now() - day).toISOString(),
-        graceEndsAt: new Date(Date.now() + 2 * day).toISOString(),
+onAndroid(
+  'when its month has ended, Business Pro says until when, and asks for no payment',
+  async () => {
+    const day = 86_400_000;
+    const ended = (body: { data: object }) => ({
+      data: {
+        ...body.data,
+        plan: 'pro',
+        next: null,
+        openPurchase: null,
+        paymentUnderReview: false,
+        current: {
+          startsAt: new Date(Date.now() - 31 * day).toISOString(),
+          endsAt: new Date(Date.now() - day).toISOString(),
+          graceEndsAt: new Date(Date.now() + 2 * day).toISOString(),
+        },
       },
-    },
-  });
-  const plain = globalThis.fetch;
-  globalThis.fetch = (async (input: string, init?: RequestInit) => {
-    const response = await plain(input, init);
-    return /businesses\/[\w-]+\/pro$/.test(input)
-      ? new Response(JSON.stringify(ended(await response.json())), {
-          status: 200,
-        })
-      : response;
-  }) as typeof fetch;
-  try {
-    for (const at of [AT, `${AT}&part=plan`]) {
-      const shown = await open(at);
-      await waitFor(() =>
-        expect(wordsOn(shown)).toMatch(/You keep it until \d+ \w+/),
-      );
-      expect(wordsOn(shown)).not.toMatch(/Pay (by|now|for)|website/);
-      expect(shown.queryByRole('button', { name: /Pay|Renew|Get/ })).toBeNull();
-      await shown.unmount();
-    }
-  } finally {
-    globalThis.fetch = plain;
-  }
-});
-
-test('details are saved, and a locked name says who can change it', async () => {
-  await open(`${AT}&part=details`);
-  const name = await screen.findByLabelText('Business name');
-  expect(name).toHaveProp('editable', false);
-  await screen.findByRole('link', { name: /Ask TipMe to change/ });
-  const asked = watch();
-  await fireEvent.changeText(
-    screen.getByLabelText('Phone, if you like'),
-    '0801 234 5678',
-  );
-  await press('Save');
-  await screen.findByText('Saved.');
-  expect(asked[0]?.body).toEqual({
-    contactName: 'Adaeze Okon',
-    contactEmail: 'adaeze@example.com',
-    contactPhone: '0801 234 5678',
-  });
-});
-
-test('applying marks what is wrong and keeps what was typed; then it says TipMe is checking', async () => {
-  await open('/dashboard/business/apply');
-  await fireEvent.changeText(
-    await screen.findByLabelText('Business name'),
-    'Bukka & Co',
-  );
-  expect(screen.getByLabelText('Address on TipMe')).toHaveProp(
-    'value',
-    'bukka-and-co',
-  );
-  let made = false;
-  watch(({ method, path }) =>
-    method === 'POST' && path === '/v1/me/businesses'
-      ? made
-        ? say(201, { data: { ...BUSINESS, name: 'Bukka & Co' } })
-        : say(400, {
-            error: {
-              code: 'VALIDATION_FAILED',
-              fields: ['location.name', 'location.address'],
-            },
+    });
+    const plain = globalThis.fetch;
+    globalThis.fetch = (async (input: string, init?: RequestInit) => {
+      const response = await plain(input, init);
+      return /businesses\/[\w-]+\/pro$/.test(input)
+        ? new Response(JSON.stringify(ended(await response.json())), {
+            status: 200,
           })
-      : null,
-  );
-  await press('Send to TipMe');
-  await screen.findByText('A few things are missing');
-  expect(screen.getByLabelText('Business name')).toHaveProp(
-    'value',
-    'Bukka & Co',
-  );
-  made = true;
-  await press('Send to TipMe');
-  await screen.findByText('Thanks. We’re checking Bukka & Co.');
-});
+        : response;
+    }) as typeof fetch;
+    try {
+      for (const at of [AT, `${AT}&part=plan`]) {
+        const shown = await open(at);
+        await waitFor(() =>
+          expect(wordsOn(shown)).toMatch(/You keep it until \d+ \w+/),
+        );
+        expect(wordsOn(shown)).not.toMatch(/Pay (by|now|for)|website/);
+        expect(
+          shown.queryByRole('button', { name: /Pay|Renew|Get/ }),
+        ).toBeNull();
+        await shown.unmount();
+      }
+    } finally {
+      globalThis.fetch = plain;
+    }
+  },
+);
+
+onAndroid(
+  'details are saved, and a locked name says who can change it',
+  async () => {
+    await open(`${AT}&part=details`);
+    const name = await screen.findByLabelText('Business name');
+    expect(name).toHaveProp('editable', false);
+    await screen.findByRole('link', { name: /Ask TipMe to change/ });
+    const asked = watch();
+    await fireEvent.changeText(
+      screen.getByLabelText('Phone, if you like'),
+      '0801 234 5678',
+    );
+    await press('Save');
+    await screen.findByText('Saved.');
+    expect(asked[0]?.body).toEqual({
+      contactName: 'Adaeze Okon',
+      contactEmail: 'adaeze@example.com',
+      contactPhone: '0801 234 5678',
+    });
+  },
+);
+
+onAndroid(
+  'applying marks what is wrong and keeps what was typed; then it says TipMe is checking',
+  async () => {
+    await open('/dashboard/business/apply');
+    await fireEvent.changeText(
+      await screen.findByLabelText('Business name'),
+      'Bukka & Co',
+    );
+    expect(screen.getByLabelText('Address on TipMe')).toHaveProp(
+      'value',
+      'bukka-and-co',
+    );
+    let made = false;
+    watch(({ method, path }) =>
+      method === 'POST' && path === '/v1/me/businesses'
+        ? made
+          ? say(201, { data: { ...BUSINESS, name: 'Bukka & Co' } })
+          : say(400, {
+              error: {
+                code: 'VALIDATION_FAILED',
+                fields: ['location.name', 'location.address'],
+              },
+            })
+        : null,
+    );
+    await press('Send to TipMe');
+    await screen.findByText('A few things are missing');
+    expect(screen.getByLabelText('Business name')).toHaveProp(
+      'value',
+      'Bukka & Co',
+    );
+    made = true;
+    await press('Send to TipMe');
+    await screen.findByText('Thanks. We’re checking Bukka & Co.');
+  },
+);

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { withdrawalMinimumMinor } from '@tipme/domain';
-import type { WithdrawModel } from '@/app/dashboard/withdraw/use-withdraw';
 import { useAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { amountHint, quickAmounts } from '@/lib/poster-withdraw';
+import type { AmountModel } from './model';
 
 /**
  * How much to withdraw, without its drawing. It opens on everything that can go now; with amounts hidden it
@@ -13,7 +13,7 @@ export function useAmount({
   online,
   sending,
 }: {
-  model: WithdrawModel;
+  model: AmountModel;
   online: boolean;
   /** The last step is open: the amount must not move under it. */
   sending: boolean;

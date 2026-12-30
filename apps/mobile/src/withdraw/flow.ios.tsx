@@ -1,10 +1,5 @@
-import {
-  useLocalSearchParams,
-  useNavigation,
-  useRouter,
-  type Href,
-} from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import {
   COLLECT_COPY,
   COLLECT_NAME_RECHECK_NOTICE,
@@ -23,6 +18,7 @@ import {
 import { newAccountsBox, type NewAccountsBox } from '@/lib/withdraw-state';
 import { Flow, type FlowPage } from '~/shell/flow';
 import { useRelease } from '~/shell/release';
+import { useSheetLeave } from '~/shell/sheet-leave';
 import { ListRow, Section, ValueRow } from '~/ui/list';
 import { Money } from '~/ui/money';
 import { LoadFailed, Notice, Slip } from '~/ui/parts';
@@ -52,8 +48,6 @@ export function Withdraw() {
 
 function Steps() {
   const { follow } = useLocalSearchParams<{ follow?: string }>();
-  const router = useRouter();
-  const navigation = useNavigation();
   const all = useWithdrawal();
   const { model, pin, online, own, phase, needsPin, holder, heldUntil } = all;
   const { rows } = model.history;
@@ -76,16 +70,10 @@ function Steps() {
   });
 
   // Nothing pulls the sheet down while money, a PIN or a bank is on its way to being saved.
-  const held = model.busy || pins.busy || bank.busy;
-  useEffect(() => {
-    navigation.setOptions({ gestureEnabled: !held });
-  }, [navigation, held]);
-  const leave = () => {
-    // Pressed twice, it must not leave Home too.
-    if (!navigation.isFocused()) return;
-    if (router.canGoBack()) router.back();
-    else router.replace('/dashboard' as Href);
-  };
+  const leave = useSheetLeave(
+    model.busy || pins.busy || bank.busy,
+    '/dashboard',
+  );
 
   // A read that leaves nothing to confirm closes the last step, so it never comes back unasked.
   if (

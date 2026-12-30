@@ -1,7 +1,6 @@
 import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { withdrawalMinimumMinor } from '@tipme/domain';
-import type { WithdrawModel } from '@/app/dashboard/withdraw/use-withdraw';
 import { formatNaira } from '@/lib/demo-amount';
 import { groupDigits } from '@/lib/redesign-withdraw';
 import { FEE_DIFFERENCE_NOTE } from '@/lib/withdraw-state';
@@ -14,6 +13,7 @@ import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { useBigWords, useTheme } from '~/ui/theme';
 import { moneyFace } from '~/ui/type';
+import type { AmountModel } from './model';
 import { AWAY, Wrong } from './page';
 import { useAmount } from './use-amount';
 
@@ -33,7 +33,7 @@ export function Amount({
   onBank,
   onContinue,
 }: {
-  model: WithdrawModel;
+  model: AmountModel;
   online: boolean;
   sending: boolean;
   /** Said before anything else. */
