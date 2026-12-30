@@ -1,6 +1,12 @@
 import { useRoute, useRouter } from 'expo-router';
 import { useNavigationState } from 'expo-router/react-navigation';
-import { createContext, useContext, useEffect, useMemo } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+} from 'react';
 import type { Goes } from '~/native/go';
 import { isPlacePage } from './places';
 import { usePad } from './room';
@@ -13,6 +19,8 @@ export interface TwoSides {
   list: string;
   /** Its page's name in the tab. */
   page: string;
+  /** The page of one of its rows, when it can be opened without the list under it. */
+  row?: string;
   /** What is open at the right: the end of its address. Nothing chosen: the first of the list. */
   open: string | null;
   first: string | null;
@@ -75,5 +83,27 @@ export function useNoBack(): boolean {
   });
   if (!pad || inList) return false;
   const [before, own] = names;
-  return isPlacePage(own) || (two !== null && before === two.page);
+  return (
+    isPlacePage(own) ||
+    (two !== null &&
+      (before === two.page || (own !== undefined && own === two.row)))
+  );
+}
+
+/** The lists in sight that read again when a page beside them changes one of their rows. */
+const lists = new Map<string, Set<() => void>>();
+/** For a page: what it changed is in the list at this address too. */
+export const changed = (list: string): void =>
+  lists.get(list)?.forEach((read) => read());
+/** For a list: reads it again then. Where it stands alone it does so by itself, when it is come back to. */
+export function useChanged(list: string, read: () => void): void {
+  const inList = useInList();
+  const again = useEffectEvent(read);
+  useEffect(() => {
+    if (!inList) return;
+    const own = () => again();
+    const all = lists.get(list) ?? new Set();
+    lists.set(list, all.add(own));
+    return () => void all.delete(own);
+  }, [inList, list]);
 }

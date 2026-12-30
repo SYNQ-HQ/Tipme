@@ -24,9 +24,13 @@ export interface Lasting {
   list: string;
   /** Its page's name in the tab. */
   page: string;
+  /** The page of one of its rows, when it can be opened without the list under it. */
+  row?: string;
   /** The tab it is in, for one whose rows have their address elsewhere: `rows`. */
   tab?: string;
   rows?: string;
+  /** The tab has other pages too: the list is there only while one of its own is open. */
+  part?: boolean;
   draw: () => ReactNode;
 }
 
@@ -57,7 +61,6 @@ function Sides({ lasting, options, children }: ComponentProps<typeof Two>) {
   const t = useTheme();
   const room = useRoom();
   const path = usePathname();
-  const beside = room !== 'phone' && lasting !== null;
   // While another tab, or a sheet, has the address, the row that is open stays the one that was.
   const [last, setLast] = useState(path);
   const segments = useSegments() as string[];
@@ -67,9 +70,13 @@ function Sides({ lasting, options, children }: ComponentProps<typeof Two>) {
     lasting &&
     here &&
     last !== path &&
-    (inside(rows, path) || path === lasting.list)
+    (lasting.part || inside(rows, path) || path === lasting.list)
   )
     setLast(path);
+  const beside =
+    room !== 'phone' &&
+    lasting !== null &&
+    (!lasting.part || inside(lasting.list, last));
   const open = lasting ? after(rows, last) : null;
   const [said, setSaid] = useState<{ first: string | null; alone: boolean }>({
     first: null,
@@ -81,12 +88,13 @@ function Sides({ lasting, options, children }: ComponentProps<typeof Two>) {
   );
   const list = lasting?.list;
   const page = lasting?.page;
+  const row = lasting?.row;
   const two = useMemo(
     () =>
       beside && list && page
-        ? { list, page, open, first: said.first, tell }
+        ? { list, page, row, open, first: said.first, tell }
         : null,
-    [beside, list, page, open, said.first, tell],
+    [beside, list, page, row, open, said.first, tell],
   );
   const alone = beside && said.alone && !open;
   const width = usePageWidth();
@@ -121,7 +129,7 @@ const inside = (list: string, path: string) =>
   path === list || path.startsWith(`${list}/`);
 const after = (list: string, path: string) =>
   path.startsWith(`${list}/`)
-    ? decodeURIComponent(path.slice(list.length + 1))
+    ? decodeURIComponent(path.slice(list.length + 1).split('/')[0]!)
     : null;
 
 const never = () => false;

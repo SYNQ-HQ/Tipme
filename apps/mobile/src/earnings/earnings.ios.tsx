@@ -26,6 +26,8 @@ import {
   periodFacts,
   periodShown,
 } from '@/lib/redesign-earnings';
+import { Columns } from '~/pad/columns';
+import { useColumns } from '~/pad/room';
 import { Stale } from '~/reports/parts';
 import { ListRow, Section, ValueRow } from '~/ui/list';
 import { Money } from '~/ui/money';
@@ -106,22 +108,41 @@ function Frame({
   reads,
   period,
   onPeriod,
-  children,
+  stretch,
+  facts,
+  back,
+  counted,
 }: {
   model: Model;
   reads: Reads;
   period: EarningsPeriod;
   onPeriod: (next: EarningsPeriod) => void;
-  children: ReactNode;
+  /** The week, month or year on screen, and what there is to say about it. */
+  stretch: ReactNode;
+  facts: ReactNode;
+  /** The way to its picture. */
+  back: ReactNode;
+  counted: ReactNode;
 }) {
   const online = useOnline();
+  const beside = useColumns();
   const { summary, held, download, downloadCsv } = model;
   useEffect(() => {
     if (download) say(download);
   }, [download]);
+  const chips = (
+    <Chips
+      fill
+      label="How long"
+      options={PERIODS}
+      value={period}
+      onChange={onPeriod}
+    />
+  );
   return (
     <Screen
       title={NAME}
+      columns
       testID="earnings"
       reads={[summary, ...reads]}
       act={{
@@ -132,13 +153,7 @@ function Frame({
       }}
     >
       {summary.error === 'refresh' && <Stale read={summary} />}
-      <Chips
-        fill
-        label="How long"
-        options={PERIODS}
-        value={period}
-        onChange={onPeriod}
-      />
+      {!beside && chips}
       {/* Counted here, and not to be withdrawn yet (You collect); nothing for everyone else. */}
       {held &&
         heldNotices(held).map((notice) => (
@@ -152,7 +167,20 @@ function Frame({
             body={notice.body}
           />
         ))}
-      {children}
+      {/* The bars at the left on an iPad, with the way to their picture; every figure at the right. */}
+      <Columns
+        aside={
+          <>
+            {facts}
+            {!beside && back}
+            {counted}
+          </>
+        }
+      >
+        {beside && chips}
+        {stretch}
+        {beside && back}
+      </Columns>
     </Screen>
   );
 }
@@ -191,57 +219,66 @@ function ProEarnings({ model }: { model: Model }) {
       reads={[panel, figures, months]}
       period={period}
       onPeriod={choose}
-    >
-      <StretchCard
-        name={name}
-        steps={{
-          earlier: view?.hasEarlier ? () => step(-1) : null,
-          later: view?.complete ? () => step(1) : null,
-        }}
-      >
-        {view ? (
-          <Kept
-            key={`${view.period} ${view.from}`}
-            period={view.period}
-            name={name}
-            minor={view.netMinor}
-            line={changeLine(view)}
-            bars={bars}
-          />
-        ) : panel.error ? (
-          <StretchFailed period={period} onRetry={() => void panel.reload()} />
-        ) : (
-          <StretchBones />
-        )}
-      </StretchCard>
-      {view && (
-        <Section
-          foot={
-            facts.length > 0
-              ? [
-                  ...facts,
-                  optIn &&
-                    'Only supporters who chose to be recognised are counted.',
-                ]
-                  .filter(Boolean)
-                  .join(' ')
-              : undefined
-          }
+      stretch={
+        <StretchCard
+          name={name}
+          steps={{
+            earlier: view?.hasEarlier ? () => step(-1) : null,
+            later: view?.complete ? () => step(1) : null,
+          }}
         >
-          <ValueRow label="Tips">{view.tips.toLocaleString('en-NG')}</ValueRow>
-          {view.averageMinor && (
-            <ValueRow label="Average you kept">
-              <Money minor={view.averageMinor} />
-            </ValueRow>
+          {view ? (
+            <Kept
+              key={`${view.period} ${view.from}`}
+              period={view.period}
+              name={name}
+              minor={view.netMinor}
+              line={changeLine(view)}
+              bars={bars}
+            />
+          ) : panel.error ? (
+            <StretchFailed
+              period={period}
+              onRetry={() => void panel.reload()}
+            />
+          ) : (
+            <StretchBones />
           )}
-          {best && <ValueRow label={best.label}>{best.value}</ValueRow>}
-        </Section>
-      )}
-      {view && period !== 'year' && (
-        <BackRow back={period === 'week' ? week : month} />
-      )}
-      <Counted figures={figures} unit={period} />
-    </Frame>
+        </StretchCard>
+      }
+      facts={
+        view && (
+          <Section
+            foot={
+              facts.length > 0
+                ? [
+                    ...facts,
+                    optIn &&
+                      'Only supporters who chose to be recognised are counted.',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')
+                : undefined
+            }
+          >
+            <ValueRow label="Tips">
+              {view.tips.toLocaleString('en-NG')}
+            </ValueRow>
+            {view.averageMinor && (
+              <ValueRow label="Average you kept">
+                <Money minor={view.averageMinor} />
+              </ValueRow>
+            )}
+            {best && <ValueRow label={best.label}>{best.value}</ValueRow>}
+          </Section>
+        )
+      }
+      back={
+        view &&
+        period !== 'year' && <BackRow back={period === 'week' ? week : month} />
+      }
+      counted={<Counted figures={figures} unit={period} />}
+    />
   );
 }
 
@@ -271,22 +308,30 @@ function FreeEarnings({
     previous: { ...previous, from: '' },
   };
   return (
-    <Frame model={model} reads={[figures]} period={period} onPeriod={setPeriod}>
-      <StretchCard name={nameOf(view)}>
-        <Kept
-          period={period}
-          name={nameOf(view)}
-          minor={own.netMinor}
-          line={changeLine(view)}
-          bars={null}
-        />
-      </StretchCard>
-      <Section>
-        <ValueRow label="Tips">{own.tips.toLocaleString('en-NG')}</ValueRow>
-      </Section>
-      {period === 'week' && <BackRow back={week} />}
-      <Counted figures={figures} unit="all" />
-    </Frame>
+    <Frame
+      model={model}
+      reads={[figures]}
+      period={period}
+      onPeriod={setPeriod}
+      stretch={
+        <StretchCard name={nameOf(view)}>
+          <Kept
+            period={period}
+            name={nameOf(view)}
+            minor={own.netMinor}
+            line={changeLine(view)}
+            bars={null}
+          />
+        </StretchCard>
+      }
+      facts={
+        <Section>
+          <ValueRow label="Tips">{own.tips.toLocaleString('en-NG')}</ValueRow>
+        </Section>
+      }
+      back={period === 'week' && <BackRow back={week} />}
+      counted={<Counted figures={figures} unit="all" />}
+    />
   );
 }
 

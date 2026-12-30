@@ -2,6 +2,8 @@ import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { PRO } from '@/lib/dashboard-nav';
 import { cutWords, paperSize } from '@/lib/redesign-qr';
+import { Columns } from '~/pad/columns';
+import { useColumns } from '~/pad/room';
 import { ListRow, Section, ValueRow } from '~/ui/list';
 import { Alone, Chips, Slip } from '~/ui/parts';
 import { Button } from '~/ui/press';
@@ -22,6 +24,7 @@ function Whole({ start, size }: { start: string; size: string }) {
   const { model, wait, shape, shapes, page, styleHref } = of;
   const { label, design, target } = model;
   const shop = useShopFile(model);
+  const tall = useColumns() ? TALLER : TALL;
   if (model.previewing && !wait)
     return (
       <Screen title="Print" small middle>
@@ -36,86 +39,99 @@ function Whole({ start, size }: { start: string; size: string }) {
       </Screen>
     );
   return (
-    <Screen title="Print" small testID="print">
-      <View style={[styles.room, { backgroundColor: t.tile }]}>
-        <Stage wait={wait} tall={TALL}>
-          {(side) => {
-            const scale = Math.min(side / page[0], TALL / page[1]);
-            return (
-              <View
-                accessible
-                accessibilityRole="image"
-                accessibilityLabel={`Preview. ${of.name} for ${label}`}
-                pointerEvents="none"
-                style={[
-                  styles.sheet,
-                  { width: page[0] * scale, height: page[1] * scale },
-                ]}
-              >
-                <WebView
-                  source={{ html: of.html(scale) }}
-                  originWhitelist={['*']}
-                  javaScriptEnabled={false}
-                  scrollEnabled={false}
-                  style={styles.clear}
+    <Screen title="Print" small columns testID="print">
+      <Columns
+        aside={
+          <>
+            <Chips
+              label="What to print"
+              fill={shapes.length <= 3}
+              options={shapes.map((one) => ({ id: one.id, label: one.name }))}
+              value={shape}
+              onChange={of.setShape}
+            />
+            {model.notFound && (
+              <Slip>
+                We couldn’t find that campaign, so this code opens your page.
+              </Slip>
+            )}
+            <Section foot={cutWords(shape)}>
+              <ValueRow label="Size">{paperSize(shape)}</ValueRow>
+              {/* A code for one campaign is easily printed for another. */}
+              {target ? (
+                <ValueRow label="Opens">{label.replace(/^www\./, '')}</ValueRow>
+              ) : null}
+              <ListRow
+                title="Design"
+                value={design?.name ?? model.style.name}
+                href={styleHref}
+              />
+            </Section>
+            <Button
+              full
+              kind="purple"
+              label="Print"
+              busy={of.busy}
+              disabled={wait !== null}
+              onPress={() => void of.print()}
+            />
+            {shop && (
+              <Section foot="An SVG file, sharp at any size.">
+                <ListRow
+                  title="File for a print shop"
+                  ink="link"
+                  busy={shop.saving}
+                  onPress={() => void shop.save()}
                 />
-              </View>
-            );
-          }}
-        </Stage>
-      </View>
-      <Chips
-        label="What to print"
-        fill={shapes.length <= 3}
-        options={shapes.map((one) => ({ id: one.id, label: one.name }))}
-        value={shape}
-        onChange={of.setShape}
-      />
-      {model.notFound && (
-        <Slip>
-          We couldn’t find that campaign, so this code opens your page.
-        </Slip>
-      )}
-      <Section foot={cutWords(shape)}>
-        <ValueRow label="Size">{paperSize(shape)}</ValueRow>
-        {/* A code for one campaign is easily printed for another. */}
-        {target ? (
-          <ValueRow label="Opens">{label.replace(/^www\./, '')}</ValueRow>
-        ) : null}
-        <ListRow
-          title="Design"
-          value={design?.name ?? model.style.name}
-          href={styleHref}
-        />
-      </Section>
-      <Button
-        full
-        kind="purple"
-        label="Print"
-        busy={of.busy}
-        disabled={wait !== null}
-        onPress={() => void of.print()}
-      />
-      {shop && (
-        <Section foot="An SVG file, sharp at any size.">
-          <ListRow
-            title="File for a print shop"
-            ink="link"
-            busy={shop.saving}
-            onPress={() => void shop.save()}
-          />
-        </Section>
-      )}
+              </Section>
+            )}
+          </>
+        }
+      >
+        <View
+          style={[
+            styles.room,
+            { minHeight: tall + 40, backgroundColor: t.tile },
+          ]}
+        >
+          <Stage wait={wait} tall={tall}>
+            {(side) => {
+              const scale = Math.min(side / page[0], tall / page[1]);
+              return (
+                <View
+                  accessible
+                  accessibilityRole="image"
+                  accessibilityLabel={`Preview. ${of.name} for ${label}`}
+                  pointerEvents="none"
+                  style={[
+                    styles.sheet,
+                    { width: page[0] * scale, height: page[1] * scale },
+                  ]}
+                >
+                  <WebView
+                    source={{ html: of.html(scale) }}
+                    originWhitelist={['*']}
+                    javaScriptEnabled={false}
+                    scrollEnabled={false}
+                    style={styles.clear}
+                  />
+                </View>
+              );
+            }}
+          </Stage>
+        </View>
+      </Columns>
     </Screen>
   );
 }
 
 /** How tall the sheet may stand, so the choices under it are in sight. */
 const TALL = 250;
+/** Beside them there is more room. */
+const TALLER = 340;
 
 const styles = StyleSheet.create({
   room: {
-    minHeight: TALL + 40,
     justifyContent: 'center',
     paddingVertical: 20,
     borderRadius: 26,

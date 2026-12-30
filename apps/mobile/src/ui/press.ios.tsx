@@ -207,6 +207,7 @@ export function IconButton({
   dot,
   size = TAP,
   plain = false,
+  flat = false,
   color,
   main = false,
   disabled = false,
@@ -222,6 +223,8 @@ export function IconButton({
   size?: number;
   /** No tile under it. */
   plain?: boolean;
+  /** On a pane, which nothing passes under: a grey tile, not glass. */
+  flat?: boolean;
   color?: string;
   /** The tick that finishes a sheet: purple. */
   main?: boolean;
@@ -249,12 +252,16 @@ export function IconButton({
       }}
       hitSlop={6}
     >
-      {plain || main ? (
+      {plain || main || flat ? (
         <View
           style={[
             round,
             { borderRadius: size / 2 },
-            main ? { backgroundColor: t.main } : null,
+            main
+              ? { backgroundColor: t.main }
+              : flat
+                ? { backgroundColor: t.tile }
+                : null,
           ]}
         >
           {inside}

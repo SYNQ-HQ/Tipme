@@ -13,6 +13,13 @@ import { PRO } from '@/lib/dashboard-nav';
 import { madeOn } from '@/lib/poster-campaigns';
 import { campaignFull, cells } from '@/lib/redesign-campaigns';
 import { followHref } from '~/native/links';
+import {
+  useChanged,
+  useGoes,
+  useInList,
+  useOpenRow,
+  useTwo,
+} from '~/pad/beside';
 import { Fresh } from '~/settings/parts';
 import { ListRow, Section } from '~/ui/list';
 import { Money } from '~/ui/money';
@@ -29,7 +36,17 @@ export function Campaigns({ start }: { start?: 'new' }) {
   const { panel } = useCampaigns();
   const { profile } = useRecipient();
   const online = useOnline();
-  const [making, setMaking] = useState(start === 'new');
+  // Beside its pages on an iPad, the list is none of them: what was asked is in the address.
+  const goes = useGoes();
+  const two = useTwo();
+  const inList = useInList();
+  const asked = start === 'new' || (inList && two?.open === 'new');
+  const [making, setMaking] = useState(asked);
+  const [was, setWas] = useState(asked);
+  if (was !== asked) {
+    setWas(asked);
+    if (asked) setMaking(true);
+  }
   const list = panel.data;
   const running = list?.campaigns.filter((one) => !one.stoppedAt) ?? [];
   const stopped = list?.campaigns.filter((one) => one.stoppedAt) ?? [];
@@ -41,6 +58,7 @@ export function Campaigns({ start }: { start?: 'new' }) {
       })
     : null;
   useReturn(() => void panel.reload());
+  useChanged(LIST, () => void panel.reload());
 
   const sayFull = () => {
     if (!full || !list) return;
@@ -75,15 +93,19 @@ export function Campaigns({ start }: { start?: 'new' }) {
   // Opened by a link that asks for a new one, with no room for it: said once.
   const told = useRef(false);
   useEffect(() => {
-    if (start !== 'new' || !list || told.current) return;
+    if (!asked || !list || told.current) return;
     told.current = true;
     if (full) sayFull();
   });
   const none = list !== null && list.campaigns.length === 0;
+  const first = (running[0] ?? stopped[0])?.id ?? null;
+  const beside = useOpenRow(first, !list || none);
+  const open = beside === 'new' ? first : beside;
   return (
     <>
       <Screen
         title="Campaigns"
+        testID="campaigns"
         reads={[panel]}
         middle={none || (!list && panel.error !== null)}
         act={
@@ -131,6 +153,7 @@ export function Campaigns({ start }: { start?: 'new' }) {
                   name={one.name}
                   of={one}
                   href={`${LIST}/${one.id}`}
+                  open={one.id === open}
                 />
               ))}
             </Section>
@@ -143,6 +166,7 @@ export function Campaigns({ start }: { start?: 'new' }) {
                     small={`Stopped ${madeOn(one.stoppedAt ?? '')}`}
                     of={one}
                     href={`${LIST}/${one.id}`}
+                    open={one.id === open}
                   />
                 ))}
               </Section>
@@ -159,8 +183,9 @@ export function Campaigns({ start }: { start?: 'new' }) {
               setMaking(false);
               const to = `${LIST}/${id}` as never;
               // Its own address was only the way to the sheet.
-              if (start === 'new') router.replace(to);
-              else router.push(to);
+              if (asked && !inList) router.replace(to);
+              else goes.push(to);
+              if (inList) void panel.reload();
             }}
           />
         </Fresh>
@@ -177,12 +202,15 @@ function Place({
   small,
   of,
   href,
+  open = false,
 }: {
   name: string;
   /** Stopped: said instead of what the last 30 days brought, which is nothing. Its page has all of it. */
   small?: string;
   of: CampaignResults | CampaignList['pageLink'];
   href: string;
+  /** On an iPad: it is open beside the list. */
+  open?: boolean;
 }) {
   const { visits, tips, keptMinor } = cells(of);
   const said = [
@@ -198,6 +226,7 @@ function Place({
       }
       strong
       href={href}
+      open={open}
     />
   );
 }

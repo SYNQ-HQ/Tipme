@@ -121,7 +121,7 @@ export function Sheet({
         >
           <KeyboardProvider>
             <OnSheet value>
-              <Body
+              <SheetInside
                 {...inside}
                 heading={heading}
                 half={half}
@@ -138,7 +138,8 @@ export function Sheet({
   );
 }
 
-function Body({
+/** Its top, what scrolls and its button: the same in a pane beside an iPad's page (pad/inspector.ios.tsx). */
+export function SheetInside({
   title,
   children,
   footer,
@@ -149,6 +150,7 @@ function Body({
   busy,
   onLeave,
   heading,
+  pane = false,
 }: Pick<
   SheetProps,
   'title' | 'children' | 'footer' | 'done' | 'way' | 'half' | 'testID'
@@ -156,6 +158,8 @@ function Body({
   busy: boolean;
   onLeave: (() => void) | null;
   heading: RefObject<TextHandle | null>;
+  /** It is a part of the page, and not a sheet over it. */
+  pane?: boolean;
 }) {
   const t = useTheme();
   const { height } = useWindowDimensions();
@@ -163,14 +167,16 @@ function Body({
   return (
     <View
       testID={testID}
-      accessibilityViewIsModal
+      accessibilityViewIsModal={!pane}
       style={
         half ? styles.fill : { maxHeight: height - SCREEN.insets.top - 10 }
       }
     >
       <View style={styles.top}>
         <View style={[styles.side, way ? styles.wide : null]}>
-          {onLeave && <IconButton icon="x" label="Close" onPress={onLeave} />}
+          {onLeave && (
+            <IconButton flat={pane} icon="x" label="Close" onPress={onLeave} />
+          )}
         </View>
         <Txt
           ref={heading}
@@ -200,6 +206,7 @@ function Body({
               onPress={done.onPress}
               disabled={busy || done.disabled}
               main={!done.disabled}
+              flat={pane}
             />
           )}
         </View>

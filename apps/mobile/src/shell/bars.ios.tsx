@@ -46,7 +46,7 @@ export function Pages({ lasting = null }: { lasting?: Lasting | null }) {
         screenOptions={({ navigation, route }) => ({
           ...bar,
           // Chosen in the sidebar or in the list beside it, a page is simply there.
-          ...(pad && depth(navigation, route.key) < 2
+          ...(pad && isThere(navigation, route.key, lasting?.page)
             ? { animation: 'none' }
             : {}),
         })}
@@ -54,10 +54,19 @@ export function Pages({ lasting = null }: { lasting?: Lasting | null }) {
     </Two>
   );
 }
-const depth = (
-  navigation: { getState: () => { routes: { key: string }[] } | undefined },
+const isThere = (
+  navigation: {
+    getState: () => { routes: { key: string; name: string }[] } | undefined;
+  },
   key: string | undefined,
-) => navigation.getState()?.routes.findIndex((one) => one.key === key) ?? 0;
+  list: string | undefined,
+) => {
+  const routes = navigation.getState()?.routes ?? [];
+  const found = routes.findIndex((one) => one.key === key);
+  // Asked about before the tab has it: it comes after the rest.
+  const at = found < 0 ? routes.length : found;
+  return at < 2 || routes[at - 1]?.name === list;
+};
 
 /**
  * The pages of a sheet that covers the screen: the first is closed by its cross (ui/bar.ios.tsx). `place`: on an

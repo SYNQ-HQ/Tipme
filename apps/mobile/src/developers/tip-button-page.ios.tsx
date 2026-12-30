@@ -3,6 +3,7 @@ import { EMBED_LABEL_MAX } from '@tipme/contracts/tip-link';
 import { useRecipient } from '@/components/account/recipient-context';
 import { nairaLabel } from '@/components/embed/embed-pieces';
 import { Words } from '~/settings/parts';
+import { Columns } from '~/pad/columns';
 import { ListField, ListRow, Section } from '~/ui/list';
 import { Icon } from '~/ui/icon';
 import { Alone, Chips, LoadFailed, Notice, RowBones } from '~/ui/parts';
@@ -105,153 +106,169 @@ function Make({ start, handle }: { start: How; handle: string }) {
     </Section>
   );
   return (
-    <Screen title={TITLE} small testID="tip-button">
+    <Screen title={TITLE} small columns testID="tip-button">
       {page.closed && (
         <Notice
           title="Your page isn’t taking tips right now"
           body="Buttons you’ve added say so, and work again when your page does."
         />
       )}
-      <View style={[styles.view, { backgroundColor: BRAND.white }]}>
-        {of.linked ? (
-          <Txt color={BRAND.black} center selectable>
-            {of.text}
-          </Txt>
-        ) : (
-          <View
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={of.said}
-            style={styles.sample}
-          >
-            {style === 'card' ? (
-              <PreviewCard {...of.card} night={false} />
-            ) : style === 'badge' ? (
-              <PreviewBadge colour={of.colour} />
-            ) : (
-              <PreviewButton label={of.words} colour={of.colour} />
-            )}
-          </View>
-        )}
-      </View>
-      {!of.linked && (
-        <Chips
-          fill
-          label="Kind"
-          options={STYLES}
-          value={style}
-          onChange={of.setStyle}
-        />
-      )}
-      {of.linked ? (
-        <Section
-          foot={
-            errors.amount || errors.tag ? (
-              <Words of={errors.amount ?? errors.tag ?? ''} />
-            ) : (
-              'People can still change the amount. The name tells you where a tip came from.'
-            )
-          }
-          bad={Boolean(errors.amount ?? errors.tag)}
-        >
-          <ListField
-            label="Start at, in ₦"
-            keyboardType="number-pad"
-            autoComplete="off"
-            placeholder="Any amount"
-            value={of.startAt}
-            onChangeText={of.setStartAt}
-          />
-          <ListField
-            label="Name for this place"
-            maxLength={32}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="website"
-            value={of.place}
-            onChangeText={of.setPlace}
-          />
-        </Section>
-      ) : style === 'card' ? (
-        <Section
-          name="Amounts on it"
-          foot={errors.amounts}
-          bad={Boolean(errors.amounts)}
-        >
-          {of.presets.map((minor) => {
-            const on = of.amounts.includes(minor);
-            return (
-              <ListRow
-                key={minor}
-                title={nairaLabel(minor)}
-                role="checkbox"
-                selected={on}
-                end={on ? <Icon name="check" color={t.link} size={16} /> : null}
-                onPress={() => {
-                  buzz.step();
-                  of.setAmount(minor, !on);
-                }}
+      <Columns
+        aside={
+          <>
+            {!of.linked && (
+              <Chips
+                fill
+                label="Kind"
+                options={STYLES}
+                value={style}
+                onChange={of.setStyle}
               />
-            );
-          })}
-        </Section>
-      ) : (
-        <Section foot={errors.label} bad={Boolean(errors.label)}>
-          <ListRow
-            title="Colour"
-            end={
-              <View
-                accessibilityRole="radiogroup"
-                accessibilityLabel="Colour"
-                style={styles.dots}
+            )}
+            {of.linked ? (
+              <Section
+                foot={
+                  errors.amount || errors.tag ? (
+                    <Words of={errors.amount ?? errors.tag ?? ''} />
+                  ) : (
+                    'People can still change the amount. The name tells you where a tip came from.'
+                  )
+                }
+                bad={Boolean(errors.amount ?? errors.tag)}
               >
-                {COLOURS.map((one) => (
-                  <Dot
-                    key={one.id}
-                    name={one.label}
-                    fill={FILLS[one.id]}
-                    picked={of.colour === one.id}
-                    onPress={() => of.setColour(one.id)}
+                <ListField
+                  label="Start at, in ₦"
+                  keyboardType="number-pad"
+                  autoComplete="off"
+                  placeholder="Any amount"
+                  value={of.startAt}
+                  onChangeText={of.setStartAt}
+                />
+                <ListField
+                  label="Name for this place"
+                  maxLength={32}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="website"
+                  value={of.place}
+                  onChangeText={of.setPlace}
+                />
+              </Section>
+            ) : style === 'card' ? (
+              <Section
+                name="Amounts on it"
+                foot={errors.amounts}
+                bad={Boolean(errors.amounts)}
+              >
+                {of.presets.map((minor) => {
+                  const on = of.amounts.includes(minor);
+                  return (
+                    <ListRow
+                      key={minor}
+                      title={nairaLabel(minor)}
+                      role="checkbox"
+                      selected={on}
+                      end={
+                        on ? (
+                          <Icon name="check" color={t.link} size={16} />
+                        ) : null
+                      }
+                      onPress={() => {
+                        buzz.step();
+                        of.setAmount(minor, !on);
+                      }}
+                    />
+                  );
+                })}
+              </Section>
+            ) : (
+              <Section foot={errors.label} bad={Boolean(errors.label)}>
+                <ListRow
+                  title="Colour"
+                  end={
+                    <View
+                      accessibilityRole="radiogroup"
+                      accessibilityLabel="Colour"
+                      style={styles.dots}
+                    >
+                      {COLOURS.map((one) => (
+                        <Dot
+                          key={one.id}
+                          name={one.label}
+                          fill={FILLS[one.id]}
+                          picked={of.colour === one.id}
+                          onPress={() => of.setColour(one.id)}
+                        />
+                      ))}
+                    </View>
+                  }
+                />
+                {style === 'button' && (
+                  <ListField
+                    label="Words"
+                    maxLength={EMBED_LABEL_MAX}
+                    autoComplete="off"
+                    clearButtonMode="while-editing"
+                    value={of.label}
+                    onChangeText={of.setLabel}
                   />
-                ))}
+                )}
+              </Section>
+            )}
+            {where}
+            <View style={styles.acts}>
+              <Button
+                full
+                kind="purple"
+                label={copy}
+                disabled={of.blocked}
+                onPress={() =>
+                  void copyLink(
+                    of.text,
+                    of.linked ? 'Link copied' : 'Code copied',
+                  )
+                }
+              />
+              <View style={styles.send}>
+                <TextButton
+                  label="Send it to someone"
+                  disabled={of.blocked}
+                  onPress={() =>
+                    void Share.share({ message: of.text }).catch(
+                      () => undefined,
+                    )
+                  }
+                />
               </View>
-            }
-          />
-          {style === 'button' && (
-            <ListField
-              label="Words"
-              maxLength={EMBED_LABEL_MAX}
-              autoComplete="off"
-              clearButtonMode="while-editing"
-              value={of.label}
-              onChangeText={of.setLabel}
-            />
+            </View>
+          </>
+        }
+      >
+        <View style={[styles.view, { backgroundColor: BRAND.white }]}>
+          {of.linked ? (
+            <Txt color={BRAND.black} center selectable>
+              {of.text}
+            </Txt>
+          ) : (
+            <View
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={of.said}
+              style={styles.sample}
+            >
+              {style === 'card' ? (
+                <PreviewCard {...of.card} night={false} />
+              ) : style === 'badge' ? (
+                <PreviewBadge colour={of.colour} />
+              ) : (
+                <PreviewButton label={of.words} colour={of.colour} />
+              )}
+            </View>
           )}
-        </Section>
-      )}
-      {where}
-      <View style={styles.acts}>
-        <Button
-          full
-          kind="purple"
-          label={copy}
-          disabled={of.blocked}
-          onPress={() =>
-            void copyLink(of.text, of.linked ? 'Link copied' : 'Code copied')
-          }
-        />
-        <View style={styles.send}>
-          <TextButton
-            label="Send it to someone"
-            disabled={of.blocked}
-            onPress={() =>
-              void Share.share({ message: of.text }).catch(() => undefined)
-            }
-          />
         </View>
-      </View>
+      </Columns>
     </Screen>
   );
 }

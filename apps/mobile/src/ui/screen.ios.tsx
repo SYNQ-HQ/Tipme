@@ -25,7 +25,7 @@ import {
 import { useOnline } from '@/components/use-online';
 import { useTwo } from '~/pad/beside';
 import { Keys, KeysContext, type KeyField } from '~/pad/keys';
-import { usePad } from '~/pad/room';
+import { useColumns, usePad } from '~/pad/room';
 import { MOST, useGutter, useNameOnPage } from '~/pad/width';
 import { Bar, InFlow, type BarAct, type SearchField } from './bar';
 import { useWhiteClock } from './clock';
@@ -73,6 +73,7 @@ export function Screen({
   small = false,
   held = false,
   middle = false,
+  columns = false,
   offline,
 }: {
   title?: string;
@@ -101,6 +102,8 @@ export function Screen({
   held?: boolean;
   /** What is on it stands in the middle: one picture and what it says. */
   middle?: boolean;
+  /** It has two columns where there is room for them (pad/columns.ios.tsx). */
+  columns?: boolean;
   /** What not being online means here, when it is more than old news. */
   offline?: string;
 }) {
@@ -118,7 +121,9 @@ export function Screen({
   // A step of a flow has its bar from the flow (shell/flow.ios.tsx).
   const step = useContext(InFlow);
   // On an iPad a page's name stands over what is on it, in the same column.
-  const gutter = useGutter(useTwo() ? MOST.beside : MOST.one);
+  const across = useColumns() && columns;
+  const most = useTwo() ? MOST.beside : MOST.one;
+  const gutter = useGutter(across ? MOST.two : most);
   const named = useNameOnPage() && !small && !step && !alone && !!title;
   const [gone, setGone] = useState(false);
   // On an iPad's sheet, a field of figures has its keys on the page.

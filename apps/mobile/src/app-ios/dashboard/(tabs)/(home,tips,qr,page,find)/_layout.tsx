@@ -1,3 +1,4 @@
+import { Campaigns } from '~/campaigns/campaigns';
 import type { Lasting } from '~/pad/two';
 import { Pages } from '~/shell/bars';
 import { Find } from '~/tips/find';
@@ -18,6 +19,14 @@ const LASTING: Record<string, Lasting> = {
     list: '/dashboard/tips',
     page: 'tips/index',
     draw: () => <Tips />,
+  },
+  '(qr)': {
+    list: '/dashboard/campaigns',
+    page: 'campaigns/index',
+    row: 'campaigns/[id]/index',
+    tab: '(qr)',
+    part: true,
+    draw: () => <Campaigns />,
   },
   '(find)': {
     list: '/dashboard/find',

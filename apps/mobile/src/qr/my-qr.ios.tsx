@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
@@ -11,6 +11,9 @@ import { PRO } from '@/lib/dashboard-nav';
 import { developerHref } from '@/lib/developers/developer-paths';
 import { useDeveloperOpen } from '@/lib/developers/use-developer-open';
 import { PAGE_LINK, printHref } from '@/lib/poster-qr';
+import { Columns } from '~/pad/columns';
+import { Changing } from '~/pad/inspector';
+import { useColumns, usePad } from '~/pad/room';
 import { Icon } from '~/ui/icon';
 import { ListRow, Section } from '~/ui/list';
 import { Slip } from '~/ui/parts';
@@ -40,10 +43,14 @@ function Whole({ start }: { start: string }) {
   const { colour, card, wait, sending, send, copy, picture } = useQrCard(model);
   const [full, setFull] = useState(false);
   const [designing, setDesigning] = useState(false);
-  const code = useRef<ComponentRef<typeof View>>(null);
+  const spot = useRef<ComponentRef<typeof View>>(null);
   // How far down the small code goes, on a page that had been scrolled.
   const [down, setDown] = useState(0);
   const { top } = useSafeAreaInsets();
+  // On an iPad the design is chosen in a pane beside the code, which is then all there is on the page.
+  const pad = usePad();
+  const beside = useColumns();
+  const raised = designing && !pad;
 
   const looks = design?.name ?? model.style.name;
   const names = targets.map(({ id, name }) => ({
@@ -53,14 +60,50 @@ function Whole({ start }: { start: string }) {
   const opens = names.find((one) => one.id === target)?.name ?? '';
   const link = model.label.replace(/^www\./, '');
   const openDesign = () => {
-    code.current?.measureInWindow((_x, y) =>
+    spot.current?.measureInWindow((_x, y) =>
       setDown(Math.max(0, top + HEAD - y)),
     );
     setDesigning(true);
   };
+  const code = (
+    <Stage wait={wait}>
+      {(side) => (
+        <SquareCard
+          side={side}
+          corner={CORNER}
+          card={card}
+          handle={profile.handle}
+          lettered={model.lettered}
+        >
+          {(inside) => <CodePicture model={model} side={inside} />}
+        </SquareCard>
+      )}
+    </Stage>
+  );
+  const show = (
+    <Button
+      full
+      kind="purple"
+      style={styles.full}
+      label="Show full screen"
+      disabled={wait !== null}
+      onPress={() => setFull(true)}
+    />
+  );
+  const named = trying.needsPro ? `${looks}, a Pro design` : looks;
+  const sheet = (
+    <DesignSheet
+      model={model}
+      cardColour={colour}
+      open={designing}
+      onClose={() => setDesigning(false)}
+    />
+  );
   return (
     <>
+      <Stack.Screen options={{ headerShown: !(designing && pad) }} />
       <Screen
+        columns
         title="QR"
         end={
           designing || previewing ? undefined : (
@@ -75,131 +118,139 @@ function Whole({ start }: { start: string }) {
           )
         }
       >
-        <View ref={code} collapsable={false} style={styles.top}>
-          <Raised up={designing} down={down}>
-            <Stage wait={wait}>
-              {(side) => (
-                <SquareCard
-                  side={side}
-                  corner={CORNER}
-                  card={card}
-                  handle={profile.handle}
-                  lettered={model.lettered}
-                >
-                  {(inside) => <CodePicture model={model} side={inside} />}
-                </SquareCard>
-              )}
-            </Stage>
-          </Raised>
-          {designing ? (
-            <Named down={down}>
-              {trying.needsPro ? `${looks}, a Pro design` : looks}
-            </Named>
-          ) : previewing && design ? (
-            <View style={styles.preview}>
-              <Txt
-                kind="strong"
-                color={t.ink}
-                center
-                accessibilityRole="header"
-              >
-                {`${design.name} is a Pro design`}
-              </Txt>
-              <Txt kind="small" color={t.cardQuiet} center>
-                This is a preview. It doesn’t open your page, so don’t print it.
-              </Txt>
-              <Button full kind="purple" label="Get Pro" href={PRO} />
-            </View>
-          ) : (
+        <Columns
+          aside={
             <>
-              <View style={styles.link}>
-                <TextButton
-                  label={
-                    <Txt kind="small" color={t.cardQuiet}>
-                      {link}
-                    </Txt>
-                  }
-                  accessibilityLabel={`Copy link, ${link}`}
-                  onPress={() => void copy()}
+              {beside && !previewing && show}
+              {model.notFound && (
+                <Slip>
+                  We couldn’t find that campaign, so this code opens your page.
+                </Slip>
+              )}
+              <Section
+                foot={
+                  target
+                    ? 'Tips from this code count under this campaign.'
+                    : undefined
+                }
+              >
+                <Pull
+                  groups={[
+                    names.map((one) => ({
+                      label: one.name,
+                      on: one.id === target,
+                      onPress: () => model.setTarget(one.id),
+                    })),
+                    [
+                      {
+                        label: 'New campaign',
+                        icon: 'plus',
+                        onPress: () =>
+                          router.push('/dashboard/campaigns/new' as never),
+                      },
+                    ],
+                  ]}
+                >
+                  <ListRow
+                    title="Opens"
+                    value={opens}
+                    label={`Opens: ${opens}`}
+                    end={
+                      <Icon
+                        name="updown"
+                        color={t.cardQuiet}
+                        size={13}
+                        width={3}
+                      />
+                    }
+                  />
+                </Pull>
+                <ListRow
+                  title="Design"
+                  value={looks}
+                  chev
+                  onPress={openDesign}
                 />
-              </View>
-              <Button
-                full
-                kind="purple"
-                style={styles.full}
-                label="Show full screen"
-                disabled={wait !== null}
-                onPress={() => setFull(true)}
-              />
+              </Section>
+              <Section>
+                {!previewing && (
+                  <ListRow title="Print" href={printHref('a6', target)} />
+                )}
+                <ListRow
+                  title="Campaigns"
+                  value={
+                    targets.length > 1 ? String(targets.length - 1) : undefined
+                  }
+                  href="/dashboard/campaigns"
+                />
+                {developers && (
+                  <ListRow
+                    title="Tip button for a website"
+                    href={`${developerHref.button}?from=qr&tab=qr`}
+                  />
+                )}
+                {developers && (
+                  <ListRow title="Developers" href={developerHref.home} />
+                )}
+              </Section>
             </>
-          )}
-        </View>
-        {model.notFound && (
-          <Slip>
-            We couldn’t find that campaign, so this code opens your page.
-          </Slip>
-        )}
-        <Section
-          foot={
-            target
-              ? 'Tips from this code count under this campaign.'
-              : undefined
           }
         >
-          <Pull
-            groups={[
-              names.map((one) => ({
-                label: one.name,
-                on: one.id === target,
-                onPress: () => model.setTarget(one.id),
-              })),
-              [
-                {
-                  label: 'New campaign',
-                  icon: 'plus',
-                  onPress: () =>
-                    router.push('/dashboard/campaigns/new' as never),
-                },
-              ],
-            ]}
-          >
-            <ListRow
-              title="Opens"
-              value={opens}
-              label={`Opens: ${opens}`}
-              end={
-                <Icon name="updown" color={t.cardQuiet} size={13} width={3} />
-              }
-            />
-          </Pull>
-          <ListRow title="Design" value={looks} chev onPress={openDesign} />
-        </Section>
-        <Section>
-          {!previewing && (
-            <ListRow title="Print" href={printHref('a6', target)} />
-          )}
-          <ListRow
-            title="Campaigns"
-            value={targets.length > 1 ? String(targets.length - 1) : undefined}
-            href="/dashboard/campaigns"
-          />
-          {developers && (
-            <ListRow
-              title="Tip button for a website"
-              href={`${developerHref.button}?from=qr&tab=qr`}
-            />
-          )}
-          {developers && (
-            <ListRow title="Developers" href={developerHref.home} />
-          )}
-        </Section>
-        <DesignSheet
-          model={model}
-          cardColour={colour}
-          open={designing}
-          onClose={() => setDesigning(false)}
-        />
+          <View ref={spot} collapsable={false} style={styles.top}>
+            <Raised up={raised} down={down}>
+              {code}
+            </Raised>
+            {raised ? (
+              <Named down={down}>{named}</Named>
+            ) : previewing && design ? (
+              <View style={styles.preview}>
+                <Txt
+                  kind="strong"
+                  color={t.ink}
+                  center
+                  accessibilityRole="header"
+                >
+                  {`${design.name} is a Pro design`}
+                </Txt>
+                <Txt kind="small" color={t.cardQuiet} center>
+                  This is a preview. It doesn’t open your page, so don’t print
+                  it.
+                </Txt>
+                <Button full kind="purple" label="Get Pro" href={PRO} />
+              </View>
+            ) : (
+              <>
+                <View style={styles.link}>
+                  <TextButton
+                    label={
+                      <Txt kind="small" color={t.cardQuiet}>
+                        {link}
+                      </Txt>
+                    }
+                    accessibilityLabel={`Copy link, ${link}`}
+                    onPress={() => void copy()}
+                  />
+                </View>
+                {!beside && show}
+              </>
+            )}
+          </View>
+        </Columns>
+        {!pad && sheet}
       </Screen>
+      {pad && designing && (
+        <Changing pane={sheet}>
+          {code}
+          <Txt
+            kind="small"
+            color={t.cardQuiet}
+            center
+            accessibilityLiveRegion="polite"
+          >
+            {named}
+          </Txt>
+        </Changing>
+      )}
       {picture}
       <FullScreen
         model={model}

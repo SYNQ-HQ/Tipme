@@ -10,6 +10,7 @@ import { useOnline } from '@/components/use-online';
 import { PRO } from '@/lib/dashboard-nav';
 import { madeOn } from '@/lib/poster-campaigns';
 import { cells, weekBars } from '@/lib/redesign-campaigns';
+import { changed } from '~/pad/beside';
 import { shareLink } from '~/qr/share-link';
 import { Bars } from '~/ui/bars';
 import { ListRow, Section, ValueRow } from '~/ui/list';
@@ -84,14 +85,20 @@ export function Campaign({ id }: { id: string }) {
       return askName(name, `Use up to ${CAMPAIGN_NAME_MAX} characters.`);
     setBusy(true);
     const saved = await rename(name);
-    if (saved) await panel.reload();
+    if (saved) {
+      changed(LIST);
+      await panel.reload();
+    }
     setBusy(false);
     if (!saved) askName(name, 'We couldn’t rename it. Please try again.');
   };
   const halt = async () => {
     setBusy(true);
     const done = await stop();
-    if (done) await panel.reload();
+    if (done) {
+      changed(LIST);
+      await panel.reload();
+    }
     setBusy(false);
     if (done) buzz.done();
     else {
@@ -104,6 +111,7 @@ export function Campaign({ id }: { id: string }) {
     <Screen
       title={detail.name}
       small
+      testID="campaign"
       reads={[panel]}
       act={
         stopped || !link

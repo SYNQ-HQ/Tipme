@@ -1,1 +1,5 @@
-export { default } from '../../../../../app/dashboard/campaigns/index';
+import { CampaignsBeside } from '~/campaigns/beside';
+
+export default function CampaignsScreen() {
+  return <CampaignsBeside />;
+}

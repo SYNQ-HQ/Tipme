@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bell } from '~/pad/bell-button';
+import { Columns } from '~/pad/columns';
 import { useBehind } from '~/pad/hero';
 import { isPad, useColumns, useRoom } from '~/pad/room';
 import { useShell } from '~/shell/session';
@@ -232,20 +233,12 @@ export function HeroScreen({
           ]}
         >
           <Offline />
-          {wide && aside ? (
-            <View style={styles.columns}>
-              <View testID="column" style={styles.column}>
-                {children}
-              </View>
-              <View testID="aside" style={styles.column}>
-                {aside}
-              </View>
-            </View>
-          ) : (
-            <>
+          {aside ? (
+            <Columns gap={0} aside={aside}>
               {children}
-              {aside}
-            </>
+            </Columns>
+          ) : (
+            children
           )}
         </View>
       </ScrollView>
@@ -268,8 +261,6 @@ const styles = StyleSheet.create({
   acts: { width: 350 },
   under: { marginTop: 16 },
   padBody: { paddingHorizontal: 28, paddingTop: 24 },
-  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 24 },
-  column: { flex: 1 },
   hero: { paddingTop: 10, paddingHorizontal: 20, paddingBottom: 22 },
   body: {
     flexGrow: 1,
