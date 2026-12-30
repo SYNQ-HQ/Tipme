@@ -2,6 +2,7 @@ import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
 import { ActionSheetIOS, AppState, type AppStateStatus } from 'react-native';
+import { captureRef } from 'react-native-view-shot';
 import { widgets } from '~/native/widgets';
 import { json, refused, stubServer } from './growing-server';
 import recorded from './made-up/data/me.json';
@@ -57,7 +58,7 @@ const home = async () => {
 };
 /** Long enough for a picture to have been taken. The router's tests have a pretend clock. */
 const aWhile = () =>
-  act(async () => void (await jest.advanceTimersByTimeAsync(300)));
+  act(async () => void (await jest.advanceTimersByTimeAsync(6_000)));
 /** The app again, as if it had been closed. */
 const later = async () => {
   await screen.unmount();
@@ -105,6 +106,16 @@ test('a code that couldn’t be kept is drawn again next time', async () => {
   await waitFor(() => expect(code).toHaveBeenCalledTimes(1));
   await later();
   await waitFor(() => expect(code).toHaveBeenCalledTimes(1));
+});
+
+test('TipMe is still opening and the drawing isn’t on the phone yet: it is tried again', async () => {
+  jest
+    .mocked(captureRef)
+    .mockRejectedValueOnce(new Error('No view found with reactTag: 104'));
+  await home();
+  await aWhile();
+  expect(captureRef).toHaveBeenCalledTimes(2);
+  expect(code).toHaveBeenCalledTimes(1);
 });
 
 test('a Pro design is the picture TipMe drew; one that won’t come leaves what was there', async () => {

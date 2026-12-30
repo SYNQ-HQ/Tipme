@@ -42,7 +42,7 @@ final class Keeper {
 
   static let shared = Keeper()
   /// In the app's list of what it may be woken for (plugins/widgets.js).
-  private static let task = "xyz.usetipme.app.widgets"
+  private nonisolated static let task = "xyz.usetipme.app.widgets"
   private static let note = "tipme.widgets"
   private let shelf = Shelf()
   /// A read that another one, or signing out, has overtaken is thrown away.
@@ -53,7 +53,10 @@ final class Keeper {
       UserDefaults.standard.data(forKey: Self.note)
         .flatMap { try? JSONDecoder().decode(Way.self, from: $0) }
     }
-    set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.note) }
+    set {
+      UserDefaults.standard.set(
+        newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.note)
+    }
   }
 
   func refresh(_ way: Way) async {
@@ -78,13 +81,15 @@ final class Keeper {
       forget()
       return false
     }
-    guard let kept = Kept(totals: day.body, notes: newest.body, read: now, hidden: way.hidden) else { return false }
+    guard let kept = Kept(totals: day.body, notes: newest.body, read: now, hidden: way.hidden)
+    else { return false }
     return put(kept)
   }
 
   func keep(code picture: String) throws {
     guard way != nil else { return }
-    guard let url = URL(string: picture), let data = try? Data(contentsOf: url), UIImage(data: data) != nil
+    let url = picture.hasPrefix("/") ? URL(fileURLWithPath: picture) : URL(string: picture)
+    guard let url, let data = try? Data(contentsOf: url), UIImage(data: data) != nil
     else { throw NoPicture() }
     try shelf?.put(code: data)
     WidgetCenter.shared.reloadTimelines(ofKind: "code")
@@ -106,10 +111,14 @@ final class Keeper {
   }
 
   /// The app's own calls: the sign-in is the phone's cookie for this address, as it is for every other call.
-  private nonisolated static func ask(_ api: URL, _ path: String) async -> (status: Int, body: Data) {
+  private nonisolated static func ask(
+    _ api: URL, _ path: String
+  ) async -> (status: Int, body: Data) {
     guard let url = URL(string: path, relativeTo: api) else { return (0, Data()) }
-    let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-    guard let (body, answer) = try? await URLSession.shared.data(for: request) else { return (0, Data()) }
+    let request = URLRequest(
+      url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+    guard let (body, answer) = try? await URLSession.shared.data(for: request)
+    else { return (0, Data()) }
     return ((answer as? HTTPURLResponse)?.statusCode ?? 0, body)
   }
 
