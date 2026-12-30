@@ -921,7 +921,7 @@ const styles = StyleSheet.create({
   },
   pairLabel: { flexShrink: 0, maxWidth: '60%' },
   pairValue: { flex: 1, textAlign: 'right' },
-  steps: { marginVertical: 4 },
+  steps: { marginVertical: 4, paddingHorizontal: 16 },
   step: {
     flexDirection: 'row',
     alignItems: 'center',

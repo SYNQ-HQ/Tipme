@@ -4,10 +4,13 @@ import { partOf, type BusinessPart } from '@/lib/redesign-business';
 import type { GivingInside, GivingPart } from '@/lib/redesign-giving';
 import { placeOf } from '@/lib/redesign-settings';
 
+/** A place opened at one of its pages has the first page of that tab under it, to go back to. */
+type How = { withAnchor?: boolean };
 export interface Goes {
-  push: (href: never) => void;
-  replace: (href: never) => void;
+  push: (href: never, how?: How) => void;
+  replace: (href: never, how?: How) => void;
 }
+const UNDER: How = { withAnchor: true };
 
 /** What rises over the tabs, or stands beside them: every other page of the dashboard is in a tab. */
 const OVER =
@@ -137,7 +140,7 @@ export const ownTab = (to: string): string => {
 export function inPlaceOfAccount(to: string): boolean {
   if (!inAccount) return false;
   if (SHEET.test(to)) main.replace(to as never);
-  else if (PLACE.test(to)) main.dismissTo(to as never);
+  else if (PLACE.test(to)) main.dismissTo(to as never, UNDER);
   else return false;
   return true;
 }
@@ -149,9 +152,25 @@ export function inPlaceOfAccount(to: string): boolean {
  */
 export function go(router: Goes, href: string, how: 'push' | 'replace'): void {
   const [, part] = /^\/dashboard\/settings\/([^/?#]+)$/.exec(href) ?? [];
-  const to = (part && onPage(part)) || inPlace(href);
+  const own = (part && onPage(part)) || inPlace(href);
+  // Come to from outside it, a place opens a page in the tab it belongs to.
+  const to =
+    PLACE.test(own) && !SHEET.test(own) && (onTabs || inAccount)
+      ? ownTab(own)
+      : own;
   if (!onTabs && to.startsWith('/dashboard') && !OVER.test(to))
     main.dismissTo(ownTab(to) as never);
   else if (inPlaceOfAccount(to)) return;
-  else router[how](to as never);
+  else router[how](to as never, PLACE.test(to) ? UNDER : undefined);
+}
+
+/**
+ * A link from another app that is opened here, not by the router: it would stand a sheet on the account's, and
+ * open a page of a place with nothing under it. False when it is the router's to open.
+ */
+export function openedHere(to: string): boolean {
+  if (inPlaceOfAccount(to)) return true;
+  if (!PLACE.test(to)) return false;
+  main.navigate(to as never, UNDER);
+  return true;
 }
