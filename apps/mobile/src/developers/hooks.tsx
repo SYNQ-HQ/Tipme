@@ -7,11 +7,6 @@ import type {
   WebhookDeliveryView,
   WebhookEndpointView,
 } from '@tipme/contracts';
-import {
-  endpointErrors,
-  type EndpointErrors,
-} from '@/components/dashboard-poster/developers/endpoint-form';
-import { docs } from '@/components/dashboard-poster/developers/parts';
 import { useEmailCode } from '@/components/dashboard-redesign/dev-parts';
 import { useOnline } from '@/components/use-online';
 import { developerApi } from '@/lib/developers/developer-api';
@@ -19,15 +14,12 @@ import { developerHref } from '@/lib/developers/developer-paths';
 import {
   hostPath,
   offSince,
-  planName,
   refusal,
   triesOf,
   whenAt,
 } from '@/lib/developers/developer-words';
 import {
-  blankEndpoint,
   endpointBody,
-  endpointFormOf,
   type EndpointForm,
 } from '@/lib/developers/endpoint-data';
 import {
@@ -70,7 +62,9 @@ import {
   useRead,
   Wait,
 } from './parts';
-import { Ask, EmailCodeStep, Flow, OnceStep, Step, type Once } from './sheets';
+import type { Once } from './once';
+import { Ask, EmailCodeStep, Flow, OnceStep, Step } from './sheets';
+import { findHook, rollSigning, signingOnce, useHookForm } from './use-hook';
 
 const State = ({ of }: { of: WebhookEndpointView }) =>
   of.disabledReason ? (
@@ -80,16 +74,6 @@ const State = ({ of }: { of: WebhookEndpointView }) =>
   ) : (
     <Mark tone="plain">Off</Mark>
   );
-
-const newSecret = (value: string, until?: string | null): Once => ({
-  title: 'Copy your signing secret',
-  what: 'secret',
-  value,
-  after: `Use it to check a message came from TipMe.${
-    until ? ` The old one works until ${lowerWhen(whenAt(until))}.` : ''
-  }`,
-  guide: { label: 'How to check', href: docs.webhooks },
-});
 
 /** The webhooks of one mode. */
 export function Hooks({
@@ -176,7 +160,7 @@ export function Hooks({
                     ...(emailCode ? { emailCode } : {}),
                   });
                   if (result.ok) {
-                    setOpen(newSecret(result.data.secret));
+                    setOpen(signingOnce(result.data.secret));
                     void reload();
                   } else if (result.code === 'WEBHOOK_ENDPOINT_LIMIT')
                     void reload();
@@ -212,53 +196,23 @@ function HookForm({
     emailCode?: string,
   ) => Promise<SessionResult<unknown>>;
 }) {
-  const [form, setForm] = useState<EndpointForm>(() =>
-    of ? endpointFormOf(of) : blankEndpoint(),
-  );
-  const [errors, setErrors] = useState<EndpointErrors>({});
-  const { busy, problem, go } = useRun();
-  const code = useEmailCode();
-  const [coding, setCoding] = useState(false);
   const address = useRef<InputHandle>(null);
-  const cap =
-    usage &&
-    (mode === 'live'
-      ? usage.plans[usage.plan].webhook_endpoints
-      : usage.testWebhookEndpoints);
-  const full = !of && cap !== null && held >= cap;
-  const upsell = full && mode === 'live' && usage?.plan === 'free';
-  const submit = async () => {
-    if (form.url.trim() === '') {
-      setErrors({ url: 'Type the address on your server.' });
-      return address.current?.focus();
-    }
-    if (!form.every && form.events.length === 0)
-      return setErrors({ events: 'Choose at least one.' });
-    if (mode === 'live' && form.url.trim() !== of?.url) {
-      const failed = await code.ask();
-      setErrors({});
-      if (!failed) setCoding(true);
-      return failed;
-    }
-    return finish();
-  };
-  const finish = async (emailCode?: string) => {
-    const result = await send(form, emailCode);
-    if (result.ok) return;
-    if (emailCode && code.refused(result)) return;
-    setCoding(false);
-    const found = endpointErrors(result);
-    setErrors(found ?? {});
-    if (!found || Object.keys(found).length === 0) return refusal(result);
-    if (found.url) address.current?.focus();
-  };
-  if (coding)
+  const model = useHookForm({
+    mode,
+    of,
+    held,
+    usage,
+    send,
+    onWrong: () => address.current?.focus(),
+  });
+  const { form, errors, busy, full } = model;
+  if (model.coding)
     return (
       <EmailCodeStep
-        code={code}
+        code={model.code}
         yes={of ? 'Save' : 'Add it'}
         busy={busy}
-        onSubmit={() => void go(() => finish(code.code))}
+        onSubmit={model.finish}
       />
     );
   return (
@@ -267,18 +221,8 @@ function HookForm({
       busy={busy}
     >
       {full && (
-        <Told
-          inside
-          title={`You’re using ${cap === 1 ? 'your' : 'all'} ${cap} ${mode} ${
-            cap === 1 ? 'webhook' : 'webhooks'
-          }${mode === 'live' && usage ? ` on ${planName(usage.plan)}` : ''}.`}
-          acts={upsell && <SeePro />}
-        >
-          {`Delete one to add another${
-            upsell
-              ? `, or get up to ${usage.plans.pro.webhook_endpoints} on Pro`
-              : ''
-          }.`}
+        <Told inside title={full.title} acts={full.pro && <SeePro />}>
+          {full.body}
         </Told>
       )}
       <Field
@@ -289,7 +233,7 @@ function HookForm({
         hint="An https address anyone can reach. To try it on your computer, use a tunnel."
         problem={errors.url}
         value={form.url}
-        onChangeText={(url) => setForm({ ...form, url })}
+        onChangeText={(url) => model.set({ url })}
       />
       <Field
         label="What it’s for, if you like"
@@ -297,7 +241,7 @@ function HookForm({
         autoComplete="off"
         problem={errors.description}
         value={form.description}
-        onChangeText={(description) => setForm({ ...form, description })}
+        onChangeText={(description) => model.set({ description })}
       />
       <Legend>Tell it about</Legend>
       <Choices
@@ -311,7 +255,7 @@ function HookForm({
           { id: 'some', label: 'Only what I choose' },
         ]}
         value={form.every ? 'every' : 'some'}
-        onChange={(id) => setForm({ ...form, every: id === 'every' })}
+        onChange={(id) => model.set({ every: id === 'every' })}
       />
       {!form.every && (
         <Checks
@@ -319,22 +263,15 @@ function HookForm({
           options={EVENTS}
           chosen={form.events}
           problem={errors.events}
-          onChange={(id, on) =>
-            setForm({
-              ...form,
-              events: EVENTS.map((event) => event.id).filter((event) =>
-                event === id ? on : form.events.includes(event),
-              ),
-            })
-          }
+          onChange={model.setEvent}
         />
       )}
-      <Problem>{problem}</Problem>
+      <Problem>{model.problem}</Problem>
       <SheetActs
         main={of ? 'Save' : 'Add it'}
         busy={busy}
-        disabled={full}
-        onMain={() => void go(submit)}
+        disabled={full !== null}
+        onMain={model.submit}
       />
     </Step>
   );
@@ -351,24 +288,6 @@ export function HookPage({ id }: { id: string }) {
       {(dev) => <OneHook key={id} dev={dev} id={id} />}
     </DevPage>
   );
-}
-
-/** There is no read for one webhook: it is looked for in the lists of the open modes. */
-async function findHook(
-  id: string,
-  modes: Record<ApiKeyMode, boolean>,
-): Promise<SessionResult<WebhookEndpointView>> {
-  const reads = await Promise.all(
-    (['test', 'live'] as const)
-      .filter((mode) => modes[mode])
-      .map((mode) => developerApi.endpoints(mode)),
-  );
-  for (const read of reads) {
-    const hook = read.ok && read.data.find((one) => one.id === id);
-    if (hook) return { ok: true, status: 200, data: hook };
-  }
-  for (const read of reads) if (!read.ok) return read;
-  return { ok: false, status: 404, code: 'GONE' };
 }
 
 type Open =
@@ -428,11 +347,10 @@ function OneHook({ dev, id }: { dev: Dev; id: string }) {
   };
   /** Null once the new secret shows; else what refused it. */
   const roll = async (emailCode?: string) => {
-    const result = await developerApi.rollSecret(id, emailCode);
-    if (!result.ok) return result;
-    const { secret, ...now } = result.data;
-    found.set(now);
-    setOpen({ at: 'once', once: newSecret(secret, now.previousSecretUntil) });
+    const result = await rollSigning(id, emailCode);
+    if (!('once' in result)) return result;
+    found.set(result.now);
+    setOpen({ at: 'once', once: result.once });
     return null;
   };
   const off = offSince(hook);

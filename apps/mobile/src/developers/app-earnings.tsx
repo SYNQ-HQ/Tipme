@@ -1,31 +1,17 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
-import type {
-  AppEarningsView,
-  AppEarningsWithdrawal,
-  AppFeeLine,
-} from '@tipme/contracts';
+import type { AppEarningsView, AppFeeLine } from '@tipme/contracts';
 import { useWithdrawalPin } from '@/components/dashboard-redesign/use-withdrawal-pin';
 import { useOnline } from '@/components/use-online';
 import { formatNaira } from '@/lib/demo-amount';
 import {
-  appWithdrawFigures,
-  appWithdrawRefusal,
   earningsState,
   feeLineNet,
   feeLineWhen,
 } from '@/lib/developers/app-earnings-words';
-import {
-  APP_WITHDRAW_UNSURE,
-  appWithdrawAmountChosen,
-  appWithdrawAnswered,
-  appWithdrawKey,
-} from '@/lib/developers/app-withdraw-try';
 import { developerAppsApi } from '@/lib/developers/developer-api';
 import { developerHref } from '@/lib/developers/developer-paths';
-import { groupDigits, wrongPinWords } from '@/lib/redesign-withdraw';
-import { apiDownload } from '@/lib/session-client';
-import { isPinRefusal } from '@/lib/withdraw-state';
+import { wrongPinWords } from '@/lib/redesign-withdraw';
 import { SheetActs } from '~/business/sheets';
 import { Price } from '~/settings/parts';
 import { AmountField, type InputHandle } from '~/ui/field';
@@ -39,6 +25,7 @@ import { LeaveSheet, Pairs } from '~/withdraw/parts';
 import { PinPanel } from '~/withdraw/pin-panel';
 import { Acts, Failed, Mark, Older, Soft, useRead, Wait, Wrong } from './parts';
 import { Flow, Step } from './sheets';
+import { OWES_BACK, useAppWithdraw, useEveryFee } from './use-app-money';
 
 const LINE: Record<
   AppFeeLine['state'],
@@ -50,8 +37,6 @@ const LINE: Record<
   refunded: { tone: 'plain', words: 'Tip refunded, fee kept' },
   charged_back: { tone: 'bad', words: 'Taken back by the bank' },
 };
-const BELOW = 'You can withdraw again once new fees cover what’s owed back.';
-
 const bankWords = (bank: { name: string; last4: string }) =>
   `${bank.name} ••${bank.last4}`;
 const some = (minor: string) => BigInt(minor) > 0n;
@@ -105,7 +90,7 @@ export function AppEarnings({ clientId }: { clientId: string }) {
           </>
         )}
         {view.belowZero ? (
-          <Soft on="card">{BELOW}</Soft>
+          <Soft on="card">{OWES_BACK}</Soft>
         ) : !view.payout.ready ? (
           <>
             <Soft on="card">
@@ -264,14 +249,7 @@ function Lines({ of }: { of: AppFeeLine[] }) {
 
 /** Every fee the app earned, tip by tip. */
 export function EveryFee({ clientId }: { clientId: string }) {
-  const { value, reload, set } = useRead(
-    useCallback(
-      () => developerAppsApi.earningsFees(clientId, null),
-      [clientId],
-    ),
-  );
-  const [more, setMore] = useState<'' | 'busy' | 'failed'>('');
-  const [file, setFile] = useState<'' | 'busy' | 'failed'>('');
+  const { value, reload, more, older, file, download } = useEveryFee(clientId);
   if (value.kind === 'loading') return <Wait words="Loading your fees" />;
   if (value.kind === 'failed')
     return <Failed what="Your fees" onRetry={reload} />;
@@ -283,26 +261,6 @@ export function EveryFee({ clientId }: { clientId: string }) {
         body="Your fee on each tip shows here."
       />
     );
-  const older = async () => {
-    if (more === 'busy') return;
-    setMore('busy');
-    const result = await developerAppsApi.earningsFees(clientId, nextCursor);
-    if (!result.ok) return setMore('failed');
-    setMore('');
-    set({
-      lines: [...lines, ...result.data.lines],
-      nextCursor: result.data.nextCursor,
-    });
-  };
-  const download = async () => {
-    if (file === 'busy') return;
-    setFile('busy');
-    const result = await apiDownload(
-      `/v1/me/developer/apps/${encodeURIComponent(clientId)}/earnings/fees.csv`,
-      `tipme-app-fees-${new Date().toISOString().slice(0, 10)}.csv`,
-    );
-    setFile(result.ok ? '' : 'failed');
-  };
   return (
     <Card>
       <Button
@@ -337,14 +295,15 @@ function Withdraw({
   const t = useTheme();
   const online = useOnline();
   const pin = useWithdrawalPin();
-  const [typed, setTyped] = useState('');
+  const { typed, figures, busy, sent, ...of } = useAppWithdraw({
+    clientId,
+    view,
+    reload,
+  });
   const [typedPin, setTypedPin] = useState('');
   const [pinProblem, setPinProblem] = useState('');
   const [problem, setProblem] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState<AppEarningsWithdrawal | null>(null);
   const pinInput = useRef<InputHandle>(null);
-  const sending = useRef(false);
   const { bank } = view.payout;
 
   if (sent)
@@ -371,15 +330,13 @@ function Withdraw({
         <PinPanel pin={pin} onSaved={() => pin.setStep(null)} />
       </Step>
     );
-  const figures = appWithdrawFigures(typed, view);
   const needsPin = pin.state?.required ?? false;
   const choose = (value: string) => {
     setProblem('');
-    appWithdrawAmountChosen(clientId);
-    setTyped(groupDigits(value));
+    of.choose(value);
   };
   const submit = async () => {
-    if (sending.current || !online) return;
+    if (busy || !online) return;
     if (figures.amountMinor === null)
       return setProblem(figures.error ?? 'Enter an amount.');
     if (figures.arrivesMinor === null) return;
@@ -387,34 +344,15 @@ function Withdraw({
       setPinProblem('Enter all 4 digits.');
       return pinInput.current?.focus();
     }
-    sending.current = true;
-    setBusy(true);
     setProblem('');
     setPinProblem('');
-    const result = await developerAppsApi.withdrawEarnings(
-      clientId,
-      figures.amountMinor,
-      appWithdrawKey(clientId),
-      needsPin ? typedPin : undefined,
-    );
-    sending.current = false;
-    setBusy(false);
-    const answer = appWithdrawAnswered(clientId, result);
-    if (result.ok) {
-      setSent(result.data);
-      void reload();
-      return;
-    }
+    const result = await of.send(needsPin ? typedPin : undefined);
+    if (result.kind === 'sent' || result.kind === 'blocked') return;
     setTypedPin('');
-    if (isPinRefusal(result.code)) {
-      if (result.code !== 'WITHDRAWAL_PIN_WRONG') return void pin.reload();
-      setPinProblem(wrongPinWords(result.triesLeft));
-      return pinInput.current?.focus();
-    }
-    void reload();
-    if (answer === 'unsure') return setProblem(APP_WITHDRAW_UNSURE);
-    const words = appWithdrawRefusal(result.code);
-    setProblem(words === 'below' ? BELOW : words);
+    if (result.kind === 'refused') return setProblem(result.message);
+    if (result.code !== 'WITHDRAWAL_PIN_WRONG') return void pin.reload();
+    setPinProblem(wrongPinWords(result.triesLeft));
+    return pinInput.current?.focus();
   };
   return (
     <Step title="Withdraw" busy={busy}>

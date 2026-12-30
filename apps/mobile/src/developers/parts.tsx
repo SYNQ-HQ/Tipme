@@ -1,13 +1,5 @@
-import * as Clipboard from 'expo-clipboard';
-import { use, useEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  AccessibilityInfo,
-  Platform,
-  ScrollView,
-  Share,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { use, useState, type ReactNode } from 'react';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useRead as useOneRead } from '@/components/dashboard-redesign/dev-parts';
 import type { SessionResult } from '@/lib/session-client';
 import { usePull, useSeenAgain } from '~/business/again';
@@ -26,6 +18,7 @@ import { Button, buzz, Press } from '~/ui/press';
 import { BRAND, RADIUS, TAP, useTheme } from '~/ui/theme';
 import { Txt, type Kind } from '~/ui/type';
 import { LeaveSheet, Said } from '~/withdraw/parts';
+import { COPY_BY_HAND, useCopy } from './use-copy';
 
 /** The phone's own typewriter face, for code. */
 export const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
@@ -183,27 +176,7 @@ export function Copyable({
 }) {
   const t = useTheme();
   const c = useInk(on);
-  const [said, setSaid] = useState<'' | 'done' | 'by-hand'>('');
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const copy = async () => {
-    const done = await Clipboard.setStringAsync(text).catch(() => false);
-    clearTimeout(timer.current);
-    if (!done) return setSaid('by-hand');
-    buzz.done();
-    AccessibilityInfo.announceForAccessibility('Copied');
-    setSaid('done');
-    timer.current = setTimeout(() => setSaid(''), 2400);
-    onCopied?.();
-  };
-  const send = () =>
-    void Share.share({ message: text })
-      .then((result) => {
-        // Android doesn't say whether anything was done with it, so there only a copy counts.
-        if (Platform.OS === 'ios' && result.action === Share.sharedAction)
-          onCopied?.();
-      })
-      .catch(() => undefined);
+  const { said, copy, send } = useCopy(text, onCopied);
   const code = (
     <Txt testID={testID} selectable color={BRAND.white} style={styles.code}>
       {text}
@@ -248,14 +221,7 @@ export function Copyable({
           />
         )}
       </View>
-      <Said
-        color={c.ink}
-        text={
-          said === 'by-hand'
-            ? 'We couldn’t copy it. Press and hold it to select it, then copy it.'
-            : ''
-        }
-      />
+      <Said color={c.ink} text={said === 'by-hand' ? COPY_BY_HAND : ''} />
     </View>
   );
 }

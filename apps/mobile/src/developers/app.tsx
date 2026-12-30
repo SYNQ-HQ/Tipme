@@ -3,7 +3,6 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { OAuthAppView } from '@tipme/contracts';
 import { docs } from '@/components/dashboard-poster/developers/parts';
-import { useEmailCode } from '@/components/dashboard-redesign/dev-parts';
 import { useOnline } from '@/components/use-online';
 import { developerAppsApi } from '@/lib/developers/developer-api';
 import { developerHref } from '@/lib/developers/developer-paths';
@@ -21,7 +20,7 @@ import { useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
 import { AppEarnings, EveryFee } from './app-earnings';
-import { AppSettings, clientSecretOnce } from './app-form';
+import { AppSettings } from './app-form';
 import { ReviewMark } from './apps';
 import { DevPage, Tabs } from './frame';
 import {
@@ -34,7 +33,17 @@ import {
   useRead,
   Wait,
 } from './parts';
-import { EmailCodeStep, Flow, OnceStep, Step, type Once } from './sheets';
+import type { Once } from './once';
+import { EmailCodeStep, Flow, OnceStep, Step } from './sheets';
+import {
+  APP_ADDRESSES,
+  clientSecretOnce,
+  isClientId,
+  NEEDED,
+  STOP_SECRET,
+  useReview,
+  useRollSecret,
+} from './use-app';
 
 const TABS = [
   { id: 'settings', name: 'Settings' },
@@ -54,8 +63,7 @@ export function AppPage({
   tab?: string;
   fees: boolean;
 }) {
-  // A client id only; anything else is not an app, and never goes into an address.
-  const real = /^app_[0-9A-Za-z]{24}$/.test(clientId);
+  const real = isClientId(clientId);
   return (
     <DevPage
       title={fees ? 'Every fee' : 'App'}
@@ -214,12 +222,6 @@ function RemoveStep({
   );
 }
 
-const ADDRESSES = [
-  ['Ask to connect', 'https://usetipme.xyz/oauth/authorize'],
-  ['Get a token', 'https://open.usetipme.xyz/oauth/token'],
-  ['Stop a token', 'https://open.usetipme.xyz/oauth/revoke'],
-] as const;
-
 function Credentials({
   app,
   onChange,
@@ -260,7 +262,7 @@ function Credentials({
         )}
       </Panel>
       <Card title="Addresses">
-        {ADDRESSES.map(([name, address]) => (
+        {APP_ADDRESSES.map(([name, address]) => (
           <View key={address} style={styles.address}>
             <Txt weight={700} color={t.cardInk}>
               {name}
@@ -302,27 +304,15 @@ function RollSecret({
   app: OAuthAppView;
   onMade: (app: OAuthAppView, secret: string | null) => void;
 }) {
-  const [old, setOld] = useState<'keep' | 'stop'>('keep');
-  const [coding, setCoding] = useState(false);
-  const { busy, problem, go } = useRun();
-  const code = useEmailCode();
-  const roll = async () => {
-    const result = await developerAppsApi.rollSecret(app.clientId, {
-      keepOld: old === 'keep',
-      emailCode: code.code,
-    });
-    if (result.ok) return onMade(result.data.app, result.data.clientSecret);
-    if (code.refused(result)) return;
-    setCoding(false);
-    return refusal(result);
-  };
-  if (coding)
+  const of = useRollSecret({ app, onMade });
+  const { busy } = of;
+  if (of.coding)
     return (
       <EmailCodeStep
-        code={code}
+        code={of.code}
         yes="Make a new one"
         busy={busy}
-        onSubmit={() => void go(roll)}
+        onSubmit={of.roll}
       />
     );
   return (
@@ -330,34 +320,13 @@ function RollSecret({
       <Legend>Stop the old one</Legend>
       <Choices
         label="Stop the old one"
-        options={[
-          {
-            id: 'keep',
-            label: 'In 24 hours',
-            small: 'Time to change it on your server',
-          },
-          {
-            id: 'stop',
-            label: 'Now',
-            small: 'Your app can’t connect anyone until you change it',
-          },
-        ]}
-        value={old}
-        onChange={setOld}
+        options={STOP_SECRET}
+        value={of.old}
+        onChange={of.setOld}
       />
-      <Problem>{problem}</Problem>
+      <Problem>{of.problem}</Problem>
       <Soft kind="small">We’ll email you a code first.</Soft>
-      <SheetActs
-        main="Make a new one"
-        busy={busy}
-        onMain={() =>
-          void go(async () => {
-            const failed = await code.ask();
-            if (failed) return failed;
-            setCoding(true);
-          })
-        }
-      />
+      <SheetActs main="Make a new one" busy={busy} onMain={of.next} />
     </Step>
   );
 }
@@ -437,13 +406,6 @@ function Review({
   }
 }
 
-const NEEDED = [
-  ['A privacy policy that opens', 'It says what you do with people’s details.'],
-  ['Only what you need', 'If you ask for messages, say why.'],
-  ['Your own name and logo', 'Not TipMe’s, or another brand’s.'],
-  ['Addresses on your own website', 'http://localhost is only for Test.'],
-] as const;
-
 function Send({
   app,
   again,
@@ -455,16 +417,7 @@ function Send({
 }) {
   const t = useTheme();
   const online = useOnline();
-  const [note, setNote] = useState(app.reviewNote ?? '');
-  const { busy, problem, setProblem, go } = useRun();
-  const send = async () => {
-    if (note.trim() === '') return 'Tell us what it does.';
-    const result = await developerAppsApi.sendForReview(app.clientId, {
-      note: note.trim(),
-    });
-    if (!result.ok) return refusal(result);
-    onChange(result.data);
-  };
+  const of = useReview({ app, onChange });
   return (
     <Panel title={again ? 'Not approved yet' : 'Ready to send?'}>
       {again && <Said by={app.reviewReason} />}
@@ -494,20 +447,17 @@ function Send({
         label="Tell us what it does"
         hint="With a link we can try."
         maxLength={1000}
-        problem={problem}
-        value={note}
-        onChangeText={(text) => {
-          setNote(text);
-          setProblem('');
-        }}
+        problem={of.problem}
+        value={of.note}
+        onChangeText={of.type}
       />
       <Button
         full
         kind="purple"
         label={again ? 'Send it again' : 'Send for review'}
-        busy={busy}
+        busy={of.busy}
         disabled={!online}
-        onPress={() => void go(send)}
+        onPress={of.send}
         style={styles.send}
       />
     </Panel>

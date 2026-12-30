@@ -1,39 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  PUBLISHABLE_SCOPES,
-  PUBLIC_API_SCOPES,
-  type ApiKeyMode,
-  type ApiKeyRollOld,
-  type ApiKeyView,
-  type ApiKeyWithSecret,
-  type DeveloperUsage,
+import { useCallback, useRef, useState } from 'react';
+import type {
+  ApiKeyMode,
+  ApiKeyView,
+  ApiKeyWithSecret,
 } from '@tipme/contracts';
-import { useEmailCode } from '@/components/dashboard-redesign/dev-parts';
 import { useOnline } from '@/components/use-online';
 import { developerApi } from '@/lib/developers/developer-api';
 import {
-  keyFieldErrors,
   madeOn,
   maskKey,
-  planName,
   refusal,
   whenAt,
   whenUsed,
 } from '@/lib/developers/developer-words';
-import {
-  checkKeyForm,
-  defaultKeyForm,
-  keyBody,
-  keyLimit,
-  livePause,
-  rollEndsAt,
-  splitKeys,
-  withKind,
-  type KeyForm,
-} from '@/lib/developers/key-form';
+import { livePause, splitKeys } from '@/lib/developers/key-form';
 import { longDateOf } from '@/lib/lagos-time';
-import { lowerWhen, scopeNames, SCOPES } from '@/lib/redesign-developers';
-import { SheetActs, useRun } from '~/business/sheets';
+import { lowerWhen, scopeNames } from '@/lib/redesign-developers';
+import { SheetActs } from '~/business/sheets';
 import { Field, type InputHandle } from '~/ui/field';
 import { Card, Choices, Empty, Panel, Problem, Row, Tag } from '~/ui/parts';
 import { Button } from '~/ui/press';
@@ -54,7 +37,15 @@ import {
   useRead,
   Wait,
 } from './parts';
-import { Ask, EmailCodeStep, Flow, OnceStep, Step, type Once } from './sheets';
+import type { Once } from './once';
+import { Ask, EmailCodeStep, Flow, OnceStep, Step } from './sheets';
+import {
+  keyOnce,
+  STOP_OLD,
+  turnOffWords,
+  useMakeKey,
+  useReplaceKey,
+} from './use-keys';
 
 type Open =
   | { at: 'make' }
@@ -86,20 +77,7 @@ export function Keys({
   const paused = livePause(value.data);
   const close = () => setOpen(null);
   const made = (key: ApiKeyWithSecret, old?: ApiKeyView) => {
-    setOpen({
-      at: 'once',
-      once: {
-        title: 'Copy your key now',
-        what: 'key',
-        value: key.key,
-        after:
-          old?.status === 'expiring' && old.expiresAt
-            ? `Your old key works until ${lowerWhen(whenAt(old.expiresAt))}.`
-            : key.kind === 'secret'
-              ? 'Keep it on your server, never in a web page or an app.'
-              : undefined,
-      },
-    });
+    setOpen({ at: 'once', once: keyOnce(key, old) });
     void reload();
   };
   const step = () => {
@@ -127,11 +105,7 @@ export function Keys({
         return (
           <Ask
             title="Turn this key off?"
-            words={`Anything using it stops at once. You can’t turn it back on.${
-              open.key.mode === 'live'
-                ? ' Live webhooks are only sent while you have a live key.'
-                : ''
-            }`}
+            words={turnOffWords(open.key)}
             yes="Turn it off"
             no="Keep it"
             onClose={close}
@@ -316,31 +290,15 @@ function ReplaceKey({
   keys: ApiKeyView[];
   onMade: (key: ApiKeyWithSecret, old: ApiKeyView) => void;
 }) {
-  const [old, setOld] = useState<ApiKeyRollOld>('keep_24h');
-  /** A live key: the emailed code is being asked for. */
-  const [coding, setCoding] = useState(false);
-  const { busy, problem, go } = useRun();
-  const code = useEmailCode();
-  const roll = async () => {
-    const result = await developerApi.rollKey(key.id, {
-      old,
-      ...(key.mode === 'live' ? { emailCode: code.code } : {}),
-    });
-    if (result.ok) {
-      const { previous, ...made } = result.data;
-      return onMade(made, previous);
-    }
-    if (coding && code.refused(result)) return;
-    setCoding(false);
-    return refusal(result, { endsAt: rollEndsAt(keys, key) });
-  };
-  if (coding)
+  const of = useReplaceKey({ key, keys, onMade });
+  const { busy } = of;
+  if (of.coding)
     return (
       <EmailCodeStep
-        code={code}
+        code={of.code}
         yes="Make a new key"
         busy={busy}
-        onSubmit={() => void go(roll)}
+        onSubmit={of.roll}
       />
     );
   return (
@@ -348,34 +306,12 @@ function ReplaceKey({
       <Legend>Stop the old one</Legend>
       <Choices
         label="Stop the old one"
-        options={[
-          {
-            id: 'keep_24h',
-            label: 'In 24 hours',
-            small: 'Time to change it everywhere',
-          },
-          {
-            id: 'stop_now',
-            label: 'Now',
-            small: 'Anything using it stops at once',
-          },
-        ]}
-        value={old}
-        onChange={setOld}
+        options={STOP_OLD}
+        value={of.old}
+        onChange={of.setOld}
       />
-      <Problem>{problem}</Problem>
-      <SheetActs
-        main="Make a new key"
-        busy={busy}
-        onMain={() =>
-          void go(async () => {
-            if (key.mode === 'test') return roll();
-            const failed = await code.ask();
-            if (failed) return failed;
-            setCoding(true);
-          })
-        }
-      />
+      <Problem>{of.problem}</Problem>
+      <SheetActs main="Make a new key" busy={busy} onMain={of.next} />
     </Step>
   );
 }
@@ -392,73 +328,25 @@ function MakeKey({
   /** The server says the plan is full: the list is read again. */
   onLimit: () => Promise<void>;
 }) {
-  const [form, setForm] = useState<KeyForm>(() => defaultKeyForm(mode));
-  const [errors, setErrors] = useState<ReturnType<typeof keyFieldErrors>>({});
-  const [usage, setUsage] = useState<DeveloperUsage | null>(null);
-  const [coding, setCoding] = useState(false);
-  const { busy, problem, setProblem, go } = useRun();
   const name = useRef<InputHandle>(null);
-  const origins = useRef<InputHandle>(null);
-  const returns = useRef<InputHandle>(null);
-  const code = useEmailCode();
-  useEffect(() => {
-    if (mode !== 'live') return;
-    let here = true;
-    void developerApi.usage('live').then((result) => {
-      if (here && result.ok) setUsage(result.data);
-    });
-    return () => {
-      here = false;
-    };
-  }, [mode]);
-  const limit = mode === 'live' ? keyLimit(keys, usage, form.kind) : null;
-  const site = form.kind === 'publishable';
-  /** Marks what is wrong and puts the first of it in hand; whether there was any. */
-  const mistakes = (fields: string[]) => {
-    const found = keyFieldErrors(fields, mode, form.origins);
-    setErrors(found);
-    const first = found.name
-      ? name
-      : found.allowedOrigins
-        ? origins
-        : found.returnUrls
-          ? returns
-          : null;
-    if (first && !found.scopes) first.current?.focus();
-    return Object.keys(found).length > 0;
-  };
-  const make = async () => {
-    const result = await developerApi.makeKey(
-      keyBody(form, mode === 'live' ? code.code : undefined),
-    );
-    if (result.ok) return onMade(result.data);
-    if (coding && code.refused(result)) return;
-    setCoding(false);
-    if (result.code === 'API_KEY_LIMIT') void onLimit();
-    if (
-      result.code === 'VALIDATION_FAILED' &&
-      result.fields?.length &&
-      mistakes(result.fields)
-    )
-      return;
-    return refusal(result);
-  };
-  const next = async () => {
-    const fields = checkKeyForm(form);
-    if (fields.length) return void mistakes(fields);
-    setErrors({});
-    if (mode === 'test') return make();
-    const failed = await code.ask();
-    if (failed) return failed;
-    setCoding(true);
-  };
-  if (coding)
+  const allowedOrigins = useRef<InputHandle>(null);
+  const returnUrls = useRef<InputHandle>(null);
+  const of = useMakeKey({
+    mode,
+    keys,
+    onMade,
+    onLimit,
+    onWrong: (field) =>
+      ({ name, allowedOrigins, returnUrls })[field].current?.focus(),
+  });
+  const { form, errors, busy, site, full } = of;
+  if (of.coding)
     return (
       <EmailCodeStep
-        code={code}
+        code={of.code}
         yes="Make the key"
         busy={busy}
-        onSubmit={() => void go(make)}
+        onSubmit={of.make}
       />
     );
   return (
@@ -471,7 +359,7 @@ function MakeKey({
         autoComplete="off"
         value={form.name}
         problem={errors.name && 'Give it a name.'}
-        onChangeText={(text) => setForm({ ...form, name: text })}
+        onChangeText={(text) => of.set({ name: text })}
       />
       <Legend>Where will you use it?</Legend>
       <Choices
@@ -485,47 +373,23 @@ function MakeKey({
           },
         ]}
         value={form.kind}
-        onChange={(kind) => {
-          if (kind === form.kind) return;
-          setForm(withKind(form, kind));
-          setErrors({});
-          setProblem('');
-        }}
+        onChange={of.setKind}
       />
-      {limit?.full && (
-        <Told
-          inside
-          title={`You’re using ${limit.cap === 1 ? 'your' : 'all'} ${limit.cap} live ${
-            site ? 'website' : 'secret'
-          } ${limit.cap === 1 ? 'key' : 'keys'} on ${planName(limit.plan)}.`}
-          acts={limit.plan === 'free' && <SeePro />}
-        >
-          {`Turn one off to make another${
-            limit.plan === 'free' ? `, or get up to ${limit.proCap} on Pro` : ''
-          }.`}
+      {full && (
+        <Told inside title={full.title} acts={full.pro && <SeePro />}>
+          {full.body}
         </Told>
       )}
       <Checks
         legend="It can"
-        options={SCOPES.filter(
-          (scope) =>
-            !site ||
-            (PUBLISHABLE_SCOPES as readonly string[]).includes(scope.id),
-        )}
+        options={of.scopes}
         chosen={form.scopes}
         problem={errors.scopes && 'Choose at least one.'}
-        onChange={(id, on) =>
-          setForm({
-            ...form,
-            scopes: PUBLIC_API_SCOPES.filter((scope) =>
-              scope === id ? on : form.scopes.includes(scope),
-            ),
-          })
-        }
+        onChange={of.setScope}
       />
       {site && (
         <Field
-          ref={origins}
+          ref={allowedOrigins}
           multiline
           {...ADDRESS}
           label="Which websites?"
@@ -533,28 +397,28 @@ function MakeKey({
           hint="One on each line, without anything after the name."
           problem={errors.allowedOrigins}
           value={form.origins}
-          onChangeText={(text) => setForm({ ...form, origins: text })}
+          onChangeText={(text) => of.set({ origins: text })}
         />
       )}
       <Field
-        ref={returns}
+        ref={returnUrls}
         multiline
         {...ADDRESS}
         label="Where people go after paying, if you like"
         hint={`One address on each line, up to 10.${mode === 'test' ? ' http://localhost works in Test.' : ''}`}
         problem={errors.returnUrls}
         value={form.returnUrls}
-        onChangeText={(text) => setForm({ ...form, returnUrls: text })}
+        onChangeText={(text) => of.set({ returnUrls: text })}
       />
-      <Problem>{problem}</Problem>
+      <Problem>{of.problem}</Problem>
       {mode === 'live' && (
         <Soft kind="small">We’ll email you a code first.</Soft>
       )}
       <SheetActs
         main="Make the key"
         busy={busy}
-        disabled={limit?.full}
-        onMain={() => void go(next)}
+        disabled={full !== null}
+        onMain={of.next}
       />
     </Step>
   );

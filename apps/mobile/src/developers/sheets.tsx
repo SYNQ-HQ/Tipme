@@ -19,6 +19,7 @@ import { Sheet } from '~/ui/sheet';
 import { useTheme } from '~/ui/theme';
 import { DigitsField } from '~/withdraw/digits-field';
 import { Said } from '~/withdraw/parts';
+import type { Once } from './once';
 import { Acts, Copyable, Soft } from './parts';
 
 type Top = {
@@ -131,15 +132,6 @@ export function Ask({
     </Step>
   );
 }
-
-export type Once = {
-  title: string;
-  what: 'key' | 'secret';
-  value: string;
-  after?: string;
-  /** Where to read what it's for. */
-  guide?: { label: string; href: string };
-};
 
 /**
  * A key or secret shown this once: the sheet stays until it is copied, and any other way out asks

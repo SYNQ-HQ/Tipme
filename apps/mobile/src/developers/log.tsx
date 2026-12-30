@@ -1,16 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
   PUBLIC_API_LOGGED_ROUTES,
   type ApiKeyView,
   type RequestLogPage,
 } from '@tipme/contracts';
-import { developerApi } from '@/lib/developers/developer-api';
-import {
-  logTime,
-  requestLogPath,
-  type LogFilters,
-} from '@/lib/developers/developer-words';
+import { logTime, type LogFilters } from '@/lib/developers/developer-words';
 import { SheetActs } from '~/business/sheets';
 import { Search } from '~/ui/field';
 import { Bones, Card, Chips, Choices, Empty, Tag } from '~/ui/parts';
@@ -27,70 +22,20 @@ import {
   Mono,
   Note,
   Older,
-  useRead,
   Wait,
   Wrong,
 } from './parts';
 import { Flow, Step } from './sheets';
 import { count } from './usage';
-
-const EVERY: LogFilters = {
-  key: '',
-  status: '',
-  route: '',
-  window: '7d',
-  requestId: '',
-};
-const ANSWERS = [
-  { id: '', label: 'All' },
-  { id: '2xx', label: 'Worked' },
-  { id: '4xx', label: 'Refused' },
-  { id: '5xx', label: 'TipMe errors' },
-];
-const REQUEST_ID = /^req_[0-9A-Za-z]{24}$/;
+import { ANSWERS, useLog } from './use-log';
 
 /** The calls made with this account's keys: how many, and each of them. */
 export function Log({ dev: { mode }, go }: { dev: Dev; go: Go }) {
   const t = useTheme();
-  const [filters, setFilters] = useState(EVERY);
-  const [typed, setTyped] = useState('');
-  const [checked, setChecked] = useState(false);
+  const log = useLog(mode);
+  const { filters, change, summary, page, more } = log;
   const [choosing, setChoosing] = useState(false);
-  const [more, setMore] = useState<'' | 'busy' | 'failed'>('');
-  const summary = useRead(
-    useCallback(() => developerApi.summary(mode), [mode]),
-  );
-  const keys = useRead(useCallback(() => developerApi.keys(mode), [mode]));
-  const page = useRead(
-    useCallback(
-      () => developerApi.requests(requestLogPath(mode, filters, null)),
-      [mode, filters],
-    ),
-  );
   const totals = summary.value.kind === 'ok' ? summary.value.data : null;
-  const change = (patch: Partial<LogFilters>) => {
-    setMore('');
-    setFilters((was) => ({ ...was, ...patch }));
-  };
-  const asked = typed.trim();
-  const badId = asked !== '' && !REQUEST_ID.test(asked);
-  const find = () => {
-    setChecked(true);
-    if (!badId && asked !== filters.requestId) change({ requestId: asked });
-  };
-  const older = async (shown: RequestLogPage) => {
-    if (more === 'busy') return;
-    setMore('busy');
-    const result = await developerApi.requests(
-      requestLogPath(mode, filters, shown.nextCursor),
-    );
-    if (!result.ok) return setMore('failed');
-    setMore('');
-    page.set({
-      requests: [...shown.requests, ...result.data.requests],
-      nextCursor: result.data.nextCursor,
-    });
-  };
 
   // Only the first draw waits: a filter leaves the figures and the filters where they are.
   if (summary.value.kind === 'loading') return <Wait words="Loading the log" />;
@@ -134,22 +79,12 @@ export function Log({ dev: { mode }, go }: { dev: Dev; go: Go }) {
           />
           <Search
             label="Request id"
-            value={typed}
-            onChangeText={(text) => {
-              setTyped(text);
-              setChecked(false);
-              if (text === '' && filters.requestId) change({ requestId: '' });
-            }}
-            onBlur={find}
-            onSubmitEditing={find}
+            value={log.typed}
+            onChangeText={log.type}
+            onBlur={log.find}
+            onSubmitEditing={log.find}
           />
-          <Wrong
-            text={
-              checked && badId
-                ? 'A request id starts with req_, then 24 letters and numbers.'
-                : ''
-            }
-          />
+          <Wrong text={log.wrongId} />
           <Button
             small
             kind="card"
@@ -183,11 +118,7 @@ export function Log({ dev: { mode }, go }: { dev: Dev; go: Go }) {
                 small
                 kind="white"
                 label="Clear filters"
-                onPress={() => {
-                  setTyped('');
-                  setMore('');
-                  setFilters(EVERY);
-                }}
+                onPress={log.clear}
               />
             </Acts>
           </View>
@@ -196,7 +127,7 @@ export function Log({ dev: { mode }, go }: { dev: Dev; go: Go }) {
           <Call key={`${row.requestId}-${row.at}`} of={row} />
         ))}
         {shown?.nextCursor && (
-          <Older more={more} onPress={() => void older(shown)} />
+          <Older more={more} onPress={() => void log.older(shown)} />
         )}
       </Card>
       <Note>
@@ -208,7 +139,7 @@ export function Log({ dev: { mode }, go }: { dev: Dev; go: Go }) {
         step={
           choosing && (
             <Filters
-              keys={keys.value.kind === 'ok' ? keys.value.data : []}
+              keys={log.keys}
               now={filters}
               onShow={(chosen) => {
                 setChoosing(false);

@@ -1,36 +1,16 @@
-import { File as FileOnPhone } from 'expo-file-system';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import * as ImagePicker from 'expo-image-picker';
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import {
-  PUBLIC_API_SCOPES,
-  type OAuthAppSaved,
-  type OAuthAppView,
-} from '@tipme/contracts';
-import { LOGO_REFUSED } from '@/components/dashboard-poster/developers/apps/app-form';
-import { useEmailCode } from '@/components/dashboard-redesign/dev-parts';
+import type { OAuthAppView } from '@tipme/contracts';
 import { useOnline } from '@/components/use-online';
 import { formatNaira } from '@/lib/demo-amount';
 import {
   feeExample,
-  feeRaisedLine,
   feeSettingOfForm,
   type FeeForm,
 } from '@/lib/developers/app-fee-words';
-import {
-  blankAppForm,
-  bodyOf,
-  formErrorsOf,
-  formOf,
-  type AppForm,
-  type AppFormField,
-} from '@/lib/developers/app-words';
-import { developerAppsApi } from '@/lib/developers/developer-api';
-import { refusal } from '@/lib/developers/developer-words';
+import type { AppForm, AppFormField } from '@/lib/developers/app-words';
 import { appLogoSrc } from '@/lib/oauth/scope-words';
 import { SCOPES } from '@/lib/redesign-developers';
-import { useRun } from '~/business/sheets';
 import { Words } from '~/settings/parts';
 import { Logo } from '~/ui/avatar';
 import { Field, type InputHandle } from '~/ui/field';
@@ -38,60 +18,8 @@ import { Choices, Panel, Problem } from '~/ui/parts';
 import { Button, TextButton } from '~/ui/press';
 import { useTheme } from '~/ui/theme';
 import { ADDRESS, Checks, Legend, More, Soft } from './parts';
-import { EmailCodeStep, Flow, OnceStep, type Once } from './sheets';
-
-const LOGO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const LOGO_MAX_BYTES = 5 * 1024 * 1024;
-type Errors = Partial<Record<AppFormField, string>>;
-
-/** Every secret an answer made, each shown once, one after the other. */
-function secretsOf(saved: OAuthAppSaved): Once[] {
-  const { clientSecret, webhookSecrets } = saved;
-  const out: Once[] = [];
-  if (clientSecret) out.push(clientSecretOnce(clientSecret));
-  for (const mode of ['test', 'live'] as const) {
-    const value = webhookSecrets[mode];
-    if (value)
-      out.push({
-        title: `Copy your ${mode} signing secret`,
-        what: 'secret',
-        value,
-        after: 'Use it to check a webhook came from TipMe.',
-      });
-  }
-  return out;
-}
-export const clientSecretOnce = (value: string): Once => ({
-  title: 'Copy your client secret',
-  what: 'secret',
-  value,
-  after: 'Keep it on your server, never in a web page or an app.',
-});
-
-/** The chosen picture, in a kind the server takes (a phone's own kind is made a JPEG); null: none chosen. */
-async function chooseLogo(): Promise<
-  { uri: string; file: File } | 'refused' | null
-> {
-  try {
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      exif: false,
-    });
-    const asset = picked.canceled ? null : picked.assets[0];
-    if (!asset) return null;
-    let { uri } = asset;
-    if (!LOGO_TYPES.includes(asset.mimeType ?? '')) {
-      const whole = await ImageManipulator.manipulate(uri).renderAsync();
-      uri = (await whole.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 }))
-        .uri;
-    }
-    const file = new FileOnPhone(uri);
-    if (file.size > LOGO_MAX_BYTES) return 'refused';
-    return { uri, file: file as unknown as File };
-  } catch {
-    return 'refused';
-  }
-}
+import { EmailCodeStep, Flow, OnceStep } from './sheets';
+import { useAppForm, type SavedApp } from './use-app';
 
 /**
  * Make an app, or change one: one form, saved with one button. A server app's secret, and a new live
@@ -107,92 +35,25 @@ export function AppSettings({
   onSaved: (app: OAuthAppView, words: string) => void;
 }) {
   const online = useOnline();
-  const [form, setForm] = useState<AppForm>(() =>
-    app ? formOf(app) : blankAppForm(),
-  );
-  const [errors, setErrors] = useState<Errors>({});
-  const { busy, problem, go } = useRun();
-  const [coding, setCoding] = useState(false);
-  const [saved, setSaved] = useState<{
-    app: OAuthAppView;
-    words: string;
-    secrets: Once[];
-  } | null>(null);
-  /** The picture chosen but not saved yet. */
-  const [picture, setPicture] = useState<string | null>(null);
   const inputs = useRef<Partial<Record<AppFormField, InputHandle | null>>>({});
-  const code = useEmailCode();
-  const set = <K extends keyof AppForm>(name: K, value: AppForm[K]) =>
-    setForm((was) => ({ ...was, [name]: value }));
-  /** Marks what is wrong, and puts the first of it in hand once it is drawn. */
-  const mark = (found: Errors) => {
-    setErrors(found);
-    const first = (Object.keys(inputs.current) as AppFormField[]).find(
-      (name) => found[name],
-    );
-    requestAnimationFrame(() => {
-      if (first) inputs.current[first]?.focus();
-    });
-  };
-  const liveHook = form.webhookUrlLive.trim();
-  const needsCode =
-    (!app && form.kind === 'server') ||
-    (liveHook !== '' && liveHook !== (app?.webhooks.live?.url ?? ''));
-
-  const save = async () => {
-    // The logo goes up only now, so a form left half done leaves nothing behind.
-    let ready = form;
-    if (form.logoFile) {
-      const logo = await developerAppsApi.uploadLogo(form.logoFile);
-      if (!logo.ok) {
-        setCoding(false);
-        return mark({
-          logoUploadId: ['INVALID_IMAGE', 'IMAGE_TOO_LARGE'].includes(logo.code)
-            ? LOGO_REFUSED
-            : refusal(logo),
-        });
-      }
-      ready = { ...form, logoUploadId: logo.data.id, logoFile: null };
-      setForm(ready);
-    }
-    const emailCode = needsCode ? { emailCode: code.code } : {};
-    let result;
-    if (app) {
-      // The kind is chosen once, when the app is made.
-      const { kind: _kind, ...body } = bodyOf(ready, app.description);
-      void _kind;
-      result = await developerAppsApi.update(app.clientId, {
-        ...body,
-        ...emailCode,
+  const [saved, setSaved] = useState<SavedApp | null>(null);
+  const of = useAppForm({
+    app,
+    onSaved: (now) => {
+      if (now.secrets.length) setSaved(now);
+      else onSaved(now.app, now.words);
+    },
+    // Put in hand once it is drawn.
+    onWrong: (found) => {
+      const first = (Object.keys(inputs.current) as AppFormField[]).find(
+        (name) => found[name],
+      );
+      requestAnimationFrame(() => {
+        if (first) inputs.current[first]?.focus();
       });
-    } else
-      result = await developerAppsApi.make({ ...bodyOf(ready), ...emailCode });
-    if (!result.ok) {
-      if (coding && code.refused(result)) return;
-      setCoding(false);
-      const found = formErrorsOf(result);
-      if (Object.keys(found).length) return mark(found);
-      return refusal(result);
-    }
-    setErrors({});
-    setCoding(false);
-    const now = result.data.app;
-    const raised = app && now.fee ? feeRaisedLine(app.fee, now.fee) : null;
-    const secrets = secretsOf(result.data);
-    const words =
-      raised ??
-      (now.pendingRevision
-        ? 'Saved. People see the old version until TipMe reviews it.'
-        : 'Saved');
-    if (secrets.length) setSaved({ app: now, words, secrets });
-    else onSaved(now, words);
-  };
-  const submit = async () => {
-    if (!needsCode) return save();
-    const failed = await code.ask();
-    if (failed) return failed;
-    setCoding(true);
-  };
+    },
+  });
+  const { form, set, errors, busy, coding } = of;
   const text = (
     name:
       | 'name'
@@ -211,19 +72,6 @@ export function AppSettings({
     inputs.current[name] = input;
   };
   const address = { ...ADDRESS, placeholder: 'https://' };
-  const has = form.logoUploadId !== null || Boolean(form.logoFile);
-  const pick = async () => {
-    const chosen = await chooseLogo();
-    if (!chosen) return;
-    const refused = chosen === 'refused';
-    setErrors((was) => ({
-      ...was,
-      logoUploadId: refused ? LOGO_REFUSED : undefined,
-    }));
-    if (refused) return;
-    setPicture(chosen.uri);
-    set('logoFile', chosen.file);
-  };
   const once = saved?.secrets[0];
   return (
     <>
@@ -232,23 +80,21 @@ export function AppSettings({
           <Logo
             size={72}
             name={form.name || '?'}
-            src={form.logoFile ? picture : appLogoSrc(form.logoUploadId)}
+            src={form.logoFile ? of.picture : appLogoSrc(form.logoUploadId)}
           />
           <View style={styles.logoActs}>
             <Button
               small
               kind="quiet"
-              label={has ? 'Change logo' : 'Add a logo'}
-              onPress={() => void pick()}
+              label={of.hasLogo ? 'Change logo' : 'Add a logo'}
+              onPress={() => void of.pickLogo()}
             />
-            {has && (
+            {of.hasLogo && (
               <Button
                 small
                 kind="quiet"
                 label="Remove"
-                onPress={() =>
-                  setForm({ ...form, logoUploadId: null, logoFile: null })
-                }
+                onPress={of.removeLogo}
               />
             )}
           </View>
@@ -309,14 +155,7 @@ export function AppSettings({
           options={SCOPES}
           chosen={form.scopes}
           problem={errors.scopes}
-          onChange={(id, on) =>
-            set(
-              'scopes',
-              PUBLIC_API_SCOPES.filter((scope) =>
-                scope === id ? on : form.scopes.includes(scope),
-              ),
-            )
-          }
+          onChange={of.setScope}
         />
         <Fee
           form={form}
@@ -352,20 +191,22 @@ export function AppSettings({
             ref={(input) => hold('webhookUrlLive', input)}
           />
         </More>
-        <Problem>{problem}</Problem>
-        {needsCode && <Soft kind="small">We’ll email you a code first.</Soft>}
+        <Problem>{of.problem}</Problem>
+        {of.needsCode && (
+          <Soft kind="small">We’ll email you a code first.</Soft>
+        )}
         <Button
           full
           kind="purple"
           label={app ? 'Save' : 'Make it'}
           busy={busy && !coding}
           disabled={!online}
-          onPress={() => void go(submit)}
+          onPress={() => void of.submit()}
           style={styles.save}
         />
       </Panel>
       <Flow
-        onClose={() => setCoding(false)}
+        onClose={of.uncode}
         step={
           once ? (
             <OnceStep
@@ -380,10 +221,10 @@ export function AppSettings({
             />
           ) : coding ? (
             <EmailCodeStep
-              code={code}
+              code={of.code}
               yes={app ? 'Save' : 'Make it'}
               busy={busy}
-              onSubmit={() => void go(save)}
+              onSubmit={of.save}
             />
           ) : null
         }
