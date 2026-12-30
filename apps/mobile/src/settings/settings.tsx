@@ -114,8 +114,7 @@ function List() {
     data: 'Download, or close your account',
   };
   const needs = (id: SettingsId) =>
-    (id === 'security' && noWayBack) ||
-    (id === 'plan' && planNeeds(plan));
+    (id === 'security' && noWayBack) || (id === 'plan' && planNeeds(plan));
 
   return (
     <Screen title="Settings" testID="settings" reads={[{ reload: readAll }]}>

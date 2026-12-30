@@ -34,9 +34,7 @@ export function planLine(plan: ReturnType<typeof useProPlan>): string {
 }
 /** Something about the plan needs the person. */
 export const planNeeds = (plan: ReturnType<typeof useProPlan>): boolean =>
-  plan.grace ||
-  Boolean(plan.retrying) ||
-  plan.inStore?.paymentFailed === true;
+  plan.grace || Boolean(plan.retrying) || plan.inStore?.paymentFailed === true;
 
 /** The bank in one line; empty until it is known, so nothing wrong is said for a moment. */
 export function useBankLine() {

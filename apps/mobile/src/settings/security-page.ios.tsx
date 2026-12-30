@@ -131,11 +131,7 @@ function WaysIn({
   const t = useTheme();
   const { profile, signInEmail, emailVerified } = email;
   const none = recovery?.confirmed === false;
-  const second = !recovery
-    ? ''
-    : none
-      ? 'None'
-      : (recovery.hint ?? 'Added');
+  const second = !recovery ? '' : none ? 'None' : (recovery.hint ?? 'Added');
   const [saving, setSaving] = useState<boolean | null>(null);
   return (
     <Section>
@@ -156,9 +152,7 @@ function WaysIn({
         label={['Recovery email', second].filter(Boolean).join(', ')}
         end={
           none &&
-          !recovery.changesFrom && (
-            <Icon name="warn" color={t.bad} size={20} />
-          )
+          !recovery.changesFrom && <Icon name="warn" color={t.bad} size={20} />
         }
         onPress={() => onOpen('recovery')}
       />
@@ -329,10 +323,7 @@ function Device({
         <ValueRow label="Last used">{whenAt(session.lastSeenAt)}</ValueRow>
         <ValueRow label="Signed in">{whenAt(session.createdAt)}</ValueRow>
       </Section>
-      <Section
-        foot={failed && 'That didn’t go through. Please try again.'}
-        bad
-      >
+      <Section foot={failed && 'That didn’t go through. Please try again.'} bad>
         <ListRow
           title="Sign out"
           ink="bad"
