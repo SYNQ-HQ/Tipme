@@ -3,7 +3,7 @@ const { withAppDelegate } = require('expo/config-plugins');
 /**
  * iPadOS asks the app's own delegate what is in its menu bar, and last of all whether a thing in it can be chosen:
  * whatever has the keyboard passes that on. The answers are modules/menu-bar's, which knows what the page that is
- * open has to offer.
+ * open has to offer. The Escape key is heard here for the same reason, once nothing nearer has used it.
  */
 const IMPORT = 'internal import MenuBar\n';
 const FIRST = /^(?:internal )?import /m;
@@ -25,6 +25,14 @@ const BUILD = `
 
   @objc func tipMeMenuChosen(_ sender: UICommand) {
     MenuBar.choose(sender)
+  }
+
+  override var keyCommands: [UIKeyCommand]? {
+    (super.keyCommands ?? []) + [MenuBar.escape(#selector(tipMeEscape))]
+  }
+
+  @objc func tipMeEscape() {
+    MenuBar.leave()
   }
 `;
 

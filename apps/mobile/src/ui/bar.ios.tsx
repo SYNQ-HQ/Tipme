@@ -1,5 +1,5 @@
 import { Stack, useNavigation } from 'expo-router';
-import { useNavigationState } from 'expo-router/react-navigation';
+import { useIsFocused, useNavigationState } from 'expo-router/react-navigation';
 import {
   createContext,
   useContext,
@@ -49,8 +49,13 @@ const actItem = (act: BarAct, tint: string): BarItem => ({
   ...mainLook(act, tint),
 });
 
-/** Inside a sheet made of pages (shell/bars.ios.tsx): how its first page is closed. */
-export const Rises = createContext(false);
+/**
+ * Inside a sheet made of pages (shell/bars.ios.tsx), whose first page has a cross. It is told how the page in
+ * sight is left, for the Escape key; none while the page has to stay.
+ */
+export const Rises = createContext<
+  ((leave: (() => void) | null) => void) | null
+>(null);
 /**
  * Inside a flow (shell/flow.ios.tsx): its steps have their bars from it. A step's name is on the page, where a
  * long one can take two lines, and is said small in the bar once it has scrolled away.
@@ -103,6 +108,15 @@ export function Bar({
   const noBack = useNoBack();
   const beside = useTwo() !== null;
   const first = useNavigationState((state) => state.index === 0);
+  const inSight = useIsFocused();
+  const leave = useEffectEvent(() =>
+    first ? navigation.getParent()?.goBack() : navigation.goBack(),
+  );
+  useEffect(() => {
+    if (!rises || !inSight) return;
+    rises(held ? null : () => leave());
+    return () => rises(null);
+  }, [rises, inSight, held]);
   return (
     <Stack.Screen
       options={{

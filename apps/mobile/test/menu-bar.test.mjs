@@ -26,6 +26,12 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {
     /canPerformAction[\s\S]*#selector\(tipMeMenuChosen\(_:\)\)[\s\S]*!MenuBar\.isCovered/,
   );
   assert.match(made, /@objc func tipMeMenuChosen[\s\S]*MenuBar\.choose\(/);
+  // Escape is heard here too, and never listed: whatever has the keyboard may use it first.
+  assert.match(
+    made,
+    /override var keyCommands: \[UIKeyCommand\]\?[\s\S]*MenuBar\.escape\(#selector\(tipMeEscape\)\)/,
+  );
+  assert.match(made, /@objc func tipMeEscape\(\)[\s\S]*MenuBar\.leave\(\)/);
   assert.equal(asksForMenus(made), made);
   assert.throws(() => asksForMenus('another app'));
   const config = readFileSync(

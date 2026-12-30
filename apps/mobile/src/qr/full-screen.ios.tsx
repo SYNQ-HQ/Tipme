@@ -46,7 +46,11 @@ export function FullScreen({
       onRequestClose={onClose}
     >
       <StatusBar style="dark" />
-      <View accessibilityViewIsModal style={styles.all}>
+      <View
+        accessibilityViewIsModal
+        onAccessibilityEscape={onClose}
+        style={styles.all}
+      >
         {words('Scan to tip', 28)}
         <CodePicture model={model} side={Math.min(width - 48, height * 0.6)} />
         {/* A long username is smaller, and never cut. */}
