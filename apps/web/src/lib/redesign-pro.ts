@@ -9,9 +9,11 @@ import {
   STUDIO_FREE_STYLES,
   STUDIO_STYLE_IDS,
   type MyPro,
+  type StoreName,
 } from '@tipme/contracts';
 import { nextPeriodStart, PRO_GRACE_DAYS, proPeriodEnd } from '@tipme/domain';
 import { dateOf } from './lagos-time.ts';
+import { paidInStore, storeWords } from './pro-store.ts';
 
 export interface PlanRates {
   freePercent: number;
@@ -68,14 +70,21 @@ export const chargedOn = (endsAt: string) =>
 export const payWords = (onPro: boolean, grace: boolean) =>
   !onPro ? 'Get Pro' : grace ? 'Pay to keep Pro' : 'Pay for next month';
 
-type PlanFacts = Pick<MyPro, 'source' | 'current' | 'next' | 'autoRenew'>;
+type PlanFacts = Pick<MyPro, 'source' | 'current' | 'next' | 'autoRenew'> &
+  Partial<Pick<MyPro, 'store'>>;
 
 /** Someone on Pro: until when, and what happens then. */
 export function onProWords(
   pro: PlanFacts,
-  options: { grace: boolean; price: string | null },
+  options: { grace: boolean; price: string | null; phone?: StoreName },
 ): { title: string; body: string } {
-  const { current, next } = pro;
+  const { current, next, store } = pro;
+  // The phone's store sold it, and goes on charging whatever else is paid or granted.
+  if (store && paidInStore(current))
+    return {
+      title: 'You’re on Pro',
+      body: storeWords(store, options.phone),
+    };
   if (next)
     return {
       title: `You’re on Pro until ${dateOf(next.endsAt)}`,

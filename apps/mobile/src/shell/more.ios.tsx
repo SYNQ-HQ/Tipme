@@ -1,0 +1,352 @@
+import { usePathname } from 'expo-router';
+import {
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
+import {
+  ActionSheetIOS,
+  ActivityIndicator,
+  findNodeHandle,
+  StyleSheet,
+  View,
+} from 'react-native';
+import type { RecoveryEmailStatus } from '@tipme/contracts';
+import { GIVING_COPY } from '@tipme/contracts/copy';
+import { useAccount } from '@/components/account/account-context';
+import { maskEmail } from '@/components/account/use-email-code';
+import { usePanel } from '@/components/dashboard/use-panel';
+import { REFERRALS, WHATS_NEW } from '@/lib/dashboard-nav';
+import { DEVELOPERS } from '@/lib/developers/developer-paths';
+import { currentHat, hatHref, type Hat } from '@/lib/hats';
+import {
+  planLine,
+  planNeeds,
+  useBankLine,
+  usePlanLive,
+} from '~/settings/lines';
+import { Moves } from '~/settings/moves';
+import { Logo } from '~/ui/avatar';
+import { Icon, type IconName } from '~/ui/icon';
+import { ListRow, Section } from '~/ui/list';
+import { Dot, Face, Notice, Photo } from '~/ui/parts';
+import { TextButton } from '~/ui/press';
+import { Screen, type Reads } from '~/ui/screen';
+import { useTheme } from '~/ui/theme';
+import { useReturn } from '~/withdraw/parts';
+import { keyOf, logoOf } from './places';
+import { useShell } from './session';
+import { standing } from './standing';
+
+const FACE = 36;
+const SETTINGS = '/dashboard/settings';
+const WORK = '/dashboard/work';
+
+/**
+ * The account, behind the photo on Home (the board, batches 20 and 22): the places this sign-in runs, what is
+ * set, and the way out. A login with no page has it as its first page, without what belongs to a page.
+ */
+export function More() {
+  return useShell().profile ? <WithPage /> : <Listed />;
+}
+
+function WithPage() {
+  const plan = usePlanLive();
+  const bank = useBankLine();
+  return (
+    <Listed
+      reads={[{ reload: plan.load }, bank]}
+      page={[
+        <Item key="paid" icon="bank" title="Bank account" small={bank.line} />,
+        <Item
+          key="plan"
+          icon="star"
+          title="Plan"
+          small={planLine(plan)}
+          needs={planNeeds(plan)}
+        />,
+      ]}
+    />
+  );
+}
+
+const NO_READS: NonNullable<Reads> = [];
+function Listed({
+  page = [],
+  reads = NO_READS,
+}: {
+  /** The rows that are about a page. */
+  page?: ReactElement[];
+  reads?: NonNullable<Reads>;
+}) {
+  const t = useTheme();
+  const shell = useShell();
+  const { account } = useAccount();
+  const { profile, hats, more, roles } = shell;
+  const own = currentHat([...hats], usePathname(), '');
+  // The sheet has covered the address of whatever place is under it.
+  const here = hats.find((hat) => keyOf(hat) === standing.at) ?? own;
+  const recovery = usePanel<RecoveryEmailStatus>('/v1/me/recovery-email', {
+    live: ['account.changed'],
+  });
+  const all = [...reads, recovery];
+  // Back from a page of it: what that changed shows here.
+  useReturn(() => all.forEach((read) => void read?.reload()));
+  const noWayBack = recovery.data?.confirmed === false;
+  const has = (href: string) => more.some((link) => link.href === href);
+  // One that waits, and an invitation's link that was opened: either way Work has it.
+  const invited =
+    (roles?.invitations ?? 0) > 0 ||
+    (has(WORK) && !hats.some((hat) => hat.kind === 'work'));
+  const { canAddBusiness, giving } = shell;
+  return (
+    <Screen title="Account" small testID="more" reads={all}>
+      <Moves />
+      {shell.test && (
+        <Notice
+          quiet
+          icon="info"
+          body={[shell.test.label, shell.test.sentence]
+            .filter(Boolean)
+            .join('. ')}
+        />
+      )}
+      <Section inset="face" testID="places">
+        {hats.map((hat) => (
+          <Place key={keyOf(hat)} hat={hat} current={hat === here} />
+        ))}
+        {invited && (
+          <ListRow
+            title="Invitation to work somewhere"
+            before={<Face icon="shop" size={FACE} />}
+            href={WORK}
+          />
+        )}
+        {!profile && (
+          <ListRow
+            title="Turn on your own page"
+            ink="link"
+            chev={false}
+            href={`${SETTINGS}/own-page`}
+          />
+        )}
+        {(canAddBusiness || giving) && (
+          <ListRow
+            title={
+              !giving
+                ? 'Add a business'
+                : !canAddBusiness
+                  ? GIVING_COPY.setup.hatAdd
+                  : 'Add a business or organisation'
+            }
+            ink="link"
+            chev={false}
+            href={
+              !giving
+                ? '/dashboard/business/apply'
+                : !canAddBusiness
+                  ? '/dashboard/giving/register'
+                  : `${SETTINGS}/add`
+            }
+          />
+        )}
+      </Section>
+      <Section inset="icon">
+        {[
+          ...page,
+          <Item
+            key="security"
+            icon="lock"
+            title="Sign-in and security"
+            small={
+              noWayBack
+                ? 'Add a recovery email'
+                : account?.email
+                  ? maskEmail(account.email)
+                  : ''
+            }
+            needs={noWayBack}
+          />,
+        ]}
+      </Section>
+      <Section inset="icon">
+        <Item icon="bell" title="Notifications" />
+        {profile && <Item icon="box" title="Your data" />}
+        {has(REFERRALS) && (
+          <Item icon="tips" title="Referrals" href={REFERRALS} />
+        )}
+        {/* With a page it is under the QR code. */}
+        {!profile && has(DEVELOPERS) && (
+          <Item icon="code" title="Developers" href={DEVELOPERS} />
+        )}
+        <Item icon="help" title="Help" href="/dashboard/help" />
+        <Item
+          icon="news"
+          title="What’s new"
+          href={WHATS_NEW}
+          end={shell.newUpdates && <Dot label="something new" />}
+        />
+      </Section>
+      <SignOut email={Boolean(account?.email)} />
+      <View style={styles.links}>
+        <TextButton label="Privacy" color={t.link} href="/legal/privacy" />
+        <TextButton label="Terms" color={t.link} href="/legal/terms" />
+      </View>
+    </Screen>
+  );
+}
+
+const PART: Record<string, string> = {
+  'Bank account': 'paid',
+  Plan: 'plan',
+  'Sign-in and security': 'security',
+  Notifications: 'notifications',
+  'Your data': 'data',
+};
+/** Something that is set, and what to. */
+const Item = ({
+  icon,
+  title,
+  small,
+  href = `${SETTINGS}/${PART[title]}`,
+  needs = false,
+  end,
+}: {
+  icon: IconName;
+  title: string;
+  small?: string;
+  href?: string;
+  /** Something about it needs them. */
+  needs?: boolean;
+  end?: ReactNode;
+}) => {
+  const t = useTheme();
+  return (
+    <ListRow
+      icon={icon}
+      title={title}
+      small={small}
+      lines={1}
+      href={href}
+      end={needs ? <Icon name="warn" color={t.bad} size={20} /> : end}
+      label={
+        needs
+          ? `${title}, ${small}, needs your attention`
+          : [title, small, end && 'something new'].filter(Boolean).join(', ')
+      }
+    />
+  );
+};
+
+/** What a place is, in a word or two; one TipMe is still checking, or has stopped, says so. */
+function placeWords(hat: Hat): string {
+  if (hat.kind === 'page') return `@${hat.handle}`;
+  if (hat.kind === 'work') return 'You get tips here';
+  if (hat.kind === 'giving') return 'Giving';
+  if (hat.status === 'pending') return 'Business, waiting for TipMe';
+  if (hat.status === 'suspended') return 'Business, paused by TipMe';
+  return 'Business';
+}
+function Place({ hat, current }: { hat: Hat; current: boolean }) {
+  const t = useTheme();
+  const { profile } = useShell();
+  const name =
+    hat.kind === 'page'
+      ? (profile?.displayName ?? `@${hat.handle}`)
+      : hat.kind === 'work'
+        ? `${hat.businessName}, ${hat.locationName}`
+        : hat.name;
+  const what = placeWords(hat);
+  return (
+    <ListRow
+      title={name}
+      small={what}
+      lines={1}
+      before={
+        hat.kind === 'page' ? (
+          <Photo
+            who={{ name, avatarPath: profile?.avatarPath ?? null }}
+            size={FACE}
+          />
+        ) : (
+          <Logo
+            name={name}
+            src={logoOf(hat)}
+            size={FACE}
+            letter={
+              <Face
+                icon={
+                  hat.kind === 'work'
+                    ? 'cal'
+                    : hat.kind === 'giving'
+                      ? 'tips'
+                      : 'shop'
+                }
+                size={FACE}
+              />
+            }
+          />
+        )
+      }
+      href={hat.kind === 'work' ? `${WORK}?at=${hat.memberId}` : hatHref(hat)}
+      chev={!current}
+      end={current && <Icon name="check" color={t.link} size={17} width={3} />}
+      label={`${name}, ${what}${current ? ', open now' : ''}`}
+    />
+  );
+}
+
+/** The phone's own question, by the row it is about. */
+function SignOut({ email }: { email: boolean }) {
+  const { signOut } = useShell();
+  const row = useRef<ComponentRef<typeof View>>(null);
+  const [busy, setBusy] = useState(false);
+  const [unheard, setUnheard] = useState(false);
+  const leave = async () => {
+    setBusy(true);
+    setUnheard(false);
+    if (await signOut()) return;
+    setBusy(false);
+    setUnheard(true);
+  };
+  return (
+    <Section
+      foot={
+        unheard &&
+        'We couldn’t sign you out. Check your connection and try again.'
+      }
+      bad
+    >
+      <View ref={row} collapsable={false}>
+        <ListRow
+          title="Sign out"
+          ink="bad"
+          busy={busy}
+          end={busy && <ActivityIndicator />}
+          onPress={() =>
+            ActionSheetIOS.showActionSheetWithOptions(
+              {
+                message: email
+                  ? 'You’ll need a code from your email to sign in again.'
+                  : 'Your page stays live and tips still reach you.',
+                options: ['Sign out', 'Cancel'],
+                destructiveButtonIndex: 0,
+                cancelButtonIndex: 1,
+                anchor: findNodeHandle(row.current) ?? undefined,
+              },
+              (at) => {
+                if (at === 0) void leave();
+              },
+            )
+          }
+        />
+      </View>
+    </Section>
+  );
+}
+
+const styles = StyleSheet.create({
+  links: { flexDirection: 'row', justifyContent: 'center', gap: 24 },
+});

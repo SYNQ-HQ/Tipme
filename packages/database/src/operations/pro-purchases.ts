@@ -57,6 +57,11 @@ import {
 } from './pro-auto-renew.js';
 import { currentProPrice } from './pro-price.js';
 import { jsonSafe } from './provider-events.js';
+import {
+  storeProCovers,
+  storeProView,
+  storeSubscriptionOf,
+} from './store-pro.js';
 import { recordTransition } from './transitions.js';
 
 /*
@@ -247,7 +252,8 @@ const purchaseColumns = (subject: ProSubject) =>
 /**
  * Opens a purchase at the server's price, under the subject's lock (the page's, or for Business Pro
  * the business's, or for Giving Pro the organisation's): refused when the client's expected amount
- * differs (PRO_PRICE_CHANGED), a month is already queued (PRO_ALREADY_RENEWED), another purchase
+ * differs (PRO_PRICE_CHANGED), a month is already queued (PRO_ALREADY_RENEWED), Pro is paid through
+ * the phone's store (PRO_PAID_IN_STORE), another purchase
  * is open (PRO_PURCHASE_OPEN), or a payment is under review (PRO_PAYMENT_IN_REVIEW). A
  * business must be verified (BUSINESS_NOT_VERIFIED, ruling R11), is
  * priced from the business plan and names the owner who pays (`boughtBy`); an organisation the
@@ -358,6 +364,12 @@ export function requestProPurchase(
         return { purchase: existing, replayed: true };
       }
       if (input.held) throw new OperationError('LIVE_PAYMENTS_HELD');
+      // Paid through the phone's store until its date: a month here would be paid for twice.
+      if (
+        'profileId' in subject &&
+        (await storeProCovers(tx, subject.profileId, input.now))
+      )
+        throw new OperationError('PRO_PAID_IN_STORE');
       const price = await currentProPrice(
         tx,
         input.now,
@@ -1348,6 +1360,8 @@ export async function myProState(
     paidBy: string;
   } | null;
   next: { startsAt: Date; endsAt: Date } | null;
+  /** Pro bought in the phone app (store-pro.ts). */
+  store: ReturnType<typeof storeProView>['store'];
   openPurchase: ProPurchaseView | null;
   price: {
     amountMinor: bigint;
@@ -1369,17 +1383,24 @@ export async function myProState(
     .orderBy(asc(proPeriods.startsAt));
   const { current, next } = paidMonthsAt(periods, now);
   const price = await currentProPrice(db, now);
+  const { store, month } = storeProView(
+    await storeSubscriptionOf(db, profileId, now),
+  );
+  // A website month still running, then the store's, then a website month only in its grace: bought in
+  // those days, the store's is the one that is paid.
+  const onWeb = current && (now < current.endsAt || !month) ? current : null;
   return {
     plan: page.plan === 'pro' ? 'pro' : 'free',
     staffPro: page.staffPro,
-    current: current
+    current: onWeb
       ? {
-          startsAt: current.startsAt,
-          endsAt: current.endsAt,
-          graceEndsAt: current.graceEndsAt,
-          paidBy: current.paidBy,
+          startsAt: onWeb.startsAt,
+          endsAt: onWeb.endsAt,
+          graceEndsAt: onWeb.graceEndsAt,
+          paidBy: onWeb.paidBy,
         }
-      : null,
+      : month,
+    store,
     next: next ? { startsAt: next.startsAt, endsAt: next.endsAt } : null,
     openPurchase: await openProPurchase(db, profileId),
     price: price

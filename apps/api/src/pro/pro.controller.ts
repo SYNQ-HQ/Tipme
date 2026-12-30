@@ -6,22 +6,28 @@ import {
   Headers,
   HttpCode,
   Inject,
+  Optional,
   Param,
   Post,
   UseGuards,
 } from '@nestjs/common';
 import {
   myProPurchaseRequestSchema,
+  PRO_STORE_PRODUCTS,
+  storePurchaseRequestSchema,
   type ApiDataResponse,
   type MyPro,
   type ProAutoRenew,
   type ProPurchase,
   type MyProPurchaseRequest,
   type FeatureSwitch,
+  type StorePurchaseRequest,
+  type StorePurchaseResult,
 } from '@tipme/contracts';
 import {
   buyProByCheckout,
   buyProFromBalance,
+  linkStorePurchase,
   prepareProAutoRenew,
   proAutoRenewState,
   turnOffProAutoRenew,
@@ -39,7 +45,11 @@ import {
   guarded,
 } from '@tipme/database';
 import type { Logger } from '@tipme/observability';
-import { liveCheckoutOpenFor } from '@tipme/payments';
+import {
+  liveCheckoutOpenFor,
+  StoreUnavailableError,
+  type StoreReaders,
+} from '@tipme/payments';
 import { z } from 'zod';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import {
@@ -55,10 +65,13 @@ import { RateLimitGuard } from '../checkout/rate-limit.guard.js';
 import { PAYOUT_PROVIDERS_TOKEN } from '../checkout/payment-provider.provider.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
+import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
+import { ProfileRevalidator } from '../profiles/revalidate.js';
 import { oldPriceOf } from '../profiles/pro-price.controller.js';
 import { LOGGER } from '../tokens.js';
 import { PRO_CHECKOUT_TOKEN, type ProCheckout } from './pro-provider.js';
 import { savingsOrNull } from './pro-savings-wire.js';
+import { STORE_READERS_TOKEN, testPurchasesCountFor } from './store-readers.js';
 
 const idempotencyKeyPipe = new ZodValidationPipe(z.uuid());
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -92,6 +105,12 @@ export class ProController {
     private readonly payoutProviders: PayoutProviderSet,
     @Inject(RateLimitGuard) private readonly limits: RateLimitGuard,
     @Inject(LOGGER) private readonly logger: Logger,
+    @Inject(STORE_READERS_TOKEN) private readonly stores: StoreReaders,
+    @Inject(ProfileRevalidator)
+    private readonly revalidator: ProfileRevalidator,
+    @Optional()
+    @Inject(LIVE_PUBLISHER)
+    private readonly publishLive: PublishLive = async () => undefined,
   ) {
     this.webOrigin = new URL(config.WEB_ORIGIN).origin;
   }
@@ -135,21 +154,23 @@ export class ProController {
     const profileId = await myProfileId(this.database.db, auth.userId);
     const state = await myProState(this.database.db, profileId);
     const handle = await this.handleOf(profileId);
-    const [fromBalance, autoRenew, billingOn, savings] = await Promise.all([
-      this.switchOn('pro_pay_from_balance'),
-      this.switchOn('pro_auto_renew'),
-      this.billingOpenFor(handle),
-      // What Pro kept, or would have kept, in the last 12 weeks (owner, 13 Dec 2026), on the plan
-      // read above, so the words and the number agree. A failed read is null, never a failed page.
-      savingsOrNull(
-        proSavings(this.database.db, {
-          profileId,
-          basis: state.plan,
-          now: new Date(),
-        }),
-        this.logger,
-      ),
-    ]);
+    const [fromBalance, autoRenew, billingOn, savings, storesOn] =
+      await Promise.all([
+        this.switchOn('pro_pay_from_balance'),
+        this.switchOn('pro_auto_renew'),
+        this.billingOpenFor(handle),
+        // What Pro kept, or would have kept, in the last 12 weeks (owner, 13 Dec 2026), on the plan
+        // read above, so the words and the number agree. A failed read is null, never a failed page.
+        savingsOrNull(
+          proSavings(this.database.db, {
+            profileId,
+            basis: state.plan,
+            now: new Date(),
+          }),
+          this.logger,
+        ),
+        this.storeSalesOpen(),
+      ]);
     return {
       data: {
         plan: state.plan,
@@ -168,6 +189,19 @@ export class ProController {
           ? {
               startsAt: state.next.startsAt.toISOString(),
               endsAt: state.next.endsAt.toISOString(),
+            }
+          : null,
+        store: state.store && {
+          ...state.store,
+          paidUntil: state.store.paidUntil.toISOString(),
+        },
+        storeSales: storesOn
+          ? {
+              account: profileId,
+              products: {
+                apple: this.stores.apple && PRO_STORE_PRODUCTS.apple,
+                google: this.stores.google && PRO_STORE_PRODUCTS.google,
+              },
             }
           : null,
         openPurchase: state.openPurchase
@@ -195,6 +229,64 @@ export class ProController {
         savings,
       },
     };
+  }
+
+  /** The phone app may sell Pro: its switch, money not held, and at least one store to ask. */
+  private async storeSalesOpen(): Promise<boolean> {
+    if (!this.stores.apple && !this.stores.google) return false;
+    const [on, live] = await Promise.all([
+      this.switchOn('pro_store_sales'),
+      this.switchOn('live_payments'),
+    ]);
+    return on && live;
+  }
+
+  /**
+   * Something the phone's store says was bought (ADR-0019). The server asks the store, and only its
+   * answer starts Pro. Taken whatever the switches say: the store has already charged for it.
+   */
+  @Post('store-purchases')
+  @HttpCode(200)
+  async storePurchase(
+    @CurrentUser() auth: AuthContext,
+    @Body(new ZodValidationPipe(storePurchaseRequestSchema))
+    body: StorePurchaseRequest,
+  ): Promise<ApiDataResponse<StorePurchaseResult>> {
+    const reader = this.stores[body.store];
+    if (!reader) throw new CodedHttpException(404, 'STORE_SALES_OFF');
+    await this.limits.consumeForPerson('store_purchase', auth.userId);
+    const profileId = await myProfileId(this.database.db, auth.userId);
+    const result = await linkStorePurchase(this.database.db, {
+      profileId,
+      purchase: body.purchase,
+      reader,
+      sandbox: testPurchasesCountFor(
+        this.config,
+        await this.handleOf(profileId),
+      ),
+      now: new Date(),
+    }).catch((error: unknown) => {
+      if (error instanceof StoreUnavailableError) {
+        this.logger.warn({
+          event: 'store.unavailable',
+          store: error.store,
+          reason: error.message,
+        });
+        throw new CodedHttpException(503, 'STORE_UNAVAILABLE');
+      }
+      throw error;
+    });
+    if (!result.confirmed)
+      this.logger.warn({ event: 'store.confirm_failed', store: body.store });
+    for (const change of result.changes) {
+      this.revalidator.revalidate(change.handleLower);
+      void this.publishLive({
+        to: { profile: change.profileId },
+        type: 'profile.changed',
+      });
+    }
+    const { plan } = await myProState(this.database.db, profileId);
+    return { data: { plan } };
   }
 
   /** "Turn off auto-renew" (plan Task 10): always allowed, even with the switch off. */

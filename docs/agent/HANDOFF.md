@@ -1,3 +1,48 @@
+# Handoff: the iPhone app, drawn for iPhone (29 December 2026)
+
+- `feat/iphone-look` holds `dev` as it was on 29 December. The app follows the website's newer account rules: closing an account, a new sign-in email, a recovery email and a live webhook each take an emailed code; a business has a daily limit; a paused business says its money waits.
+- `apps/mobile/src/swaps/lib/use-typed-early.ts` exists because the website's own reads the page's HTML: without it, sign-in stops the app. Look for `document.` in shared hooks after every merge from `dev`.
+- Developers (30 December): each part is a page of the QR tab (`developers/*-pages.ios.tsx`), and whatever is made or changed is one sheet at `dashboard/dev/[what]` (`dev-sheet.ios.tsx`). What is asked, checked and sent is shared with Android in `use-keys`, `use-hook`, `use-app` and `use-app-money`.
+- Open, small: with one app's inner page (`?tab=`) under the list of apps, a link from outside the app to that same app shows the inner page. Nothing inside the app does it.
+- Checks on 30 December: types and lint clean; tests on iPhone, on Android and the file checks pass. Seen in the simulator only (iPhone 18 Pro, iOS 27.3), against made-up data; never on a real iPhone.
+
+# Current handoff: the phone app without its demo (29 December 2026)
+
+- Branch `feat/app-links`. `src/demo` is now `test/made-up`: the server, live stream, store and phone the tests use, put in place by `test/setup.ts`. A test that wants the real store or phone asks for it (`store.ios.test.tsx`, `store.android.test.ts`, `phone-alerts.test.tsx`).
+- The app needs `TIPME_API` when it is built; `app.config.ts` stops without it.
+- App checks: types and lint clean, 320 tests and 29 file checks pass. Not run: the website's and server's suites, which nothing here touches.
+
+# Earlier handoff: links that open the phone app (28 December 2026)
+
+- Branch `feat/app-links`, stacked on `feat/phone-notifications`. ADR-0021 says how; `docs/runbooks/app-links.md` says what the owner sets and what to try first.
+- Website: `apps/web/src/lib/app-links.ts` holds the paths and both answers. App: `app.config.ts` holds Android's list, `+native-intent.tsx` takes the link, `dashboard/[...missing].tsx` stands in for a page this version lacks.
+- Never opened from a real link on a phone: there are no developer accounts yet.
+- A signed-out person who taps a link comes back to its page after signing in, without what follows a `?`.
+
+# Earlier handoff: notifications on the phone (28 December 2026)
+
+- Branch `feat/phone-notifications`, stacked on `feat/store-pro`. ADR-0020 says how; `docs/runbooks/phone-alerts.md` says what the owner sets up and what to try first.
+- Server: `operations/phone-alerts.ts` leaves word inside the event's own transaction and hands rows out; `apps/worker/src/push` talks to Apple and Google; `phone-alerts-loop.ts` runs both. A new event calls `alertPhones` or `alertAccountProblem` beside its bell notice.
+- App: `src/alerts/phone.ts` is the only file that asks the phone; `alerts.ts` holds the steps; the tests have a made-up phone.
+- Never delivered to a real phone: there are no developer accounts yet. The Privacy page must name this before the switch goes on.
+
+# Earlier handoff: Pro sold in the phone app (28 December 2026)
+
+- Branch `feat/store-pro`, stacked on `feat/mobile-app`. ADR-0019 says how; `docs/runbooks/store-pro.md` says what the owner sets up and what to try first.
+- The server asks the stores (`packages/payments/src/stores`, `operations/store-pro.ts`, the worker's `handleStorePro`). The website only says when a store pays. In the app, `src/pro/shop.ts` is the only file that knows `expo-iap`, and `buying.ts` holds the steps.
+- Never tried with a real store on either phone: there are no developer accounts yet.
+- A new personal-plan state: `current.paidBy` may be `app_store` or `google_play`. Read `MyPro.store` for what the store is doing.
+
+# Earlier handoff: the phone app (28 December 2026)
+
+- Branch `feat/mobile-app` from `dev`; one draft PR into `dev`. Everything is in `apps/mobile` (its own install; read its `AGENTS.md`), with ADR-0018. Outside it: `pnpm-workspace.yaml` leaves the folder out, `.prettierignore` skips the generated native projects, and the docs. The website, API and database are unchanged.
+- Not released and not in CI. See ADR-0018 for what the owner must decide first.
+- Looked at in the simulators, mostly in the demo: iPhone 18 Pro (iOS 27.3; there also signed in against the clickable copy, with a pretend tip arriving live), iPhone 17 Pro (iOS 26.5), the foldable iPhone closed, an iPad, and an Android 16 phone. In a release build too. Never run on a real phone, and motion can only be judged there.
+- The foldable, closed, has its clock and the bottom bar down one side (iOS 27). `Screen` pads for the side edges (`sides`); a page drawn without `Screen` must do the same.
+- A page of the bottom bar is told the bar is part of its bottom edge. A sheet covers the bar, so `Sheet` measures the screen itself.
+- Not seen: an iPhone older than iOS 26 (no such simulator here; its blur was looked at by forcing it), the foldable opened, a card payment to its end, the robot check, a real printer.
+- Known and left: the phone's clock stays white over the lilac tip moment on iOS; no tip sound; after paying in the browser sheet the person closes it by hand; animated covers stand still.
+
 # Current handoff: the release of 29 December 2026
 
 - `release/2026-12-29` holds `dev` up to #686, the account changes below, and the three items here. After it is merged, merge `main` back into `dev`.

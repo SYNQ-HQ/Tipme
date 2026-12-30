@@ -14,6 +14,10 @@ export const FEATURE_SWITCHES = [
   'pro_pay_from_balance',
   'pro_refunds',
   'pro_auto_renew',
+  // Pro sold in the phone app by Apple and Google (ADR-0019; owner, 28 Dec 2026). Off everywhere.
+  'pro_store_sales',
+  // Notifications on the phone, from the phone app (ADR-0020; owner, 28 Dec 2026). Off everywhere.
+  'phone_alerts',
   'business',
   'business_shares',
   'team_tips',
@@ -185,6 +189,22 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     money: true,
     default: false,
     env: onOff('PRO_AUTO_RENEW'),
+  },
+  pro_store_sales: {
+    label: 'Sell Pro in the phone app',
+    description:
+      'People can buy Pro in the phone app, paid through Apple or Google, who set the final price and keep a share. Needs each store’s keys on this server. Off, nothing new is sold; Pro already bought there keeps going.',
+    money: true,
+    default: false,
+    env: null,
+  },
+  phone_alerts: {
+    label: 'Phone notifications',
+    description:
+      'People with the phone app can turn on notifications for tips, withdrawals and problems with their account. Needs Apple’s and Google’s sending keys on this server. Off, the app doesn’t offer them and none are sent.',
+    money: false,
+    default: false,
+    env: null,
   },
   business: {
     label: 'TipMe for businesses',

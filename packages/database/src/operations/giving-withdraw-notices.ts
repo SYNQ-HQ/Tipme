@@ -13,6 +13,7 @@ import { idFromKey } from './collect-guards.js';
 import { mailOwner } from './account-mail.js';
 import { guarded } from './errors.js';
 import type { MailSealing } from './mail-queue.js';
+import { alertPhones } from './phone-alerts.js';
 
 /** "₦100,000", or "₦100,000.50" when the kobo are not zero. */
 const naira = (minor: bigint) => {
@@ -190,6 +191,17 @@ export function tellOrganisationWithdrawalOutcome(
                   organisationId,
                 },
           dedupeKey: `${kind}.${outcome.key}.${userId}`,
+        });
+        await alertPhones(db, {
+          userId,
+          kind: 'withdrawals',
+          key: `${kind}.${outcome.key}`,
+          event: {
+            kind: `withdrawal_${outcome.kind}`,
+            amountMinor: outcome.amount,
+            whose: name,
+          },
+          href: `/dashboard/giving/settlement?org=${organisationId}`,
         });
       }
   });

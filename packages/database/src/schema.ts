@@ -14,6 +14,8 @@ import {
   ANNOUNCEMENT_STATUSES,
   ANNOUNCEMENT_TEMPLATES,
   OPS_PERMISSIONS,
+  PHONE_ALERT_KINDS,
+  PHONE_PLATFORMS,
   REFERRAL_BASES,
   REFERRAL_NOTIFICATION_KINDS,
   TIP_INVITE_NOTIFICATION_KINDS,
@@ -5160,6 +5162,81 @@ export const proAutoRenew = pgTable('pro_auto_renew', {
 });
 
 /**
+ * Pro bought in the phone app (ADR-0019): one row per subscription at Apple or Google, as the store
+ * last described it to this server. No money of TipMe's moves here: the store charges the buyer and
+ * pays TipMe out later, so nothing is posted to the ledger from it.
+ */
+export const storeSubscriptions = pgTable(
+  'store_subscriptions',
+  {
+    id: uuid('id').primaryKey(),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id),
+    store: text('store').notNull(),
+    // Apple's original transaction id, or Google's purchase token. Never logged.
+    reference: text('reference').notNull(),
+    productId: text('product_id').notNull(),
+    // A tester's or an app reviewer's: nobody paid.
+    sandbox: boolean('sandbox').notNull(),
+    state: text('state').notNull(),
+    renews: boolean('renews').notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+    paidUntil: timestamp('paid_until', { withTimezone: true }).notNull(),
+    // `paid_until`, or the end of the store's own grace.
+    coveredUntil: timestamp('covered_until', { withTimezone: true }).notNull(),
+    readAt: timestamp('read_at', { withTimezone: true }).notNull(),
+    // Null once the store has nothing more to say about it.
+    nextReadAt: timestamp('next_read_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique('store_subscriptions_reference').on(table.store, table.reference),
+    index('store_subscriptions_profile').on(table.profileId),
+    index('store_subscriptions_due')
+      .on(table.nextReadAt)
+      .where(sql`${table.nextReadAt} IS NOT NULL`),
+    check(
+      'store_subscriptions_store',
+      sql`${table.store} IN ('apple', 'google')`,
+    ),
+    check(
+      'store_subscriptions_state',
+      sql`${table.state} IN ('ACTIVE', 'GRACE', 'RETRY', 'ENDED', 'REVOKED')`,
+    ),
+  ],
+);
+
+/**
+ * Each charge a store reported, once, at the price the buyer paid it, in their currency and in
+ * thousandths, as Apple gives it. For matching the stores' own statements; never a tip or a posting.
+ */
+export const storePayments = pgTable(
+  'store_payments',
+  {
+    id: uuid('id').primaryKey(),
+    subscriptionId: uuid('subscription_id')
+      .notNull()
+      .references(() => storeSubscriptions.id),
+    store: text('store').notNull(),
+    reference: text('reference').notNull(),
+    priceMilli: bigint('price_milli', { mode: 'bigint' }),
+    currency: text('currency'),
+    paidUntil: timestamp('paid_until', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique('store_payments_reference').on(table.store, table.reference),
+    index('store_payments_subscription').on(table.subscriptionId),
+    check('store_payments_store', sql`${table.store} IN ('apple', 'google')`),
+    check(
+      'store_payments_price',
+      sql`${table.priceMilli} IS NULL OR ${table.priceMilli} >= 0`,
+    ),
+  ],
+);
+
+/**
  * Business Pro auto-renew (plan Task A1; rulings R10): from the business balance (a TipMe-scheduled
  * collection, under PRO_PAY_FROM_BALANCE) or a saved naira card (under PRO_AUTO_RENEW), as an owner
  * set it. The partner's ids only, never card details. Built by Phase B; Phase A only adds the table.
@@ -7727,5 +7804,72 @@ export const webhookDeliveries = pgTable(
       table.createdAt.desc(),
     ),
     index('webhook_deliveries_created').on(table.createdAt),
+  ],
+);
+
+/**
+ * Phones that asked for notifications (ADR-0020). One row a session: signing out, on the phone or from
+ * another device, ends them. The token is Apple's or Google's address for this app on that phone.
+ */
+export const phones = pgTable(
+  'phones',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    sessionId: uuid('session_id')
+      .notNull()
+      .unique('phones_session')
+      .references(() => sessions.id),
+    platform: text('platform').notNull(),
+    token: text('token').notNull().unique('phones_token'),
+    tips: boolean('tips').notNull().default(true),
+    withdrawals: boolean('withdrawals').notNull().default(true),
+    account: boolean('account').notNull().default(true),
+    // Names and amounts on the lock screen: only if the person asks for them.
+    details: boolean('details').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('phones_platform', inList('platform', PHONE_PLATFORMS)),
+    index('phones_user').on(table.userId),
+  ],
+);
+
+/**
+ * What waits to go to a phone, written with the event it tells of. One row a phone and event, so a
+ * replayed event tells nobody twice. The words are wiped once it is settled.
+ */
+export const phoneAlerts = pgTable(
+  'phone_alerts',
+  {
+    id: uuid('id').primaryKey(),
+    phoneId: uuid('phone_id')
+      .notNull()
+      .references(() => phones.id, { onDelete: 'cascade' }),
+    dedupeKey: text('dedupe_key').notNull(),
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    href: text('href').notNull(),
+    status: text('status').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', {
+      withTimezone: true,
+    }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('phone_alerts_kind', inList('kind', PHONE_ALERT_KINDS)),
+    check(
+      'phone_alerts_status',
+      sql`${table.status} IN ('pending', 'sent', 'failed')`,
+    ),
+    unique('phone_alerts_once').on(table.phoneId, table.dedupeKey),
+    index('phone_alerts_due')
+      .on(table.nextAttemptAt)
+      .where(sql`status = 'pending'`),
+    index('phone_alerts_created').on(table.createdAt),
   ],
 );

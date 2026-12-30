@@ -1,3 +1,32 @@
+# Current task: the iPhone app, drawn for iPhone (29 December 2026)
+
+- The owner approved every iPhone screen on the review board (batches 20 to 26) and asked for them to be built, iPhone only, no iPad. Branch `feat/iphone-look` on top of `feat/app-links`, with `dev` merged in. On this Mac only: not pushed, merged or released.
+- Each screen gets its own iPhone file (`*.ios.tsx`). Android keeps today's look and the website doesn't change. The rules underneath (fees, limits, PINs, withdrawals) are the website's own, as before.
+- Built so far: the shared parts; the opening, sign-up, signing in, claiming and getting back in; Home with its withdrawals; Tips, one tip, Search and reporting a note; Withdraw with the bank, the PIN and what came of it; QR, Page, Design, Campaigns, Print and the tip button for a website; Earnings with its weeks, months and years; Notifications; and Account with everything in it (bank, plan, sign-in and security, data, help, referrals, places you work).
+- Order: shared parts; opening and sign-up; Home, Tips and Withdraw; QR, Page and campaigns; Earnings and Account; Business, Giving, Developers. All of it is built (30 December 2026); what is left is the owner's look and their yes to push it.
+- Left out: the drawn switch "Show this note on my page" (nothing on the server shares one note), and the drawn 24-hour wait after a person changes bank (the server has it for a business or an organisation only); a campaign's own Tip button words (no such setting); the conversation behind a message to support (the server keeps its topic, day and state only).
+- Developers differs from its drawings where the real thing does: a signing secret can't be shown twice, so a new one is made; "25 people can connect it" isn't a rule, so the page says who can; an app is deleted after the drawn question, without typing its name.
+- Not in it, each needs its own yes: Face ID for withdrawals, widgets, quick actions, Lock Screen look.
+- The merge renumbered this branch's migrations: 0195 (Pro through the stores) and 0196 (phone notifications).
+
+# Current task: the phone app without its demo (29 December 2026)
+
+- The owner asked for the demo ("Look around first") to go. Done on `feat/app-links`, committed on this Mac only: not pushed, merged or released. ADR-0018, item 8. Still to decide with the owner: a test account the stores' reviewers can open.
+
+# Current task: notifications on the phone (28 December 2026)
+
+- The owner asked for four the same day (ADR-0020). Branch `feat/phone-notifications` on top of `feat/store-pro`; one draft PR into that branch. Not merged, released or switched on. Migration 0196; switch `phone_alerts`, off.
+- Links that open the app, asked for the same day (ADR-0021). Branch `feat/app-links` on top of `feat/phone-notifications`; one draft PR into that branch. Off until `APP_LINKS_APPLE_TEAM_ID` and `APP_LINKS_ANDROID_CERTS` are set.
+
+# Current task: Pro sold in the phone app (28 December 2026)
+
+- The owner decided it the same day (ADR-0019). Branch `feat/store-pro` on top of `feat/mobile-app`; one draft PR into that branch. Not merged, released or switched on. Migration 0195; switch `pro_store_sales`, off.
+
+# Current task: the phone app (28 December 2026)
+
+- The owner asked, in one message, for the full app in React Native in the new dashboard's style, built in one long session: everything a person does on the dashboard, in Giving, in a business and in their work, with the admin side left on the web, Liquid Glass on iPhones that have it and each phone's own newer features. It is left for review: not merged, not released, nothing switched on.
+- Branch `feat/mobile-app` from `dev`, one draft PR. Rules: `apps/mobile/AGENTS.md`. Decision and what is open: `docs/adr/ADR-0018-phone-app.md`.
+
 # Current task: the release of 29 December 2026
 
 - Branch `release/2026-12-29`; one PR into `main`. The owner asked for it and merges it. No switch is turned on. Migrations 0189 to 0194.

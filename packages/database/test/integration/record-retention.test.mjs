@@ -444,6 +444,24 @@ test('a decided dispute, the transfers behind a tip and a Pro payment lose their
          'ch_2', 'k', 'f', $3, $3 FROM pro_prices LIMIT 1`,
       [randomUUID(), profileId, at],
     );
+    // Pro bought in the phone app (ADR-0019): one long over, one still running.
+    for (const [reference, next] of [
+      ['1001', null],
+      ['1002', at],
+    ]) {
+      const id = randomUUID();
+      await q(
+        `INSERT INTO store_subscriptions (id, profile_id, store, reference, product_id, sandbox, state, renews,
+           started_at, paid_until, covered_until, read_at, next_read_at, created_at)
+         VALUES ($1, $2, 'apple', $3, 'month', false, $4, false, $5, $5, $5, $5, $6, $5)`,
+        [id, profileId, reference, next ? 'ACTIVE' : 'ENDED', at, next],
+      );
+      await q(
+        `INSERT INTO store_payments (id, subscription_id, store, reference, price_milli, currency, paid_until, created_at)
+         VALUES ($1, $2, 'apple', $3, 4900000, 'NGN', $4, $4)`,
+        [randomUUID(), id, reference, at],
+      );
+    }
   });
   await clearExpiredPaymentRecords(w.db, new Date('2034-01-01T00:00:00Z'));
   const [dispute] = await w.rows(
@@ -484,4 +502,20 @@ test('a decided dispute, the transfers behind a tip and a Pro payment lose their
       },
     ],
   );
+  for (const table of ['store_subscriptions', 'store_payments'])
+    assert.deepEqual(
+      await w.rows(
+        `SELECT reference LIKE 'deleted:%' AS gone, reference = '1002' AS kept FROM ${table} ORDER BY 1`,
+      ),
+      [
+        { gone: false, kept: true },
+        { gone: true, kept: false },
+      ],
+      table,
+    );
+  const again = await clearExpiredPaymentRecords(
+    w.db,
+    new Date('2034-01-01T00:00:00Z'),
+  );
+  assert.equal(again.purchases, 0);
 });

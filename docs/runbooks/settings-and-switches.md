@@ -72,6 +72,18 @@ Pro has its own switch, `business_pro_billing`, below.
 | `BUSINESS_OWNERS_ENABLED` | `business_owners` | no    | off     | Does nothing: inviting another owner is built and comes with `business`                          | #211         |
 | `CAMPAIGN_PAGES_ENABLED`  | `campaign_pages`  | no    | off     | A campaign link's own page (headline, description, cover) above the same tip area                | #220         |
 
+#### Pro in the phone app (28 Dec 2026)
+
+`pro_store_sales` (money, off by default, no variable) lets the phone app sell Pro through Apple and Google
+(ADR-0019). It also needs that store's key on the server; with none, the app offers nothing. Off, Pro already bought
+goes on. Setting it up, step by step: `store-pro.md`.
+
+#### Notifications on the phone (28 Dec 2026)
+
+`phone_alerts` (not money, off by default, no variable) lets the worker send notifications to phones that have the app
+and turned them on (ADR-0020). It also needs Apple's and Google's keys on the worker. Off, the app offers nothing and
+nothing is sent. Setting it up, step by step: `phone-alerts.md`.
+
 #### Developer API (December 2026)
 
 Four switches, none with a variable, all off by default. Each changes on its own.

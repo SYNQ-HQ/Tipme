@@ -21,6 +21,7 @@ import {
   struckOldPrice,
   type PlanNotice,
 } from '@/lib/poster-settings';
+import { storeWords } from '@/lib/pro-store';
 import { ASK_FOR_PRO, RENEWAL_REFUSED } from '@/lib/pro-buy';
 import { Banner } from '../banner';
 
@@ -247,15 +248,16 @@ function PlanTiles() {
     onPro: plan.onPro,
     priceMinor: plan.price?.amountMinor ?? null,
     oldPriceMinor: plan.price?.oldAmountMinor ?? null,
-    paidUntil: plan.grace
-      ? null
-      : (pro?.next?.endsAt ?? pro?.current?.endsAt ?? null),
+    paidUntil:
+      plan.grace || plan.inStore?.renews
+        ? null
+        : (pro?.next?.endsAt ?? pro?.current?.endsAt ?? null),
     canBuy: plan.canBuy,
     billingOn: pro ? pro.billingOn : null,
     paidMonth: plan.paidMonth,
     following: plan.following,
     openPending: plan.open !== null,
-    renewOn: plan.renewOn,
+    renewOn: plan.renewOn || plan.inStore !== null,
     nextPaid: Boolean(pro?.next),
     fees: plan.planFeeRead,
   });
@@ -269,6 +271,7 @@ function PlanTiles() {
     renewOn: plan.renewOn,
   });
   const feesFailed = plan.planFeeRead.state === 'failed';
+  const { inStore } = plan;
 
   return (
     <Card className="settings-section">
@@ -279,6 +282,11 @@ function PlanTiles() {
             <PlanBanner key={id} id={id} plan={plan} />
           ))}
         </div>
+      )}
+      {plan.retrying && (
+        <Banner icon="info" title="Your last payment didn’t go through">
+          {plan.retrying}
+        </Banner>
       )}
       <div className="dpst-plans2" aria-busy={!pro && !plan.loadFailed}>
         {tiles.map((tile) => (
@@ -326,6 +334,9 @@ function PlanTiles() {
             )}
             {tile.id === 'pro' && tile.current && (
               <>
+                {inStore && (
+                  <p className="dpst-planx-note">{storeWords(inStore)}</p>
+                )}
                 {pro?.source === 'staff' && (
                   <p className="dpst-planx-note">
                     Turned on by the TipMe team.

@@ -1,0 +1,159 @@
+import type { ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+import {
+  useAmountsHidden,
+  writeAmountsHidden,
+} from '@/components/dashboard-poster/hidden-amount';
+import { formatNaira } from '@/lib/demo-amount';
+import { CountingMoney } from '~/home/counting';
+import { Logo } from './avatar';
+import { Icon, type IconName } from './icon';
+import { Bone } from './parts';
+import { IconButton, Pair } from './press';
+import { BRAND } from './theme';
+import { Txt } from './type';
+
+// The purple top of a place that isn't the person's own page: a business, an organisation people give to
+// (ui/hero-screen.ios.tsx holds it).
+
+const WHITE = BRAND.white;
+
+/** Its logo, or what kind of place it is; the account is behind it. */
+export const PlaceMark = ({
+  icon,
+  name = '',
+  src = null,
+}: {
+  icon: IconName;
+  name?: string;
+  src?: string | null;
+}) => (
+  <Logo
+    name={name}
+    src={src}
+    size={36}
+    letter={
+      <View style={styles.mark}>
+        <Icon name={icon} color={BRAND.purple} size={19} />
+      </View>
+    }
+  />
+);
+
+export const PlaceName = ({ children }: { children: ReactNode }) => (
+  <Txt
+    kind="strong"
+    color={WHITE}
+    accessibilityRole="header"
+    style={styles.name}
+  >
+    {children}
+  </Txt>
+);
+
+export function PlaceBalance({
+  label,
+  minor,
+  testID,
+}: {
+  label: string;
+  minor: string;
+  testID: string;
+}) {
+  const hidden = useAmountsHidden();
+  return (
+    <>
+      <Txt color={WHITE}>{label}</Txt>
+      <View style={styles.line}>
+        <Txt
+          testID={testID}
+          kind="balance"
+          color={WHITE}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.5}
+          accessibilityLabel={hidden ? 'Amount hidden' : formatNaira(minor)}
+          style={styles.balance}
+        >
+          <CountingMoney minor={minor} />
+        </Txt>
+        <IconButton
+          plain
+          icon={hidden ? 'eyeOff' : 'eye'}
+          label="Hide amounts"
+          color={WHITE}
+          selected={hidden}
+          onPress={() => writeAmountsHidden(!hidden)}
+        />
+      </View>
+    </>
+  );
+}
+
+/** It didn't load: never ₦0. */
+export const PlaceUnknown = ({ name }: { name?: string }) => (
+  <>
+    {name && <PlaceName>{name}</PlaceName>}
+    <Txt color={WHITE}>Ready to withdraw</Txt>
+    <Txt
+      kind="balance"
+      color={WHITE}
+      accessibilityLabel="Not loaded"
+      style={styles.balance}
+    >
+      —
+    </Txt>
+  </>
+);
+
+export const PlaceActions = ({ children }: { children: ReactNode }) => (
+  <Pair style={styles.actions}>{children}</Pair>
+);
+/** `label`: what is loading, for a screen reader. */
+export const BalanceBones = ({ label }: { label: string }) => (
+  <View accessible accessibilityLabel={label} style={styles.bones}>
+    <Bone height={16} width={130} on="purple" />
+    <Bone height={46} width={220} on="purple" />
+  </View>
+);
+export const ButtonBones = () => (
+  <PlaceActions>
+    <Bone height={50} on="purple" round />
+    <Bone height={50} on="purple" round />
+  </PlaceActions>
+);
+export const PlaceWaiting = ({
+  name,
+  label,
+}: {
+  name?: string;
+  label: string;
+}) => (
+  <>
+    {name && <PlaceName>{name}</PlaceName>}
+    <BalanceBones label={label} />
+    <ButtonBones />
+  </>
+);
+
+const styles = StyleSheet.create({
+  // Beside the mark in the bar, as the drawing has it.
+  name: { marginTop: -42, marginBottom: 12, marginRight: 56 },
+  line: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  balance: { flexShrink: 1, letterSpacing: -0.96 },
+  actions: { marginTop: 16 },
+  bones: { gap: 10 },
+  mark: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: BRAND.white,
+  },
+});

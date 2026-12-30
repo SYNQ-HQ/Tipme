@@ -1,0 +1,62 @@
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import * as SystemUI from 'expo-system-ui';
+import { useEffect, useMemo, useState } from 'react';
+import { Appearance } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { PreviewPassword } from '~/account/preview-password';
+import { Release } from '~/shell/release';
+import { useLetters } from '~/ui/fonts';
+import { useTheme } from '~/ui/theme';
+
+void SplashScreen.preventAutoHideAsync();
+
+export default function Root() {
+  const t = useTheme();
+  const ready = useLetters();
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync();
+  }, [ready]);
+  // The look chosen in Settings is the app's own, so the system's glass, menus and keyboard follow it.
+  useEffect(() => {
+    Appearance.setColorScheme(t.dark ? 'dark' : 'light');
+    void SystemUI.setBackgroundColorAsync(t.ground);
+  }, [t.dark, t.ground]);
+  // A test copy's password starts everything again, once it is taken.
+  const [round, setRound] = useState(0);
+  // The navigation's own idea of light and dark: its bars, their glass and the clock above them.
+  const navigation = useMemo(() => {
+    const base = t.dark ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: { ...base.colors, background: t.ground, text: t.ink },
+    };
+  }, [t.dark, t.ground, t.ink]);
+  if (!ready) return null;
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <KeyboardProvider>
+        <ThemeProvider value={navigation}>
+          <Release key={round}>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: t.ground },
+                statusBarStyle: t.dark ? 'light' : 'dark',
+                animation: 'fade',
+              }}
+            >
+              {/* Signed in, there is no way back to signing in but signing out. */}
+              <Stack.Screen
+                name="dashboard"
+                options={{ gestureEnabled: false }}
+              />
+            </Stack>
+          </Release>
+          <PreviewPassword onPassed={() => setRound((n) => n + 1)} />
+        </ThemeProvider>
+      </KeyboardProvider>
+    </GestureHandlerRootView>
+  );
+}

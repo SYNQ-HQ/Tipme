@@ -160,6 +160,8 @@ export * from './operations/dashboard-trial-feedback.js';
 export * from './operations/pro-periods.js';
 export * from './operations/plan-history.js';
 export * from './operations/pro-purchases.js';
+export * from './operations/store-pro.js';
+export * from './operations/phone-alerts.js';
 export * from './operations/earnings.js';
 export * from './operations/earnings-figures.js';
 export * from './operations/pro-savings.js';

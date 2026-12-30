@@ -141,11 +141,11 @@ is provisional until D-07 and a legal check.
 Deleting old data (owner, 27 Dec 2026). Both switches are off everywhere, so **today nothing below is deleted**. No lawyer
 has confirmed the periods; D-07 stays open.
 
-| Data                     | Why                                              | Where                                                                                                                                                                        | Who sees it                                             | Kept                                                                                                                                                   |
-| ------------------------ | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Notes sent with tips     | The supporter's words to the person they tipped  | `tip_messages`, and `api_checkouts.message` for a developer's checkout                                                                                                       | The person tipped; staff through a reveal with a reason | With `delete_closed_notes` on: until that person closes their account, or later if the tip is disputed or the note reported                            |
-| Bank and identity checks | Paying withdrawals to the right person           | `payout_destinations`, `collect_bank_name_reviews`, `payment_accounts`, `payment_account_archive`                                                                            | Staff; the person sees the bank and last four digits    | With `delete_expired_records` on: five years after the account closes                                                                                  |
-| Payment records          | Tax and accounting records, refunds and disputes | `tips`, `payment_attempts`, `payouts`, `tip_refunds`, `disputes`, `collect_transfers`, `share_transfers`, `pro_purchases`, `pro_refunds`, `api_checkouts`, `provider_events` | Staff; each person sees their own                       | With `delete_expired_records` on: names and partner references go six years after the year the payment is assessed in; amounts, dates and results stay |
+| Data                     | Why                                              | Where                                                                                                                                                                                                                 | Who sees it                                             | Kept                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Notes sent with tips     | The supporter's words to the person they tipped  | `tip_messages`, and `api_checkouts.message` for a developer's checkout                                                                                                                                                | The person tipped; staff through a reveal with a reason | With `delete_closed_notes` on: until that person closes their account, or later if the tip is disputed or the note reported                            |
+| Bank and identity checks | Paying withdrawals to the right person           | `payout_destinations`, `collect_bank_name_reviews`, `payment_accounts`, `payment_account_archive`                                                                                                                     | Staff; the person sees the bank and last four digits    | With `delete_expired_records` on: five years after the account closes                                                                                  |
+| Payment records          | Tax and accounting records, refunds and disputes | `tips`, `payment_attempts`, `payouts`, `tip_refunds`, `disputes`, `collect_transfers`, `share_transfers`, `pro_purchases`, `pro_refunds`, `store_subscriptions`, `store_payments`, `api_checkouts`, `provider_events` | Staff; each person sees their own                       | With `delete_expired_records` on: names and partner references go six years after the year the payment is assessed in; amounts, dates and results stay |
 
 - **What stays for good.** The ledger and status history can't be changed or deleted. They hold ids and amounts, no names.
 - **Not covered.** Emails TipMe sent, sign-in records, a business's own bank and Giving's gifts have no end date here.
@@ -157,6 +157,19 @@ has confirmed the periods; D-07 stays open.
   `GET /v1/tips` returns it, so it reaches the account owner's own systems at the https endpoints they register; never
   an email, phone or message. Provisional until D-07 and a legal check: this is not a review of that sharing, and
   nothing here says it is lawful or approved.
+
+## Notifications on the phone
+
+`phone_alerts` is off everywhere (ADR-0020). The Privacy page says nothing of this yet, and must before it goes on.
+
+- **What TipMe keeps.** In `phones`: the address Apple or Google gave the phone, which of the two, the sign-in it
+  belongs to, and the four choices. It goes when the person turns notifications off, closes the account, or within
+  about an hour of signing out. In `phone_alerts`: the words waiting to be sent, wiped once sent or given up on; the
+  empty row goes after 7 days.
+- **What leaves TipMe.** Apple or Google receives the phone's address, the words, and which screen a tap opens (which
+  can hold a tip's or a business's id). The words hold a name or an amount only if that phone's owner turned on "Show
+  names and amounts". Never the supporter's note, an email address or bank details.
+- **Who sees it.** Nobody at TipMe is shown a phone's address, and it is never logged.
 
 ## Bot check on sign-in codes
 

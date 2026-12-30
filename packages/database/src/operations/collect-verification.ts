@@ -29,6 +29,7 @@ import { newId } from './ids.js';
 import { openIssue } from './issues.js';
 import type { MailSealing } from './mail-queue.js';
 import { holdWithdrawals } from './payouts.js';
+import { alertAccountProblem } from './phone-alerts.js';
 import {
   getPayoutDestination,
   refreshPendingDestination,
@@ -916,6 +917,12 @@ async function tellNameRecheck(
       createdAt: input.now,
     })
     .onConflictDoNothing();
+  await alertAccountProblem(tx, {
+    userId: row.userId,
+    key: dedupeKey,
+    notice: COLLECT_NAME_RECHECK_NOTICE,
+    href: '/dashboard/withdraw',
+  });
   if (input.sealing)
     await mailOwner(tx, input.sealing, {
       profileId: input.profileId,

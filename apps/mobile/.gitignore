@@ -1,0 +1,6 @@
+# Made by Expo from app.config.ts (`expo prebuild`); never edited by hand.
+/ios
+/android
+.expo
+dist
+expo-env.d.ts

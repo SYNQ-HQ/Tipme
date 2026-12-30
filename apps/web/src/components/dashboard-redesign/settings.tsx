@@ -208,7 +208,9 @@ function Settings() {
             ? `Pro ended. Pay by ${dateOf(pro.current.graceEndsAt)}`
             : pro.source === 'staff' || !pro.current
               ? 'Pro, from the TipMe team'
-              : `Pro until ${dateOf(pro.current.endsAt)}`,
+              : plan.inStore?.renews
+                ? `Pro, renews ${dateOf(plan.inStore.paidUntil)}`
+                : `Pro until ${dateOf(pro.current.endsAt)}`,
     device: `${LOOK_LABEL[look]} dashboard`,
     data: 'Download, or close your account',
   };
