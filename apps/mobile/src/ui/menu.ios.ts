@@ -25,8 +25,11 @@ export interface MenuItem {
 }
 /** A button in the phone's bar that opens a menu; a line stands between its groups. */
 export interface BarMenu {
+  /** What it is for. */
   label: string;
-  icon: IconName;
+  icon?: IconName;
+  /** In the place of an icon: the one that is chosen. */
+  words?: string;
   /** What it changed is in force. */
   active?: boolean;
   groups: readonly (readonly MenuItem[])[];
@@ -47,14 +50,15 @@ const action = (item: MenuItem) => ({
         ? ('on' as const)
         : ('off' as const),
   destructive: item.bad,
+  disabled: item.off,
   onPress: item.onPress,
 });
 /** The menu as the phone's bar takes it. */
 export const barMenuItem = (menu: BarMenu, tint: string): BarItem => ({
   type: 'menu',
-  label: menu.label,
-  accessibilityLabel: menu.label,
-  icon: { type: 'sfSymbol', name: symbol(menu.icon) },
+  label: menu.words ?? menu.label,
+  accessibilityLabel: menu.words ? `${menu.label}: ${menu.words}` : menu.label,
+  icon: menu.icon && { type: 'sfSymbol', name: symbol(menu.icon) },
   tintColor: menu.active ? tint : undefined,
   menu: {
     items: menu.groups.map((group) => ({

@@ -1,1 +1,1 @@
-export { default } from '../../../../../app/dashboard/developers/index';
+export { DevelopersHome as default } from '~/developers/home-page';

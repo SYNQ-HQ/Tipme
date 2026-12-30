@@ -13,11 +13,11 @@ import { Card } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { BRAND, useTheme, useWide } from '~/ui/theme';
 import { Txt } from '~/ui/type';
+import { count } from './count';
 import type { Dev } from './frame';
 import { Acts, Failed, More, Soft, useRead, Wait } from './parts';
 
 const PLANS: DeveloperPlan[] = ['free', 'pro', 'business_pro'];
-export const count = (n: number) => n.toLocaleString('en-NG');
 
 export function Usage({ dev: { mode } }: { dev: Dev }) {
   const wide = useWide();

@@ -26,6 +26,10 @@ const MODE_KEY = 'tipme-developer-mode';
 const keptMode = (): ApiKeyMode =>
   localStorage.getItem(MODE_KEY) === 'live' ? 'live' : 'test';
 
+/** The one every screen starts in next. */
+export const keepMode = (mode: ApiKeyMode): void =>
+  localStorage.setItem(MODE_KEY, mode);
+
 /** The mode a link asks for, if it names one. */
 export const modeAsked = (asked: string | undefined): ApiKeyMode | null =>
   asked === 'test' || asked === 'live' ? asked : null;
@@ -46,7 +50,7 @@ export function useDevelopers(asked: ApiKeyMode | null = null) {
   );
   const [chosen, setChosen] = useState(() => asked ?? keptMode());
   useEffect(() => {
-    if (asked) localStorage.setItem(MODE_KEY, asked);
+    if (asked) keepMode(asked);
   }, [asked]);
   // Another screen, over this one, may have changed either.
   useSeenAgain(() => {
@@ -55,7 +59,7 @@ export function useDevelopers(asked: ApiKeyMode | null = null) {
   });
   const setMode = useCallback((mode: ApiKeyMode) => {
     setChosen(mode);
-    localStorage.setItem(MODE_KEY, mode);
+    keepMode(mode);
   }, []);
   const { all, reads } = usePulls();
   const overview = value.kind === 'ok' ? value.data : null;
