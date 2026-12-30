@@ -1,21 +1,44 @@
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useState, type ReactNode, type Ref } from 'react';
 import {
-  Platform,
+  useCallback,
+  useContext,
+  useState,
+  type ReactNode,
+  type ComponentRef,
+  type Ref,
+} from 'react';
+import {
   RefreshControl,
   StyleSheet,
-  useWindowDimensions,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type ScrollView,
 } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import {
+  KeyboardAwareScrollView,
+  KeyboardStickyView,
+} from 'react-native-keyboard-controller';
 import {
   useSafeAreaInsets,
   type EdgeInsets,
 } from 'react-native-safe-area-context';
 import { useOnline } from '@/components/use-online';
-import { Notice } from './parts';
-import { GAP, useTheme } from './theme';
+import { useInList, useTwo } from '~/pad/beside';
+import { useColumns } from '~/pad/room';
+import { MOST, useGutter, useQuestion } from '~/pad/width';
+import {
+  Bar,
+  InFlow,
+  SearchPill,
+  useTall,
+  type BarAct,
+  type SearchField,
+} from './bar';
+import { useWhiteClock } from './clock';
+import { Icon } from './icon';
+import type { BarMenu } from './menu';
+import { useTheme } from './theme';
 import { Toasts } from './toast';
 import { Txt } from './type';
 
@@ -24,20 +47,62 @@ export type Reads = readonly (
   { reload: () => Promise<unknown> } | null | undefined
 )[];
 
-/** A foldable iPhone has its clock and bottom bar down one side when closed: the page keeps clear of them. */
+/** A phone on its side has its camera or its buttons at one: the page keeps clear of them. */
 export const sides = ({ left, right }: EdgeInsets) => ({
   paddingLeft: left,
   paddingRight: right,
 });
 
+/** The same, for a page that is one scroll with no box around it. */
+export const clear = ({ left, right }: EdgeInsets, gutter = 16) => ({
+  paddingLeft: gutter + left,
+  paddingRight: gutter + right,
+});
+
+/** How far a page has gone under its bar: at all, and past its own name. */
+export function useUnder() {
+  const [over, setOver] = useState(false);
+  const [past, setPast] = useState(false);
+  const onScroll = useCallback(
+    ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { y } = nativeEvent.contentOffset;
+      setOver(y > 2);
+      setPast(y > 40);
+    },
+    [],
+  );
+  return { over, past, onScroll };
+}
+
+/** Pulling a page down: Google's round, in TipMe's colours. */
+export function useRefresh(read: () => Promise<unknown>) {
+  const t = useTheme();
+  const [pulling, setPulling] = useState(false);
+  return (
+    <RefreshControl
+      refreshing={pulling}
+      onRefresh={() => {
+        setPulling(true);
+        void read().finally(() => setPulling(false));
+      }}
+      colors={[t.link]}
+      progressBackgroundColor={t.high}
+    />
+  );
+}
+
 /**
- * One screen: the coloured ground, everything on it in one scroll, and what is true of the whole app said
- * first (offline). Pull it down to read it all again.
+ * One page on Android. Its name is in the bar at the top, or tall on the page until that scrolls away; everything
+ * else is in one scroll under it. Pull it down to read it all again.
  */
 export function Screen({
   title,
   lead,
+  mark,
   end,
+  menu,
+  act,
+  search,
   top,
   children,
   reads,
@@ -45,175 +110,206 @@ export function Screen({
   testID,
   scrollRef,
   root = false,
+  small = false,
+  held = false,
+  middle = false,
+  centred = false,
+  columns = false,
+  offline,
 }: {
-  /** The page's name, at the top. */
   title?: string;
-  /** A line under it. */
+  /** A line under the name. */
   lead?: ReactNode;
-  /** Beside the title: one button. */
+  /** In place of its name in the bar: TipMe's own mark, on Home. */
+  mark?: ReactNode;
+  /** One button, at the right of the bar. */
   end?: ReactNode;
-  /** Above the title: the logo row on the first screens. */
+  /** Or a menu. */
+  menu?: BarMenu | null;
+  /** Or something to do. */
+  act?: BarAct | null;
+  search?: SearchField;
+  /** Above everything. */
   top?: ReactNode;
   children?: ReactNode;
   reads?: Reads;
   /** Stays in sight at the bottom while the page scrolls. */
   foot?: ReactNode;
   testID?: string;
-  scrollRef?: Ref<ScrollView>;
-  /** Nothing above it but the status bar: one of the bottom bar's own screens, or one that stands `alone`. */
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
+  /** `alone`: outside the dashboard, with no bar above it. */
   root?: boolean | 'alone';
+  /** A page one step in: its name is only in the bar. */
+  small?: boolean;
+  /** Something is on its way that this page must stay for. */
+  held?: boolean;
+  /** What is on it stands in the middle: one picture and what it says. */
+  middle?: boolean;
+  /** Nothing on it to type in: beside a tablet's purple it stands in the middle too. */
+  centred?: boolean;
+  /** It has two columns where there is room for them (pad/columns.tsx). */
+  columns?: boolean;
+  /** What not being online means here, when it is more than old news. */
+  offline?: string;
 }) {
+  useWhiteClock(false);
   const t = useTheme();
-  const online = useOnline();
   const insets = useSafeAreaInsets();
-  const [pulling, setPulling] = useState(false);
-  const pull = useCallback(() => {
-    setPulling(true);
-    void Promise.all((reads ?? []).map((read) => read?.reload())).finally(() =>
-      setPulling(false),
-    );
-  }, [reads]);
+  const refresh = useRefresh(() =>
+    Promise.all((reads ?? []).map((read) => read?.reload())),
+  );
+  const alone = root === 'alone';
+  // A step of a flow has its bar from the flow (shell/flow.tsx).
+  const step = useContext(InFlow);
+  const across = useColumns() && columns;
+  const two = useTwo();
+  const inList = useInList();
+  const question = useQuestion();
+  const gutter = useGutter(
+    across
+      ? MOST.two
+      : question
+        ? MOST.question
+        : two && !inList
+          ? MOST.beside
+          : MOST.one,
+  );
+  const tall = useTall(title, small) && !step && !alone;
+  const { over, past, onScroll } = useUnder();
+  // How tall the buttons under the page are.
+  const [under, setUnder] = useState(0);
+  const heading = step ? step.title : alone || tall ? title : undefined;
+  const asks = step ? step.search : search;
   return (
     <View
       testID="page"
       style={[styles.fill, sides(insets), { backgroundColor: t.ground }]}
     >
-      <StatusBar style={t.dark ? 'light' : 'dark'} />
+      <StatusBar style="auto" />
+      {!alone && !step && (
+        <Bar
+          title={title}
+          mark={mark}
+          away={!tall || past}
+          over={over}
+          end={end}
+          menu={menu}
+          act={act}
+          search={search}
+          held={held}
+          gutter={gutter}
+        />
+      )}
       <KeyboardAwareScrollView
         ref={scrollRef as never}
         testID={testID}
         style={styles.fill}
-        contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-        // Room for the button that follows what is being typed.
-        bottomOffset={100}
-        indicatorStyle={t.dark ? 'white' : 'black'}
-        refreshControl={
-          reads ? (
-            <RefreshControl
-              refreshing={pulling}
-              onRefresh={pull}
-              tintColor={t.ink}
-              colors={['#7a32f9']}
-              title={undefined}
-            />
-          ) : undefined
-        }
+        keyboardDismissMode="on-drag"
+        onScroll={(event) => {
+          onScroll(event);
+          const { y } = event.nativeEvent.contentOffset;
+          step?.over?.(y > 2);
+          step?.away(y > 40);
+        }}
+        scrollEventThrottle={32}
+        // Room for the buttons that ride above the keys, and two lines of what is wrong under the field.
+        bottomOffset={foot ? Math.max(128, under - insets.bottom + 44) : 60}
+        refreshControl={reads ? refresh : undefined}
         contentContainerStyle={[
           styles.page,
-          root && Platform.OS === 'android'
-            ? { paddingTop: insets.top + 10 }
-            : null,
-          !root && Platform.OS === 'android'
-            ? { paddingBottom: insets.bottom + 32 }
-            : null,
+          { paddingHorizontal: gutter },
+          alone ? { paddingTop: insets.top + 16 } : null,
+          foot ? null : { paddingBottom: insets.bottom + 32 },
+          question ? styles.question : null,
+          middle || (question && centred) ? styles.middle : null,
         ]}
       >
         {top}
-        {title && (
-          <View style={styles.title}>
-            <Txt
-              kind="title"
-              color={t.ink}
-              accessibilityRole="header"
-              style={styles.titleWords}
-            >
-              {title}
-            </Txt>
-            {end}
-          </View>
+        {heading && (
+          <Txt
+            kind="title"
+            color={t.ink}
+            accessibilityRole="header"
+            style={styles.heading}
+          >
+            {heading}
+          </Txt>
         )}
         {lead ? (
-          <Txt kind="small" weight={600} color={t.ink} style={styles.lead}>
+          <Txt color={t.cardQuiet} style={styles.lead}>
             {lead}
           </Txt>
         ) : null}
-        {!online && (
-          <Notice
-            quiet
-            icon="info"
-            body="You’re offline. Showing what we last had."
-          />
-        )}
+        <Offline words={offline} />
+        {asks && !asks.whole && <SearchPill search={asks} />}
         {children}
       </KeyboardAwareScrollView>
-      <Edges bar={root === true} clock={root !== false} />
       {foot && (
-        <View
+        // It rides up with the keyboard, and stands 12 above either.
+        <KeyboardStickyView
+          testID="page-foot"
+          onLayout={({ nativeEvent }) => setUnder(nativeEvent.layout.height)}
+          offset={{ opened: insets.bottom }}
           style={[
             styles.foot,
-            { paddingBottom: insets.bottom + 10, backgroundColor: t.ground },
+            {
+              backgroundColor: t.ground,
+              paddingHorizontal: gutter,
+              paddingBottom: insets.bottom + 12,
+            },
           ]}
         >
           {foot}
-        </View>
+        </KeyboardStickyView>
       )}
       <Toasts />
     </View>
   );
 }
 
-/**
- * The page's top and bottom. Words never run under the clock (on Android a page with a back bar starts below
- * it, so only the `clock` pages need covering); and under iOS's glass bar, on the bar's own screens, the page
- * fades into the ground, so the bar's names stay readable over a white card.
- */
-export function Edges({ bar, clock }: { bar: boolean; clock: boolean }) {
+/** Said once, at the top of whatever was read before the connection went. */
+export function Offline({
+  words = 'Offline. This is what we last had.',
+}: {
+  words?: string;
+}) {
   const t = useTheme();
-  const insets = useSafeAreaInsets();
-  // On an iPad the bar is at the top, and on a closed foldable at the side.
-  const below =
-    useWindowDimensions().width < 600 && !insets.left && !insets.right;
+  const online = useOnline();
+  if (online) return null;
   return (
-    <>
-      {(clock || Platform.OS === 'ios') && (
-        <View
-          style={[
-            styles.clock,
-            { height: insets.top, backgroundColor: t.ground },
-          ]}
-          pointerEvents="none"
-        />
-      )}
-      {bar && Platform.OS === 'ios' && below && (
-        <View
-          style={[
-            styles.under,
-            {
-              experimental_backgroundImage: `linear-gradient(to bottom, ${t.ground}00, ${t.ground}d9 55%, ${t.ground})`,
-            },
-          ]}
-          pointerEvents="none"
-        />
-      )}
-    </>
+    <View
+      style={[styles.offline, { backgroundColor: t.high }]}
+      accessible
+      accessibilityLiveRegion="polite"
+    >
+      <Icon name="offline" color={t.ink} size={20} />
+      <Txt kind="small" style={styles.shrink}>
+        {words}
+      </Txt>
+    </View>
   );
 }
 
+/** An older phone's page fades under its bars; here the bar has a colour of its own. */
+export const Edges = (_: { bar: boolean; clock: boolean }) => null;
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  page: {
-    width: '100%',
-    maxWidth: 1088,
-    alignSelf: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 32,
-    gap: GAP,
-    flexGrow: 1,
-  },
-  title: {
+  page: { paddingTop: 4, paddingBottom: 32, gap: 10, flexGrow: 1 },
+  middle: { justifyContent: 'center', paddingBottom: 60 },
+  question: { paddingTop: 34 },
+  heading: { marginTop: 4, marginBottom: 6 },
+  lead: { marginBottom: 10 },
+  offline: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    minHeight: 44,
+    gap: 12,
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    marginBottom: 6,
   },
-  titleWords: { flexShrink: 1 },
-  lead: { marginTop: -4 },
-  clock: { position: 'absolute', top: 0, left: 0, right: 0 },
-  under: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 118 },
-  foot: { paddingHorizontal: 16, paddingTop: 10 },
+  shrink: { flexShrink: 1 },
+  foot: { paddingTop: 12, gap: 8 },
 });

@@ -1,86 +1,84 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import type { HeartMood } from '@/components/dashboard-redesign/heart';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
+import {
+  ActivityIndicator,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import type { QrModel } from '~/swaps/app/dashboard/qr/use-qr';
-import { Heart } from '~/ui/heart';
 import { Button } from '~/ui/press';
-import { useTheme } from '~/ui/theme';
+import { RADIUS, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
 import { useWait } from './square';
 
 export { CodePicture, SquareCard } from './square';
+/** The big card's corners, as a share of its side. */
+export const CORNER = 0.073;
 
-const PAD = 14;
-
-function Said({
-  mood,
-  title,
-  words,
-  children,
-}: {
-  mood: HeartMood;
-  title: string;
-  words: string;
-  children?: ReactNode;
-}) {
+/** While a design is drawn, or when it couldn't be; null once its picture is here. */
+export function useCodeWait(model: QrModel): ReactNode {
   const t = useTheme();
+  const wait = useWait(model);
+  if (!wait) return null;
+  if (wait.busy)
+    return (
+      <View
+        style={styles.said}
+        accessible
+        accessibilityLabel={wait.title}
+        accessibilityLiveRegion="polite"
+      >
+        <ActivityIndicator color={t.cardQuiet} />
+        <Txt kind="small" color={t.cardQuiet} center>
+          {wait.title}
+        </Txt>
+      </View>
+    );
+  const { trouble, again } = wait;
   return (
     <View style={styles.said} accessibilityLiveRegion="polite">
-      <Heart mood={mood} size={132} />
-      <Txt kind="lead" color={t.sheetInk} center>
-        {title}
+      <Txt kind="strong" color={t.cardInk} center>
+        {trouble.title}
       </Txt>
-      <Txt color={t.sheetQuiet} center>
-        {words}
+      <Txt kind="small" color={t.cardQuiet} center>
+        {trouble.words}
       </Txt>
-      {children}
+      {trouble.photo && (
+        <Button small label={trouble.photo} href="/dashboard/page" />
+      )}
+      {trouble.again && <Button small label="Try again" onPress={again} />}
     </View>
   );
 }
 
-/** While a design is drawn, or when it couldn't be; null once its picture is here. */
-export function useCodeWait(model: QrModel): ReactNode {
-  const wait = useWait(model);
-  if (!wait) return null;
-  if (wait.busy)
-    return <Said mood="busy" title={wait.title} words="Hold on a moment." />;
-  const { trouble, again } = wait;
-  return (
-    <Said mood={trouble.mood} title={trouble.title} words={trouble.words}>
-      {trouble.photo && (
-        <Button
-          kind="purple"
-          small
-          style={styles.middle}
-          label={trouble.photo}
-          href="/dashboard/settings#photo"
-        />
-      )}
-      {trouble.again && (
-        <Button
-          kind="purple"
-          small
-          style={styles.middle}
-          label="Try again"
-          onPress={again}
-        />
-      )}
-    </Said>
-  );
-}
-
-/** The grey square a code stands in, on a white panel, as wide as the panel. */
+/** Where a code stands: as wide as the page, and as tall while it is waited for. */
 export function Stage({
   wait,
+  tall,
   children,
 }: {
   wait: ReactNode;
+  /** How tall it is while waiting, when that isn't as tall as it is wide. */
+  tall?: number;
   children: (side: number) => ReactNode;
 }) {
+  const t = useTheme();
   const { width } = useWindowDimensions();
-  // The page's, the panel's and its own edges, until it has been measured.
-  const [side, setSide] = useState(width - 2 * (16 + 24 + PAD));
-  // A design that is here at once never flashes the heart.
+  const [side, setSide] = useState(width - 32);
+  // In a column on an iPad it is narrower than that, from the first time it is drawn.
+  const room = useRef<ComponentRef<typeof View>>(null);
+  useLayoutEffect(
+    () => room.current?.measure?.((_x, _y, wide) => wide && setSide(wide)),
+    [],
+  );
+  // A design that is here at once never flashes a spinner.
   const waiting = wait !== null;
   const [late, setLate] = useState(false);
   useEffect(() => {
@@ -89,26 +87,25 @@ export function Stage({
   }, [waiting]);
   return (
     <View
-      style={[styles.stage, waiting ? styles.stageSaid : null]}
-      onLayout={(event) =>
-        setSide(Math.max(0, event.nativeEvent.layout.width - 2 * PAD))
+      ref={room}
+      onLayout={(event) => setSide(event.nativeEvent.layout.width)}
+      style={
+        waiting && [
+          styles.waiting,
+          { minHeight: tall ?? side, backgroundColor: t.tile },
+        ]
       }
     >
-      {waiting ? late && wait : children(Math.min(side, 460))}
+      {waiting ? late && wait : children(side)}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  said: { alignItems: 'center', gap: 10, padding: 8 },
-  middle: { alignSelf: 'center' },
-  stage: {
+  said: { alignItems: 'center', gap: 10, padding: 24 },
+  waiting: {
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 260,
-    padding: PAD,
-    borderRadius: 20,
-    backgroundColor: '#88888822',
+    borderRadius: RADIUS.card,
   },
-  stageSaid: { minHeight: 300 },
 });

@@ -1,47 +1,91 @@
-import { useCallback, useState, type ReactElement } from 'react';
-import { StyleSheet, View, type ListRenderItem } from 'react-native';
+import {
+  useGlobalSearchParams,
+  useLocalSearchParams,
+  useRouter,
+} from 'expo-router';
+import { memo, useCallback, useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View, type ListRenderItem } from 'react-native';
+import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { MyTipRow } from '@tipme/contracts';
-import { useTips, type TipsModel } from '@/app/dashboard/tips/use-tips';
+import {
+  useTips,
+  type TipsFilter,
+  type TipsModel,
+} from '@/app/dashboard/tips/use-tips';
 import { useShareLink } from '@/components/dashboard-poster/use-share-link';
-import { useOnline } from '@/components/use-online';
 import { POSTER_PAGE, posterTipsPhase } from '@/lib/poster-tips';
-import { groupTips, shownChips, tipsLine } from '@/lib/redesign-tips';
-import { Search } from '~/ui/field';
+import { groupTips, shownChips } from '@/lib/redesign-tips';
+import { useGoes, useInList, useOpenRow } from '~/pad/beside';
+import { BarSoon } from '~/ui/bar';
+import { Heart } from '~/ui/heart';
+import { Hold } from '~/ui/hold';
+import { Icon } from '~/ui/icon';
+import { Group } from '~/ui/list';
+import type { BarMenu } from '~/ui/menu';
 import { Money } from '~/ui/money';
-import { Bones, Card, Chips, Empty, LoadFailed } from '~/ui/parts';
+import { Bone, Empty, LoadFailed, Notice, RowBones } from '~/ui/parts';
 import { Button, TextButton } from '~/ui/press';
-import { GAP, RADIUS, useTheme } from '~/ui/theme';
+import { BRAND, RADIUS, useTheme } from '~/ui/theme';
 import { TipRow } from '~/ui/tip-row';
 import { Txt } from '~/ui/type';
-import { Said, useReturn, WhenSeen } from '~/withdraw/parts';
+import { useReturn, WhenSeen } from '~/withdraw/parts';
 import { ListScreen } from './list-screen';
-import { TipSheet } from './tip-sheet';
+import { useNoteActs, useNoteGone } from './note-acts';
 
 type Line =
   | { kind: 'group'; title: string; keptMinor: string | null }
-  | { kind: 'tip'; tip: MyTipRow; first: boolean };
+  | { kind: 'tip'; tip: MyTipRow; first: boolean; last: boolean };
 const keyOf = (line: Line) =>
   line.kind === 'tip' ? line.tip.tipId : `group ${line.title}`;
 
-/** The Tips tab. */
+/** What each choice shows, as the button at the top says it. */
+const SHOWS: Record<TipsFilter, string> = {
+  all: 'All tips',
+  notes: 'With a note',
+  anonymous: 'Anonymous',
+  confirming: 'Being checked',
+};
+const isFilter = (words: unknown): words is TipsFilter =>
+  typeof words === 'string' && words in SHOWS;
+
+/** The Tips tab. Its name is there from the start: given later, the phone would draw it small. */
 export const Tips = () => (
-  <WhenSeen>
-    <TipsList />
-  </WhenSeen>
+  <>
+    <BarSoon title="Tips" />
+    <WhenSeen>
+      <TipsList />
+    </WhenSeen>
+  </>
 );
 
 /**
- * Every tip in groups by date, with search, filters and a file to keep: every read and rule is useTips(),
- * the hook the website's Tips calls too. `openTipId` is the tip a link to one opens.
+ * Every tip under its date, with what was kept of them. What can be done with a note is on its row, held down
+ * or swiped, and on the tip's own page. Every read and rule is useTips(), which the website's Tips calls too.
  */
-export function TipsList({ openTipId }: { openTipId?: string }) {
+export function TipsList() {
   const t = useTheme();
+  const router = useRouter();
   const model = useTips({ limit: POSTER_PAGE });
-  const online = useOnline();
-  const [open, setOpen] = useState<string | null>(openTipId ?? null);
+  const [more, setMore] = useState(false);
+  // Beside its pages on an iPad, the list is none of them: what was asked is in the address.
+  const inList = useInList();
+  const own = useLocalSearchParams<{ show?: string }>();
+  const asked = useGlobalSearchParams<{ show?: string }>();
+  const { show } = inList ? asked : own;
+  // Search leads here with a choice already made; taken, it is forgotten, so it can be asked for again.
+  useEffect(() => {
+    if (!show) return;
+    if (isFilter(show)) model.setFilter(show);
+    router.setParams({ show: undefined });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it is asked
+  }, [show]);
   const readAgain = () =>
     Promise.all([model.refreshAll(), model.totals.reload()]);
   useReturn(() => void readAgain());
+  useNoteGone((tipId) => {
+    model.dropNote(tipId);
+    void readAgain();
+  });
   const phase = posterTipsPhase({
     failed: model.error === 'load' && model.items === null,
     items: model.items,
@@ -59,99 +103,145 @@ export function TipsList({ openTipId }: { openTipId?: string }) {
           kind: 'tip' as const,
           tip,
           first: i === 0,
+          last: i === tips.length - 1,
         })),
       ])
     : [];
   const { now } = model;
-  const renderItem: ListRenderItem<Line> = useCallback(
-    ({ item }) => (
-      <View style={[styles.inCard, { backgroundColor: t.card }]}>
-        {item.kind === 'tip' ? (
-          <TipRow
-            tip={item.tip}
-            now={now}
-            first={item.first}
-            onOpen={setOpen}
-          />
-        ) : (
-          <View style={styles.group}>
-            <Txt
-              kind="small"
-              weight={700}
-              color={t.cardInk}
-              accessibilityRole="header"
-            >
-              {item.title}
-            </Txt>
-            {item.keptMinor !== null && (
-              <Txt kind="small" weight={600} color={t.cardQuiet}>
-                You kept <Money minor={item.keptMinor} />
-              </Txt>
-            )}
-          </View>
-        )}
-      </View>
-    ),
-    [now, t.card, t.cardInk, t.cardQuiet],
+  const goes = useGoes();
+  const open = useCallback(
+    (tipId: string) => goes.push(`/dashboard/tips/${tipId}` as never),
+    [goes],
   );
-  const header = (notices: ReactElement) => (
-    <View style={styles.header}>
-      <View style={styles.title}>
-        <Txt kind="title" color={t.ink} accessibilityRole="header">
-          Tips
-        </Txt>
-        {listed && (
-          <Button
-            small
-            kind="ground"
-            label={online ? 'Download' : 'Download when online'}
-            disabled={!online}
-            onPress={() => void model.downloadCsv()}
-          />
-        )}
-      </View>
-      {notices}
-      <Said text={model.download} />
-      {phase === 'failed' ? (
-        <LoadFailed onRetry={model.reload} />
-      ) : phase === 'loading' ? (
-        <Card>
-          <Bones
-            label="Loading your tips"
-            heights={[48, 44, 52, 52, 52, 52, 52, 52]}
-          />
-        </Card>
-      ) : phase === 'none' ? (
-        <NoTips />
+  const beside = useOpenRow(model.items?.[0]?.tipId ?? null, !listed);
+  const renderItem: ListRenderItem<Line> = useCallback(
+    ({ item }) =>
+      item.kind === 'tip' ? (
+        <Row
+          {...item}
+          now={now}
+          onOpen={open}
+          open={item.tip.tipId === beside}
+        />
       ) : (
+        <View style={styles.group}>
+          <Txt weight={600} color={t.cardQuiet} accessibilityRole="header">
+            {item.title}
+          </Txt>
+          {item.keptMinor !== null && (
+            <Txt weight={600} color={t.cardQuiet}>
+              <Money minor={item.keptMinor} />
+            </Txt>
+          )}
+        </View>
+      ),
+    [now, open, beside, t.cardQuiet],
+  );
+  const showMore = () => {
+    if (more || model.next === null) return;
+    setMore(true);
+    void model.showMore().finally(() => setMore(false));
+  };
+  return (
+    <ListScreen
+      title="Tips"
+      menu={listed ? filterMenu(model) : null}
+      testID="tips"
+      data={lines}
+      keyOf={keyOf}
+      renderItem={renderItem}
+      onEnd={showMore}
+      header={(offline) => (
         <>
-          <Totals model={model} />
-          <CardTop model={model} />
+          {offline}
+          {phase === 'failed' ? (
+            <LoadFailed onRetry={model.reload} />
+          ) : phase === 'loading' ? (
+            <View style={styles.waiting}>
+              <Bone height={14} width={120} round />
+              <Group>
+                <RowBones rows={8} faces label="Loading your tips" />
+              </Group>
+            </View>
+          ) : phase === 'none' ? (
+            <NoTips />
+          ) : (
+            <Above model={model} />
+          )}
         </>
       )}
-    </View>
+      footer={
+        listed && model.next !== null ? (
+          <Button
+            full
+            kind="quiet"
+            label="Show more"
+            busy={more}
+            onPress={showMore}
+          />
+        ) : null
+      }
+      onPull={readAgain}
+    />
   );
+}
+
+const filterMenu = (model: TipsModel): BarMenu => ({
+  label:
+    model.filter === 'all'
+      ? 'Filter'
+      : `Filter, ${SHOWS[model.filter].toLowerCase()}`,
+  icon: 'filter',
+  active: model.filter !== 'all',
+  groups: [
+    shownChips(model.totals.data, model.filter).map((chip) => ({
+      label: SHOWS[chip.value],
+      note: chip.count === null ? undefined : String(chip.count),
+      on: chip.value === model.filter,
+      onPress: () => model.setFilter(chip.value),
+    })),
+  ],
+});
+
+/** Over the rows: only what they don't say themselves. */
+function Above({ model }: { model: TipsModel }) {
+  const t = useTheme();
+  const none = (model.items ?? []).length === 0;
   return (
     <>
-      <ListScreen
-        root={openTipId === undefined}
-        testID="tips"
-        data={lines}
-        keyOf={keyOf}
-        renderItem={renderItem}
-        header={header}
-        footer={listed ? <CardEnd model={model} online={online} /> : null}
-        onPull={readAgain}
-      />
-      <TipSheet
-        tipId={open}
-        onClose={() => setOpen(null)}
-        onChanged={(tipId) => {
-          // The note leaves every row at once, even if the reads after it fail.
-          model.dropNote(tipId);
-          void readAgain();
-        }}
-      />
+      {model.error === 'refresh' && (
+        <Notice quiet icon="info" body="This list didn’t refresh." />
+      )}
+      {model.newTips && (
+        <View accessibilityLiveRegion="polite" style={styles.fresh}>
+          <Button
+            full
+            kind="quiet"
+            label="Show new tips"
+            onPress={model.showNewTips}
+          />
+        </View>
+      )}
+      {model.filter !== 'all' &&
+        (none ? (
+          <Empty
+            title="Nothing here now"
+            action={{
+              label: 'Show all tips',
+              onPress: () => model.setFilter('all'),
+            }}
+          />
+        ) : (
+          <View style={styles.chosen}>
+            <Txt color={t.cardQuiet} style={styles.grow}>
+              {SHOWS[model.filter]}
+            </Txt>
+            <TextButton
+              label="Show all tips"
+              onPress={() => model.setFilter('all')}
+            />
+          </View>
+        ))}
     </>
   );
 }
@@ -160,160 +250,140 @@ function NoTips() {
   const { share } = useShareLink();
   return (
     <Empty
+      art={<Heart mood="wonder" size={150} />}
       title="No tips yet"
-      body="Share your link or put your QR where people can see it."
-      action={{ label: 'Share my link', onPress: () => void share() }}
+      body="Your first tip will show here."
+      action={{ label: 'Share link', onPress: () => void share() }}
     />
   );
 }
 
-function Totals({ model }: { model: TipsModel }) {
+/** One row of a rounded list that is drawn a row at a time. */
+const Row = memo(function Row({
+  tip,
+  first,
+  last,
+  now,
+  onOpen,
+  open,
+}: {
+  tip: MyTipRow;
+  first: boolean;
+  last: boolean;
+  now: number;
+  onOpen: (tipId: string) => void;
+  open: boolean;
+}) {
   const t = useTheme();
-  const { data, error, reload } = model.totals;
-  if (data)
-    return (
-      <Txt weight={600} color={t.ink} testID="tips-line">
-        {tipsLine(data)} You kept <Money minor={data.thisWeek.keptMinor} /> this
-        week.
-      </Txt>
-    );
-  if (error !== 'load') return null;
-  return (
-    <View>
-      <Txt weight={600} color={t.ink}>
-        Couldn’t load your tip count.
-      </Txt>
-      <TextButton label="Try again" onPress={() => void reload()} />
-    </View>
+  const router = useRouter();
+  const acts = useNoteActs();
+  const wrong = {
+    label: 'Something wrong?',
+    icon: 'help' as const,
+    onPress: () => router.push('/dashboard/help' as never),
+  };
+  const [note, report] = tip.note ? acts.menu(tip.tipId, tip.note) : [[], []];
+  const row = (
+    <Hold
+      href={`/dashboard/tips/${tip.tipId}`}
+      groups={[[...note, wrong], report].filter((group) => group.length > 0)}
+    >
+      <View style={{ backgroundColor: t.card }}>
+        <TipRow tip={tip} now={now} onOpen={onOpen} open={open} />
+      </View>
+    </Hold>
   );
-}
-
-/** The card the rows stand on starts here, and CardEnd closes it. */
-function CardTop({ model }: { model: TipsModel }) {
-  const t = useTheme();
   return (
-    <View style={[styles.cardTop, { backgroundColor: t.card }]}>
-      {model.canSearch && (
-        <Search
-          label="Search names and notes"
-          maxLength={100}
-          autoComplete="off"
-          value={model.query}
-          onChangeText={model.setQuery}
+    <View
+      style={[
+        styles.line,
+        { backgroundColor: t.card },
+        first ? styles.first : null,
+        last ? styles.last : null,
+      ]}
+    >
+      {tip.note ? (
+        <Swipeable
+          friction={1}
+          overshootFriction={8}
+          rightThreshold={42}
+          renderRightActions={(_, __, swipe) => (
+            <View style={styles.behind}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Hide this note"
+                style={({ pressed }) => [
+                  styles.hide,
+                  pressed ? { opacity: 0.7 } : null,
+                ]}
+                onPress={() => {
+                  swipe.close();
+                  acts.hide(tip.tipId);
+                }}
+              >
+                <Icon name="eyeOff" color={BRAND.white} size={20} />
+              </Pressable>
+            </View>
+          )}
+        >
+          {row}
+        </Swipeable>
+      ) : (
+        row
+      )}
+      {!first && !open && (
+        <View
+          pointerEvents="none"
+          style={[styles.hair, { backgroundColor: t.cardLine }]}
         />
       )}
-      <Chips
-        label="Show"
-        value={model.filter}
-        onChange={model.setFilter}
-        options={shownChips(model.totals.data, model.filter).map((chip) => ({
-          id: chip.value,
-          label:
-            chip.count === null ? chip.label : `${chip.label} ${chip.count}`,
-        }))}
-      />
-      {model.newTips && (
-        <View accessibilityLiveRegion="polite">
-          <Button
-            full
-            small
-            kind="white"
-            label="New tips. Show them"
-            onPress={model.showNewTips}
-          />
-        </View>
-      )}
-      {model.error === 'refresh' && (
-        <Txt color={t.cardQuiet} accessibilityLiveRegion="polite">
-          Couldn’t refresh
-        </Txt>
-      )}
     </View>
   );
-}
-
-function CardEnd({ model, online }: { model: TipsModel; online: boolean }) {
-  const t = useTheme();
-  const [more, setMore] = useState(false);
-  const none = (model.items ?? []).length === 0;
-  return (
-    <View style={[styles.cardEnd, { backgroundColor: t.card }]}>
-      {none ? (
-        <View style={styles.none}>
-          <View accessibilityLiveRegion="polite">
-            <Txt kind="lead" color={t.cardInk}>
-              Nothing matches
-            </Txt>
-            <Txt color={t.cardQuiet}>Try another filter or search.</Txt>
-          </View>
-          <Button
-            small
-            kind="card"
-            label="Show all tips"
-            onPress={() => {
-              model.setQuery('');
-              model.setFilter('all');
-            }}
-          />
-        </View>
-      ) : (
-        model.next !== null && (
-          <Button
-            full
-            kind="card"
-            label={online ? 'Load more' : 'Load more when online'}
-            disabled={!online}
-            busy={more}
-            onPress={() => {
-              setMore(true);
-              void model.showMore().finally(() => setMore(false));
-            }}
-          />
-        )
-      )}
-    </View>
-  );
-}
+});
 
 const styles = StyleSheet.create({
-  header: { gap: GAP },
-  title: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    minHeight: 44,
-  },
-  cardTop: {
-    gap: 8,
-    padding: 20,
-    paddingBottom: 0,
-    borderTopLeftRadius: RADIUS.card,
-    borderTopRightRadius: RADIUS.card,
-    borderCurve: 'continuous',
-  },
-  // The card is drawn in pieces, one a row: they overlap a little, or the ground shows between them.
-  inCard: {
-    marginTop: -1,
-    paddingHorizontal: 20,
-  },
   group: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    gap: 12,
-    paddingTop: 20,
-    paddingBottom: 4,
+    columnGap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 8,
   },
-  cardEnd: {
-    padding: 20,
-    paddingTop: 12,
-    marginTop: -1,
+  line: { overflow: 'hidden', borderCurve: 'continuous' },
+  first: {
+    borderTopLeftRadius: RADIUS.card,
+    borderTopRightRadius: RADIUS.card,
+  },
+  last: {
     borderBottomLeftRadius: RADIUS.card,
     borderBottomRightRadius: RADIUS.card,
-    borderCurve: 'continuous',
   },
-  none: { gap: 14, paddingVertical: 14, alignItems: 'flex-start' },
+  hair: {
+    position: 'absolute',
+    top: 0,
+    left: 68,
+    right: 16,
+    height: StyleSheet.hairlineWidth,
+  },
+  behind: { width: 84, alignItems: 'center', justifyContent: 'center' },
+  hide: {
+    width: 56,
+    height: 50,
+    borderRadius: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#55555e',
+  },
+  waiting: { gap: 12, paddingTop: 18 },
+  fresh: { marginTop: 8 },
+  chosen: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+  },
+  grow: { flex: 1 },
 });

@@ -1,92 +1,126 @@
+import { useRouter } from 'expo-router';
 import {
   claimClosedWords,
   claimLinkDay,
   useClaimLink,
 } from '@/app/sign-up/claim/use-claim-link';
 import { useSiteHost } from '@/lib/site-host';
+import { Flow, type FlowPage } from '~/shell/flow';
 import { Button } from '~/ui/press';
-import { EmailCode } from './email-code';
-import {
-  JoinActs,
-  JoinCard,
-  JoinLede,
-  JoinNote,
-  JoinTitle,
-  JoinWait,
-} from './join';
+import { Screen } from '~/ui/screen';
+import { Problem } from '~/ui/parts';
+import { useEmailPages } from './email-pages';
+import { wayOut } from './leave';
+import { Said, Wait } from './pieces';
 
 /** Claiming a username someone at TipMe kept. The code in the link never shows. */
 export function Claim() {
+  const router = useRouter();
   const { view, busy, error, claim, signedIn, toDashboard } = useClaimLink();
   const host = useSiteHost();
-  switch (view.step) {
-    case 'checking':
-      return <JoinWait label="Checking your link" />;
-    case 'closed': {
-      const words = claimClosedWords(view.state);
-      return (
-        // Too many tries is a lockout: no face there.
-        <JoinCard {...(view.state === 'limited' ? {} : { inside: 'wonder' })}>
-          <JoinTitle center>{words.title}</JoinTitle>
-          <JoinLede center>{words.text}</JoinLede>
-          <JoinActs>
-            <Button label="Create a page" kind="purple" full href="/sign-up" />
-            <Button label="Sign in" kind="quiet" full href="/sign-in" />
-          </JoinActs>
-        </JoinCard>
-      );
+  const name = 'name' in view ? view.name : '';
+  const email = useEmailPages({
+    title: `@${name} is waiting for you`,
+    lead:
+      view.step === 'sign-in'
+        ? `Someone at TipMe kept this username for you. The link works once, until ${claimLinkDay.format(new Date(view.expiresAt))}.`
+        : '',
+    onSignedIn: signedIn,
+  });
+  const pages = (): FlowPage[] => {
+    switch (view.step) {
+      case 'checking':
+        return [{ key: 'checking', body: <Wait label="Checking your link" /> }];
+      case 'sign-in':
+        return email.pages;
+      case 'closed': {
+        const words = claimClosedWords(view.state);
+        return [
+          {
+            key: 'closed',
+            body: (
+              <Said
+                // Too many tries is a lockout: no face there.
+                {...(view.state === 'limited'
+                  ? { icon: 'lock' }
+                  : { heart: 'wonder' })}
+                title={words.title}
+                testID="claim"
+                foot={
+                  <>
+                    <Button
+                      label="Create a page"
+                      kind="purple"
+                      full
+                      href="/sign-up"
+                    />
+                    <Button label="Sign in" kind="plain" full href="/sign-in" />
+                  </>
+                }
+              >
+                {words.text}
+              </Said>
+            ),
+          },
+        ];
+      }
+      case 'confirm':
+        return [
+          {
+            key: 'confirm',
+            title: `Claim @${view.name}`,
+            held: busy,
+            body: (
+              <Screen
+                testID="claim"
+                centred
+                lead={
+                  view.current
+                    ? `Your username changes from @${view.current} to @${view.name}. Old links and QR codes keep working.`
+                    : `Your page will be at ${host}/@${view.name}. Only you can see it until you put it online.`
+                }
+                foot={
+                  <Button
+                    label={`Claim @${view.name}`}
+                    kind="purple"
+                    full
+                    busy={busy}
+                    onPress={() => void claim()}
+                  />
+                }
+              >
+                <Problem>{error}</Problem>
+              </Screen>
+            ),
+          },
+        ];
+      case 'claimed':
+        return [
+          {
+            key: 'claimed',
+            held: true,
+            body: (
+              <Said
+                heart="glad"
+                title={`@${view.name} is yours`}
+                testID="claim"
+                foot={
+                  <Button
+                    label="Go to Home"
+                    kind="purple"
+                    full
+                    onPress={toDashboard}
+                  />
+                }
+              >
+                {view.previous
+                  ? `Links and QR codes with @${view.previous} still lead to your page.`
+                  : `Your page is at ${host}/@${view.name}.`}
+              </Said>
+            ),
+          },
+        ];
     }
-    case 'claimed':
-      return (
-        <JoinCard inside="glad">
-          <JoinTitle center>{`@${view.name} is yours`}</JoinTitle>
-          <JoinLede center>
-            {view.previous
-              ? `Links and QR codes with @${view.previous} still lead to your page.`
-              : `Your page is at ${host}/@${view.name}.`}
-          </JoinLede>
-          <JoinActs>
-            <Button
-              label="Go to my dashboard"
-              kind="purple"
-              full
-              onPress={toDashboard}
-            />
-          </JoinActs>
-        </JoinCard>
-      );
-    case 'sign-in':
-      return (
-        <EmailCode
-          title={`@${view.name} is waiting for you`}
-          lede={`Someone at TipMe kept this username for you. The link works once, until ${claimLinkDay.format(new Date(view.expiresAt))}.`}
-          onSignedIn={signedIn}
-        />
-      );
-    case 'confirm':
-      return (
-        <JoinCard peek={error ? null : busy ? 'busy' : 'glad'}>
-          <JoinTitle>{`Claim @${view.name}`}</JoinTitle>
-          <JoinLede>
-            {view.current
-              ? `Your username changes from @${view.current} to @${view.name}. Old links and QR codes keep working.`
-              : `Your page will be at ${host}/@${view.name}. Only you can see it until you put it online.`}
-          </JoinLede>
-          {error !== '' && (
-            <JoinNote tone="bad" title="Not claimed">
-              {error}
-            </JoinNote>
-          )}
-          <JoinActs>
-            <Button
-              label={busy ? 'Claiming' : `Claim @${view.name}`}
-              kind="purple"
-              full
-              busy={busy}
-              onPress={() => void claim()}
-            />
-          </JoinActs>
-        </JoinCard>
-      );
-  }
+  };
+  return <Flow pages={pages()} onBack={email.back} leave={wayOut(router)} />;
 }

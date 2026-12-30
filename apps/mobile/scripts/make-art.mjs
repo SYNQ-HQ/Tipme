@@ -1,7 +1,6 @@
 // The app's icons and logo, made from the website's own art, so there is one source for both.
 // Run by hand when that art changes: `node scripts/make-art.mjs`. The results are committed.
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const here = path.resolve(import.meta.dirname, '..');
@@ -55,20 +54,3 @@ for (const part of ['ink', 'accent'])
   await sharp(brand(`tipme-wordmark-${part}.png`)).toFile(
     out(`brand/wordmark-${part}.png`),
   );
-
-// The bottom bar's icons: the same lines as everywhere else, as pictures the phone tints itself.
-const icons = readFileSync(path.join(here, 'src/ui/icon.tsx'), 'utf8');
-for (const name of ['home', 'tips', 'qr', 'withdraw', 'more']) {
-  const d = new RegExp(`\\b${name}:\\s*'([^']+)'`).exec(icons)?.[1];
-  if (!d) throw new Error(`no icon ${name}`);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96"><path d="${d}" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  for (const [scale, suffix] of [
-    [1, ''],
-    [2, '@2x'],
-    [3, '@3x'],
-  ])
-    await sharp(Buffer.from(svg), { density: 288 })
-      .resize(25 * scale, 25 * scale)
-      .png()
-      .toFile(out(`tabs/${name}${suffix}.png`));
-}

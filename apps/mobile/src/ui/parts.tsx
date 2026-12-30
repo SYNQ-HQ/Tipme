@@ -2,54 +2,38 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   ScrollView,
   StyleSheet,
-  useWindowDimensions,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import type { TagTone } from '@/lib/redesign-tips';
+import { Avatar } from './avatar';
 import { Icon, type IconName } from './icon';
+import { ListRow, ListSwitch, Round } from './list';
 import { Sentence, useSpoken } from './money';
 import { Button, buzz, Press } from './press';
-import {
-  BRAND,
-  GAP,
-  RADIUS,
-  TAP,
-  useBigWords,
-  useTheme,
-  useWide,
-} from './theme';
+import { GAP, RADIUS, TAP, useBigWords, useTheme } from './theme';
 import { Txt } from './type';
 
-// The small pieces every screen uses, as the redesigned dashboard draws them. A piece on a black card
-// (`on="card"`) reads; the same piece on a white panel or sheet (`on="sheet"`) changes something.
+// The small pieces every screen uses, as Android draws them (parts.ios.tsx is the iPhone's).
 export type On = 'card' | 'sheet';
-export function useInk(on: On) {
+export function useInk(_on: On) {
   const t = useTheme();
-  return on === 'card'
-    ? {
-        ink: t.cardInk,
-        quiet: t.cardQuiet,
-        line: t.cardLine,
-        link: t.link,
-        tile: '#ffffff1c',
-      }
-    : {
-        ink: t.sheetInk,
-        quiet: t.sheetQuiet,
-        line: t.sheetLine,
-        link: t.sheetLink,
-        tile: t.sheetTile,
-      };
+  return {
+    ink: t.cardInk,
+    quiet: t.cardQuiet,
+    line: t.cardLine,
+    link: t.link,
+    tile: t.tile,
+  };
 }
 
 /** Words that may name an amount: hidden with the rest. */
 export const words = (inside: ReactNode) =>
   typeof inside === 'string' ? <Sentence text={inside} /> : inside;
 
-/** A black card, for reading. */
+/** A rounded group, its name above it. */
 export function Card({
   title,
   link,
@@ -59,7 +43,7 @@ export function Card({
   testID,
 }: {
   title?: string;
-  /** Top right: somewhere with more of this, or something to do about it. */
+  /** Beside the name: somewhere with more of this, or something to do about it. */
   link?: { label: string; href?: string; onPress?: () => void };
   children?: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -68,18 +52,14 @@ export function Card({
 }) {
   const t = useTheme();
   return (
-    <View
-      testID={testID}
-      accessibilityLabel={label}
-      style={[styles.card, { backgroundColor: t.card }, style]}
-    >
+    <View testID={testID} accessibilityLabel={label}>
       {title && (
         <View style={styles.cardTop}>
           <Txt
             kind="card"
-            color={t.cardInk}
+            color={t.cardQuiet}
             accessibilityRole="header"
-            style={styles.grow}
+            style={styles.shrink}
           >
             {title}
           </Txt>
@@ -88,21 +68,23 @@ export function Card({
               href={link.href}
               onPress={link.onPress}
               accessibilityLabel={`${link.label}, ${title}`}
+              ripple={t.link}
               style={styles.cardLink}
             >
-              <Txt kind="small" weight={700} color={t.link}>
+              <Txt kind="card" color={t.link}>
                 {link.label}
               </Txt>
             </Press>
           )}
         </View>
       )}
-      {children}
+      <View style={[styles.card, { backgroundColor: t.card }, style]}>
+        {children}
+      </View>
     </View>
   );
 }
 
-/** A white panel, for changing. */
 export function Panel({
   title,
   children,
@@ -114,23 +96,14 @@ export function Panel({
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
-  const t = useTheme();
   return (
-    <View
-      testID={testID}
-      style={[styles.panel, { backgroundColor: t.sheet }, style]}
-    >
-      {title && (
-        <Txt kind="panel" color={t.sheetInk} accessibilityRole="header">
-          {title}
-        </Txt>
-      )}
+    <Card title={title} style={style} testID={testID}>
       {children}
-    </View>
+    </Card>
   );
 }
 
-/** Cards one under the other; side by side where there's room (a tablet or an open foldable). */
+/** One under the other: a phone has no room for two. */
 export function Columns({
   children,
   style,
@@ -138,19 +111,7 @@ export function Columns({
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
-  const wide = useWide();
-  const all = Array.isArray(children)
-    ? children.flat().filter(Boolean)
-    : [children].filter(Boolean);
-  return (
-    <View style={[wide ? styles.columns : styles.stack, style]}>
-      {all.map((child, i) => (
-        <View key={i} style={wide ? styles.column : undefined}>
-          {child}
-        </View>
-      ))}
-    </View>
-  );
+  return <View style={[styles.stack, style]}>{children}</View>;
 }
 export const Stack = ({
   children,
@@ -162,43 +123,60 @@ export const Stack = ({
   style?: StyleProp<ViewStyle>;
 }) => <View style={[{ gap }, style]}>{children}</View>;
 
-/** The round letter, icon or picture that starts a row. */
+/** The round letter or icon that stands for someone. */
 export function Face({
   name,
-  icon = 'tips',
-  size = 36,
+  icon = 'person',
+  size = 40,
 }: {
   name?: string | null;
   icon?: IconName;
   size?: number;
 }) {
+  const t = useTheme();
   const first = Array.from((name ?? '').trim())[0]?.toUpperCase();
   return (
     <View
       style={[
         styles.face,
-        { width: size, height: size, borderRadius: size / 2 },
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: t.face,
+        },
       ]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
       {first ? (
         <Txt
-          weight={800}
-          color={BRAND.white}
-          style={{ fontSize: size * 0.4, lineHeight: size * 0.55 }}
+          weight={700}
+          color={t.faceInk}
+          style={{ fontSize: size * 0.4, lineHeight: size * 0.6 }}
           maxFontSizeMultiplier={1}
         >
           {first}
         </Txt>
       ) : (
-        <Icon name={icon} color={BRAND.white} size={size * 0.47} />
+        <Icon name={icon} color={t.faceInk} size={size * 0.48} />
       )}
     </View>
   );
 }
 
-/** One line of a list. It leads somewhere, does something, or only says something. */
+/** Someone's own photo, or their letter until they add one. */
+export const Photo = ({
+  who,
+  size,
+}: {
+  who: { name: string; avatarPath: string | null };
+  size: number;
+}) => (
+  <Avatar who={who} size={size} letter={<Face name={who.name} size={size} />} />
+);
+
+/** One line inside a `Card`. A list of its own is a `Section` of `ListRow`s. */
 export function Row({
   title,
   small,
@@ -207,21 +185,17 @@ export function Row({
   end,
   href,
   onPress,
-  on = 'card',
   first = false,
   lines = 2,
   label,
-  chev,
   disabled,
   testID,
 }: {
   title: ReactNode;
   small?: ReactNode;
-  /** Before the words: a face, a tick, an icon. */
   before?: ReactNode;
   /** Beside the title: the dot for something new. */
   after?: ReactNode;
-  /** At the right: an amount, a tag. */
   end?: ReactNode;
   href?: string;
   onPress?: () => void;
@@ -230,84 +204,77 @@ export function Row({
   first?: boolean;
   lines?: number;
   label?: string;
-  /** The arrow; on when it leads somewhere and nothing stands at the right. */
+  /** An iPhone's arrow. */
   chev?: boolean;
   disabled?: boolean;
   testID?: string;
 }) {
-  const c = useInk(on);
+  const t = useTheme();
   const under = useBigWords();
   const goes = Boolean(href ?? onPress);
   const inside = (
-    <View
-      style={[
-        styles.row,
-        first ? null : { borderTopWidth: 1, borderTopColor: c.line },
-      ]}
-    >
+    <View style={styles.row}>
+      {!first && (
+        <View style={[styles.rowLine, { backgroundColor: t.ground }]} />
+      )}
       {before}
       <View style={styles.rowWords}>
         <View style={styles.rowTitle}>
-          <Txt kind="strong" color={c.ink} style={styles.shrink}>
+          <Txt
+            weight={600}
+            color={disabled ? t.cardQuiet : t.cardInk}
+            style={styles.shrink}
+          >
             {words(title)}
           </Txt>
           {after}
         </View>
         {small ? (
-          <Txt kind="tiny" color={c.quiet} numberOfLines={lines}>
+          <Txt kind="small" color={t.cardQuiet} numberOfLines={lines}>
             {words(small)}
           </Txt>
         ) : null}
         {end && under && <View style={styles.rowUnder}>{end}</View>}
       </View>
       {end && !under && <View style={styles.rowEnd}>{end}</View>}
-      {(chev ?? (goes && !end)) && (
-        <View style={styles.chev}>
-          <Icon name="chev" color={c.ink} size={17} />
-        </View>
-      )}
     </View>
   );
-  return goes ? (
-    <Press
-      href={href}
-      onPress={onPress}
-      give={0.99}
-      accessibilityLabel={label}
-      disabled={disabled}
-      testID={testID}
-    >
-      {inside}
-    </Press>
-  ) : (
-    <View testID={testID} accessible accessibilityLabel={label}>
-      {inside}
+  return (
+    <View style={styles.bleed}>
+      {goes ? (
+        <Press
+          href={href}
+          onPress={onPress}
+          accessibilityLabel={label}
+          disabled={disabled}
+          testID={testID}
+        >
+          {inside}
+        </Press>
+      ) : (
+        <View testID={testID} accessible accessibilityLabel={label}>
+          {inside}
+        </View>
+      )}
     </View>
   );
 }
 
 /** Something to fix, or something new. */
-export function Dot({ label, color }: { label: string; color: string }) {
+export function Dot({ label }: { label: string; color?: string }) {
+  const t = useTheme();
   return (
     <View
       accessible
       accessibilityLabel={label}
-      style={[styles.dot, { backgroundColor: color }]}
+      style={[styles.dot, { backgroundColor: t.bad }]}
     />
   );
 }
 
-const TAGS: Record<
-  TagTone,
-  { dark: [string, string]; light: [string, string] }
-> = {
-  wait: { dark: ['#4a3410', '#ffd48a'], light: ['#fff0d0', '#6b4300'] },
-  bad: { dark: ['#4d1b18', '#ffb4ad'], light: ['#ffe3e0', '#8f1d15'] },
-  good: { dark: ['#123b26', '#8ce8b4'], light: ['#dcf5e6', '#0f5a33'] },
-};
+/** Where something stands, in words: red when it went wrong. */
 export function Tag({
   tone,
-  on = 'card',
   children,
 }: {
   tone: TagTone;
@@ -315,29 +282,30 @@ export function Tag({
   children: string;
 }) {
   const t = useTheme();
-  const [bg, ink] =
-    TAGS[tone][on === 'sheet' && t.look !== 'dark' ? 'light' : 'dark'];
   return (
-    <View style={[styles.tag, { backgroundColor: bg }]}>
-      <Txt kind="label" weight={700} color={ink}>
-        {children}
-      </Txt>
-    </View>
+    <Txt
+      kind="small"
+      color={tone === 'bad' ? t.bad : tone === 'good' ? t.good : t.cardQuiet}
+    >
+      {children}
+    </Txt>
   );
 }
 
 /** A setup step's circle: filled with a tick once done. */
-export const Tick = ({ done }: { done: boolean }) => (
-  <View style={[styles.tick, done ? styles.tickDone : null]}>
-    {done && <Icon name="check" color={BRAND.white} size={13} width={3} />}
-  </View>
-);
+export function Tick({ done }: { done: boolean }) {
+  const t = useTheme();
+  return done ? (
+    <Icon name="done" color={t.good} size={24} />
+  ) : (
+    <View style={[styles.tick, { borderColor: t.cardQuiet }]} />
+  );
+}
 
 /** What it is, and its value. */
 export function Pair({
   label,
   children,
-  on = 'sheet',
   first = false,
 }: {
   label: string;
@@ -345,19 +313,25 @@ export function Pair({
   on?: On;
   first?: boolean;
 }) {
-  const c = useInk(on);
+  const t = useTheme();
+  const under = useBigWords();
   return (
-    <View
-      style={[
-        styles.pair,
-        first ? null : { borderTopWidth: 1, borderTopColor: c.line },
-      ]}
-      accessible
-    >
-      <Txt color={c.quiet} style={styles.pairLabel}>
+    <View style={[styles.pair, under ? styles.pairUnder : null]} accessible>
+      {!first && (
+        <View style={[styles.pairLine, { backgroundColor: t.ground }]} />
+      )}
+      <Txt
+        weight={600}
+        color={t.cardInk}
+        style={under ? null : styles.pairLabel}
+      >
         {label}
       </Txt>
-      <Txt weight={700} color={c.ink} style={styles.pairValue}>
+      <Txt
+        kind="small"
+        color={t.cardQuiet}
+        style={under ? null : styles.pairValue}
+      >
         {words(children)}
       </Txt>
     </View>
@@ -367,7 +341,6 @@ export function Pair({
 /** How far money got, step by step: said in words too, never by colour alone. */
 export function Steps({
   steps,
-  on = 'sheet',
 }: {
   steps: readonly {
     label: string;
@@ -376,7 +349,7 @@ export function Steps({
   }[];
   on?: On;
 }) {
-  const c = useInk(on);
+  const t = useTheme();
   const spoken = useSpoken();
   return (
     <View style={styles.steps}>
@@ -389,27 +362,24 @@ export function Steps({
             `${step.label}. ${step.state === 'done' ? 'Done. ' : step.state === 'next' ? 'Not yet. ' : ''}${step.small}`,
           )}
         >
-          <View
-            style={[
-              styles.stepMark,
-              step.state === 'done' && { backgroundColor: BRAND.purple },
-            ]}
-          >
-            {step.state !== 'next' && (
-              <Icon
-                name={step.state === 'bad' ? 'x' : 'check'}
-                color={step.state === 'done' ? BRAND.white : BRAND.black}
-                size={13}
-                width={3}
-              />
-            )}
-          </View>
+          {step.state === 'next' ? (
+            <View style={[styles.tick, { borderColor: t.cardQuiet }]} />
+          ) : (
+            <Icon
+              name={step.state === 'bad' ? 'warn' : 'done'}
+              color={step.state === 'bad' ? t.bad : t.link}
+              size={24}
+            />
+          )}
           <View style={styles.grow}>
-            <Txt weight={700} color={c.ink} style={{ lineHeight: 21 }}>
+            <Txt
+              weight={600}
+              color={step.state === 'next' ? t.cardQuiet : t.cardInk}
+            >
               {step.label}
             </Txt>
             {step.small ? (
-              <Txt kind="tiny" color={c.quiet}>
+              <Txt kind="small" color={t.cardQuiet}>
                 {words(step.small)}
               </Txt>
             ) : null}
@@ -424,29 +394,31 @@ export function Steps({
 export function Bone({
   height,
   width = '100%',
-  on = 'card',
+  on,
+  round = false,
 }: {
   height: number;
   width?: ViewStyle['width'];
-  on?: On | 'ground';
+  /** A button or a face, not a block. */
+  round?: boolean;
+  /** `purple`: on the top of Home. */
+  on?: On | 'ground' | 'purple';
 }) {
   const t = useTheme();
   const still = useReducedMotion();
-  const color =
-    on === 'ground' ? t.tile : on === 'sheet' ? t.sheetTile : '#ffffff1a';
   return (
     <Animated.View
       style={[
         {
           height,
           width,
-          borderRadius: Math.min(14, height / 2),
-          backgroundColor: color,
+          borderRadius: round ? height / 2 : Math.min(8, height / 2),
+          backgroundColor: on === 'purple' ? '#ffffff33' : t.top,
         },
         !still &&
           ({
-            animationName: { from: { opacity: 1 }, to: { opacity: 0.5 } },
-            animationDuration: 1300,
+            animationName: { from: { opacity: 1 }, to: { opacity: 0.45 } },
+            animationDuration: 1600,
             animationIterationCount: 'infinite',
             animationDirection: 'alternate',
             animationTimingFunction: 'ease-in-out',
@@ -477,42 +449,108 @@ export const Bones = ({
   </View>
 );
 
+/** The rows of a list still loading; it goes inside the list's own card. */
+export const RowBones = ({
+  rows,
+  label,
+  faces = false,
+}: {
+  rows: number;
+  label: string;
+  /** Each row starts with somebody's round picture. */
+  faces?: boolean;
+}) => (
+  <View
+    accessible
+    accessibilityLabel={label}
+    accessibilityState={{ busy: true }}
+    style={styles.boneRows}
+  >
+    {Array.from({ length: rows }, (_, i) => (
+      <View key={i} style={styles.boneRow}>
+        {faces && <Bone height={40} width={40} round />}
+        <View style={styles.boneWords}>
+          <Bone height={14} width={i % 2 ? 90 : 110} round />
+          <Bone height={10} width={70} round />
+        </View>
+        <Bone height={14} width={60} round />
+      </View>
+    ))}
+  </View>
+);
+
+/** The middle of a page with nothing on it: a picture, what is so, and the one thing to do about it. */
+export function Alone({
+  icon,
+  art,
+  title,
+  body,
+  top = false,
+  children,
+}: {
+  icon?: IconName;
+  art?: ReactNode;
+  title: string;
+  body?: ReactNode;
+  /** At the top of a page with more under it, not in the middle of an empty one. */
+  top?: boolean;
+  children?: ReactNode;
+}) {
+  const t = useTheme();
+  return (
+    <View
+      style={[styles.alone, top && styles.aloneTop]}
+      accessibilityLiveRegion="polite"
+    >
+      {art ?? (icon && <Icon name={icon} color={t.cardQuiet} size={48} />)}
+      <Txt
+        kind="lead"
+        color={t.ink}
+        center
+        accessibilityRole="header"
+        style={styles.aloneTitle}
+      >
+        {words(title)}
+      </Txt>
+      {body ? (
+        <Txt color={t.cardQuiet} center style={styles.aloneBody}>
+          {words(body)}
+        </Txt>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+
 /** A read that failed with nothing to show: say so, try again, or tell us. */
 export function LoadFailed({
   onRetry,
-  title = 'That didn’t load.',
+  title = 'That didn’t load',
   body = 'Your money is safe. Check your connection and try again.',
 }: {
   onRetry: () => Promise<unknown>;
   title?: string;
   body?: string;
 }) {
-  const t = useTheme();
   const [busy, setBusy] = useState(false);
   return (
-    <Card>
-      <View accessibilityLiveRegion="polite">
-        <Txt kind="lead" color={t.cardInk}>
-          {title}
-        </Txt>
-        <Txt color={t.cardQuiet} style={styles.quiet}>
-          {body}
-        </Txt>
-      </View>
-      <View style={styles.acts}>
-        <Button
-          label="Try again"
-          kind="white"
-          small
-          busy={busy}
-          onPress={() => {
-            setBusy(true);
-            void onRetry().finally(() => setBusy(false));
-          }}
-        />
-        <Button label="Tell us" kind="card" small href="/dashboard/help" />
-      </View>
-    </Card>
+    <Alone icon="warn" title={title} body={body}>
+      <Button
+        label="Try again"
+        busy={busy}
+        style={styles.aloneButton}
+        onPress={() => {
+          setBusy(true);
+          void onRetry().finally(() => setBusy(false));
+        }}
+      />
+      <Button
+        label="Tell us"
+        kind="plain"
+        href="/dashboard/help"
+        style={styles.aloneButton}
+      />
+    </Alone>
   );
 }
 
@@ -528,28 +566,14 @@ export function Empty({
   action?: { label: string; href?: string; onPress?: () => void };
   art?: ReactNode;
 }) {
-  const t = useTheme();
   return (
-    <Card>
-      {art}
-      <Txt kind="lead" color={t.cardInk}>
-        {title}
-      </Txt>
-      {body && (
-        <Txt color={t.cardQuiet} style={styles.quiet}>
-          {words(body)}
-        </Txt>
-      )}
-      {action && (
-        <View style={styles.acts}>
-          <Button {...action} kind="white" small />
-        </View>
-      )}
-    </Card>
+    <Alone title={title} body={body} art={art}>
+      {action && <Button {...action} style={styles.aloneButton} />}
+    </Alone>
   );
 }
 
-/** A white notice on the ground: something to know or fix, with at most one thing to press. */
+/** Something to know or fix, in a list of its own, with at most one thing to press. */
 export function Notice({
   title,
   body,
@@ -560,57 +584,74 @@ export function Notice({
   title?: ReactNode;
   body?: ReactNode;
   action?: { label: string; href?: string; onPress?: () => void };
-  /** See-through, for what needs nothing done. */
+  /** Nothing needs doing: one quiet line. */
   quiet?: boolean;
   icon?: IconName;
 }) {
   const t = useTheme();
-  const ink = quiet ? t.ink : BRAND.black;
+  if (quiet && !title && !action)
+    return (
+      <View style={styles.aside} accessibilityLiveRegion="polite">
+        {icon && <Icon name={icon} color={t.cardQuiet} size={16} />}
+        <Txt kind="small" color={t.cardQuiet} style={styles.shrink}>
+          {words(body)}
+        </Txt>
+      </View>
+    );
   return (
     <View
       accessibilityLiveRegion="polite"
-      style={[styles.notice, { backgroundColor: quiet ? t.tile : BRAND.white }]}
+      style={[styles.notice, { backgroundColor: t.card }]}
     >
-      {icon && <Icon name={icon} color={ink} />}
-      <View style={styles.noticeWords}>
+      <Icon name={icon ?? 'warn'} color={quiet ? t.link : t.bad} size={24} />
+      <View style={styles.grow}>
         {title && (
-          <Txt kind="strong" color={ink}>
+          <Txt kind="strong" color={t.cardInk}>
             {words(title)}
           </Txt>
         )}
         {body ? (
-          <Txt kind="small" color={ink}>
+          <Txt kind="small" color={title ? t.cardQuiet : t.cardInk}>
             {words(body)}
           </Txt>
         ) : null}
+        {action && (
+          <Press
+            href={action.href}
+            onPress={action.onPress}
+            accessibilityLabel={action.label}
+            ripple={t.link}
+            style={styles.noticeAct}
+          >
+            <Txt kind="card" color={t.link}>
+              {action.label}
+            </Txt>
+          </Press>
+        )}
       </View>
-      {action && (
-        <Button {...action} kind={quiet ? 'ground' : 'black'} light small />
-      )}
     </View>
   );
 }
 
-/** A quiet box inside a sheet or panel: something to know before going on. */
+/** Something to know before going on. */
 export function Slip({
   title,
   children,
-  on = 'sheet',
 }: {
   title?: string;
   children?: ReactNode;
   on?: On;
 }) {
-  const c = useInk(on);
+  const t = useTheme();
   return (
-    <View style={[styles.slip, { backgroundColor: c.tile }]}>
+    <View style={[styles.slip, { backgroundColor: t.high }]}>
       {title && (
-        <Txt kind="small" weight={700} color={c.ink}>
+        <Txt kind="small" weight={600} color={t.cardInk}>
           {title}
         </Txt>
       )}
       {children ? (
-        <Txt kind="small" weight={600} color={c.ink}>
+        <Txt kind="small" color={t.cardInk}>
           {words(children)}
         </Txt>
       ) : null}
@@ -628,8 +669,7 @@ export function Problem({ children }: { children?: string | null }) {
   return (
     <Txt
       kind="small"
-      weight={600}
-      color={t.look === 'dark' ? '#ff9b93' : '#b3261e'}
+      color={t.bad}
       accessibilityLiveRegion="assertive"
       style={styles.problem}
     >
@@ -638,16 +678,11 @@ export function Problem({ children }: { children?: string | null }) {
   );
 }
 
-/** A switch with its words. The whole row turns it. */
+/** A switch with its words, inside a `Card`. */
 export function SwitchRow({
-  label,
-  small,
-  value,
-  onChange,
-  on = 'card',
-  busy = false,
-  disabled = false,
   first = false,
+  on: _on,
+  ...rest
 }: {
   label: string;
   small?: string;
@@ -658,124 +693,132 @@ export function SwitchRow({
   disabled?: boolean;
   first?: boolean;
 }) {
-  const spoken = useSpoken();
-  const c = useInk(on);
+  const t = useTheme();
   return (
-    <Press
-      give={1}
-      accessibilityRole="switch"
-      accessibilityLabel={spoken(small ? `${label}. ${small}` : label)}
-      accessibilityState={{ checked: value, busy, disabled }}
-      disabled={disabled || busy}
-      onPress={() => {
-        buzz.step();
-        onChange(!value);
-      }}
-      style={[
-        styles.switchRow,
-        first ? null : { borderTopWidth: 1, borderTopColor: c.line },
-      ]}
-    >
-      <View style={styles.grow}>
-        <Txt weight={600} color={c.ink} style={{ lineHeight: 22 }}>
-          {words(label)}
-        </Txt>
-        {small && (
-          <Txt kind="tiny" color={c.quiet}>
-            {words(small)}
-          </Txt>
-        )}
-      </View>
-      <View
-        style={[
-          styles.track,
-          {
-            backgroundColor: value ? BRAND.purple : '#6d6878',
-            opacity: disabled ? 0.5 : 1,
-          },
-        ]}
-      >
-        <Animated.View
-          style={[styles.knob, { transform: [{ translateX: value ? 20 : 0 }] }]}
-        />
-      </View>
-    </Press>
+    <View style={styles.bleed}>
+      {!first && (
+        <View style={[styles.rowLine, { backgroundColor: t.ground }]} />
+      )}
+      <ListSwitch {...rest} />
+    </View>
   );
 }
 
-/** A few choices of which one is on: filters, amounts, periods. They slide sideways when they don't fit. */
+/**
+ * A few choices of which one is on. Two to four that share the width are Google's joined buttons, the chosen one
+ * fully round; more, shortcuts, or very large words, are a row of chips that slides.
+ */
 export function Chips<T extends string>({
   options,
   value,
   onChange,
-  on = 'card',
   label,
   fill = false,
-  bleed = 20,
+  bleed = 16,
+  loose = false,
 }: {
-  options: readonly { id: T; label: string; disabled?: boolean }[];
+  options: readonly {
+    id: T;
+    label: string;
+    /** Small after it: how many there are. */
+    note?: string;
+    disabled?: boolean;
+  }[];
   value: T | null;
   onChange: (next: T) => void;
   on?: On | 'ground';
   label: string;
-  /** Share the width equally instead of sliding, unless the phone's words are too large to share it. */
+  /** Share the width equally. */
   fill?: boolean;
   /** How far the row runs under its card's own padding while it slides. */
   bleed?: number;
+  /** Shortcuts, of which usually none is on: never joined. */
+  loose?: boolean;
 }) {
   const t = useTheme();
-  const onSheet = on === 'sheet';
+  const big = useBigWords();
   const spoken = useSpoken();
-  const share = useWindowDimensions().fontScale <= 1.3 && fill;
-  const chips = options.map((option) => {
+  const joined = fill && !loose && !big && options.length <= 4;
+  const chips = options.map((option, i) => {
     const picked = option.id === value;
-    const bg = picked
-      ? onSheet
-        ? t.sheetInk
-        : BRAND.white
-      : on === 'ground'
-        ? t.tile
-        : onSheet
-          ? t.sheetTile
-          : '#ffffff1c';
-    const ink = picked
-      ? onSheet
-        ? t.sheet
-        : BRAND.black
-      : option.disabled
-        ? onSheet
-          ? t.sheetQuiet
-          : t.cardQuiet
-        : onSheet
-          ? t.sheetInk
-          : on === 'ground'
-            ? t.ink
-            : t.cardInk;
-    return (
-      <View key={option.id} style={share ? styles.grow : undefined}>
+    const ink = option.disabled
+      ? t.cardQuiet
+      : picked
+        ? joined
+          ? t.lilacInk
+          : t.fillInk
+        : t.cardQuiet;
+    const press = {
+      accessibilityRole: 'radio',
+      accessibilityState: { checked: picked, disabled: option.disabled },
+      accessibilityLabel: spoken(
+        option.note ? `${option.label}, ${option.note}` : option.label,
+      ),
+      disabled: option.disabled,
+      onPress: () => {
+        if (!picked) buzz.step();
+        onChange(option.id);
+      },
+    } as const;
+    return joined ? (
+      <View key={option.id} style={styles.grow}>
         <Press
-          accessibilityRole="radio"
-          accessibilityState={{ checked: picked, disabled: option.disabled }}
-          accessibilityLabel={spoken(option.label)}
-          disabled={option.disabled}
-          onPress={() => {
-            if (!picked) buzz.step();
-            onChange(option.id);
-          }}
-          style={[styles.chip, { backgroundColor: bg }]}
+          {...press}
+          style={[
+            styles.part,
+            i === 0 ? styles.partFirst : null,
+            i === options.length - 1 ? styles.partLast : null,
+            { backgroundColor: picked ? t.lilac : t.high },
+            picked ? styles.partOn : null,
+          ]}
         >
-          <Txt kind="small" weight={700} color={ink} center>
+          <Txt
+            kind="card"
+            weight={picked ? 800 : 700}
+            color={ink}
+            center
+            maxFontSizeMultiplier={1.3}
+          >
             {words(option.label)}
           </Txt>
         </Press>
       </View>
+    ) : (
+      <Press
+        key={option.id}
+        {...press}
+        give={1}
+        style={[styles.chipRoom, option.disabled ? styles.faint : null]}
+      >
+        <View
+          style={[
+            styles.chip,
+            picked
+              ? { backgroundColor: t.fill, borderColor: t.fill }
+              : { borderColor: t.cardLine },
+          ]}
+        >
+          {picked && !loose && (
+            <Icon name="check" color={ink} size={18} width={2.2} />
+          )}
+          <Txt kind="label" color={ink} maxFontSizeMultiplier={1.4}>
+            {words(option.label)}
+          </Txt>
+          {option.note && (
+            <Txt kind="label" color={ink} maxFontSizeMultiplier={1.4}>
+              {option.note}
+            </Txt>
+          )}
+        </View>
+      </Press>
     );
   });
-  return share ? (
+  return joined ? (
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
-      style={styles.chipsFill}
+      testID={`choose ${label}`}
+      style={styles.joined}
     >
       {chips}
     </View>
@@ -783,6 +826,7 @@ export function Chips<T extends string>({
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
       style={{ marginHorizontal: -bleed, flexGrow: 0 }}
@@ -793,13 +837,12 @@ export function Chips<T extends string>({
   );
 }
 
-/** One of several, down the page, each with its own words. */
+/** One of several, down the page, its round filled. Inside a `Card`; on its own it is a `ListPick`. */
 export function Choices<T extends string>({
   options,
   value,
   onChange,
   label,
-  on = 'sheet',
 }: {
   options: readonly {
     id: T;
@@ -812,199 +855,201 @@ export function Choices<T extends string>({
   label: string;
   on?: On;
 }) {
+  const t = useTheme();
   const spoken = useSpoken();
-  const c = useInk(on);
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={label}>
-      {options.map((option) => (
-        <Press
-          key={option.id}
-          give={0.99}
-          disabled={option.disabled}
-          accessibilityRole="radio"
-          accessibilityLabel={spoken(
-            option.small ? `${option.label}. ${option.small}` : option.label,
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={label}
+      style={styles.bleed}
+    >
+      {options.map((option, i) => (
+        <View key={option.id}>
+          {i > 0 && (
+            <View style={[styles.rowLine, { backgroundColor: t.ground }]} />
           )}
-          accessibilityState={{
-            checked: option.id === value,
-            disabled: option.disabled,
-          }}
-          onPress={() => {
-            if (option.id !== value) buzz.step();
-            onChange(option.id);
-          }}
-          style={[styles.choice, option.disabled ? { opacity: 0.55 } : null]}
-        >
-          <View
-            style={[
-              styles.radio,
-              { borderColor: option.id === value ? BRAND.purple : '#8b8596' },
-            ]}
-          >
-            {option.id === value && <View style={styles.radioOn} />}
-          </View>
-          <View style={styles.grow}>
-            <Txt weight={600} color={c.ink} style={{ lineHeight: 22 }}>
-              {words(option.label)}
-            </Txt>
-            {option.small && (
-              <Txt kind="tiny" color={c.quiet}>
-                {words(option.small)}
-              </Txt>
+          <ListRow
+            title={option.label}
+            small={option.small}
+            role="radio"
+            selected={option.id === value}
+            disabled={option.disabled}
+            label={spoken(
+              option.small ? `${option.label}. ${option.small}` : option.label,
             )}
-          </View>
-        </Press>
+            onPress={() => {
+              if (option.id !== value) buzz.step();
+              onChange(option.id);
+            }}
+            end={<Round on={option.id === value} />}
+          />
+        </View>
       ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { padding: 20, borderRadius: RADIUS.card, borderCurve: 'continuous' },
-  panel: { padding: 24, borderRadius: RADIUS.card, borderCurve: 'continuous' },
+  card: {
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderRadius: RADIUS.card,
+    overflow: 'hidden',
+  },
   cardTop: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 12,
-    minHeight: 32,
-    marginBottom: 6,
+    marginBottom: 8,
   },
   cardLink: {
     minHeight: TAP,
     minWidth: TAP,
-    marginVertical: -6,
     justifyContent: 'center',
-    alignItems: 'flex-end',
+    paddingHorizontal: 12,
+    marginVertical: -14,
+    marginRight: -12,
+    borderRadius: RADIUS.full,
   },
-  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: GAP },
-  column: { flex: 1, minWidth: 0 },
-  stack: { gap: GAP },
+  stack: { gap: 20 },
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
-  face: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: BRAND.purple,
-  },
+  face: { alignItems: 'center', justifyContent: 'center' },
+  // A row runs to the edges of its card, so all of it lights up under the finger.
+  bleed: { marginHorizontal: -16 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 60,
-    paddingVertical: 9,
+    minHeight: 56,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  rowLine: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 2,
+    zIndex: 1,
   },
   rowWords: { flex: 1, minWidth: 0 },
   rowTitle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  rowEnd: { alignItems: 'flex-end', gap: 3 },
-  chev: { opacity: 0.6 },
+  rowEnd: { alignItems: 'flex-end', gap: 2 },
   rowUnder: { alignItems: 'flex-start', marginTop: 4 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  tag: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: RADIUS.full,
-    alignSelf: 'flex-start',
-  },
-  tick: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    borderWidth: 2,
-    borderColor: '#ffffff8c',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tickDone: { borderColor: BRAND.purple, backgroundColor: BRAND.purple },
+  tick: { width: 24, height: 24, borderRadius: 12, borderWidth: 2 },
   pair: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: 14,
-    paddingVertical: 11,
+    minHeight: TAP,
+    alignItems: 'center',
+    paddingVertical: 10,
+  },
+  pairUnder: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 },
+  pairLine: {
+    position: 'absolute',
+    top: 0,
+    left: -16,
+    right: -16,
+    height: 2,
   },
   pairLabel: { flexShrink: 0, maxWidth: '60%' },
   pairValue: { flex: 1, textAlign: 'right' },
-  steps: { marginVertical: 10 },
-  step: { flexDirection: 'row', gap: 12, paddingVertical: 8 },
-  stepMark: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#cfcad9',
-  },
-  bones: { gap: 12 },
-  quiet: { marginTop: 4 },
-  acts: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 14,
-  },
-  notice: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 14,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: RADIUS.notice,
-    borderCurve: 'continuous',
-  },
-  noticeWords: { flex: 1, minWidth: 180, gap: 2 },
-  slip: {
-    marginVertical: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: RADIUS.slip,
-  },
-  problem: { marginTop: 8 },
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    minHeight: 60,
-    paddingVertical: 8,
-  },
-  track: { width: 50, height: 30, borderRadius: 15, padding: 3 },
-  knob: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: BRAND.white,
-    transitionProperty: 'transform',
-    transitionDuration: 180,
-    transitionTimingFunction: 'ease-in-out',
-  } as ViewStyle,
-  chips: { gap: 8, paddingVertical: 4 },
-  chipsFill: { flexDirection: 'row', gap: 8, marginVertical: 4 },
-  chip: {
-    minHeight: TAP,
-    paddingHorizontal: 16,
-    borderRadius: RADIUS.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  choice: {
+  steps: { marginVertical: 4, paddingHorizontal: 16 },
+  step: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 48,
-    paddingVertical: 6,
+    minHeight: 52,
+    paddingVertical: 8,
   },
-  radio: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
+  bones: { gap: 12 },
+  boneRows: { paddingHorizontal: 16 },
+  boneRow: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  boneWords: { flex: 1, gap: 8 },
+  alone: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    flexGrow: 1,
+    minHeight: 320,
+    paddingVertical: 20,
+    paddingHorizontal: 24,
+  },
+  aloneTop: { minHeight: 0, flexGrow: 0, paddingTop: 48 },
+  aloneTitle: { marginTop: 6 },
+  aloneBody: { maxWidth: 320, marginBottom: 10 },
+  aloneButton: { alignSelf: 'center' },
+  aside: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 2,
+  },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderRadius: RADIUS.notice,
+  },
+  noticeAct: {
+    minHeight: TAP,
+    justifyContent: 'center',
+    alignSelf: 'flex-end',
+    paddingHorizontal: 16,
+    marginTop: 4,
+    marginRight: -8,
+    marginBottom: -8,
+    borderRadius: RADIUS.full,
+  },
+  slip: {
+    marginVertical: 6,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: RADIUS.slip,
+  },
+  problem: { marginTop: 6, marginHorizontal: 16 },
+  chips: { gap: 8 },
+  chipRoom: { minHeight: TAP, minWidth: TAP, justifyContent: 'center' },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 32,
+    paddingVertical: 4,
+    paddingHorizontal: 13,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  faint: { opacity: 0.5 },
+  joined: { flexDirection: 'row', gap: 2 },
+  part: {
+    minHeight: TAP,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  radioOn: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: BRAND.purple,
+  partFirst: { borderTopLeftRadius: 24, borderBottomLeftRadius: 24 },
+  partLast: { borderTopRightRadius: 24, borderBottomRightRadius: 24 },
+  partOn: {
+    borderRadius: 24,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
 });

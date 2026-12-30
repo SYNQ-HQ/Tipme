@@ -1,10 +1,10 @@
-import { JoinScreen } from '~/account/join';
 import { Recover } from '~/account/recover';
+import { PurpleSide } from '~/pad/purple-side';
 
 export default function RecoverScreen() {
   return (
-    <JoinScreen testID="recover" back>
+    <PurpleSide>
       <Recover />
-    </JoinScreen>
+    </PurpleSide>
   );
 }

@@ -1,13 +1,13 @@
 import { Claim } from '~/account/claim';
-import { JoinScreen } from '~/account/join';
 import { RobotCheck } from '~/account/robot-check';
+import { PurpleSide } from '~/pad/purple-side';
 
 export default function ClaimScreen() {
   return (
     <RobotCheck>
-      <JoinScreen testID="claim" back>
+      <PurpleSide>
         <Claim />
-      </JoinScreen>
+      </PurpleSide>
     </RobotCheck>
   );
 }

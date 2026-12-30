@@ -13,22 +13,10 @@ import { Dot } from '~/ui/parts';
 import { IconButton, Press } from '~/ui/press';
 import { BRAND, TAP, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
-import type { Place, Places } from './places';
+import { fixes, type Side } from './framing-props';
+import type { Place } from './places';
 
-/** Whose places these are: at the foot of the sidebar, and at the end of the bar at the top. */
-export interface Who {
-  name: string;
-  small: string;
-  mark: ReactNode;
-}
-interface Bar {
-  places: Places;
-  /** The place that is open; null in the account. */
-  at: Place | null;
-  who: Who;
-  needsFix: ReadonlySet<string>;
-  onPlace: (place: Place) => void;
-  onAccount: () => void;
+interface Bar extends Side {
   onSide: () => void;
 }
 
@@ -65,10 +53,6 @@ function Surface({
     <View style={[style, { backgroundColor: t.card }]}>{children}</View>
   );
 }
-
-const fixes = (needsFix: ReadonlySet<string>, place: Place) =>
-  needsFix.has(place.href) ||
-  (place.href === '/dashboard' && needsFix.has('/dashboard/withdraw'));
 
 /** Every place, one under the other. Search is first and the account last, as the iPad's own apps have them. */
 export function Sidebar({

@@ -11,12 +11,12 @@ import {
 } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Linking,
   StyleSheet,
   View,
 } from 'react-native';
+import { Ask } from '~/ui/ask';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -140,7 +140,7 @@ async function mayUseCamera(): Promise<boolean> {
   const { granted, canAskAgain } =
     await ImagePickerModule.requestCameraPermissionsAsync();
   if (!granted && !canAskAgain)
-    Alert.alert(
+    Ask.alert(
       'TipMe can’t use your camera',
       'You can allow it in Settings, or choose a photo you already have.',
       [

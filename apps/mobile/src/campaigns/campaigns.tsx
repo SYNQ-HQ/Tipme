@@ -1,31 +1,55 @@
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import type { CampaignList, CampaignResults } from '@tipme/contracts';
+import { useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Ask } from '~/ui/ask';
+import {
+  PRO_CAMPAIGN_LIMIT,
+  type CampaignList,
+  type CampaignResults,
+} from '@tipme/contracts';
 import { useCampaigns } from '@/app/dashboard/campaigns/use-campaigns';
 import { useRecipient } from '@/components/account/recipient-context';
 import { useOnline } from '@/components/use-online';
-import { campaignLink } from '@/lib/campaign-link';
 import { PRO } from '@/lib/dashboard-nav';
 import { madeOn } from '@/lib/poster-campaigns';
-import { campaignFull, placesUsed } from '@/lib/redesign-campaigns';
+import { campaignFull, cells } from '@/lib/redesign-campaigns';
+import { followHref } from '~/native/links';
+import {
+  useChanged,
+  useGoes,
+  useInList,
+  useOpenRow,
+  useTwo,
+} from '~/pad/beside';
 import { Fresh } from '~/settings/parts';
-import { Icon } from '~/ui/icon';
-import { Bones, Card, LoadFailed, Notice, Stack } from '~/ui/parts';
-import { Button, Press } from '~/ui/press';
+import { ListRow, Section } from '~/ui/list';
+import { Money } from '~/ui/money';
+import { Alone, LoadFailed, RowBones } from '~/ui/parts';
+import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
-import { TAP, useTheme } from '~/ui/theme';
-import { copyLink, say } from '~/ui/toast';
-import { Txt } from '~/ui/type';
-import { NewCampaignSheet } from './new-sheet';
-import { Figures, LIST, Stale } from './parts';
+import { useReturn } from '~/withdraw/parts';
+import { NewCampaignSheet } from './new-campaign';
+import { LIST, Stale } from './parts';
 
 /** Campaigns: a link and a QR code for each place, and what each one brought. */
 export function Campaigns({ start }: { start?: 'new' }) {
-  const { origin, panel, showStopped, setShowStopped } = useCampaigns();
+  const router = useRouter();
+  const { panel } = useCampaigns();
   const { profile } = useRecipient();
   const online = useOnline();
-  const [making, setMaking] = useState(start === 'new');
+  // Beside its pages on an iPad, the list is none of them: what was asked is in the address.
+  const goes = useGoes();
+  const two = useTwo();
+  const inList = useInList();
+  const asked = start === 'new' || (inList && two?.open === 'new');
+  const [making, setMaking] = useState(asked);
+  const [was, setWas] = useState(asked);
+  if (was !== asked) {
+    setWas(asked);
+    if (asked) setMaking(true);
+  }
   const list = panel.data;
+  const running = list?.campaigns.filter((one) => !one.stoppedAt) ?? [];
+  const stopped = list?.campaigns.filter((one) => one.stoppedAt) ?? [];
   const full = list
     ? campaignFull({
         used: list.used,
@@ -33,68 +57,135 @@ export function Campaigns({ start }: { start?: 'new' }) {
         pro: profile.plan === 'pro',
       })
     : null;
+  useReturn(() => void panel.reload());
+  useChanged(LIST, () => void panel.reload());
+
+  const sayFull = () => {
+    if (!full || !list) return;
+    const only = list.limit === 1 ? running[0] : undefined;
+    const done = () => setMaking(false);
+    if (!full.pro) {
+      Ask.alert(full.title, full.words, [{ text: 'OK', onPress: done }]);
+      return;
+    }
+    Ask.alert(
+      only ? 'One campaign at a time on Free' : full.title,
+      only
+        ? `Pro runs ${PRO_CAMPAIGN_LIMIT}. Or stop ${only.name} first.`
+        : full.words,
+      [
+        { text: 'Not now', style: 'cancel', onPress: done },
+        {
+          text: 'See Pro',
+          isPreferred: true,
+          onPress: () => {
+            done();
+            followHref(router, PRO);
+          },
+        },
+      ],
+    );
+  };
+  const make = () => {
+    if (full) sayFull();
+    else setMaking(true);
+  };
+  // Opened by a link that asks for a new one, with no room for it: said once.
+  const told = useRef(false);
+  useEffect(() => {
+    if (!asked || !list || told.current) return;
+    told.current = true;
+    if (full) sayFull();
+  });
+  const none = list !== null && list.campaigns.length === 0;
+  const first = (running[0] ?? stopped[0])?.id ?? null;
+  const beside = useOpenRow(first, !list || none);
+  const open = beside === 'new' ? first : beside;
   return (
     <>
       <Screen
         title="Campaigns"
+        testID="campaigns"
         reads={[panel]}
-        end={
-          <Button
-            small
-            kind="white"
-            icon="plus"
-            label="New campaign"
-            disabled={!list || !online}
-            onPress={() => setMaking(true)}
-          />
-        }
-        lead={
-          list &&
-          'A link and QR code for each place you share, so you can see which one brings tips.'
+        middle={none || (!list && panel.error !== null)}
+        act={
+          list && !none
+            ? {
+                label: 'New campaign',
+                icon: 'plus',
+                disabled: !online,
+                onPress: make,
+              }
+            : null
         }
       >
         {!list ? (
           panel.error ? (
             <LoadFailed onRetry={panel.reload} />
           ) : (
-            <Card>
-              <Bones
-                label="Loading your campaigns"
-                heights={[52, 52, 52, 52]}
-              />
-            </Card>
+            <RowBones rows={4} label="Loading your campaigns" />
           )
-        ) : (
-          <Stack>
-            {full && (
-              <Notice
-                title={full.title}
-                body={full.words}
-                {...(full.pro
-                  ? { action: { label: 'See Pro', href: PRO } }
-                  : {})}
-              />
-            )}
-            {panel.error && <Stale onRetry={panel.reload} />}
-            <Places
-              list={list}
-              origin={origin}
-              showStopped={showStopped}
-              onShowStopped={setShowStopped}
+        ) : none ? (
+          <Alone
+            icon="flag"
+            title="See what brings your tips"
+            body="Give each place its own link and QR code."
+          >
+            <Button
+              kind="purple"
+              label="New campaign"
+              disabled={!online}
+              onPress={make}
             />
-          </Stack>
+          </Alone>
+        ) : (
+          <>
+            {panel.error && <Stale onRetry={panel.reload} />}
+            <Section name="Last 30 days">
+              <Place
+                name="Your page link"
+                of={list.pageLink}
+                href="/dashboard/qr"
+              />
+              {running.map((one) => (
+                <Place
+                  key={one.id}
+                  name={one.name}
+                  of={one}
+                  href={`${LIST}/${one.id}`}
+                  open={one.id === open}
+                />
+              ))}
+            </Section>
+            {stopped.length > 0 && (
+              <Section name="Stopped">
+                {stopped.map((one) => (
+                  <Place
+                    key={one.id}
+                    name={one.name}
+                    small={`Stopped ${madeOn(one.stoppedAt ?? '')}`}
+                    of={one}
+                    href={`${LIST}/${one.id}`}
+                    open={one.id === open}
+                  />
+                ))}
+              </Section>
+            )}
+          </>
         )}
       </Screen>
-      {list && (
+      {list && !full && (
         <Fresh open={making}>
           <NewCampaignSheet
             open={making}
-            full={full}
             onClose={() => setMaking(false)}
-            onCreated={() => {
+            onCreated={(id) => {
               setMaking(false);
-              say('Campaign created');
-              void panel.reload();
+              const to = `${LIST}/${id}` as never;
+              // Its own address was only the way to the sheet.
+              if (asked && !inList) router.replace(to);
+              else goes.push(to);
+              if (inList) void panel.reload();
             }}
           />
         </Fresh>
@@ -103,161 +194,39 @@ export function Campaigns({ start }: { start?: 'new' }) {
   );
 }
 
-function Places({
-  list,
-  origin,
-  showStopped,
-  onShowStopped,
-}: {
-  list: CampaignList;
-  origin: string;
-  showStopped: boolean;
-  onShowStopped: (show: boolean) => void;
-}) {
-  const t = useTheme();
-  const running = list.campaigns.filter((c) => !c.stoppedAt);
-  const stopped = list.campaigns.filter((c) => c.stoppedAt);
-  const pageUrl = `${origin}/@${list.handle}`;
-  return (
-    <Card>
-      <View style={styles.top}>
-        <Txt kind="card" color={t.cardInk} accessibilityRole="header">
-          Last 30 days
-        </Txt>
-        <Txt kind="small" color={t.cardQuiet}>
-          {placesUsed(list.used, list.limit)}
-        </Txt>
-      </View>
-      <Place
-        name="Your page link"
-        small={pageUrl.replace(/^https?:\/\//, '')}
-        results={list.pageLink}
-        url={pageUrl}
-        qrHref="/dashboard/qr"
-      />
-      {[...running, ...(showStopped ? stopped : [])].map((c) => (
-        <Place
-          key={c.id}
-          name={c.name}
-          small={`/${c.slug}${c.stoppedAt ? `. Stopped ${madeOn(c.stoppedAt)}` : ''}`}
-          href={`${LIST}/${c.id}`}
-          results={c}
-          url={campaignLink(origin, list.handle, c.slug).url}
-          qrHref={`/dashboard/qr?c=${c.slug}`}
-        />
-      ))}
-      {list.campaigns.length === 0 && (
-        <View style={[styles.place, { borderTopColor: t.cardLine }]}>
-          <Txt kind="lead" color={t.cardInk}>
-            No campaigns yet
-          </Txt>
-          <Txt color={t.cardQuiet}>
-            Make one for your counter, your Instagram bio or a flyer.
-          </Txt>
-        </View>
-      )}
-      {stopped.length > 0 && (
-        <Button
-          small
-          kind="card"
-          style={styles.stopped}
-          label={`${showStopped ? 'Hide' : 'Show'} ${stopped.length} stopped ${stopped.length === 1 ? 'campaign' : 'campaigns'}`}
-          onPress={() => onShowStopped(!showStopped)}
-        />
-      )}
-      <Txt kind="small" color={t.cardQuiet} style={styles.fine}>
-        A place with 1 or 2 tips shows “Fewer than 3”, so no single supporter
-        can be picked out.
-      </Txt>
-    </Card>
-  );
-}
-
+const counted = (n: string, one: string) =>
+  `${n} ${n === '1' ? one : `${one}s`}`;
+/** One place in the list: how many came and how many tipped, and what was kept. */
 function Place({
   name,
   small,
+  of,
   href,
-  results,
-  url,
-  qrHref,
+  open = false,
 }: {
   name: string;
-  small: string;
-  /** Its own screen; the page's own link has none. */
-  href?: string;
-  results: CampaignResults;
-  url: string;
-  qrHref: string;
+  /** Stopped: said instead of what the last 30 days brought, which is nothing. Its page has all of it. */
+  small?: string;
+  of: CampaignResults | CampaignList['pageLink'];
+  href: string;
+  /** On an iPad: it is open beside the list. */
+  open?: boolean;
 }) {
-  const t = useTheme();
-  const of = href ? name : 'your page link';
-  const words = (
-    <View style={styles.name}>
-      <View style={styles.grow}>
-        <Txt kind="strong" color={t.cardInk}>
-          {name}
-        </Txt>
-        <Txt kind="tiny" color={t.cardQuiet}>
-          {small}
-        </Txt>
-      </View>
-      {href && <Icon name="chev" color={t.cardInk} size={17} />}
-    </View>
-  );
-  const act = (label: string) => (
-    <Txt kind="small" weight={700} color={t.link}>
-      {label}
-    </Txt>
-  );
+  const { visits, tips, keptMinor } = cells(of);
+  const said = [
+    visits === null ? 'Visits not counted yet' : counted(visits, 'visit'),
+    tips === null ? 'fewer than 3 tips' : counted(tips, 'tip'),
+  ].join(', ');
   return (
-    <View style={[styles.place, { borderTopColor: t.cardLine }]}>
-      {href ? (
-        <Press give={0.99} href={href} accessibilityLabel={`${name}. ${small}`}>
-          {words}
-        </Press>
-      ) : (
-        <View accessible>{words}</View>
-      )}
-      <Figures of={results} />
-      <View style={styles.acts}>
-        <Press
-          accessibilityLabel={`Copy the link for ${of}`}
-          onPress={() => void copyLink(url)}
-          style={styles.act}
-        >
-          {act('Copy link')}
-        </Press>
-        <Press
-          accessibilityLabel={`QR code for ${of}`}
-          href={qrHref}
-          style={styles.act}
-        >
-          {act('QR')}
-        </Press>
-      </View>
-    </View>
+    <ListRow
+      title={name}
+      small={small ?? said}
+      value={
+        small ? null : keptMinor === null ? '—' : <Money minor={keptMinor} />
+      }
+      strong
+      href={href}
+      open={open}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  top: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginBottom: 12,
-  },
-  place: { gap: 6, paddingTop: 12, paddingBottom: 6, borderTopWidth: 1 },
-  name: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: TAP,
-  },
-  grow: { flex: 1, minWidth: 0 },
-  acts: { flexDirection: 'row', gap: 24 },
-  act: { minHeight: TAP, minWidth: TAP, justifyContent: 'center' },
-  stopped: { marginTop: 8 },
-  fine: { marginTop: 14 },
-});

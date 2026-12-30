@@ -1,3 +1,4 @@
+import { usePathname } from 'expo-router';
 import {
   useCallback,
   useEffect,
@@ -5,14 +6,15 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from 'react';
-import { usePathname } from 'expo-router';
 import {
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
-  View,
   useWindowDimensions,
+  View,
 } from 'react-native';
 import {
   Gesture,
@@ -26,8 +28,8 @@ import {
 import Animated, {
   cancelAnimation,
   Easing,
-  interpolate,
   Extrapolation,
+  interpolate,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -40,36 +42,16 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
-import { buzz, IconButton } from './press';
-import { RADIUS, useTheme, useWide } from './theme';
+import { buzz, Press } from './press';
+import { OnSheet, RADIUS, TAP, useTheme } from './theme';
 import { ToastInside } from './toast';
 import { readFrom, Txt, type TextHandle } from './type';
 
 const EASE_SHEET = Easing.bezier(0.32, 0.72, 0, 1);
+/** Google's widest. */
+const MOST = 640;
 
-/** Where a flick was going, had it kept slowing down. */
-function project(velocity: number) {
-  'worklet';
-  return ((velocity / 1000) * 0.998) / (1 - 0.998);
-}
-
-/**
- * The one sheet: up from the bottom on a phone, in the middle where there's room. White, because
- * something is changed in it. Pull it down, press outside or press Close to leave. The website's rules
- * (poster-sheet.tsx) hold here: `busy` (money or a change on its way) keeps it open until the answer is
- * back, and `held` has only its own button to leave by.
- */
-export function Sheet({
-  open,
-  onClose,
-  title,
-  children,
-  busy = false,
-  held = false,
-  onHeldDismiss,
-  footer,
-  testID,
-}: {
+export interface SheetProps {
   open: boolean;
   onClose: () => void;
   title: string;
@@ -79,8 +61,38 @@ export function Sheet({
   onHeldDismiss?: () => void;
   /** Stays in sight under what scrolls: the one thing to press. */
   footer?: ReactNode;
+  /** What keeps what was changed, in words at the right. */
+  done?: { label: string; onPress: () => void; disabled?: boolean };
+  /** In its place: another way on. */
+  way?: { label: string; href: string; onPress?: () => void };
+  /** The lower half of the screen, and the page above it as bright as before: what is chosen shows there. */
+  half?: boolean;
   testID?: string;
-}) {
+}
+
+/** How much of the screen a `half` sheet takes. */
+export const HALF = 0.54;
+
+/** Where a flick was going, had it kept slowing down. */
+function project(velocity: number) {
+  'worklet';
+  return ((velocity / 1000) * 0.998) / (1 - 0.998);
+}
+
+/**
+ * The one sheet: up from the bottom, over the page. Pull it down, press outside or go back to leave. Drawn by the
+ * app: Google's own can't be told to stay. The website's rules hold here (poster-sheet.tsx): `busy` (money or a
+ * change on its way) keeps it open until the answer is back, and `held` has only its own button to leave by.
+ */
+export function Sheet({
+  open,
+  onClose,
+  busy = false,
+  held = false,
+  onHeldDismiss,
+  half = false,
+  ...inside
+}: SheetProps) {
   // Kept on screen while it slides away.
   const [mounted, setMounted] = useState(open);
   // It belongs to the page it was opened on: a link that leads elsewhere must not leave it on top.
@@ -90,6 +102,11 @@ export function Sheet({
     setMounted(true);
     setOpenedOn(path);
   }
+  const ask = useCallback(() => {
+    if (busy) return;
+    if (held) onHeldDismiss?.();
+    else onClose();
+  }, [busy, held, onHeldDismiss, onClose]);
   if (!mounted) return null;
   return (
     <Modal
@@ -99,30 +116,24 @@ export function Sheet({
       navigationBarTranslucent
       animationType="none"
       supportedOrientations={['portrait', 'landscape']}
-      onRequestClose={() => {
-        if (busy) return;
-        if (held) onHeldDismiss?.();
-        else onClose();
-      }}
+      onRequestClose={ask}
     >
       <GestureHandlerRootView style={styles.fill}>
         {/* Its own measure of the screen: a page of the bottom bar counts the bar in, and a sheet covers it. */}
         <SafeAreaProvider initialMetrics={initialWindowMetrics ?? undefined}>
           <KeyboardProvider>
-            <SheetBody
-              open={open}
-              onClose={onClose}
-              onGone={() => setMounted(false)}
-              title={title}
-              busy={busy}
-              held={held}
-              onHeldDismiss={onHeldDismiss}
-              footer={footer}
-              testID={testID}
-            >
-              {children}
-            </SheetBody>
-            <ToastInside />
+            <OnSheet value>
+              <Body
+                {...inside}
+                open={open}
+                onGone={() => setMounted(false)}
+                half={half}
+                busy={busy}
+                held={held}
+                ask={ask}
+              />
+              <ToastInside />
+            </OnSheet>
           </KeyboardProvider>
         </SafeAreaProvider>
       </GestureHandlerRootView>
@@ -130,33 +141,25 @@ export function Sheet({
   );
 }
 
-function SheetBody({
+function Body({
   open,
-  onClose,
   onGone,
-  title,
-  children,
+  half,
   busy,
   held,
-  onHeldDismiss,
-  footer,
+  ask,
   testID,
-}: {
-  open: boolean;
-  onClose: () => void;
+  ...inside
+}: Omit<SheetProps, 'onClose' | 'onHeldDismiss' | 'half' | 'busy' | 'held'> & {
   onGone: () => void;
-  title: string;
-  children: ReactNode;
+  half: boolean;
   busy: boolean;
   held: boolean;
-  onHeldDismiss?: () => void;
-  footer?: ReactNode;
-  testID?: string;
+  ask: () => void;
 }) {
   const t = useTheme();
-  const wide = useWide();
   const still = useReducedMotion();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   /** 0: in place; `height`: below the screen. */
   const y = useSharedValue(height);
@@ -193,12 +196,6 @@ function SheetBody({
     return () => clearTimeout(timer);
   }, [open, still, height, y, left]);
 
-  const ask = useCallback(() => {
-    if (busy) return;
-    if (held) onHeldDismiss?.();
-    else onClose();
-  }, [busy, held, onHeldDismiss, onClose]);
-
   const locked = busy || held;
   const pan = useMemo(
     () =>
@@ -234,7 +231,7 @@ function SheetBody({
     [y, from, height, locked, ask],
   );
 
-  const sheetMoves = useAnimatedStyle(() => ({
+  const moves = useAnimatedStyle(() => ({
     transform: [{ translateY: y.get() }],
   }));
   const behind = useAnimatedStyle(() => ({
@@ -245,10 +242,11 @@ function SheetBody({
       Extrapolation.CLAMP,
     ),
   }));
-
   return (
-    <View style={[styles.fill, wide ? styles.middle : styles.bottom]}>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.shade, behind]}>
+    <View style={styles.bottom}>
+      <Animated.View
+        style={[StyleSheet.absoluteFill, half ? null : styles.dim, behind]}
+      >
         <Pressable
           style={styles.fill}
           onPress={ask}
@@ -257,98 +255,177 @@ function SheetBody({
         />
       </Animated.View>
       <Animated.View
-        testID={testID}
-        accessibilityViewIsModal
         style={[
           styles.sheet,
           {
             backgroundColor: t.sheet,
-            maxHeight: height * 0.92 - (wide ? 0 : insets.top * 0.3),
+            width: Math.min(width, MOST),
+            maxHeight: height - insets.top - 24,
           },
-          wide ? styles.dialog : null,
-          sheetMoves,
+          half ? { height: height * HALF } : null,
+          moves,
         ]}
       >
-        <GestureDetector gesture={pan}>
-          <View>
-            {!wide && (
-              <View style={[styles.grab, { backgroundColor: t.sheetLine }]} />
-            )}
-            <View style={styles.top}>
-              <Txt
-                ref={heading}
-                kind="sheet"
-                color={t.sheetInk}
-                accessibilityRole="header"
-                style={styles.title}
-              >
-                {title}
-              </Txt>
-              {!held && (
-                <IconButton icon="x" label="Close" on="sheet" onPress={ask} />
-              )}
-            </View>
-          </View>
-        </GestureDetector>
-        <KeyboardAwareScrollView
-          // Room for the button that follows what is being typed.
-          bottomOffset={100}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-          contentContainerStyle={[
-            styles.body,
-            { paddingBottom: footer ? 8 : 26 + (wide ? 0 : insets.bottom) },
-          ]}
-          style={styles.scroll}
-        >
-          {children}
-        </KeyboardAwareScrollView>
-        {footer && (
-          <View
-            style={[
-              styles.footer,
-              { paddingBottom: 14 + (wide ? 0 : insets.bottom) },
-            ]}
-          >
-            {footer}
-          </View>
-        )}
+        <SheetInside
+          {...inside}
+          testID={testID}
+          half={half}
+          busy={busy}
+          onLeave={held ? null : ask}
+          heading={heading}
+          // The top of it is what a finger pulls.
+          grip={(top) => <GestureDetector gesture={pan}>{top}</GestureDetector>}
+        />
       </Animated.View>
+    </View>
+  );
+}
+
+/** Its top, what scrolls and its button: the same in a pane beside a tablet's page (pad/inspector.tsx). */
+export function SheetInside({
+  title,
+  children,
+  footer,
+  done,
+  way,
+  half,
+  testID,
+  busy,
+  onLeave,
+  heading,
+  pane = false,
+  grip = (top) => top,
+}: Pick<
+  SheetProps,
+  'title' | 'children' | 'footer' | 'done' | 'way' | 'half' | 'testID'
+> & {
+  busy: boolean;
+  onLeave: (() => void) | null;
+  onEscape?: () => void;
+  heading: RefObject<TextHandle | null>;
+  /** It is a part of the page, and not a sheet over it. */
+  pane?: boolean;
+  grip?: (top: ReactNode) => ReactNode;
+}) {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const act = way ?? done;
+  const off = Boolean(done && !way && (busy || done.disabled));
+  const Scroll = pane ? ScrollView : KeyboardAwareScrollView;
+  return (
+    <View
+      testID={testID}
+      accessibilityViewIsModal={!pane}
+      style={half ? styles.fill : styles.shrink}
+    >
+      {grip(
+        <View collapsable={false}>
+          {!pane && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              disabled={!onLeave}
+              accessibilityElementsHidden={!onLeave}
+              importantForAccessibility={
+                onLeave ? 'yes' : 'no-hide-descendants'
+              }
+              onPress={onLeave ?? undefined}
+              style={styles.grab}
+            >
+              <View style={[styles.handle, { backgroundColor: t.cardQuiet }]} />
+            </Pressable>
+          )}
+          <View style={[styles.top, pane ? styles.paneTop : null]}>
+            <Txt
+              ref={heading}
+              kind="sheet"
+              color={t.sheetInk}
+              accessibilityRole="header"
+              style={styles.fill}
+            >
+              {title}
+            </Txt>
+            {act && (
+              <Press
+                href={way?.href}
+                onPress={act.onPress}
+                disabled={off}
+                accessibilityLabel={act.label}
+                accessibilityState={{ disabled: off }}
+                ripple={t.link}
+                style={styles.done}
+              >
+                <Txt
+                  kind="card"
+                  color={off ? t.cardQuiet : t.link}
+                  maxFontSizeMultiplier={1.3}
+                >
+                  {act.label}
+                </Txt>
+              </Press>
+            )}
+          </View>
+        </View>,
+      )}
+      <Scroll
+        bottomOffset={100}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={[
+          styles.body,
+          { paddingBottom: footer ? 8 : 24 + insets.bottom },
+        ]}
+        style={styles.scroll}
+      >
+        {children}
+      </Scroll>
+      {footer && (
+        <View style={[styles.footer, { paddingBottom: 16 + insets.bottom }]}>
+          {footer}
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  bottom: { justifyContent: 'flex-end' },
-  middle: { justifyContent: 'center', alignItems: 'center' },
-  shade: { backgroundColor: '#0b0b0b8c' },
+  shrink: { flexShrink: 1 },
+  bottom: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
+  dim: { backgroundColor: '#00000052' },
   sheet: {
     borderTopLeftRadius: RADIUS.sheet,
     borderTopRightRadius: RADIUS.sheet,
-    borderCurve: 'continuous',
     overflow: 'hidden',
+    elevation: 1,
   },
-  dialog: { width: 440, borderRadius: RADIUS.sheet },
   grab: {
     alignSelf: 'center',
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    marginTop: 8,
-    marginBottom: -8,
+    width: 96,
+    height: TAP - 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  handle: { width: 32, height: 4, borderRadius: 2, opacity: 0.4 },
   top: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingTop: 22,
-    paddingHorizontal: 24,
-    paddingBottom: 6,
+    gap: 8,
+    minHeight: TAP,
+    paddingHorizontal: 16,
+    marginBottom: 8,
   },
-  title: { flex: 1 },
+  paneTop: { marginTop: 8 },
+  done: {
+    minHeight: TAP,
+    minWidth: TAP,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    marginRight: -8,
+    borderRadius: RADIUS.full,
+  },
   scroll: { flexGrow: 0, flexShrink: 1 },
-  body: { paddingHorizontal: 24 },
-  footer: { paddingHorizontal: 24, paddingTop: 8 },
+  body: { paddingHorizontal: 16 },
+  footer: { paddingHorizontal: 16, paddingTop: 8 },
 });

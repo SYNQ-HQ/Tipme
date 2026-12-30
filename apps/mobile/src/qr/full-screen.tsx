@@ -1,41 +1,39 @@
 import { StatusBar } from 'expo-status-bar';
-import {
-  Modal,
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-} from 'react-native';
+import { Modal, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
+import { initialWindowMetrics } from 'react-native-safe-area-context';
 import type { QrModel } from '~/swaps/app/dashboard/qr/use-qr';
-import { Button } from '~/ui/press';
-import { Txt } from '~/ui/type';
-import { CodePicture } from './card';
+import { Press } from '~/ui/press';
+import { Icon } from '~/ui/icon';
+import { FONT, Txt } from '~/ui/type';
+import { CodePicture } from './square';
 
-/** The code on the whole screen, for someone to scan. A tap anywhere, or Close, ends it. */
+/** The code alone on white, for someone to scan: white in the dark look too, so every phone reads it. */
 export function FullScreen({
   model,
-  card,
   open,
   onClose,
 }: {
   model: QrModel;
-  card: { id: string; card: string; text: string };
+  card?: unknown;
   open: boolean;
   onClose: () => void;
 }) {
   const { width, height } = useWindowDimensions();
   const still = useReducedMotion();
-  const small = Math.min(width, height);
+  const top = initialWindowMetrics?.insets.top ?? 20;
+  const { handle } = model.profile;
   const words = (text: string, size: number) => (
     <Txt
       center
-      weight={700}
-      color={card.text}
+      color="#0b0b0b"
       maxFontSizeMultiplier={1.2}
       style={{
+        fontFamily: FONT[700],
+        fontWeight: undefined,
         fontSize: size,
-        lineHeight: size * 1.15,
-        letterSpacing: -0.04 * size,
+        lineHeight: size * 1.25,
+        letterSpacing: size * -0.03,
       }}
     >
       {text}
@@ -45,38 +43,32 @@ export function FullScreen({
     <Modal
       visible={open}
       animationType={still ? 'none' : 'fade'}
-      statusBarTranslucent
-      navigationBarTranslucent
-      supportedOrientations={['portrait', 'landscape']}
       onRequestClose={onClose}
     >
-      <StatusBar style={card.id === 'white' ? 'dark' : 'light'} />
-      <Pressable
-        accessible={false}
+      <StatusBar style="dark" />
+      <View
         accessibilityViewIsModal
-        onPress={onClose}
-        style={[styles.all, { backgroundColor: card.card }]}
+        onAccessibilityEscape={onClose}
+        style={styles.all}
       >
-        {words('Scan to tip', Math.min(44, Math.max(28, small * 0.07)))}
-        <CodePicture
-          model={model}
-          side={Math.min(width * 0.82, height * 0.62)}
-        />
+        {words('Scan to tip', 28)}
+        <CodePicture model={model} side={Math.min(width - 48, height * 0.6)} />
+        {/* A long username is smaller, and never cut. */}
         {words(
-          `@${model.profile.handle}`,
-          Math.min(30, Math.max(20, small * 0.05)),
+          `@${handle}`,
+          Math.min(20, (width - 48) / ((handle.length + 1) * 0.6)),
         )}
-        <Button
-          small
-          label="Close"
-          onPress={onClose}
-          style={[
-            styles.close,
-            { backgroundColor: card.id === 'white' ? '#e4e0ec' : '#ffffff' },
-          ]}
-          kind="white"
-        />
-      </Pressable>
+        <View style={[styles.corner, { top: top + 4 }]}>
+          <Press
+            accessibilityLabel="Close"
+            onPress={onClose}
+            hitSlop={8}
+            style={styles.close}
+          >
+            <Icon name="x" color="#000000" size={18} width={2.5} />
+          </Press>
+        </View>
+      </View>
     </Modal>
   );
 }
@@ -87,7 +79,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 18,
-    padding: 24,
+    backgroundColor: '#ffffff',
   },
-  close: { alignSelf: 'center', minWidth: 110 },
+  corner: { position: 'absolute', right: 16 },
+  close: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#7878801f',
+  },
 });

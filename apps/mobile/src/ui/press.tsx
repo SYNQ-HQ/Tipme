@@ -1,6 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { Children, useContext, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -10,14 +9,40 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { followHref } from '~/native/links';
-import { Glass } from './glass';
+import { useGoes } from '~/pad/beside';
+import { HeldContext } from './held';
 import { Icon, type IconName } from './icon';
-import { BRAND, RADIUS, TAP, useTheme } from './theme';
+import { BRAND, RADIUS, TAP, useBigWords, useTheme } from './theme';
 import { Txt } from './type';
 
-/** Anything pressable: it gives a little under the finger (120 ms, 3%), on the UI thread. */
+/** What says where a thing stands goes on what is around it, which also cuts the ripple at its corners. */
+const OUTSIDE = [
+  'alignSelf',
+  'margin',
+  'marginTop',
+  'marginBottom',
+  'marginLeft',
+  'marginRight',
+  'marginHorizontal',
+  'marginVertical',
+] as const satisfies readonly (keyof ViewStyle)[];
+const CORNERS = [
+  'borderRadius',
+  'borderTopLeftRadius',
+  'borderTopRightRadius',
+  'borderBottomLeftRadius',
+  'borderBottomRightRadius',
+] as const satisfies readonly (keyof ViewStyle)[];
+const pick = (style: ViewStyle, names: readonly (keyof ViewStyle)[]) =>
+  Object.fromEntries(
+    names.flatMap((name) =>
+      style[name] === undefined ? [] : [[name, style[name]]],
+    ),
+  ) as ViewStyle;
+const NOWHERE = Object.fromEntries(OUTSIDE.map((name) => [name, undefined]));
+
+/** Anything that can be pressed: Android's ripple spreads from under the finger, and nothing shrinks. */
 export function Press({
   children,
   style,
@@ -25,73 +50,94 @@ export function Press({
   href,
   onPress,
   accessibilityRole,
+  ripple,
+  hitSlop,
   ...rest
 }: Omit<PressableProps, 'style' | 'children'> & {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
-  /** How far it shrinks. A wide card gives less than a button. */
+  /** 1: nothing to show under the finger. */
   give?: number;
   /** Somewhere to go: a screen, a web page or another app (native/links.ts). */
   href?: string;
+  /** What the ripple is made of, where it isn't the page's own ink. */
+  ripple?: string;
 }) {
-  const [down, setDown] = useState(false);
-  const still = useReducedMotion();
-  const router = useRouter();
+  const t = useTheme();
+  const router = useGoes();
+  const held = useContext(HeldContext);
+  const flat = StyleSheet.flatten(style) ?? {};
+  // Room to press past its own edge, which cutting at the edge would take away again.
+  const past = Boolean(hitSlop);
   return (
-    <Pressable
-      accessibilityRole={accessibilityRole ?? (href ? 'link' : 'button')}
-      pressRetentionOffset={16}
-      onPressIn={() => setDown(true)}
-      onPressOut={() => setDown(false)}
-      onPress={(event) => {
-        onPress?.(event);
-        if (href) followHref(router, href);
-      }}
-      {...rest}
+    <View
+      style={[
+        pick(flat, OUTSIDE),
+        past ? null : [styles.cut, pick(flat, CORNERS)],
+      ]}
     >
-      <Animated.View
-        style={[
-          styles.rest,
-          style,
-          down &&
-            !rest.disabled &&
-            (still ? { opacity: 0.8 } : { transform: [{ scale: give }] }),
-        ]}
+      <Pressable
+        accessibilityRole={accessibilityRole ?? (href ? 'link' : 'button')}
+        pressRetentionOffset={16}
+        hitSlop={hitSlop}
+        android_ripple={
+          give === 1
+            ? undefined
+            : { color: `${ripple ?? t.ink}24`, borderless: past }
+        }
+        onPress={(event) => {
+          onPress?.(event);
+          if (href) followHref(router, href);
+        }}
+        onLongPress={held?.onLongPress}
+        {...rest}
+        style={[flat, NOWHERE]}
       >
         {children}
-      </Animated.View>
-    </Pressable>
+      </Pressable>
+    </View>
   );
 }
 
 export type ButtonKind =
-  'white' | 'black' | 'purple' | 'quiet' | 'ground' | 'card';
+  | 'white'
+  | 'black'
+  | 'purple'
+  | 'quiet'
+  | 'ground'
+  | 'card'
+  /** Only words. */
+  | 'plain'
+  /** On the purple at the top of Home and of Start: white, and deep purple. */
+  | 'onPurple'
+  | 'onPurpleQuiet';
 
-/** What a button is drawn in. On the dark look a black button would vanish on its sheet: white there. */
 export function useButtonColors(
   kind: ButtonKind,
   disabled: boolean,
 ): { bg: string; ink: string } {
   const t = useTheme();
   if (disabled)
-    return t.look === 'dark'
-      ? { bg: '#2f2e33', ink: '#c3c2c6' }
-      : { bg: '#e4e0ec', ink: '#5d5966' };
+    return kind === 'onPurple' || kind === 'onPurpleQuiet'
+      ? { bg: '#ffffff33', ink: BRAND.white }
+      : kind === 'plain'
+        ? { bg: 'transparent', ink: t.cardQuiet }
+        : { bg: `${t.ink}1a`, ink: t.cardQuiet };
   switch (kind) {
     case 'white':
-      return { bg: BRAND.white, ink: BRAND.black };
     case 'black':
-      return t.look === 'dark'
-        ? { bg: BRAND.white, ink: BRAND.black }
-        : { bg: BRAND.black, ink: BRAND.white };
     case 'purple':
-      return { bg: BRAND.purple, ink: BRAND.white };
+      return { bg: t.main, ink: t.mainInk };
     case 'quiet':
-      return { bg: t.sheetTile, ink: t.sheetInk };
     case 'ground':
-      return { bg: t.tile, ink: t.ink };
     case 'card':
-      return { bg: '#ffffff1f', ink: t.cardInk };
+      return { bg: t.fill, ink: t.fillInk };
+    case 'plain':
+      return { bg: 'transparent', ink: t.link };
+    case 'onPurple':
+      return { bg: BRAND.white, ink: '#5800c8' };
+    case 'onPurpleQuiet':
+      return { bg: '#5800c8', ink: BRAND.white };
   }
 }
 
@@ -109,7 +155,7 @@ export function Button({
   hint,
   testID,
   style,
-  light = false,
+  bad = false,
 }: {
   label: string;
   onPress?: () => void;
@@ -123,14 +169,15 @@ export function Button({
   hint?: string;
   testID?: string;
   style?: StyleProp<ViewStyle>;
-  /** On a light ground in every look (the lilac moment, a white notice): black stays black. */
   light?: boolean;
+  /** Something that can't be undone: only its words, in red. */
+  bad?: boolean;
 }) {
+  const t = useTheme();
   const own = useButtonColors(kind, disabled);
-  const { bg, ink } =
-    light && kind === 'black' && !disabled
-      ? { bg: BRAND.black, ink: BRAND.white }
-      : own;
+  const red = bad && !disabled;
+  const ink = red ? t.bad : own.ink;
+  const words = small || kind === 'plain';
   return (
     <Press
       href={disabled || busy ? undefined : href}
@@ -140,24 +187,26 @@ export function Button({
       accessibilityHint={hint}
       accessibilityState={{ disabled, busy }}
       testID={testID}
+      ripple={ink}
       style={[
         styles.button,
-        small ? styles.small : null,
+        words ? styles.small : null,
         full ? styles.full : styles.fit,
-        { backgroundColor: bg },
+        { backgroundColor: red ? 'transparent' : own.bg },
         style,
       ]}
     >
       {busy ? (
         <ActivityIndicator color={ink} size="small" />
       ) : (
-        icon && <Icon name={icon} color={ink} size={small ? 18 : 20} />
+        icon && <Icon name={icon} color={ink} size={words ? 18 : 20} />
       )}
       <Txt
         kind="button"
         color={ink}
         center
-        style={small ? styles.smallText : styles.shrink}
+        maxFontSizeMultiplier={1.5}
+        style={[styles.shrink, words ? styles.smallWords : null]}
       >
         {label}
       </Txt>
@@ -165,18 +214,39 @@ export function Button({
   );
 }
 
-/** A round button with only an icon: always named for screen readers. */
+/** Two buttons of one width, side by side; over each other when the phone's words are large. */
+export function Pair({
+  children,
+  style,
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const big = useBigWords();
+  return (
+    <View style={[styles.pair, big ? styles.over : null, style]}>
+      {Children.toArray(children).map((one, at) => (
+        <View key={at} style={big ? null : styles.half}>
+          {one}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A bare icon with a round of 48 to press: always named for screen readers. */
 export function IconButton({
   icon,
   label,
   onPress,
   href,
-  on = 'ground',
   selected,
   dot,
   size = TAP,
-  plain = false,
+  flat = false,
   color,
+  main = false,
+  disabled = false,
 }: {
   icon: IconName;
   label: string;
@@ -187,53 +257,63 @@ export function IconButton({
   /** Something new behind it. */
   dot?: boolean;
   size?: number;
-  /** No tile under it. */
   plain?: boolean;
+  /** On a pane: a tile under it. */
+  flat?: boolean;
   color?: string;
+  /** The one that finishes: purple. */
+  main?: boolean;
+  /** It can't be pressed yet, and says so. */
+  disabled?: boolean;
 }) {
   const t = useTheme();
-  const ink = color ?? (on === 'sheet' ? t.sheetInk : t.ink);
+  const wide = Math.max(size, TAP);
+  const ink = main ? t.mainInk : disabled ? t.cardQuiet : (color ?? t.ink);
   return (
     <Press
       onPress={onPress}
       href={href}
       accessibilityLabel={label}
-      accessibilityState={selected === undefined ? undefined : { selected }}
-      hitSlop={6}
+      disabled={disabled}
+      ripple={ink}
+      accessibilityState={{
+        disabled,
+        ...(selected === undefined ? {} : { selected }),
+      }}
+      style={[
+        styles.round,
+        { width: wide, height: wide, borderRadius: wide / 2 },
+        main && !disabled
+          ? { backgroundColor: t.main }
+          : flat
+            ? { backgroundColor: t.tile }
+            : null,
+      ]}
     >
-      {plain ? (
-        <View style={[styles.round, { width: size, height: size }]}>
-          <Icon name={icon} color={ink} />
-        </View>
-      ) : (
-        <Glass
-          radius={size / 2}
-          on={on}
-          style={[styles.round, { width: size, height: size }]}
-        >
-          <Icon name={icon} color={ink} />
-          {dot && <View style={[styles.dot, { backgroundColor: ink }]} />}
-        </Glass>
-      )}
+      <Icon name={icon} color={ink} size={24} />
+      {dot && <View style={[styles.dot, { backgroundColor: t.bad }]} />}
     </Press>
   );
 }
 
-/** Words that can be pressed inside a card or under a balance: underlined, with room to press. */
+/** Words that can be pressed inside a list or under a balance, with room to press. */
 export function TextButton({
   label,
   onPress,
   href,
   color,
   accessibilityLabel,
+  disabled = false,
 }: {
   label: ReactNode;
   onPress?: () => void;
   href?: string;
   color?: string;
   accessibilityLabel?: string;
+  disabled?: boolean;
 }) {
   const t = useTheme();
+  const ink = disabled ? t.cardQuiet : (color ?? t.link);
   return (
     <Press
       onPress={onPress}
@@ -241,63 +321,68 @@ export function TextButton({
       accessibilityLabel={
         accessibilityLabel ?? (typeof label === 'string' ? label : undefined)
       }
+      disabled={disabled}
+      accessibilityState={{ disabled }}
+      ripple={ink}
       style={styles.text}
     >
-      <Txt kind="strong" color={color ?? t.ink} style={styles.underline}>
+      <Txt kind="small" weight={700} color={ink}>
         {label}
       </Txt>
     </Press>
   );
 }
 
-/** One tick of the phone's motor: a step chosen, a thing done, a thing refused. Always beside a change people can see. */
+const felt = (what: Haptics.AndroidHaptics) =>
+  void Haptics.performAndroidHapticsAsync(what).catch(() => undefined);
+/**
+ * One tick of the phone's motor: a step chosen, a thing done, a thing refused. Android's own, so it is as
+ * strong as the person set it, and silent where they turned it off. Always beside a change people can see.
+ */
 export const buzz = {
-  step: () => void Haptics.selectionAsync().catch(() => undefined),
-  snap: () =>
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
-      () => undefined,
-    ),
-  done: () =>
-    void Haptics.notificationAsync(
-      Haptics.NotificationFeedbackType.Success,
-    ).catch(() => undefined),
-  refused: () =>
-    void Haptics.notificationAsync(
-      Haptics.NotificationFeedbackType.Error,
-    ).catch(() => undefined),
+  step: () => felt(Haptics.AndroidHaptics.Segment_Tick),
+  snap: () => felt(Haptics.AndroidHaptics.Gesture_End),
+  /** Something was held down. */
+  held: () => felt(Haptics.AndroidHaptics.Long_Press),
+  done: () => felt(Haptics.AndroidHaptics.Confirm),
+  refused: () => felt(Haptics.AndroidHaptics.Reject),
 };
 
 const styles = StyleSheet.create({
-  rest: {
-    transform: [{ scale: 1 }],
-    transitionProperty: ['transform', 'opacity'],
-    transitionDuration: 120,
-    transitionTimingFunction: 'ease-out',
-  } as ViewStyle,
+  cut: { overflow: 'hidden' },
   button: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
+    gap: 8,
     minHeight: 56,
-    paddingHorizontal: 26,
-    paddingVertical: 10,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
     borderRadius: RADIUS.full,
   },
-  small: { minHeight: TAP, paddingHorizontal: 18, paddingVertical: 6 },
-  smallText: { fontSize: 14.5, lineHeight: 18, flexShrink: 1 },
+  small: { minHeight: TAP, paddingHorizontal: 16, paddingVertical: 8 },
+  smallWords: { fontSize: 14, lineHeight: 20 },
   shrink: { flexShrink: 1 },
   full: { alignSelf: 'stretch' },
   fit: { alignSelf: 'flex-start' },
+  pair: { flexDirection: 'row', gap: 8 },
+  over: { flexDirection: 'column' },
+  half: { flex: 1 },
   round: { alignItems: 'center', justifyContent: 'center' },
   dot: {
     position: 'absolute',
-    top: 10,
-    right: 11,
+    top: 11,
+    right: 12,
     width: 8,
     height: 8,
     borderRadius: 4,
   },
-  text: { minHeight: TAP, justifyContent: 'center', alignSelf: 'flex-start' },
-  underline: { textDecorationLine: 'underline' },
+  text: {
+    minHeight: TAP,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    marginHorizontal: -12,
+    borderRadius: RADIUS.full,
+  },
 });

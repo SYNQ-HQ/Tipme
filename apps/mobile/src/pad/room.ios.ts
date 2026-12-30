@@ -60,3 +60,5 @@ export function useSidebar(): 'beside' | 'over' | null {
   if (room === 'wide') return away ? null : 'beside';
   return room === 'upright' && called ? 'over' : null;
 }
+/** Whether every place is in sight, or one press away in the bar's sidebar: a page that is one needs no way back. */
+export const useAllPlaces = (): boolean => true;

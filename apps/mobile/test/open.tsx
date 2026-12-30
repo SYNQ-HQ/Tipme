@@ -3,11 +3,10 @@ import {
   type screen as Screen,
 } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
-import { Platform } from 'react-native';
 import { startOver } from './made-up';
 
-/** Each phone has its own map of the same addresses. */
-export const ROUTES = Platform.OS === 'ios' ? './src/app-ios' : './src/app';
+/** One map of pages for both phones. */
+export const ROUTES = './src/app';
 
 /** Opens the app, signed in as the made-up Adaeze, at one of its addresses, as a phone does with a link. */
 export async function open(path: string) {

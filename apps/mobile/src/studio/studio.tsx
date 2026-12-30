@@ -1,13 +1,9 @@
-import {
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ComponentRef,
-} from 'react';
+import { useNavigation, useRouter, type Href } from 'expo-router';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
-import type { MyStudio } from '@tipme/contracts';
+import { Ask } from '~/ui/ask';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TEMPLATE_COPY, type MyStudio } from '@tipme/contracts';
 import {
   RELOAD_FAILED,
   staleBannerWords,
@@ -19,55 +15,90 @@ import {
 } from '@/app/dashboard/studio/use-studio-editor';
 import { RecipientContext } from '@/components/account/recipient-context';
 import { PRO } from '@/lib/dashboard-nav';
-import { PARTS, statusWords, type Part } from '@/lib/redesign-studio';
-import { Bone, Bones, LoadFailed, Notice, Panel } from '~/ui/parts';
-import { Button, buzz, Press, TextButton } from '~/ui/press';
-import { Screen } from '~/ui/screen';
-import { BRAND, GAP, RADIUS, TAP, useTheme, useWide } from '~/ui/theme';
-import { say } from '~/ui/toast';
-import { Txt } from '~/ui/type';
-import { Hint, IconAct } from './bits';
-import { Blocks } from './blocks';
-import { Check } from './check';
-import { Cover } from './cover';
-import { Leave } from './leave';
-import { Look } from './look';
-import { Preview } from './preview';
-import { StudioSheets } from './sheets';
+import { failureWords, type Part } from '@/lib/redesign-studio';
+import { followHref } from '~/native/links';
+import { Designing } from '~/pad/designing';
+import { Phone } from '~/pad/phone';
+import { usePad } from '~/pad/room';
+import { Flow, type FlowPage } from '~/shell/flow';
+import type { BarAct } from '~/ui/bar';
+import { Alone, Bone, Chips, LoadFailed, Notice } from '~/ui/parts';
+import { buzz } from '~/ui/press';
+import { Offline, Screen } from '~/ui/screen';
+import { OnSheet, useTheme } from '~/ui/theme';
+import { say, Toasts } from '~/ui/toast';
+import { useBlockPage } from './block-page';
+import { BlocksPart } from './blocks-part';
+import { CoverPart } from './cover-part';
+import { FixPage } from './fix-page';
+import { useLeaving } from './leaving';
+import { LivePreview } from './live-preview';
+import { StylePart } from './style-part';
+import { askTemplate, TemplatesPage } from './templates-page';
+import { useSavedWhenAway } from './use-away';
 import { useOpenedStudio, type Opened } from './use-opened';
 
-const TITLE = 'Design my page';
-const MY_PAGE = '/dashboard/settings#page';
-/** After the starter offer goes, a second tap would land on what moved up into its place. */
-const SETTLE_MS = 350;
-
 /**
- * Design my page (studio.tsx on the website): Look, Cover, Blocks and Check under a live preview. The
- * draft, the check, Publish, Discard and undo are the website's own editor; only the drawing is here.
+ * Design on the iPhone (the board, batch 24): one sheet, the page itself above and what changes it below. The
+ * draft, the check, Publish and undo are the website's own editor; only the drawing is here.
  */
 export function Studio({ template }: { template: string | null }) {
   const hasPage = useContext(RecipientContext) !== null;
   // Coming back to it opens it afresh, as the website does: Pro may have been bought in between.
   const [visit, setVisit] = useState(0);
-  return hasPage ? (
-    <Reading
-      key={visit}
-      template={template}
-      again={() => setVisit((n) => n + 1)}
-    />
-  ) : (
-    <NotOpen />
+  return (
+    <OnSheet value>
+      {hasPage ? (
+        <Reading
+          key={visit}
+          template={template}
+          again={() => setVisit((n) => n + 1)}
+        />
+      ) : (
+        <NotOpen />
+      )}
+    </OnSheet>
   );
 }
 
 const NotOpen = () => (
-  <Screen title={TITLE}>
-    <Panel title="This isn’t open yet">
-      <Hint>Your page stays as it is for now.</Hint>
-      <Button label="Back to My page" href={MY_PAGE} style={styles.back} />
-    </Panel>
-  </Screen>
+  <Before>
+    <Alone
+      title="This isn’t open yet"
+      body="Your page stays as it is for now."
+    />
+  </Before>
 );
+
+/** The sheet before there is a design in it. */
+function Before({ children }: { children: React.ReactNode }) {
+  const close = useClose();
+  return (
+    <Flow
+      onBack={() => undefined}
+      leave={{ label: 'Close', icon: 'xmark', onPress: close }}
+      pages={[
+        {
+          key: 'main',
+          title: 'Design',
+          small: true,
+          body: <Screen middle>{children}</Screen>,
+        },
+      ]}
+    />
+  );
+}
+
+function useClose() {
+  const router = useRouter();
+  const navigation = useNavigation();
+  return () => {
+    // Pressed twice, it must not leave Page too.
+    if (!navigation.isFocused()) return;
+    if (router.canGoBack()) router.back();
+    else router.replace('/dashboard/page' as Href);
+  };
+}
 
 function Reading(opened: Opened) {
   const { answer, read } = useStudioRead();
@@ -75,301 +106,379 @@ function Reading(opened: Opened) {
     return <Editor initial={answer.studio} {...opened} />;
   if (answer.state === 'off') return <NotOpen />;
   return (
-    <Screen title={TITLE}>
+    <Before>
       {answer.state === 'loading' ? (
-        <>
-          <Bones label="Loading your design" heights={[340]} />
-          <Panel style={styles.wait}>
-            {[26, 90, 44, 90].map((height, i) => (
-              <Bone key={i} on="sheet" height={height} />
-            ))}
-          </Panel>
-        </>
-      ) : (
-        <LoadFailed onRetry={read} />
-      )}
-    </Screen>
-  );
-}
-
-function Editor({ initial, ...opened }: Opened & { initial: MyStudio }) {
-  const t = useTheme();
-  const wide = useWide();
-  const still = useReducedMotion();
-  const { editor, pick, part, show, input, discardOff, publishOff } =
-    useOpenedStudio(initial, opened);
-  const { studio, readOnly, canUndo, published, profile, lapse, canDiscard } =
-    editor;
-  const [asked, setAsked] = useState(false);
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const toTop = () => scroll.current?.scrollTo({ y: 0, animated: !still });
-
-  const settling = useSettling(editor.starter !== null);
-
-  const seen = (
-    <View style={styles.seen}>
-      <Preview editor={editor} />
-      <Txt
-        kind="small"
-        weight={600}
-        color={t.ink}
-        center
-        accessibilityLiveRegion="polite"
-      >
-        {statusWords({
-          save: studio.save,
-          changed: published === 'same' ? false : canDiscard,
-          previewing: studio.previewing,
-          live: profile.pageState === 'live',
-          lapsed: lapse !== null,
-        })}
-      </Txt>
-      {studio.save === 'failed' && !readOnly && !studio.previewing && (
-        <Button
-          kind="ground"
-          small
-          label="Try saving again"
-          style={styles.again}
-          onPress={studio.retry}
-        />
-      )}
-    </View>
-  );
-  const panel = (
-    <View>
-      <View
-        pointerEvents={readOnly || settling ? 'none' : 'auto'}
-        accessibilityElementsHidden={readOnly}
-        importantForAccessibility={readOnly ? 'no-hide-descendants' : 'auto'}
-      >
-        <Panel testID="studio-panel">
-          {part === 'look' ? (
-            <Look editor={editor} toTop={toTop} />
-          ) : part === 'cover' ? (
-            <Cover
-              editor={editor}
-              pick={pick}
-              asked={asked}
-              onAsked={() => setAsked(false)}
-            />
-          ) : part === 'blocks' ? (
-            <Blocks editor={editor} />
-          ) : (
-            <Check
-              editor={editor}
-              onInput={input}
-              toTop={toTop}
-              onAddPhoto={() => {
-                editor.openCoverPicker();
-                setAsked(true);
-              }}
-            />
-          )}
-        </Panel>
-      </View>
-      <View style={styles.only}>
-        <Txt kind="small" weight={600} color={t.ink}>
-          Only the look lives here. Change your name, bio, links and amounts in
-          My page.
-        </Txt>
-        <TextButton label="Go to My page" href={MY_PAGE} />
-      </View>
-    </View>
-  );
-  return (
-    // `Screen` types this ref as the component, not as what the ref holds.
-    <Screen title={TITLE} scrollRef={scroll as never}>
-      <Banners editor={editor} />
-      <Parts part={part} count={editor.count} onChange={show} />
-      <View style={styles.acts}>
-        <IconAct
-          on="ground"
-          icon="undo"
-          label={canUndo ? undoButtonName(studio.undoLabel) : 'Undo'}
-          off={!canUndo}
-          onPress={() => {
-            if (!canUndo) return;
-            studio.undo();
-            say('Undone');
-          }}
-        />
-        <Button
-          kind="ground"
-          label="Discard"
-          disabled={discardOff}
-          style={styles.act}
-          onPress={() => editor.setDiscardAsk({ busy: false, failed: false })}
-        />
-        <Button
-          kind={t.look === 'light' ? 'black' : 'white'}
-          label="Publish"
-          disabled={publishOff}
-          style={styles.act}
-          onPress={() => editor.setGate({ busy: false, failure: null })}
-        />
-      </View>
-      {wide ? (
-        <View style={styles.wide}>
-          <View style={styles.column}>{panel}</View>
-          <View style={styles.column}>{seen}</View>
+        <View
+          accessible
+          accessibilityLabel="Loading your design"
+          accessibilityState={{ busy: true }}
+          style={styles.wait}
+        >
+          <Bone height={270} />
+          <Bone height={34} round />
+          <Bone height={100} />
+          <Bone height={100} />
         </View>
       ) : (
-        <>
-          {seen}
-          {panel}
-        </>
+        <LoadFailed
+          onRetry={read}
+          body="Check your connection and try again."
+        />
       )}
-      <StudioSheets editor={editor} chosen={pick.chosen} onInput={input} />
-      <Leave studio={studio} />
-    </Screen>
+    </Before>
   );
 }
 
-function useSettling(offering: boolean): boolean {
-  const [offered, setOffered] = useState(offering);
-  const [settling, setSettling] = useState(false);
-  if (offering !== offered) {
-    setOffered(offering);
-    setSettling(!offering);
+const PARTS = [
+  { id: 'look', label: 'Style' },
+  { id: 'cover', label: 'Cover' },
+  { id: 'blocks', label: 'Blocks' },
+] as const;
+
+function Editor({ initial, ...opened }: Opened & { initial: MyStudio }) {
+  const router = useRouter();
+  const navigation = useNavigation();
+  const { editor, pick, part, show, discardOff, publishOff } = useOpenedStudio(
+    initial,
+    opened,
+  );
+  const { studio, readOnly, canUndo, proStyle, profile, gate } = editor;
+  const pad = usePad();
+  const [choosing, setChoosing] = useState(false);
+  const [fixing, setFixing] = useState(false);
+  const block = useBlockPage(editor);
+  const { close: closeBlock } = block;
+  // Changed elsewhere: an old copy must not be kept over the latest.
+  if (readOnly && (choosing || fixing)) {
+    setChoosing(false);
+    setFixing(false);
   }
+  if (readOnly && block.page) closeBlock();
+  // The last thing is fixed: back to where Publish is.
+  if (fixing && editor.count === 0) setFixing(false);
+
+  const busy = gate?.busy ?? false;
   useEffect(() => {
-    if (!settling) return;
-    const timer = setTimeout(() => setSettling(false), SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [settling]);
-  return settling;
+    navigation.setOptions({ gestureEnabled: !busy });
+  }, [navigation, busy]);
+  useSavedWhenAway(studio);
+  useLeaving({
+    editor,
+    busy,
+    waiting: studio.save !== 'saved' || studio.coverBusy || pick.resting,
+    discardOff,
+    changed: block.changed,
+    drop: closeBlock,
+  });
+  useSetupQuestion(editor);
+
+  // Asked from a question answered later: what is there by then, not when it was put.
+  const now = useRef(editor);
+  useEffect(() => {
+    now.current = editor;
+  });
+  const send = async () => {
+    const live = profile.pageState === 'live';
+    if (await now.current.publish()) {
+      buzz.done();
+      say(
+        live
+          ? 'Your new look is live'
+          : 'Published. People will see it when your page is live.',
+      );
+    }
+  };
+  /** What is to be put right, never under a block that was only being looked at. */
+  const fix = () => {
+    if (!block.changed) closeBlock();
+    setFixing(true);
+  };
+  useRefusal(editor, fix);
+  const publish = () => {
+    if (editor.count > 0) {
+      fix();
+      return;
+    }
+    Ask.alert(
+      'Publish your page?',
+      'Everyone who opens it will see this design.',
+      [
+        { text: 'Not yet', style: 'cancel' },
+        { text: 'Publish', isPreferred: true, onPress: () => void send() },
+      ],
+    );
+  };
+
+  // On an iPad these stay in sight over a block's own page: Undo would change the page under it, and Publish
+  // would leave out what was just typed.
+  const acts: BarAct[] = [
+    ...(canUndo && !busy && !block.page
+      ? [
+          {
+            label: undoButtonName(studio.undoLabel),
+            icon: 'undo' as const,
+            onPress: () => {
+              buzz.step();
+              studio.undo();
+            },
+          },
+        ]
+      : []),
+    proStyle
+      ? {
+          label: 'Get Pro',
+          words: true,
+          main: true,
+          onPress: () => followHref(router, PRO),
+        }
+      : {
+          label: 'Publish',
+          words: true,
+          main: true,
+          disabled: publishOff || busy || block.changed,
+          onPress: publish,
+        },
+  ];
+  const chosen = (
+    <Choices editor={editor} part={part} show={show}>
+      {part === 'cover' ? (
+        <CoverPart editor={editor} pick={pick} />
+      ) : part === 'blocks' ? (
+        <BlocksPart editor={editor} open={block.open} />
+      ) : (
+        <StylePart editor={editor} onTemplates={() => setChoosing(true)} />
+      )}
+    </Choices>
+  );
+  /** A step further in than the choices. */
+  const further: FlowPage[] = [
+    ...(choosing
+      ? [
+          {
+            key: 'templates',
+            title: 'Templates',
+            small: true,
+            body: (
+              <TemplatesPage
+                editor={editor}
+                onUsed={() => setChoosing(false)}
+              />
+            ),
+          },
+        ]
+      : []),
+    ...(fixing
+      ? [
+          {
+            key: 'fix',
+            title: 'Before you publish',
+            small: true,
+            body: (
+              <FixPage
+                editor={editor}
+                onStyles={() => {
+                  setFixing(false);
+                  show('look');
+                }}
+                onBlock={(start, field) => {
+                  show('blocks');
+                  block.open(start, { field });
+                }}
+              />
+            ),
+          },
+        ]
+      : []),
+    ...(block.page ? [block.page] : []),
+  ];
+  const back = () => {
+    if (block.page) block.back();
+    else if (fixing) setFixing(false);
+    else setChoosing(false);
+  };
+  const main: FlowPage = {
+    key: 'main',
+    title: 'Design',
+    small: true,
+    solid: !pad,
+    held: busy,
+    acts,
+    body: pad ? (
+      <Designing
+        shown={(top) => (
+          <Phone
+            editor={editor}
+            label="Preview of your page"
+            testID="studio-preview"
+            top={top}
+          />
+        )}
+      >
+        <Flow
+          pages={[{ key: 'choices', own: true, body: chosen }, ...further]}
+          onBack={back}
+        />
+      </Designing>
+    ) : (
+      <Main editor={editor}>{chosen}</Main>
+    ),
+  };
+  return (
+    <Flow
+      pages={pad ? [main] : [main, ...further]}
+      onBack={back}
+      leave={{ label: 'Close', icon: 'xmark', onPress: useClose() }}
+    />
+  );
 }
 
-/** Look, Cover, Blocks and Check, with how many things are left to fix. */
-function Parts({
-  part,
-  count,
-  onChange,
+/** The page above, always in sight, and what changes it below. */
+function Main({
+  editor,
+  children,
 }: {
-  part: Part;
-  count: number;
-  onChange: (next: Part) => void;
+  editor: StudioEditorModel;
+  children: React.ReactNode;
 }) {
   const t = useTheme();
   return (
-    <View
-      accessibilityRole="radiogroup"
-      accessibilityLabel="Part of the design"
-      style={styles.parts}
-    >
-      {PARTS.map(({ key, label }) => {
-        const on = part === key;
-        const left = key === 'check' ? count : 0;
-        return (
-          <View key={key} style={styles.part}>
-            <Press
-              accessibilityRole="radio"
-              accessibilityLabel={left ? `${label}, ${left} to fix` : label}
-              accessibilityState={{ checked: on }}
-              onPress={() => {
-                if (!on) buzz.step();
-                onChange(key);
-              }}
-              style={[
-                styles.partInside,
-                { backgroundColor: on ? BRAND.white : t.tile },
-              ]}
-            >
-              <Txt kind="small" weight={700} color={on ? BRAND.black : t.ink}>
-                {label}
-              </Txt>
-              {left > 0 && (
-                <View style={styles.count}>
-                  <Txt
-                    kind="label"
-                    weight={700}
-                    color="#3d2600"
-                    maxFontSizeMultiplier={1.3}
-                  >
-                    {left}
-                  </Txt>
-                </View>
-              )}
-            </Press>
-          </View>
-        );
-      })}
+    <View style={[styles.fill, { backgroundColor: t.ground }]}>
+      <LivePreview editor={editor} />
+      <View style={[styles.panel, { backgroundColor: t.ground }]}>
+        {children}
+      </View>
+      <Toasts />
     </View>
   );
 }
 
-const SEE_PRO = { label: 'See Pro', href: PRO };
-/** What stands in the way, above everything: only one of each, the most serious first. */
-function Banners({ editor }: { editor: StudioEditorModel }) {
-  const { studio, readOnly, lapse, proStyle, style, reloadFailed } = editor;
-  const why = studio.stale
-    ? staleBannerWords(studio.unsaved)
-    : 'Your design is kept as it was last saved.';
+/** One part of what changes the page. */
+function Choices({
+  editor,
+  part,
+  show,
+  children,
+}: {
+  editor: StudioEditorModel;
+  part: Part;
+  show: (next: Part) => void;
+  children: React.ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
   return (
-    <>
-      {readOnly ? (
-        <Notice
-          title={
-            studio.stale
-              ? 'This design changed in another tab'
-              : 'That change needs Pro'
-          }
-          body={reloadFailed ? `${why} ${RELOAD_FAILED}` : why}
-          action={{
-            label: 'Show the latest',
-            onPress: () => void editor.showLatest(false),
-          }}
+    <View style={styles.fill}>
+      <View style={styles.parts}>
+        <Chips
+          fill
+          label="What to change"
+          options={PARTS}
+          value={part === 'check' ? 'look' : part}
+          onChange={show}
         />
-      ) : lapse ? (
-        <Notice
-          title="Your Pro has ended"
-          body={lapse.replace('Your Pro has ended. ', '')}
-          action={SEE_PRO}
-        />
-      ) : (
-        proStyle && (
-          <Notice
-            title={`${style.name} comes with Pro`}
-            body="You can look, but it won’t be saved."
-            action={SEE_PRO}
-          />
-        )
-      )}
-      {studio.notice && <Notice body={studio.notice} />}
-    </>
+      </View>
+      <ScrollView
+        key={part}
+        testID="studio-part"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          styles.part,
+          { paddingBottom: insets.bottom + 24 },
+        ]}
+      >
+        <Offline words="Offline. Changes can’t be saved now." />
+        <Standing editor={editor} />
+        {!editor.readOnly && children}
+      </ScrollView>
+    </View>
   );
 }
 
+/** What stands in the way, above everything: only the most serious. */
+function Standing({ editor }: { editor: StudioEditorModel }) {
+  const { studio, readOnly, lapse, reloadFailed } = editor;
+  const why = studio.stale
+    ? staleBannerWords(studio.unsaved)
+    : 'Your design is kept as it was last saved.';
+  const notice = readOnly ? (
+    <Notice
+      title={
+        studio.stale
+          ? 'This design changed somewhere else'
+          : 'That change needs Pro'
+      }
+      body={reloadFailed ? `${why} ${RELOAD_FAILED}` : why}
+      action={{
+        label: 'Show the latest',
+        onPress: () => void editor.showLatest(false),
+      }}
+    />
+  ) : studio.save === 'failed' && !studio.previewing ? (
+    <Notice
+      title="That isn’t saved"
+      body="Check your connection."
+      action={{ label: 'Try again', onPress: studio.retry }}
+    />
+  ) : lapse ? (
+    <Notice
+      title="Your Pro has ended"
+      body={lapse.replace('Your Pro has ended. ', '')}
+    />
+  ) : studio.notice ? (
+    <Notice body={studio.notice} />
+  ) : null;
+  return notice && <View style={styles.notice}>{notice}</View>;
+}
+
+/** A publish that didn't happen: why, or what the server found to fix. */
+function useRefusal(editor: StudioEditorModel, onIssues: () => void) {
+  const { gate, readOnly, studio } = editor;
+  const said = useRef<object | null>(null);
+  useEffect(() => {
+    if (!gate || gate.busy || said.current === gate) return;
+    said.current = gate;
+    editor.closeGate(false);
+    if (gate.failure) {
+      buzz.refused();
+      Ask.alert(
+        'That wasn’t published',
+        failureWords(gate.failure, !readOnly, studio.unsaved),
+      );
+    } else onIssues();
+  });
+}
+
+/** Sign-up said what describes them: asked before it changes a page that already has a design. */
+function useSetupQuestion(editor: StudioEditorModel) {
+  const { setupAsk, plan } = editor;
+  const now = useRef(editor);
+  useEffect(() => {
+    now.current = editor;
+  });
+  useEffect(() => {
+    if (!setupAsk) return;
+    askTemplate({
+      name: TEMPLATE_COPY.name[setupAsk],
+      free: plan !== 'pro',
+      no: 'Not now',
+      onNo: () => now.current.closeSetup(),
+      onYes: () => now.current.acceptSetup(),
+    });
+  }, [setupAsk, plan]);
+}
+
 const styles = StyleSheet.create({
-  wait: { gap: 10 },
-  back: { marginTop: 14 },
-  seen: { gap: 6 },
-  again: { alignSelf: 'center' },
-  only: { marginTop: 10, marginHorizontal: 6 },
-  acts: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  act: { flex: 1 },
-  wide: { flexDirection: 'row', alignItems: 'flex-start', gap: GAP },
-  column: { flex: 1, minWidth: 0 },
-  parts: { flexDirection: 'row', gap: 4 },
-  part: { flex: 1 },
-  partInside: {
-    minHeight: TAP,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignContent: 'center',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    paddingHorizontal: 4,
-    borderRadius: RADIUS.full,
+  fill: { flex: 1 },
+  wait: { gap: 14, alignSelf: 'stretch' },
+  // It rises over the foot of the page above it.
+  panel: {
+    flex: 1,
+    marginTop: -26,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    borderCurve: 'continuous',
+    boxShadow: '0 -1px 12px #0000001f',
   },
-  count: {
-    minWidth: 22,
-    minHeight: 22,
-    paddingHorizontal: 4,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#ffd48a',
-  },
+  parts: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
+  part: { paddingHorizontal: 16, paddingTop: 6 },
+  notice: { marginTop: 8, marginBottom: 6 },
 });

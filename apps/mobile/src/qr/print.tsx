@@ -2,18 +2,18 @@ import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { PRO } from '@/lib/dashboard-nav';
 import { cutWords, paperSize } from '@/lib/redesign-qr';
-import { Card, Chips, Columns, Pair, Panel } from '~/ui/parts';
+import { Columns } from '~/pad/columns';
+import { useColumns } from '~/pad/room';
+import { ListRow, Section, ValueRow } from '~/ui/list';
+import { Alone, Chips, Slip } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
-import { Txt } from '~/ui/type';
 import { Stage } from './card';
-import { NotFound } from './options';
 import { usePrint } from './use-print';
+import { useShopFile } from './use-shop-file';
 
-const TITLE = 'Print your code';
-
-/** Print: a shape, a preview, print. `start` and `size` are what My QR and Campaigns link with. */
+/** Print: the sheet as it comes out, which shape, and the phone's own printer. */
 export const PrintCode = ({ start, size }: { start: string; size: string }) => (
   <Whole key={`${start} ${size}`} start={start} size={size} />
 );
@@ -21,109 +21,122 @@ export const PrintCode = ({ start, size }: { start: string; size: string }) => (
 function Whole({ start, size }: { start: string; size: string }) {
   const t = useTheme();
   const of = usePrint(start, size);
-  const { model, wait, busy, shapes, shape, name, page, styleHref } = of;
-  const { label, previewing } = model;
-
-  if (previewing && !wait)
+  const { model, wait, shape, shapes, page, styleHref } = of;
+  const { label, design, target } = model;
+  const shop = useShopFile(model);
+  const tall = useColumns() ? TALLER : TALL;
+  if (model.previewing && !wait)
     return (
-      <Screen title={TITLE}>
-        <Card>
-          <Txt kind="lead" color={t.cardInk}>
-            This design needs Pro
-          </Txt>
-          <Txt color={t.cardQuiet} style={styles.quiet}>
-            Your page is on Free now, so this design is only a preview and its
-            code doesn’t open your page. Pick a free style to print.
-          </Txt>
-          <View style={styles.acts}>
-            <Button
-              small
-              kind="white"
-              label="Pick a free style"
-              href={styleHref}
-            />
-            <Button small kind="card" label="See Pro" href={PRO} />
-          </View>
-        </Card>
+      <Screen title="Print" small middle>
+        <Alone
+          icon="lock"
+          title={`${design?.name ?? 'This'} is a Pro design`}
+          body="Its code is only a preview and doesn’t open your page. Pick a free design to print."
+        >
+          <Button kind="purple" label="Pick a design" href={styleHref} />
+          <Button kind="quiet" label="Get Pro" href={PRO} />
+        </Alone>
       </Screen>
     );
-
   return (
-    <Screen title={TITLE}>
-      <Columns>
-        <Panel title="What are you printing?">
-          <View style={styles.shapes}>
+    <Screen title="Print" small columns testID="print">
+      <Columns
+        aside={
+          <>
             <Chips
-              on="sheet"
-              label="Shape"
-              bleed={24}
+              label="What to print"
+              fill={shapes.length <= 3}
               options={shapes.map((one) => ({ id: one.id, label: one.name }))}
               value={shape}
               onChange={of.setShape}
             />
-          </View>
-          <Pair first label="Prints on">
-            {paperSize(shape)}
-          </Pair>
-          <Pair label="Opens">{label}</Pair>
-          <Txt kind="small" color={t.sheetQuiet} style={styles.cut}>
-            {cutWords(shape)}
-          </Txt>
-          {model.notFound && <NotFound />}
-          <View style={styles.buttons}>
+            {model.notFound && (
+              <Slip>
+                We couldn’t find that campaign, so this code opens your page.
+              </Slip>
+            )}
+            <Section foot={cutWords(shape)}>
+              <ValueRow label="Size">{paperSize(shape)}</ValueRow>
+              {/* A code for one campaign is easily printed for another. */}
+              {target ? (
+                <ValueRow label="Opens">{label.replace(/^www\./, '')}</ValueRow>
+              ) : null}
+              <ListRow
+                title="Design"
+                value={design?.name ?? model.style.name}
+                href={styleHref}
+              />
+            </Section>
             <Button
               full
               kind="purple"
-              icon="print"
               label="Print"
-              busy={busy}
+              busy={of.busy}
               disabled={wait !== null}
               onPress={() => void of.print()}
             />
-            <Button
-              full
-              kind="quiet"
-              label="Change the style"
-              href={styleHref}
-            />
-          </View>
-        </Panel>
-        <Panel>
-          <Stage wait={wait}>
+            {shop && (
+              <Section foot="An SVG file, sharp at any size.">
+                <ListRow
+                  title="File for a print shop"
+                  ink="link"
+                  busy={shop.saving}
+                  onPress={() => void shop.save()}
+                />
+              </Section>
+            )}
+          </>
+        }
+      >
+        <View
+          style={[
+            styles.room,
+            { minHeight: tall + 40, backgroundColor: t.tile },
+          ]}
+        >
+          <Stage wait={wait} tall={tall}>
             {(side) => {
-              const scale = Math.min(side / page[0], (side * 1.25) / page[1]);
+              const scale = Math.min(side / page[0], tall / page[1]);
               return (
                 <View
                   accessible
                   accessibilityRole="image"
-                  accessibilityLabel={`Preview. ${name} for ${label}`}
+                  accessibilityLabel={`Preview. ${of.name} for ${label}`}
                   pointerEvents="none"
-                  style={{ width: page[0] * scale, height: page[1] * scale }}
+                  style={[
+                    styles.sheet,
+                    { width: page[0] * scale, height: page[1] * scale },
+                  ]}
                 >
                   <WebView
                     source={{ html: of.html(scale) }}
                     originWhitelist={['*']}
                     javaScriptEnabled={false}
                     scrollEnabled={false}
-                    // Android would enlarge the words with the phone's own text size.
-                    textZoom={100}
                     style={styles.clear}
                   />
                 </View>
               );
             }}
           </Stage>
-        </Panel>
+        </View>
       </Columns>
     </Screen>
   );
 }
 
+/** How tall the sheet may stand, so the choices under it are in sight. */
+const TALL = 250;
+/** Beside them there is more room. */
+const TALLER = 340;
+
 const styles = StyleSheet.create({
-  quiet: { marginTop: 4 },
-  acts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
-  shapes: { marginTop: 10, marginBottom: 6 },
-  cut: { marginTop: 6 },
-  buttons: { gap: 10, marginTop: 16 },
+  room: {
+    justifyContent: 'center',
+    paddingVertical: 20,
+    borderRadius: 26,
+    borderCurve: 'continuous',
+  },
+  sheet: { alignSelf: 'center', boxShadow: '0 4px 18px #0000002e' },
   clear: { flex: 1, backgroundColor: 'transparent' },
 });
