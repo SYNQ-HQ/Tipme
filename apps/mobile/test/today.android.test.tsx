@@ -143,6 +143,27 @@ describe('a tip arrives', () => {
 });
 
 describe('Tips', () => {
+  test('its rows are handled one way from the start: changing that when the days come in closes the app', async () => {
+    // The phone's own list loses the rows it was hiding if it is told to stop hiding them, and then can't be added to.
+    const ways = new Set<unknown>();
+    await open('/dashboard/tips');
+    const hides = () => {
+      const list = screen.getByTestId('tips').props as {
+        removeClippedSubviews?: boolean;
+        stickyHeaderIndices?: number[];
+      };
+      ways.add(
+        (list.removeClippedSubviews ?? true) &&
+          !list.stickyHeaderIndices?.length,
+      );
+      return list.stickyHeaderIndices?.length ?? 0;
+    };
+    hides();
+    await screen.findAllByText(/Femi/);
+    expect(hides()).toBeGreaterThan(0);
+    expect([...ways]).toEqual([false]);
+  });
+
   test('which are shown is chosen over the list, each choice with its count', async () => {
     await open('/dashboard/tips');
     await screen.findByText('Femi');

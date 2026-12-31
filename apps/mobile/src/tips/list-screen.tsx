@@ -100,6 +100,9 @@ export function ListScreen<T>({
         scrollEventThrottle={32}
         ListFooterComponent={footer ?? undefined}
         stickyHeaderIndices={sticky}
+        // Hiding the rows out of sight can't be stopped once begun, and names that stay at the top stop it: the
+        // phone loses the rows it had hidden, and the app closes. So a list that will have them never begins.
+        removeClippedSubviews={sticky ? false : undefined}
         onEndReached={onEnd}
         onEndReachedThreshold={0.6}
         keyboardShouldPersistTaps="handled"
