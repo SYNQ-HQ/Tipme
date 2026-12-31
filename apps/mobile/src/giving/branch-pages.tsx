@@ -185,7 +185,8 @@ function Fields({
       {form.slugOpen ? (
         <ListField
           {...LINK}
-          label="End of the link"
+          label="Link"
+          says="End of the link"
           hideLabel
           lead={`…/${slug}/`}
           value={form.slug}

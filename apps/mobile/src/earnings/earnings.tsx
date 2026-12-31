@@ -29,6 +29,7 @@ import {
 import { Columns } from '~/pad/columns';
 import { useColumns } from '~/pad/room';
 import { Stale } from '~/reports/parts';
+import { DOWNLOAD } from '~/ui/bar';
 import { ListRow, Section, ValueRow } from '~/ui/list';
 import { Money } from '~/ui/money';
 import { Alone, Bone, Chips, LoadFailed, Notice, RowBones } from '~/ui/parts';
@@ -147,7 +148,7 @@ function Frame({
       reads={[summary, ...reads]}
       act={{
         label: 'Download',
-        icon: 'box',
+        icon: DOWNLOAD,
         disabled: !online,
         onPress: () => void downloadCsv(),
       }}

@@ -19,7 +19,7 @@ import {
 import type { FlowPage } from '~/shell/flow';
 import { useShell } from '~/shell/session';
 import { Section, ValueRow } from '~/ui/list';
-import { Alone, Face, Notice } from '~/ui/parts';
+import { Alone, Mark, Notice } from '~/ui/parts';
 import { Button, buzz } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { useBigWords } from '~/ui/theme';
@@ -184,12 +184,7 @@ function Page({
         </>
       }
     >
-      <Alone
-        top
-        art={<Face icon="shop" size={84} />}
-        title={title}
-        body={body}
-      />
+      <Alone start art={<Mark icon="shop" />} title={title} body={body} />
       {problem && (
         <Notice
           body={PROBLEM_WORDS[problem]}

@@ -1,8 +1,11 @@
 import {
   Children,
   createContext,
+  isValidElement,
+  useCallback,
   useContext,
   useLayoutEffect,
+  useRef,
   useState,
   type ComponentRef,
   type ReactNode,
@@ -36,6 +39,9 @@ export type Inset = 'words' | 'icon' | 'face';
 
 /** How a row stands in its group: a box to type in has no ground under it, and more room around it. */
 const Cell = createContext<((bare: boolean) => void) | null>(null);
+/** The words under a group say what is wrong, and they can only be about the one box in it. */
+const Blamed = createContext(false);
+
 /** For a row that draws its own ground. */
 export function useBare(): void {
   const say = useContext(Cell);
@@ -45,36 +51,54 @@ export function useBare(): void {
   }, [say]);
 }
 
-/** One row's ground: round where the group begins and where it ends. */
+/** One row's ground: round where the group begins and where it ends, and beside a box. */
 export function Line({
   first,
   last,
+  before = false,
+  after = false,
+  onBare,
+  testID,
   children,
   style,
 }: {
   first: boolean;
   last: boolean;
+  /** The one before it, or after it, is a box. */
+  before?: boolean;
+  after?: boolean;
+  onBare?: (bare: boolean) => void;
+  testID?: string;
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
   const t = useTheme();
   const [bare, setBare] = useState(false);
+  const told = useRef(onBare);
+  useLayoutEffect(() => {
+    told.current = onBare;
+  });
+  const stands = useCallback((is: boolean) => {
+    setBare(is);
+    told.current?.(is);
+  }, []);
   return (
     <View
+      testID={testID}
       style={[
         bare
-          ? styles.bare
+          ? null
           : [
               styles.cell,
               { backgroundColor: t.card },
-              first ? styles.first : null,
-              last ? styles.last : null,
+              first || before ? styles.first : null,
+              last || after ? styles.last : null,
             ],
-        last ? null : styles.gap,
+        last ? null : bare || after ? styles.apart : styles.gap,
         style,
       ]}
     >
-      <Cell value={setBare}>{children}</Cell>
+      <Cell value={stands}>{children}</Cell>
     </View>
   );
 }
@@ -108,6 +132,8 @@ export function Group({
   testID?: string;
 }) {
   const rows = Children.toArray(children);
+  /** Which of them are boxes. */
+  const [boxed, setBoxed] = useState<readonly number[]>([]);
   if (rows.length === 0) return null;
   return (
     <View testID={testID} style={style}>
@@ -116,6 +142,18 @@ export function Group({
           key={(row as { key?: string }).key ?? i}
           first={i === 0}
           last={i === rows.length - 1}
+          before={boxed.includes(i - 1)}
+          after={boxed.includes(i + 1)}
+          onBare={(bare) =>
+            setBoxed((now) =>
+              bare === now.includes(i)
+                ? now
+                : bare
+                  ? [...now, i]
+                  : now.filter((one) => one !== i),
+            )
+          }
+          testID={`line ${i}`}
         >
           {row}
         </Line>
@@ -194,7 +232,13 @@ export function Section({
           )}
         </View>
       )}
-      {bare ? children : <Group inset={inset}>{children}</Group>}
+      {bare ? (
+        children
+      ) : (
+        <Blamed value={Boolean(bad && foot) && boxes(children) === 1}>
+          <Group inset={inset}>{children}</Group>
+        </Blamed>
+      )}
       {foot ? (
         <Txt
           kind="tiny"
@@ -210,6 +254,11 @@ export function Section({
     </View>
   );
 }
+
+const boxes = (children: ReactNode) =>
+  Children.toArray(children).filter(
+    (row) => isValidElement(row) && row.type === ListField,
+  ).length;
 
 /** One row. It leads somewhere, does something, or only says something. */
 export function ListRow({
@@ -490,7 +539,7 @@ export function ListField({
   multiline,
   room,
   end,
-  wrong = false,
+  wrong: said,
   ...rest
 }: Omit<TextInputProps, 'style' | 'accessibilityLabel'> & {
   label: string;
@@ -506,12 +555,14 @@ export function ListField({
   /** How many characters are left, once it's worth knowing. */
   room?: number;
   end?: ReactNode;
-  /** What is typed can't be used: the box is red. */
+  /** What is typed can't be used: the box is red. Said for it by its group when it is the only one there. */
   wrong?: boolean;
   ref?: Ref<InputHandle>;
 }) {
   useBare();
   const t = useTheme();
+  const blamed = useContext(Blamed);
+  const wrong = said ?? blamed;
   const [focused, setFocused] = useState(false);
   const look = wrong ? t.bad : focused ? t.link : t.edge;
   const clears =
@@ -608,7 +659,7 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: RADIUS.card,
   },
   gap: { marginBottom: 2 },
-  bare: { marginVertical: 5 },
+  apart: { marginBottom: 12 },
   section: { marginBottom: 24 },
   shrink: { flexShrink: 1 },
   name: {

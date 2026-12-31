@@ -620,7 +620,7 @@ function SharePage({
       {ask && (
         <>
           <Alone
-            top
+            start
             title={`They ask to keep ${100 - ask.youKeepPercent}%`}
             body={`You’d keep ${ask.youKeepPercent}% of tips there from ${soon(ask.startsOn)}, after TipMe’s fee. If you say no, nothing changes and they aren’t told.`}
           />

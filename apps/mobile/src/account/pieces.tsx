@@ -5,12 +5,12 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import type { HeartMood } from '@/components/dashboard-redesign/heart';
 import { useHeartBeside, useSideFace } from '~/pad/width';
 import { Heart } from '~/ui/heart';
 import { Icon, type IconName } from '~/ui/icon';
-import { Problem } from '~/ui/parts';
+import { Alone, Mark, Problem } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
@@ -116,6 +116,8 @@ export function UnderCode({
   );
 }
 
+const ANDROID = Platform.OS === 'android';
+
 /** One thing to say, in the middle of the page: a heart or an icon, its words, and what comes next below. */
 export function Said({
   heart,
@@ -124,6 +126,7 @@ export function Said({
   title,
   children,
   foot,
+  start = false,
   testID,
 }: {
   heart?: HeartMood;
@@ -133,11 +136,24 @@ export function Said({
   title: string;
   children?: ReactNode;
   foot?: ReactNode;
+  /** It ends a page that has its name in the bar: Android's words begin at the left, under it. */
+  start?: boolean;
   testID?: string;
 }) {
   const t = useTheme();
   const beside = useHeartBeside();
   useSideFace(heart ?? (icon === 'lock' || icon === 'warn' ? 'none' : 'glad'));
+  if (ANDROID && start && icon)
+    return (
+      <Screen foot={foot} testID={testID}>
+        <Alone
+          start
+          art={<Mark icon={icon} good={good} />}
+          title={title}
+          body={children}
+        />
+      </Screen>
+    );
   return (
     <Screen middle foot={foot} testID={testID}>
       <View style={styles.said}>
@@ -147,7 +163,8 @@ export function Said({
             <Heart mood={heart} size={200} />
           </View>
         )}
-        {icon && (
+        {icon && ANDROID && <Mark icon={icon} good={good} />}
+        {icon && !ANDROID && (
           <View
             style={[
               styles.icon,

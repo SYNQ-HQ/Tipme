@@ -22,6 +22,9 @@ export interface SearchField {
 }
 
 /** One button at the right of the bar. `main`: the tick that keeps what was changed, purple once it can. */
+/** What fetches a file. */
+export const DOWNLOAD: IconName = 'box';
+
 export interface BarAct {
   label: string;
   icon?: IconName;

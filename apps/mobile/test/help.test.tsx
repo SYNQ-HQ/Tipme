@@ -17,7 +17,7 @@ beforeEach(() => localStorage.clear());
 afterEach(() => say(''));
 const help = async () => {
   await open('/dashboard/help');
-  await screen.findByLabelText('What happened?');
+  await screen.findByLabelText('Message');
 };
 const send = () => act(async () => void barButton('Send')!.press());
 
@@ -26,7 +26,7 @@ test('a message is sent once, then said to be sent, on a page of its own', async
   await send();
   await screen.findByText('Say what happened first.');
   expect(server.sent).toEqual([]);
-  await type('What happened?', 'My tip is late.');
+  await type('Message', 'My tip is late.');
   await pullChoice('A tip')!.press();
   await act(async () => {
     const tick = barButton('Send')!;
@@ -41,20 +41,18 @@ test('a message is sent once, then said to be sent, on a page of its own', async
   ]);
   await act(async () => void barButton('Done')!.press());
   await waitFor(() => expect(pages()).toEqual(['help']));
-  expect(screen.getByLabelText('What happened?').props.value).toBe('');
+  expect(screen.getByLabelText('Message').props.value).toBe('');
 });
 test('a refusal keeps what was typed and never says it went', async () => {
   server.answers[SEND] = () => refused('SUPPORT_TOO_MANY_OPEN', 409);
   await help();
-  await type('What happened?', 'One more thing');
+  await type('Message', 'One more thing');
   await send();
   await screen.findByText(
     'You have 3 requests waiting. We’ll answer those first.',
   );
   expect(pages()).toEqual(['help']);
-  expect(screen.getByLabelText('What happened?').props.value).toBe(
-    'One more thing',
-  );
+  expect(screen.getByLabelText('Message').props.value).toBe('One more thing');
 });
 test('the answers open a page in, from what is live', async () => {
   await help();
@@ -94,7 +92,7 @@ test('what was sent before, and where each stands', async () => {
 test('a login with no page can ask too, and has no answers about one', async () => {
   noPage(server);
   await help();
-  await type('What happened?', 'My business is stuck.');
+  await type('Message', 'My business is stuck.');
   await send();
   await screen.findByText('Message sent');
 });

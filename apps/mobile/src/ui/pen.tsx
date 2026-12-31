@@ -19,8 +19,9 @@ export function Pen({ busy }: { busy: boolean }) {
 const styles = StyleSheet.create({
   pen: {
     position: 'absolute',
-    right: -4,
-    bottom: -2,
+    // Inside the picture's square: what is outside it, the button around it cuts off.
+    right: 0,
+    bottom: 0,
     width: 36,
     height: 36,
     borderRadius: 18,

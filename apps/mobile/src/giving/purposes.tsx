@@ -390,7 +390,8 @@ function OnePurpose({
         {slugEditable ? (
           <ListField
             {...LINK}
-            label="End of the link"
+            label="Link"
+            says="End of the link"
             hideLabel
             lead={before}
             value={form.slug}
@@ -520,7 +521,8 @@ function AddPurpose({
         />
         <ListField
           {...LINK}
-          label="End of the link"
+          label="Link"
+          says="End of the link"
           hideLabel
           lead={`…/${form.before}/`}
           value={form.slug}

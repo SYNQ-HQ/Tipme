@@ -1,0 +1,147 @@
+import '~/native/boot';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+import { DRAWN } from '~/ui/icon-drawn';
+import { ListField, ListRow, Section } from '~/ui/list';
+import { barButton } from './bar-menu';
+import { json, refused, stubServer } from './growing-server';
+import recorded from './made-up/data/me.json';
+import { open } from './open';
+
+// Earnings, campaigns and the account's own pages on Android, as the board has them (batches 33 and 35).
+
+const server = stubServer();
+beforeEach(() => localStorage.clear());
+const RED = '#ba1a1a';
+const box = (name: string) => screen.getByTestId(`box ${name}`);
+/** How the icon inside something is drawn. */
+const drawn = (within_: ReturnType<typeof screen.getByRole>) =>
+  JSON.stringify(
+    within_
+      .queryAll((one) => typeof one.props.d === 'string')
+      .map((one) => one.props.d as string),
+  );
+const profile = (own: object) => {
+  server.answers['GET /v1/me/profile'] = () =>
+    json({ data: { ...recorded['/v1/me/profile'].data, ...own } });
+};
+
+describe('Earnings', () => {
+  test('the figures are fetched with an arrow into a tray, and the bars have a flat foot', async () => {
+    profile({ plan: 'pro' });
+    await open('/dashboard/earnings');
+    const [bar] = await screen.findAllByTestId('bar');
+    expect(StyleSheet.flatten(bar!.props.style)).toMatchObject({
+      borderTopLeftRadius: 8,
+      borderTopRightRadius: 8,
+      borderRadius: 4,
+    });
+    expect(drawn(screen.getByRole('button', { name: 'Download' }))).toContain(
+      DRAWN.down[1],
+    );
+  });
+});
+
+describe('a new campaign', () => {
+  test('its link has a name of its own, and what is wrong is red', async () => {
+    server.answers['POST /v1/me/campaigns'] = () =>
+      refused('CAMPAIGN_SLUG_TAKEN', 409);
+    profile({ plan: 'pro' });
+    await open('/dashboard/campaigns/new');
+    await fireEvent.changeText(await screen.findByLabelText('Name'), 'Bridal');
+    within(box('Link')).getByText('Link', { includeHiddenElements: true });
+    await fireEvent.press(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(box('Link')).toHaveStyle({ borderColor: RED }));
+    expect(box('Name')).not.toHaveStyle({ borderColor: RED });
+  });
+});
+
+describe('a box alone in its group', () => {
+  test('is red while the words under it say what is wrong', async () => {
+    await open('/dashboard/help');
+    await screen.findByLabelText('Message');
+    expect(box('Message')).not.toHaveStyle({ borderColor: RED });
+    await barButton('Send')!.press();
+    await screen.findByText('Say what happened first.');
+    expect(box('Message')).toHaveStyle({ borderColor: RED });
+    await fireEvent.changeText(
+      screen.getByLabelText('Message'),
+      'My tip is late.',
+    );
+    expect(box('Message')).not.toHaveStyle({ borderColor: RED });
+  });
+});
+
+describe('a page about one thing', () => {
+  const left = (words: string | RegExp) =>
+    expect(
+      StyleSheet.flatten(
+        screen.getAllByRole('header', { name: words }).at(-1)!.props.style,
+      ).textAlign,
+    ).not.toBe('center');
+
+  test('a message sent: green, at the left, with one button to be done with it', async () => {
+    await open('/dashboard/help');
+    await fireEvent.changeText(
+      await screen.findByLabelText('Message'),
+      'My tip is late.',
+    );
+    await barButton('Send')!.press();
+    await screen.findByText('Message sent');
+    screen.getByTestId('mark-good');
+    left('Message sent');
+    screen.getByRole('button', { name: 'Done' });
+  });
+
+  test('money still in the account: said at the left, and what can be done at the foot', async () => {
+    server.answers['GET /v1/me/dashboard'] = () =>
+      json({
+        data: {
+          availableMinor: '4845000',
+          confirmingMinor: '0',
+          keptMinor: '0',
+          onItsWayMinor: '0',
+          refundHeldMinor: '0',
+        },
+      });
+    await open('/dashboard/settings/data');
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Close account' }),
+    );
+    await screen.findByRole('header', { name: /^Withdraw ₦48,450/ });
+    left(/^Withdraw ₦48,450/);
+  });
+});
+
+describe('boxes among rows', () => {
+  test('a row next to a box begins and ends its own group', async () => {
+    await render(
+      <Section>
+        <ListRow title="One" />
+        <ListRow title="Two" />
+        <ListField label="A box" value="" onChangeText={() => undefined} />
+        <ListRow title="Three" />
+      </Section>,
+    );
+    const look = (i: number) =>
+      StyleSheet.flatten(screen.getByTestId(`line ${i}`).props.style);
+    expect(look(0)).toMatchObject({ borderTopLeftRadius: 16, marginBottom: 2 });
+    expect(look(0).borderBottomLeftRadius).toBeUndefined();
+    expect(look(1)).toMatchObject({
+      borderBottomLeftRadius: 16,
+      marginBottom: 12,
+    });
+    expect(look(2)).toMatchObject({ marginBottom: 12 });
+    expect(look(2).backgroundColor).toBeUndefined();
+    expect(look(3)).toMatchObject({
+      borderTopLeftRadius: 16,
+      borderBottomLeftRadius: 16,
+    });
+  });
+});

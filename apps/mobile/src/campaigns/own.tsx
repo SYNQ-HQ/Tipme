@@ -95,6 +95,7 @@ function Own({ detail }: { detail: CampaignDetail }) {
               <ListField
                 ref={top}
                 label="Title"
+                wrong={Boolean(errors.headline)}
                 maxLength={CAMPAIGN_HEADLINE_MAX * 2}
                 room={left(headline, CAMPAIGN_HEADLINE_MAX)}
                 editable={!busy}
@@ -104,6 +105,7 @@ function Own({ detail }: { detail: CampaignDetail }) {
               <ListField
                 ref={under}
                 label="Line under it"
+                wrong={Boolean(errors.description)}
                 multiline
                 placeholder="Optional"
                 maxLength={CAMPAIGN_DESCRIPTION_MAX * 2}

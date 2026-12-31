@@ -11,6 +11,7 @@ import { FirstOf } from '~/pad/two';
 import { Finds } from '~/tips/finds';
 import { ListScreen } from '~/tips/list-screen';
 import { BarSoon, type BarAct } from '~/ui/bar';
+import { DOWNLOAD } from '~/ui/bar';
 import { Group, LongRow } from '~/ui/list';
 import type { BarMenu } from '~/ui/menu';
 import { Alone, Bone, Empty, LoadFailed, RowBones } from '~/ui/parts';
@@ -140,7 +141,7 @@ function Drawn(here: InGiving) {
         givingMay(organisation.role, 'export')
           ? {
               label: 'Download',
-              icon: 'box',
+              icon: DOWNLOAD,
               disabled: !online || preparing,
               onPress: () => void download(),
             }

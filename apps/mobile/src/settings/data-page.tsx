@@ -182,7 +182,7 @@ function useClosing() {
           }
         >
           <Alone
-            top
+            start
             icon="bank"
             title={`Withdraw ${formatNaira(String(stage.minor))} first`}
             body="You can’t close an account with money in it."

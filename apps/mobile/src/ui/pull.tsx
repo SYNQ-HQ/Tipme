@@ -69,7 +69,7 @@ export function PullRow({
         value={value ?? options.find((one) => one.on)?.label}
         end={
           <View style={styles.down}>
-            <Icon name="updown" color={t.cardQuiet} size={20} />
+            <Icon name="updown" color={t.cardQuiet} size={24} />
           </View>
         }
       />

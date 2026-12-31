@@ -66,6 +66,7 @@ export function NewCampaignSheet({
         <ListField
           ref={name}
           label="Name"
+          wrong={error?.field === 'name'}
           placeholder="Shop counter"
           maxLength={CAMPAIGN_NAME_MAX}
           autoComplete="off"
@@ -79,8 +80,10 @@ export function NewCampaignSheet({
         />
         <ListField
           ref={ending}
-          label="End of the link"
+          label="Link"
+          says="End of the link"
           hideLabel
+          wrong={error?.field === 'slug'}
           lead={model.prefix.replace(/^.*\/(?=@)/, '')}
           maxLength={ENDING_MAX}
           autoCapitalize="none"

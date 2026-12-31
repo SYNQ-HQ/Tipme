@@ -29,6 +29,9 @@ export interface SearchField {
 }
 
 /** One button at the right of the bar. `main`: the one that keeps what was changed, said in words. */
+/** What fetches a file. */
+export const DOWNLOAD: IconName = 'down';
+
 export interface BarAct {
   label: string;
   icon?: IconName;

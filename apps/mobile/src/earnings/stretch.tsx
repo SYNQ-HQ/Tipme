@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import type { EarningsPeriod } from '@tipme/contracts';
 import { useAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { formatNaira } from '@/lib/demo-amount';
@@ -8,7 +8,7 @@ import { Icon } from '~/ui/icon';
 import { Money, Sentence } from '~/ui/money';
 import { Bones, Card } from '~/ui/parts';
 import { Press, TextButton } from '~/ui/press';
-import { TAP, useTheme } from '~/ui/theme';
+import { TAP, useTheme, type Theme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
 import type { LookBar } from './look';
 
@@ -75,6 +75,12 @@ export function Kept({
   );
 }
 
+/** Google draws them as any other icon; Apple small, heavy and in the app's colour. */
+const ARROW =
+  Platform.OS === 'android'
+    ? { ink: (t: Theme) => t.cardInk, look: { size: 24, width: 2 } }
+    : { ink: (t: Theme) => t.link, look: { size: 17, width: 3 } };
+
 /** The card one stretch of time is on: its name, and the arrows to those before and after it. */
 export function StretchCard({
   name,
@@ -97,9 +103,8 @@ export function StretchCard({
       <Icon
         name="chev"
         flip={label === 'Earlier'}
-        color={go ? t.link : t.cardLine}
-        size={17}
-        width={3}
+        color={go ? ARROW.ink(t) : t.cardLine}
+        {...ARROW.look}
       />
     </Press>
   );

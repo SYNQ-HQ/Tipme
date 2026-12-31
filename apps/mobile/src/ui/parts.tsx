@@ -165,6 +165,30 @@ export function Face({
   );
 }
 
+/** The large icon a page about one thing opens with; green once it is done. */
+export function Mark({
+  icon,
+  good = false,
+}: {
+  icon: IconName;
+  good?: boolean;
+}) {
+  const t = useTheme();
+  return (
+    <View
+      testID={good ? 'mark-good' : undefined}
+      style={[styles.mark, { backgroundColor: good ? t.good : t.fill }]}
+    >
+      <Icon
+        name={icon}
+        size={36}
+        width={2.4}
+        color={good ? t.goodInk : t.fillInk}
+      />
+    </View>
+  );
+}
+
 /** Someone's own photo, or their letter until they add one. */
 export const Photo = ({
   who,
@@ -486,6 +510,7 @@ export function Alone({
   title,
   body,
   top = false,
+  start = false,
   children,
 }: {
   icon?: IconName;
@@ -494,9 +519,22 @@ export function Alone({
   body?: ReactNode;
   /** At the top of a page with more under it, not in the middle of an empty one. */
   top?: boolean;
+  /** At the top too, and all the page is about: its words begin where the page's do. */
+  start?: boolean;
   children?: ReactNode;
 }) {
   const t = useTheme();
+  if (start)
+    return (
+      <View style={styles.one} accessibilityLiveRegion="polite">
+        {art ?? (icon && <Icon name={icon} color={t.link} size={40} />)}
+        <Txt kind="title" color={t.ink} accessibilityRole="header">
+          {words(title)}
+        </Txt>
+        {body ? <Txt color={t.cardQuiet}>{words(body)}</Txt> : null}
+        {children}
+      </View>
+    );
   return (
     <View
       style={[styles.alone, top && styles.aloneTop]}
@@ -916,6 +954,14 @@ const styles = StyleSheet.create({
   stack: { gap: 20 },
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
+  mark: {
+    width: 72,
+    height: 72,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
   face: { alignItems: 'center', justifyContent: 'center' },
   // A row runs to the edges of its card, so all of it lights up under the finger.
   bleed: { marginHorizontal: -16 },
@@ -985,6 +1031,7 @@ const styles = StyleSheet.create({
     paddingVertical: 20,
     paddingHorizontal: 24,
   },
+  one: { alignItems: 'flex-start', gap: 8, marginTop: 16, marginBottom: 28 },
   aloneTop: { minHeight: 0, flexGrow: 0, paddingTop: 48 },
   aloneTitle: { marginTop: 6 },
   aloneBody: { maxWidth: 320, marginBottom: 10 },

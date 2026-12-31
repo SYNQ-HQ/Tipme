@@ -100,7 +100,7 @@ export function Help() {
           />
           <ListField
             ref={field}
-            label="What happened?"
+            label="Message"
             hideLabel
             multiline
             placeholder="What happened?"
@@ -159,7 +159,7 @@ const sentPage = (back: () => void): FlowPage => ({
   small: true,
   done: back,
   body: (
-    <Said icon="check" good title="Message sent">
+    <Said icon="check" good start title="Message sent">
       We’ll answer by email.
     </Said>
   ),
