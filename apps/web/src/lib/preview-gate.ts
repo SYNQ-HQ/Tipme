@@ -14,6 +14,8 @@ const OPEN = [
   /^\/(favicon\.ico|robots\.txt)$/,
   // The tab, home-screen and Apple icons and their manifest, exact names only.
   /^\/(manifest\.webmanifest|icons\/(favicon-(32|48)|apple-touch-icon|192|512-maskable)\.png)$/,
+  // Apple and Google read these with no ticket, to learn which links open the phone app.
+  /^\/\.well-known\/(apple-app-site-association|assetlinks\.json)$/,
   // The logo every email loads (packages/mail layout.ts); mail clients have no ticket.
   // The old names stay for emails already sent (they ask for them at 120 x 45).
   /^\/email\/tipme-logo-(2026-)?(light|dark)-(2x|3x)\.png$/,

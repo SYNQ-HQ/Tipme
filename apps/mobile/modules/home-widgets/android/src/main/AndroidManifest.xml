@@ -1,0 +1,43 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <activity
+        android:name=".ShareLink"
+        android:excludeFromRecents="true"
+        android:exported="false"
+        android:taskAffinity=""
+        android:theme="@android:style/Theme.NoDisplay" />
+    <receiver
+        android:name=".TodayWidget"
+        android:exported="false"
+        android:label="@string/widget_today">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/today_widget" />
+    </receiver>
+    <receiver
+        android:name=".CodeWidget"
+        android:exported="false"
+        android:label="@string/widget_code">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/code_widget" />
+    </receiver>
+    <receiver
+        android:name=".BalanceWidget"
+        android:exported="false"
+        android:label="@string/widget_balance">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/balance_widget" />
+    </receiver>
+  </application>
+</manifest>

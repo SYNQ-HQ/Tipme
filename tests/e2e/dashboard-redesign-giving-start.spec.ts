@@ -14,6 +14,7 @@ import {
   fitsViewport,
   signUpRecipient,
 } from './helpers';
+import { chooseAndSave, jpegOf } from './image-picker-helpers';
 import { sql } from './ops-helpers';
 import { redesignOn } from './redesign-preview';
 
@@ -197,6 +198,51 @@ test('adding an organisation: what is missing is marked, a taken address says so
   ).toEqual([
     { type: 'ngo_charity', description: 'We keep children in school.' },
   ]);
+});
+
+test('a logo chosen with it goes too; one that doesn’t save is said before it opens @mobile', async ({
+  page,
+}, testInfo) => {
+  const { userId } = await owner(page, testInfo);
+  const at = main(page);
+  const own = at.getByRole('group', { name: 'Your organisation' });
+  const add = async (name: string) => {
+    await page.goto(REGISTER);
+    await own.getByLabel('Name', { exact: true }).fill(name);
+    await chooseAndSave(page, own, 'Add a logo', 'logo', {
+      name: 'logo.jpg',
+      mimeType: 'image/jpeg',
+      buffer: await jpegOf(600, 400),
+    });
+    await expect(
+      own.getByRole('button', { name: 'Change logo' }),
+    ).toBeVisible();
+    await reads(page);
+    await at.getByRole('button', { name: 'Add it' }).click();
+  };
+  const tail = userId.replaceAll('-', '').slice(-8);
+  await add(`Bright ${tail}`);
+  await expect(
+    at.getByRole('heading', { level: 1, name: `Bright ${tail}` }),
+  ).toBeVisible();
+  const kept = await sql<{ made: boolean }>(
+    `SELECT logo_path IS NOT NULL AS made FROM giving_organisations WHERE name = $1`,
+    [`Bright ${tail}`],
+  );
+  expect(kept).toEqual([{ made: true }]);
+
+  await page.route('**/v1/me/giving/organisations/*/logo', (route) =>
+    route.request().method() === 'PUT' ? route.abort() : route.fallback(),
+  );
+  await add(`Hope ${tail}`);
+  await expect(
+    at.getByText('Its logo didn’t save. You can add it in Details.'),
+  ).toBeVisible();
+  await reads(page);
+  await at.getByRole('link', { name: 'Go to your organisation' }).click();
+  await expect(
+    at.getByRole('heading', { level: 1, name: `Hope ${tail}` }),
+  ).toBeVisible();
 });
 
 test('it couldn’t be sent: everything typed is still there, and offline says when @mobile', async ({

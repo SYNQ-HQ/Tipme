@@ -348,3 +348,39 @@ test('Not on sale yet, an unfinished payment, and a plan that can’t be read', 
   );
   await expect(main.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
+
+test('with suggestions on, the page says what Pro does first, then whether it’s worth it @mobile', async ({
+  page,
+}, testInfo) => {
+  await signUpRecipient(page, testInfo);
+  await redesignOn(page);
+  const plan = await planSays(page, {
+    savings: { amountMinor: '29000', since: inDays(-84) },
+    worth: { tips30Minor: '4860000', lastMonth: null },
+  });
+  await page.goto('/dashboard/pro');
+  const main = page.locator('main.dr');
+  await expect(
+    main.getByRole('heading', { name: 'Do more with your page' }),
+  ).toBeVisible();
+  await expect(main).toContainText('A code for each place, up to 20');
+  await expect(main).toContainText('TipMe keeps 3% of each tip, not 5%.');
+  await expect(main).toContainText('Free is enough for now');
+  await expect(main).toContainText(
+    'You got ₦48,600 in tips in the last 30 days. The lower fee only pays for Pro above ₦150,000.',
+  );
+  // One figure of theirs is enough: today's 12 weeks and the ₦10,000 tip are not beside it.
+  await expect(main).not.toContainText(/last 12 weeks|₦10,000/);
+  await expect(main.getByRole('button', { name: 'Get Pro' })).toBeEnabled();
+
+  plan.worth = {
+    tips30Minor: '18200000',
+    lastMonth: { savedMinor: '64000', tipsMinor: '18200000' },
+  };
+  await page.reload();
+  await expect(main).toContainText('Pro would have saved you');
+  await expect(main).toContainText('₦640 last month');
+  await expect(main).toContainText(
+    'You got ₦182,000 in tips. That’s after paying ₦3,000 for Pro.',
+  );
+});

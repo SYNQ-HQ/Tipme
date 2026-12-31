@@ -10,11 +10,12 @@ import type {
   WithdrawalState,
   WithdrawalsPage,
 } from '@tipme/contracts';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import { balanceQuery, heldParts } from './balance.js';
+import { managerOf } from './business-access.js';
 import { arrivingReadyAtSql } from './collect-transfers.js';
-import { guarded } from './errors.js';
+import { OperationError, guarded } from './errors.js';
 import { tipProof } from './proof.js';
 
 /** Day, week (ISO, Monday) and month boundaries follow Lagos time while D-01 is open. */
@@ -475,11 +476,12 @@ const payoutStateSql = sql`CASE p.status WHEN 'PAID' THEN 'sent' WHEN 'FAILED' T
 
 /**
  * The bank a payout recorded when it was requested. A destination row is never edited in place,
- * so this is never the current bank. The profile check keeps a stray id from showing another
- * person's bank.
+ * so this is never the current bank. The owner check keeps a stray id from showing another
+ * person's or business's bank.
  */
 const payoutBankJoin = sql`LEFT JOIN payout_destinations d
-                 ON d.id = p.destination_id AND d.profile_id = p.profile_id`;
+                 ON d.id = p.destination_id
+                AND (d.profile_id = p.profile_id OR d.business_id = p.business_id)`;
 
 /** Microseconds kept: a millisecond cursor would skip rows created in the same millisecond. */
 const microsSql = (column: ReturnType<typeof sql.raw>) =>
@@ -540,7 +542,7 @@ function requestOf<P extends { amount: string; state: WithdrawalState }>(
 /** Every part of these groups, in order, keyed by group. */
 async function groupParts(
   db: Database,
-  profileId: string,
+  whose: SQL,
   groups: string[],
 ): Promise<
   Map<
@@ -578,7 +580,7 @@ async function groupParts(
            d.bank_name, d.account_last4 AS last4
       FROM payouts p
       ${payoutBankJoin}
-     WHERE p.profile_id = ${profileId}
+     WHERE ${whose}
        AND p.withdrawal_group_id IN (${sql.join(
          groups.map((id) => sql`${id}::uuid`),
          sql`, `,
@@ -593,9 +595,40 @@ async function groupParts(
  * The recipient's withdrawals, newest request first, each with the bank it went to. A request paid
  * as parts is one row (P6): listed and paged by part 1, with its total and its parts.
  */
-export function listMyWithdrawals(
+export const listMyWithdrawals = (
   db: Database,
   profileId: string,
+  input: { cursor?: string; limit?: number },
+): Promise<WithdrawalsPage> =>
+  withdrawalsOf(db, sql`p.profile_id = ${profileId}`, input);
+
+/**
+ * A business's withdrawals, the same way, for its owners only: a location manager's OWNER_REQUIRED
+ * and anyone else's NOT_A_MANAGER are both NOT_A_MANAGER, since neither sees anything of the money.
+ */
+export async function listBusinessWithdrawals(
+  db: Database,
+  input: {
+    userId: string;
+    businessId: string;
+    cursor?: string;
+    limit?: number;
+  },
+): Promise<WithdrawalsPage> {
+  const { userId, businessId } = input;
+  await managerOf(db, userId, businessId, { owner: true }).catch(
+    (error: unknown) => {
+      if (error instanceof OperationError && error.code === 'OWNER_REQUIRED')
+        throw new OperationError('NOT_A_MANAGER');
+      throw error;
+    },
+  );
+  return withdrawalsOf(db, sql`p.business_id = ${businessId}`, input);
+}
+
+function withdrawalsOf(
+  db: Database,
+  whose: SQL,
   input: { cursor?: string; limit?: number },
 ): Promise<WithdrawalsPage> {
   const limit = Math.min(Math.max(input.limit ?? 20, 1), 50);
@@ -619,7 +652,7 @@ export function listMyWithdrawals(
              d.bank_name, d.account_last4 AS last4
         FROM payouts p
         ${payoutBankJoin}
-       WHERE p.profile_id = ${profileId}
+       WHERE ${whose}
          AND (p.withdrawal_group_id IS NULL OR p.group_part = 1)
          ${after ? sql`AND (p.created_at, p.id) < (${after.at}::timestamptz, ${after.id}::uuid)` : sql``}
        -- NULLS LAST spells the index's order (drizzle writes it); both columns are NOT NULL.
@@ -628,7 +661,7 @@ export function listMyWithdrawals(
     const page = rows.rows.slice(0, limit);
     const partsOf = await groupParts(
       db,
-      profileId,
+      whose,
       page.flatMap((row) => (row.group_id ? [row.group_id] : [])),
     );
     const items: WithdrawalRow[] = page.map((row) => {
@@ -739,7 +772,7 @@ export function recentActivity(
       ORDER BY sort_at DESC LIMIT ${Math.min(Math.max(limit, 1), 50)}`);
     const partsOf = await groupParts(
       db,
-      profileId,
+      sql`p.profile_id = ${profileId}`,
       rows.rows.flatMap((row) => (row.group_id ? [row.group_id] : [])),
     );
     return rows.rows.map((row) => {

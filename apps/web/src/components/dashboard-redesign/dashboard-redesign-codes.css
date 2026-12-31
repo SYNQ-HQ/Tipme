@@ -34,6 +34,51 @@
 .dr .dr-apply__said {
   margin-bottom: 10px;
 }
+/* The logo a new business or organisation may have: the picture, and its button and limits beside it. */
+.dr .dr-newlogo {
+  margin: 4px 0 14px;
+}
+.dr .dr-newlogo .image-picker-wrap {
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 6px 14px;
+  align-items: start;
+}
+.dr .dr-newlogo .image-picker {
+  display: contents;
+}
+.dr .dr-newlogo .image-picker__tile {
+  grid-row: span 2;
+  width: 72px;
+  height: 72px;
+  border: 0;
+  border-radius: 20px;
+  background: #efe9ff;
+  box-shadow: none;
+  color: #7a32f9;
+}
+.dr .dr-newlogo .image-picker[data-dropping] .image-picker__tile {
+  outline: 2px dashed var(--dr-sheet-link);
+  outline-offset: 2px;
+}
+.dr .dr-newlogo .image-picker__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-start;
+}
+.dr .dr-newlogo :is(.image-picker__or, .image-picker__button svg) {
+  display: none;
+}
+/* Two buttons alike: the picker's underline is for one with no fill. */
+.dr .dr-newlogo .image-picker__remove {
+  text-decoration: none;
+}
+.dr .dr-newlogo .image-picker__limits {
+  grid-column: 2;
+}
+.dr .dr-newlogo :is(.image-picker__error, .image-picker__status) {
+  grid-column: 1 / -1;
+}
 .dr .dr-applied {
   max-width: 560px;
   margin: 0 auto;

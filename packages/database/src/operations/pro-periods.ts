@@ -27,11 +27,12 @@ import { notePlanChange } from './plan-history.js';
 import { legacySocials } from './legacy-socials.js';
 import type { MailSealing } from './mail-queue.js';
 import { currentProPrice } from './pro-price.js';
+import { storeProCovers, storeSubscriptionOf } from './store-pro.js';
 
 /*
  * Paid Pro periods (ADR-0015). `profiles.plan` stays the one field every Pro check reads; this
- * module is the only place it is derived: Pro while staff granted it, or while a paid month covers
- * now (its grace included). Every function here takes the profile row's lock first, so a staff
+ * module is the only place it is derived: Pro while staff granted it, while a paid month covers now
+ * (its grace included), or while a subscription bought in the phone app does (store-pro.ts). Every function here takes the profile row's lock first, so a staff
  * change, a confirmation and the expiry sweep land one after another.
  */
 
@@ -77,7 +78,7 @@ async function paidCovers(
 }
 
 /**
- * Rewrites `profiles.plan` from the staff grant and the paid months, under the profile lock. When
+ * Rewrites `profiles.plan` from the staff grant, the paid months and a store's subscription, under the profile lock. When
  * it changes, the legacy `socials` column follows what the plan shows, as a staff change does.
  */
 export async function recomputePlan(
@@ -87,7 +88,11 @@ export async function recomputePlan(
 ): Promise<{ plan: PagePlan; changed: boolean; handleLower: string }> {
   const page = await lockProfile(tx, profileId);
   const plan: PagePlan =
-    page.staffPro || (await paidCovers(tx, profileId, now)) ? 'pro' : 'free';
+    page.staffPro ||
+    (await paidCovers(tx, profileId, now)) ||
+    (await storeProCovers(tx, profileId, now))
+      ? 'pro'
+      : 'free';
   if (plan === page.plan)
     return { plan, changed: false, handleLower: page.handleLower };
   await tx
@@ -497,10 +502,16 @@ export async function proStatusOf(
     )
     .orderBy(desc(proPeriods.endsAt))
     .limit(1);
+  const sub = await storeSubscriptionOf(db, profileId, now);
+  const store = sub?.covers
+    ? { endsAt: sub.paidUntil, graceEndsAt: sub.coveredUntil }
+    : null;
+  const paid =
+    latest && store && store.endsAt > latest.endsAt ? store : (latest ?? store);
   return {
-    proSource: staffPro ? 'staff' : latest ? 'paid' : null,
-    paidUntil: latest ? latest.endsAt.toISOString() : null,
-    graceUntil: latest ? latest.graceEndsAt.toISOString() : null,
+    proSource: staffPro ? 'staff' : paid ? 'paid' : null,
+    paidUntil: paid ? paid.endsAt.toISOString() : null,
+    graceUntil: paid ? paid.graceEndsAt.toISOString() : null,
   };
 }
 
@@ -579,6 +590,8 @@ export async function expireDuePeriods(
         const before = await lockProfile(tx, profileId);
         const count = await moveMonths(tx, { profileId }, now, {
           graceStarted: async (row) => {
+            // Paid through the phone's store meanwhile: nothing to renew here.
+            if (await storeProCovers(tx, profileId, now)) return;
             await mailOwner(tx, input.sealing, {
               profileId,
               type: 'pro_grace_started',
@@ -752,6 +765,7 @@ export async function sendProReminders(
   for (const row of rows) {
     const left = row.endsAt.getTime() - now.getTime();
     const which = left <= DAY_MS ? '1d' : '7d';
+    if (await storeProCovers(db, personOf(row.profileId), now)) continue;
     const sent = await mailOwner(db, input.sealing, {
       profileId: personOf(row.profileId),
       type: 'pro_renewal_reminder',

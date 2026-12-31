@@ -46,6 +46,19 @@ export const ANNOUNCEMENT_PICTURE_FILES = {
     height: 760,
     alt: 'The new TipMe Home screen, amounts hidden, half out of its box: coming this year',
   },
+  // Real screens with made-up people and money (owner, 31 Dec 2026).
+  'dashboard-new': {
+    path: '/email/dashboard-new.png',
+    width: 1200,
+    height: 760,
+    alt: 'TipMe’s new dashboard on a phone, with an example balance and Withdraw, Share link, Show QR and Edit page under it',
+  },
+  'apps-next': {
+    path: '/email/apps-next.png',
+    width: 1200,
+    height: 760,
+    alt: 'The TipMe apps for iPhone and Android, with example amounts: Home, and a tip arriving',
+  },
 } as const;
 export type AnnouncementPictureKey = keyof typeof ANNOUNCEMENT_PICTURE_FILES;
 

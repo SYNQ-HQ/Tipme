@@ -72,6 +72,18 @@ Pro has its own switch, `business_pro_billing`, below.
 | `BUSINESS_OWNERS_ENABLED` | `business_owners` | no    | off     | Does nothing: inviting another owner is built and comes with `business`                          | #211         |
 | `CAMPAIGN_PAGES_ENABLED`  | `campaign_pages`  | no    | off     | A campaign link's own page (headline, description, cover) above the same tip area                | #220         |
 
+#### Pro in the phone app (28 Dec 2026)
+
+`pro_store_sales` (money, off by default, no variable) lets the phone app sell Pro through Apple and Google
+(ADR-0019). It also needs that store's key on the server; with none, the app offers nothing. Off, Pro already bought
+goes on. Setting it up, step by step: `store-pro.md`.
+
+#### Notifications on the phone (28 Dec 2026)
+
+`phone_alerts` (not money, off by default, no variable) lets the worker send notifications to phones that have the app
+and turned them on (ADR-0020). It also needs Apple's and Google's keys on the worker. Off, the app offers nothing and
+nothing is sent. Setting it up, step by step: `phone-alerts.md`.
+
 #### Developer API (December 2026)
 
 Four switches, none with a variable, all off by default. Each changes on its own.
@@ -265,8 +277,8 @@ takes one. The website reads it from `/health/release` (`publicRedesign`) and ke
 - **Where `dashboard_redesign` is already on:** before 25 Dec 2026 that one switch covered public pages too. After the
   release that splits them, public pages go back to today's look until `public_redesign` is turned on.
 
-The two switches don't need each other and can go on or off in any order. `withdrawal_pin` and `business_free_limits`
-need `dashboard_redesign`, as before.
+The two switches don't need each other and can go on or off in any order. `withdrawal_pin`, `business_free_limits`
+and `pro_suggestions` need `dashboard_redesign`.
 
 The rebuilt screens are listed in `apps/web/src/lib/dashboard-redesign.ts` (`REBUILT`). A screen joins the list in the
 pull request that builds it, once the owner has approved it on the review board. **Keep it off in production until every
@@ -356,6 +368,17 @@ on takes a second person; turning it off takes one.
   15 minutes, deletes those of invites that ended, whatever this switch says, and clears the address, words and masked
   address of the sent email. Its log line `tip_invites.swept` holds counts only.
 - **"I don't know this person"** closes the invite and opens one `invite_reported` issue (issues-inbox.md).
+
+#### Pro suggestions (31 Dec 2026)
+
+`pro_suggestions` (not money, off by default, no variable) shows one small card at a time on the redesigned Home: a free
+code for a place first, and Pro only when what the person already does gives a reason (what Pro would have saved last month
+after its price, a code that brings tips when their plan has no room for another, or a Pro style they looked at on three
+days). It starts after three paid tips. "Not now" hides every suggestion on Home for 30 days. The Pro page then says
+whether Pro is worth it for that person, and a business owner whose three free staff spots are used sees what Business Pro
+has. It needs `dashboard_redesign`. One person can turn it on or off. Off, none of it shows and nothing is remembered.
+
+`suggestion_marks` holds only each "Not now" and, per Pro style, how many days it was tried and the last one.
 
 #### Withdrawal PIN (24 Dec 2026)
 
@@ -588,12 +611,15 @@ Home asks people on the list, in both groups, and nobody else. The card never op
 - The card waits while Home has a money problem to show: a payment notice, a paused or suspended account, a bank account
   to add again, or a failed withdrawal that week. Someone who hasn't added a bank account yet is asked too; the card sits
   below the notice asking for one.
+- The phone app asks the same three questions on its Home, from the day after the person first opened it once listed. It
+  never asks which dashboard is easier, and opening the app doesn't count as using either dashboard. (31 Dec 2026)
 - **Not now**, or sending an answer, puts that card away for good on every device. Each person answers each card once.
 
 **Read the answers.** Ops → Switches, under the list, "What people said" (`switches.manage`):
 
 - For each dashboard: how many said Easy, Okay and Hard, and how many picked each hard thing. An answer counts under
   the dashboard that was on screen when it was sent, not under the person's group.
+- "Phone app": the same counts for what people said in the app.
 - "Which one is easier to use?": how many chose the new one, the old one, or the same.
 - For each group on the first card, and for both groups together on the last one, three separate numbers out of how many
   people: **Answered**; **Asked, no answer** (the card was on their Home; "Not now" is here); and **Not asked yet** (not

@@ -29,6 +29,7 @@ import {
 import { tipCountWord } from '@/lib/poster-tips';
 import { busiestLine } from '@/lib/redesign-business';
 import { stageDay } from '@/lib/referral-dates';
+import { WeekByDay } from './day-bars';
 import { Bone, Money } from './parts';
 import { ReportNote } from './work-notes';
 
@@ -129,23 +130,28 @@ export function BusinessWeekPart({
             <Retry words="This week didn’t load." onRetry={across.retry} />
           ) : (
             <>
-              <p className="dr-biz__total">
-                {totals && 'totalMinor' in totals.total ? (
-                  <Money minor={totals.total.totalMinor} />
-                ) : across.week.total === 0 && across.week.fewer > 0 ? (
-                  'Fewer than 3 tips'
-                ) : (
-                  `${across.week.total} ${tipCountWord(across.week.total)}`
-                )}
-              </p>
-              <p className="dr-quiet">
-                {totals && 'totalMinor' in totals.total
-                  ? `${across.week.total} ${tipCountWord(across.week.total)} this week`
-                  : 'This week'}
-                {across.week.total > 0 &&
-                  across.week.fewer > 0 &&
-                  `. ${weekFewerLine(across.week.fewer)}`}
-              </p>
+              <WeekByDay
+                week={totals}
+                figure={
+                  totals && 'totalMinor' in totals.total ? (
+                    <Money minor={totals.total.totalMinor} />
+                  ) : across.week.total === 0 && across.week.fewer > 0 ? (
+                    'Fewer than 3 tips'
+                  ) : (
+                    `${across.week.total} ${tipCountWord(across.week.total)}`
+                  )
+                }
+                line={
+                  <>
+                    {totals && 'totalMinor' in totals.total
+                      ? `${across.week.total} ${tipCountWord(across.week.total)} this week`
+                      : 'This week'}
+                    {across.week.total > 0 &&
+                      across.week.fewer > 0 &&
+                      `. ${weekFewerLine(across.week.fewer)}`}
+                  </>
+                }
+              />
               <Counted week={totals} />
               <div className="dr-biz__places">
                 {across.week.places.map((entry) => {
@@ -223,6 +229,7 @@ export function BusinessWeekPart({
             locationId={place.id}
             // All places already says this week's amount and count.
             total={!many || !latest}
+            only={!many}
           />
         )}
       </section>
@@ -329,12 +336,15 @@ function PlaceWeek({
   read,
   locationId,
   total,
+  only,
 }: {
   name: string;
   when: string;
   read: Read;
   locationId: string;
   total: boolean;
+  /** The business's one place. */
+  only: boolean;
 }) {
   const { insights } = read;
   if ('n' in insights.tips && insights.tips.n === 0)
@@ -353,16 +363,18 @@ function PlaceWeek({
     <>
       {total && (
         <>
-          <p className="dr-biz__total">
-            {naira ? <Money minor={naira} /> : tips}
-          </p>
-          <p className="dr-quiet">
-            {naira
-              ? `${tips} ${when}`
-              : 'n' in insights.tips
-                ? 'The amount is private'
-                : ''}
-          </p>
+          <WeekByDay
+            // The days are the whole business's: this place's own only where it is the one place.
+            week={only && naira ? read.week : null}
+            figure={naira ? <Money minor={naira} /> : tips}
+            line={
+              naira
+                ? `${tips} ${when}`
+                : 'n' in insights.tips
+                  ? 'The amount is private'
+                  : ''
+            }
+          />
           <Counted week={read.week} />
         </>
       )}

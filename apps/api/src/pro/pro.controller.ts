@@ -6,22 +6,28 @@ import {
   Headers,
   HttpCode,
   Inject,
+  Optional,
   Param,
   Post,
   UseGuards,
 } from '@nestjs/common';
 import {
   myProPurchaseRequestSchema,
+  PRO_STORE_PRODUCTS,
+  storePurchaseRequestSchema,
   type ApiDataResponse,
   type MyPro,
   type ProAutoRenew,
   type ProPurchase,
   type MyProPurchaseRequest,
   type FeatureSwitch,
+  type StorePurchaseRequest,
+  type StorePurchaseResult,
 } from '@tipme/contracts';
 import {
   buyProByCheckout,
   buyProFromBalance,
+  linkStorePurchase,
   prepareProAutoRenew,
   proAutoRenewState,
   turnOffProAutoRenew,
@@ -30,6 +36,7 @@ import {
   myProPurchase,
   myProState,
   proSavings,
+  proWorth,
   ownerProviderSet,
   providerRoleIn,
   pageHandleLower,
@@ -39,7 +46,7 @@ import {
   guarded,
 } from '@tipme/database';
 import type { Logger } from '@tipme/observability';
-import { liveCheckoutOpenFor } from '@tipme/payments';
+import { StoreUnavailableError, type StoreReaders } from '@tipme/payments';
 import { z } from 'zod';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import {
@@ -55,10 +62,18 @@ import { RateLimitGuard } from '../checkout/rate-limit.guard.js';
 import { PAYOUT_PROVIDERS_TOKEN } from '../checkout/payment-provider.provider.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
+import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
+import { ProfileRevalidator } from '../profiles/revalidate.js';
 import { oldPriceOf } from '../profiles/pro-price.controller.js';
 import { LOGGER } from '../tokens.js';
+import {
+  proBillingOpen,
+  proBillingOpenBesidesHold,
+  proStoreSalesOpen,
+} from './pro-open.js';
 import { PRO_CHECKOUT_TOKEN, type ProCheckout } from './pro-provider.js';
-import { savingsOrNull } from './pro-savings-wire.js';
+import { savingsOrNull, worthOrNull } from './pro-savings-wire.js';
+import { STORE_READERS_TOKEN, testPurchasesCountFor } from './store-readers.js';
 
 const idempotencyKeyPipe = new ZodValidationPipe(z.uuid());
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -92,6 +107,12 @@ export class ProController {
     private readonly payoutProviders: PayoutProviderSet,
     @Inject(RateLimitGuard) private readonly limits: RateLimitGuard,
     @Inject(LOGGER) private readonly logger: Logger,
+    @Inject(STORE_READERS_TOKEN) private readonly stores: StoreReaders,
+    @Inject(ProfileRevalidator)
+    private readonly revalidator: ProfileRevalidator,
+    @Optional()
+    @Inject(LIVE_PUBLISHER)
+    private readonly publishLive: PublishLive = async () => undefined,
   ) {
     this.webOrigin = new URL(config.WEB_ORIGIN).origin;
   }
@@ -100,20 +121,21 @@ export class ProController {
    * Whether this copy lets this page buy: the switch, and live money's own gates. The live payments
    * hold (spec 2026-12-14) closes it for every copy and every way to pay, card and balance alike.
    */
-  private async billingOpenFor(handle: string | null): Promise<boolean> {
-    return (
-      (await this.switchOn('live_payments')) &&
-      (await this.billingOpenBesidesHold(handle))
-    );
+  private billingOpenFor(handle: string | null): Promise<boolean> {
+    return proBillingOpen(this.billing(), handle);
   }
 
   /** The same without the hold: buying checks the hold after its replay, so a retry still answers. */
-  private async billingOpenBesidesHold(
-    handle: string | null,
-  ): Promise<boolean> {
-    if (!(await this.switchOn('pro_billing'))) return false;
-    if (!this.checkout.live) return true;
-    return handle !== null && liveCheckoutOpenFor(this.config, handle);
+  private billingOpenBesidesHold(handle: string | null): Promise<boolean> {
+    return proBillingOpenBesidesHold(this.billing(), handle);
+  }
+
+  private billing() {
+    return {
+      db: this.database.db,
+      config: this.config,
+      live: this.checkout.live,
+    };
   }
 
   private switchOn(key: FeatureSwitch): Promise<boolean> {
@@ -135,21 +157,26 @@ export class ProController {
     const profileId = await myProfileId(this.database.db, auth.userId);
     const state = await myProState(this.database.db, profileId);
     const handle = await this.handleOf(profileId);
-    const [fromBalance, autoRenew, billingOn, savings] = await Promise.all([
-      this.switchOn('pro_pay_from_balance'),
-      this.switchOn('pro_auto_renew'),
-      this.billingOpenFor(handle),
-      // What Pro kept, or would have kept, in the last 12 weeks (owner, 13 Dec 2026), on the plan
-      // read above, so the words and the number agree. A failed read is null, never a failed page.
-      savingsOrNull(
-        proSavings(this.database.db, {
-          profileId,
-          basis: state.plan,
-          now: new Date(),
-        }),
-        this.logger,
-      ),
-    ]);
+    const [fromBalance, autoRenew, billingOn, savings, storesOn, worth] =
+      await Promise.all([
+        this.switchOn('pro_pay_from_balance'),
+        this.switchOn('pro_auto_renew'),
+        this.billingOpenFor(handle),
+        // What Pro kept, or would have kept, in the last 12 weeks (owner, 13 Dec 2026), on the plan
+        // read above, so the words and the number agree. A failed read is null, never a failed page.
+        savingsOrNull(
+          proSavings(this.database.db, {
+            profileId,
+            basis: state.plan,
+            now: new Date(),
+          }),
+          this.logger,
+        ),
+        proStoreSalesOpen(this.database.db, this.stores),
+        state.plan === 'free' && state.price
+          ? this.worthOf(profileId, state.price.amountMinor)
+          : null,
+      ]);
     return {
       data: {
         plan: state.plan,
@@ -168,6 +195,19 @@ export class ProController {
           ? {
               startsAt: state.next.startsAt.toISOString(),
               endsAt: state.next.endsAt.toISOString(),
+            }
+          : null,
+        store: state.store && {
+          ...state.store,
+          paidUntil: state.store.paidUntil.toISOString(),
+        },
+        storeSales: storesOn
+          ? {
+              account: profileId,
+              products: {
+                apple: this.stores.apple && PRO_STORE_PRODUCTS.apple,
+                google: this.stores.google && PRO_STORE_PRODUCTS.google,
+              },
             }
           : null,
         openPurchase: state.openPurchase
@@ -193,8 +233,66 @@ export class ProController {
         },
         // Nothing counted, or the read failed: nothing said, never a made-up number.
         savings,
+        worth,
       },
     };
+  }
+
+  /** Whether Pro is worth it for them, while suggestions are on. */
+  private async worthOf(profileId: string, priceMinor: bigint) {
+    if (!(await this.switchOn('pro_suggestions'))) return null;
+    return worthOrNull(
+      proWorth(this.database.db, { profileId, priceMinor, now: new Date() }),
+      this.logger,
+    );
+  }
+
+  /**
+   * Something the phone's store says was bought (ADR-0019). The server asks the store, and only its
+   * answer starts Pro. Taken whatever the switches say: the store has already charged for it.
+   */
+  @Post('store-purchases')
+  @HttpCode(200)
+  async storePurchase(
+    @CurrentUser() auth: AuthContext,
+    @Body(new ZodValidationPipe(storePurchaseRequestSchema))
+    body: StorePurchaseRequest,
+  ): Promise<ApiDataResponse<StorePurchaseResult>> {
+    const reader = this.stores[body.store];
+    if (!reader) throw new CodedHttpException(404, 'STORE_SALES_OFF');
+    await this.limits.consumeForPerson('store_purchase', auth.userId);
+    const profileId = await myProfileId(this.database.db, auth.userId);
+    const result = await linkStorePurchase(this.database.db, {
+      profileId,
+      purchase: body.purchase,
+      reader,
+      sandbox: testPurchasesCountFor(
+        this.config,
+        await this.handleOf(profileId),
+      ),
+      now: new Date(),
+    }).catch((error: unknown) => {
+      if (error instanceof StoreUnavailableError) {
+        this.logger.warn({
+          event: 'store.unavailable',
+          store: error.store,
+          reason: error.message,
+        });
+        throw new CodedHttpException(503, 'STORE_UNAVAILABLE');
+      }
+      throw error;
+    });
+    if (!result.confirmed)
+      this.logger.warn({ event: 'store.confirm_failed', store: body.store });
+    for (const change of result.changes) {
+      this.revalidator.revalidate(change.handleLower);
+      void this.publishLive({
+        to: { profile: change.profileId },
+        type: 'profile.changed',
+      });
+    }
+    const { plan } = await myProState(this.database.db, profileId);
+    return { data: { plan } };
   }
 
   /** "Turn off auto-renew" (plan Task 10): always allowed, even with the switch off. */

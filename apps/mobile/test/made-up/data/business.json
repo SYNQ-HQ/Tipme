@@ -1,0 +1,186 @@
+{
+  "/v1/me/businesses/80d4c081-3bc7-402a-88ab-2dbcde1b8e71": {
+    "data": {
+      "id": "80d4c081-3bc7-402a-88ab-2dbcde1b8e71",
+      "slug": "mama-put",
+      "name": "Mama Put Lekki",
+      "status": "verified",
+      "slugLocked": true,
+      "contact": {
+        "name": "Funke",
+        "email": "funke@example.com"
+      },
+      "appliedAt": "2026-12-26T00:48:12.886Z",
+      "locations": [
+        {
+          "id": "5c95cbdd-04ea-4b85-bea8-c4d239c6c10f",
+          "slug": "admiralty",
+          "name": "Admiralty Way",
+          "address": "27 Ademola Adetokunbo, Lagos",
+          "closed": false
+        },
+        {
+          "id": "888ee8a3-2596-4419-b280-7e2aae6f2ebd",
+          "slug": "yaba",
+          "name": "Yaba",
+          "address": "27 Ademola Adetokunbo, Lagos",
+          "closed": false
+        }
+      ],
+      "you": {
+        "role": "owner"
+      },
+      "plan": "free",
+      "usage": {
+        "plan": "free",
+        "staff": {
+          "used": 2,
+          "limit": 3
+        },
+        "locations": {
+          "used": 2,
+          "limit": 1
+        }
+      }
+    }
+  },
+  "/v1/me/businesses/80d4c081-3bc7-402a-88ab-2dbcde1b8e71/members": {
+    "data": [
+      {
+        "memberId": "95be926c-b6ef-4b55-b3ad-e810c18915ff",
+        "profileHandle": "adaeze",
+        "shownName": "Adaeze",
+        "showPhoto": true,
+        "onShift": false,
+        "joinedAt": "2026-12-26T00:48:12.930Z",
+        "locationId": "5c95cbdd-04ea-4b85-bea8-c4d239c6c10f"
+      },
+      {
+        "memberId": "68d1ba1c-214a-4148-b16f-5e6741ecbc0e",
+        "profileHandle": "zuri",
+        "shownName": "Zuri",
+        "showPhoto": true,
+        "onShift": false,
+        "joinedAt": "2026-12-26T00:48:12.953Z",
+        "locationId": "5c95cbdd-04ea-4b85-bea8-c4d239c6c10f"
+      }
+    ]
+  },
+  "/v1/me/businesses/80d4c081-3bc7-402a-88ab-2dbcde1b8e71/shares": {
+    "data": [
+      {
+        "memberId": "95be926c-b6ef-4b55-b3ad-e810c18915ff",
+        "shownName": "Adaeze",
+        "state": "no_change"
+      },
+      {
+        "memberId": "68d1ba1c-214a-4148-b16f-5e6741ecbc0e",
+        "shownName": "Zuri",
+        "state": "no_change"
+      }
+    ]
+  },
+  "/v1/me/businesses/80d4c081-3bc7-402a-88ab-2dbcde1b8e71/insights?locationId=5c95cbdd-04ea-4b85-bea8-c4d239c6c10f&week=2026-W53": {
+    "data": {
+      "week": "2026-W53",
+      "locationId": "5c95cbdd-04ea-4b85-bea8-c4d239c6c10f",
+      "tips": {
+        "n": 0
+      },
+      "people": []
+    }
+  },
+  "/v1/me/businesses/80d4c081-3bc7-402a-88ab-2dbcde1b8e71/insights?locationId=888ee8a3-2596-4419-b280-7e2aae6f2ebd&week=2026-W53": {
+    "data": {
+      "week": "2026-W53",
+      "locationId": "888ee8a3-2596-4419-b280-7e2aae6f2ebd",
+      "tips": {
+        "n": 0
+      },
+      "people": []
+    }
+  },
+  "/v1/me/businesses/80d4c081-3bc7-402a-88ab-2dbcde1b8e71/invitations": {
+    "data": []
+  },
+  "/v1/me/businesses/80d4c081-3bc7-402a-88ab-2dbcde1b8e71/week": {
+    "data": {
+      "week": "2026-W53",
+      "total": {
+        "fewerThan": 3
+      },
+      "places": [
+        {
+          "locationId": "5c95cbdd-04ea-4b85-bea8-c4d239c6c10f",
+          "tips": {
+            "n": 0
+          },
+          "amount": {
+            "hidden": true
+          }
+        },
+        {
+          "locationId": "888ee8a3-2596-4419-b280-7e2aae6f2ebd",
+          "tips": {
+            "n": 0
+          },
+          "amount": {
+            "hidden": true
+          }
+        }
+      ]
+    }
+  },
+  "/v1/me/businesses/80d4c081-3bc7-402a-88ab-2dbcde1b8e71/balance": {
+    "data": {
+      "businessId": "80d4c081-3bc7-402a-88ab-2dbcde1b8e71",
+      "currency": "NGN",
+      "balanceMinor": "0",
+      "canWithdraw": false,
+      "onTheWayMinor": "0",
+      "heldBackMinor": "0",
+      "minWithdrawalMinor": "200000",
+      "payoutAccount": "not_needed"
+    }
+  },
+  "/v1/me/businesses/80d4c081-3bc7-402a-88ab-2dbcde1b8e71/pro": {
+    "data": {
+      "plan": "free",
+      "usage": {
+        "plan": "free",
+        "staff": {
+          "used": 2,
+          "limit": 3
+        },
+        "locations": {
+          "used": 2,
+          "limit": 1
+        }
+      },
+      "current": null,
+      "next": null,
+      "openPurchase": null,
+      "paymentUnderReview": false,
+      "price": {
+        "amountMinor": "500000",
+        "currency": "NGN",
+        "interval": "month"
+      },
+      "methods": ["card"],
+      "balanceMinor": null,
+      "billingOn": false,
+      "canBuy": true,
+      "autoRenew": {
+        "available": {
+          "card": false,
+          "balance": false
+        },
+        "on": false,
+        "refused": false,
+        "source": null
+      },
+      "lapsedAt": null,
+      "ownerName": null
+    }
+  }
+}

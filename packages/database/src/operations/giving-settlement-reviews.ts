@@ -20,6 +20,7 @@ import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { markResolved, openIssue } from './issues.js';
 import type { MailSealing } from './mail-queue.js';
+import { alertAccountProblem } from './phone-alerts.js';
 
 // An organisation's bank-name check (spec 2026-12-09 §8): a bank whose account name only partly
 // matches the organisation's registered name waits for staff in the Bank names queue. It reuses
@@ -251,18 +252,26 @@ async function tellOwner(
     GIVING_SETTLEMENT_COPY.bankNotices[
       input.kind === 'giving_bank_approved' ? 'approved' : 'refused'
     ];
+  const notice = { title: words.title(org?.name ?? ''), body: words.body };
+  const key = `${input.kind}.${input.reviewId}`;
   await tx
     .insert(notifications)
     .values({
-      id: idFromKey(`${input.kind}.${input.reviewId}`),
+      id: idFromKey(key),
       userId: input.ownerId,
       kind: input.kind,
       givingOrganisationId: input.organisationId,
-      title: words.title(org?.name ?? ''),
-      body: words.body,
+      ...notice,
       createdAt: input.now,
     })
     .onConflictDoNothing();
+  if (input.kind === 'giving_bank_refused')
+    await alertAccountProblem(tx, {
+      userId: input.ownerId,
+      key,
+      notice,
+      href: `/dashboard/giving/settlement?org=${input.organisationId}`,
+    });
 }
 
 /**

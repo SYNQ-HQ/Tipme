@@ -10,6 +10,8 @@ import {
   paysForItselfMinor,
   payWords,
   PRO_LIST,
+  PRO_TICKS,
+  worthOf,
 } from '../src/lib/redesign-pro.ts';
 
 test('what is kept, and when Pro pays for itself, follow the live rates', () => {
@@ -120,4 +122,41 @@ test('the list says what /pro says is still coming, and its counts are the codeâ
   assert.ok(
     items.some((i) => i.name === `${PRO_QR_STYLES.length} more QR designs`),
   );
+});
+
+test('what Pro does comes first, with the numbers the code enforces (board batch 42)', () => {
+  assert.deepEqual(PRO_TICKS, [
+    'A code for each place, up to 20',
+    '11 page styles and 33 QR designs',
+    'Your own tip amounts, and 8 links',
+  ]);
+});
+
+test('whether it is worth it is said from what they were tipped, and never promised', () => {
+  const rates = { freePercent: 5, proPercent: 3 };
+  const worth = (over, priceMinor = '300000', r = rates) =>
+    worthOf(
+      { tips30Minor: '4860000', lastMonth: null, ...over },
+      priceMinor,
+      r,
+    );
+  assert.deepEqual(worth(), {
+    kind: 'enough',
+    tipsMinor: '4860000',
+    evenMinor: '15000000',
+  });
+  assert.deepEqual(
+    worth({ lastMonth: { savedMinor: '64000', tipsMinor: '18200000' } }),
+    {
+      kind: 'saved',
+      savedMinor: '64000',
+      tipsMinor: '18200000',
+      priceMinor: '300000',
+    },
+  );
+  // Past the amount in these 30 days, though last month wasn't: "Free is enough" would be untrue.
+  assert.equal(worth({ tips30Minor: '15000000' }), null);
+  // No rates, or no lower fee: nothing to compare, so nothing is said.
+  assert.equal(worth({}, '300000', null), null);
+  assert.equal(worth({}, '300000', { freePercent: 3, proPercent: 3 }), null);
 });

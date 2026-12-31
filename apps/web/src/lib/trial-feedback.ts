@@ -3,8 +3,8 @@ import {
   type CollectStatusView,
   type OpsTrialAsked,
   type TrialAnswerRequest,
+  type TrialAbout,
   type TrialCard,
-  type TrialDashboard,
   type TrialEase,
   type TrialEasier,
   type TrialHard,
@@ -82,7 +82,7 @@ export function pressHard(
 /** What to send, or null while the one needed answer is missing. */
 export function answerToSend(
   card: TrialCard,
-  dashboard: TrialDashboard,
+  dashboard: TrialAbout,
   draft: TrialDraft,
 ): TrialAnswerRequest | null {
   const comment = draft.comment.trim() || null;
@@ -96,7 +96,8 @@ export function answerToSend(
           comment,
         }
       : null;
-  return draft.easier
+  // The app has no second dashboard to be asked about.
+  return draft.easier && dashboard !== 'app'
     ? { card, dashboard, easier: draft.easier, comment }
     : null;
 }

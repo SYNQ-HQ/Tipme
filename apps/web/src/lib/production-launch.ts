@@ -26,6 +26,9 @@ export function launchDecision({
     path === '/api/revalidate' ||
     // The build id: the edge's health check and the deploy's version check read it.
     path === '/api/version' ||
+    // Which links open the phone app: Apple and Google ask at any time (exact paths only).
+    path === '/.well-known/apple-app-site-association' ||
+    path === '/.well-known/assetlinks.json' ||
     path === '/robots.txt' ||
     path === '/sitemap.xml' ||
     path === '/favicon.ico' ||

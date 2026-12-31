@@ -33,6 +33,8 @@ export function PosterSheet({
   busy = false,
   held = false,
   onHeldDismiss,
+  onBack,
+  backTo,
 }: {
   open: boolean;
   onClose: () => void;
@@ -55,6 +57,10 @@ export function PosterSheet({
    * (a secret not yet copied: owner, 19 Dec 2026). The sheet stays open either way.
    */
   onHeldDismiss?: () => void;
+  /** One step in: a button before the title goes back to what was here before. */
+  onBack?: () => void;
+  /** What it goes back to, in words: "your links". */
+  backTo?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const madeId = useId();
@@ -177,6 +183,17 @@ export function PosterSheet({
       >
         <div className="dps-grab" aria-hidden="true" />
         <div className="dps-sh">
+          {onBack && (
+            <button
+              type="button"
+              className="dps-icon dps-back"
+              aria-label={`Back to ${backTo ?? 'the list'}`}
+              disabled={busy}
+              onClick={onBack}
+            >
+              <NavIcon name="chev" />
+            </button>
+          )}
           <h2 id={titleId}>{title}</h2>
           {!held && (
             <button

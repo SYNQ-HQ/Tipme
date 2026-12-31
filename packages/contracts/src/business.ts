@@ -689,7 +689,19 @@ export interface BusinessWeek {
    * week, its last tips were too few to add without giving one away. The tip counts are live.
    */
   countedTo: string | null;
+  /**
+   * What `total` is made of, day by day, oldest first; empty while there is no total. A day whose
+   * tips were too few to say by themselves is in the next one that could be: `from` is then
+   * earlier than `date`. Days still waiting are not here.
+   */
+  days: BusinessDay[];
   places: PlaceWeekMoney[];
+}
+/** The naira added up at one midnight: the tips of the Lagos days `from` to `date`, YYYY-MM-DD. */
+export interface BusinessDay {
+  from: string;
+  date: string;
+  totalMinor: string;
 }
 export const businessWeekQuerySchema = z
   .object({ week: z.string().regex(/^\d{4}-W\d{2}$/) })

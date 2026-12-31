@@ -8,7 +8,11 @@ import type { MyPro, ProPrice, ProPurchase } from './pro.js';
  */
 
 /** How a paid month was paid. */
-export type ProPaidByName = NonNullable<MyPro['current']>['paidBy'];
+export type ProPaidByName = Exclude<
+  NonNullable<MyPro['current']>['paidBy'],
+  // Only a person's own Pro is sold in the phone app's stores.
+  'app_store' | 'google_play'
+>;
 
 /**
  * `GET /v1/me/businesses/:id/pro`, for the business's owners and location managers. A location

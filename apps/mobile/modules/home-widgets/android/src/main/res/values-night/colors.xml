@@ -1,0 +1,6 @@
+<resources>
+  <color name="widget_face">#4a2a94</color>
+  <color name="widget_ink">#eaddff</color>
+  <color name="widget_act">#d1bcff</color>
+  <color name="widget_on_act">#38008a</color>
+</resources>

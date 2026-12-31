@@ -183,6 +183,10 @@ test('nothing imports the v1 renderer, layout model or v1 check', () => {
     'coverage',
     'test-results',
     'playwright-report',
+    // The phone app's cache and generated projects.
+    '.expo',
+    'ios',
+    'android',
   ]);
   const SOURCE = /\.(tsx?|mjs|cjs|js|css|json)$/;
   const walk = (dir) =>

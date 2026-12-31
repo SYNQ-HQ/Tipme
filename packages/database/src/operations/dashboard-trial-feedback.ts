@@ -6,6 +6,7 @@ import {
   type DashboardTrialGroup,
   type OpsTrialAsked,
   type OpsTrialFeedback,
+  type TrialAbout,
   type TrialAnswerRequest,
   type TrialCard,
 } from '@tipme/contracts';
@@ -99,21 +100,64 @@ export async function trialCardFor(
         );
     return null;
   }
+  return trialCardDue({
+    group: mine.group,
+    firstUsedAt: entry.firstUsedAt,
+    putAway: await putAwayBy(db, input.userId),
+    now,
+  });
+}
+
+/** The cards this person is done with, wherever they saw them. */
+async function putAwayBy(db: Database, userId: string): Promise<TrialCard[]> {
   const away = await db
     .select({ card: dashboardTrialAnswers.card })
     .from(dashboardTrialAnswers)
     .where(
       and(
-        eq(dashboardTrialAnswers.userId, input.userId),
+        eq(dashboardTrialAnswers.userId, userId),
         ne(dashboardTrialAnswers.state, 'asked'),
       ),
     );
-  return trialCardDue({
-    group: mine.group,
-    firstUsedAt: entry.firstUsedAt,
-    putAway: away.map((row) => row.card),
-    now,
-  });
+  return away.map((row) => row.card);
+}
+
+/**
+ * Whether the phone app asks the three questions now: from the day after it was first opened by someone in
+ * the trial, until they are answered or put away anywhere. It never starts a dashboard's own first day.
+ */
+export async function trialAppAsks(
+  db: Database,
+  input: { userId: string; now?: Date },
+): Promise<boolean> {
+  const now = input.now ?? new Date();
+  const mine = await dashboardTrialFor(db, input.userId);
+  if (!mine.entryId || !mine.group) return false;
+  const [entry] = await db
+    .select({ firstAppAt: dashboardTrialPeople.firstAppAt })
+    .from(dashboardTrialPeople)
+    .where(eq(dashboardTrialPeople.id, mine.entryId));
+  if (!entry) return false;
+  if (!entry.firstAppAt) {
+    await db
+      .update(dashboardTrialPeople)
+      .set({ firstAppAt: now, userId: input.userId })
+      .where(
+        and(
+          eq(dashboardTrialPeople.id, mine.entryId),
+          isNull(dashboardTrialPeople.firstAppAt),
+        ),
+      );
+    return false;
+  }
+  return (
+    trialCardDue({
+      group: mine.group,
+      firstUsedAt: entry.firstAppAt,
+      putAway: await putAwayBy(db, input.userId),
+      now,
+    }) === 'three'
+  );
 }
 
 /** The live entry this person may answer `card` under: the last question is the new group's only. */
@@ -138,8 +182,11 @@ export async function saveTrialAnswer(
   const said = {
     entryId: entry.entryId,
     groupName: entry.group,
-    // The page says what it drew. The old group can only have had the old one.
-    dashboard: entry.group === 'old' ? ('old' as const) : answer.dashboard,
+    // The page says what it drew, and the app that it is the app. The old group's website is the old one.
+    dashboard:
+      entry.group === 'old' && answer.dashboard !== 'app'
+        ? ('old' as const)
+        : answer.dashboard,
     ease: answer.card === 'three' ? answer.ease : null,
     hard: answer.card === 'three' ? answer.hard : [],
     easier: answer.card === 'easier' ? answer.easier : null,
@@ -275,20 +322,28 @@ export async function trialFeedback(db: Database): Promise<OpsTrialFeedback> {
   const last = reach('easier');
   const easier = zeros(TRIAL_EASIER);
   for (const row of last.mine) if (row.easier) easier[row.easier] += 1;
+  const about = (what: TrialAbout) => {
+    const ease = zeros(TRIAL_EASE);
+    const hard = zeros(TRIAL_HARD);
+    for (const row of three.mine) {
+      if (row.dashboard !== what || !row.ease) continue;
+      ease[row.ease] += 1;
+      for (const thing of row.hard) hard[thing] += 1;
+    }
+    return { ease, hard };
+  };
   return {
     dashboards: TRIAL_DASHBOARDS.map((dashboard) => {
-      const ease = zeros(TRIAL_EASE);
-      const hard = zeros(TRIAL_HARD);
-      for (const row of three.mine) {
-        if (row.dashboard !== dashboard || !row.ease) continue;
-        ease[row.ease] += 1;
-        for (const thing of row.hard) hard[thing] += 1;
-      }
       const group = new Map(
         [...three.people].filter(([, name]) => name === dashboard),
       );
-      return { dashboard, ease, hard, group: asked(group, three.mine) };
+      return {
+        dashboard,
+        ...about(dashboard),
+        group: asked(group, three.mine),
+      };
     }),
+    app: about('app'),
     easier: { ...easier, ...asked(last.people, last.mine) },
     comments: rows.flatMap((row) =>
       row.comment && row.dashboard

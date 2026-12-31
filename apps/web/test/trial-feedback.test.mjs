@@ -103,6 +103,17 @@ test('only the first question is needed; with it, the rest goes as it is', () =>
   );
 });
 
+test('about the phone app: three questions, and never which dashboard is easier', () => {
+  assert.equal(
+    answerToSend('three', 'app', { ...EMPTY_DRAFT, ease: 'hard' }).dashboard,
+    'app',
+  );
+  assert.equal(
+    answerToSend('easier', 'app', { ...EMPTY_DRAFT, easier: 'new' }),
+    null,
+  );
+});
+
 const noBank = { ...bank, bank: null, verified: false };
 const addBank = {
   id: 'add_bank',

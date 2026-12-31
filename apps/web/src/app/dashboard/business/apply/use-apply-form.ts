@@ -13,6 +13,8 @@ import {
   suggestSlug,
   type SetupField,
 } from '@/lib/business/setup-form';
+import { uploadBusinessLogo } from '@/lib/business/logo';
+import { useNewLogo } from '@/lib/use-new-logo';
 
 /**
  * Create a business: the form's state, its address suggestions and its one request, shared by
@@ -47,6 +49,9 @@ export function useApplyForm() {
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<BusinessDetail | null>(null);
+  const logo = useNewLogo();
+  /** The business was made, and its logo didn't save: it can be added in Details. */
+  const [logoLost, setLogoLost] = useState(false);
   const fields = useRef<HTMLFormElement>(null);
   const done = useRef<HTMLDivElement>(null);
 
@@ -91,12 +96,16 @@ export function useApplyForm() {
         address: form.address,
       },
     });
-    setBusy(false);
     if (result.ok) {
+      const sent =
+        logo.file && (await uploadBusinessLogo(result.data.id, logo.file));
+      setLogoLost(sent !== null && !sent.ok);
+      setBusy(false);
       announceRolesChanged();
-      setMade(result.data);
+      setMade(sent?.ok ? sent.data : result.data);
       return;
     }
+    setBusy(false);
     const told = setupFieldErrors(result, {
       locationSlug: form.locationSlug,
     });
@@ -115,6 +124,8 @@ export function useApplyForm() {
     formError,
     busy,
     made,
+    logo,
+    logoLost,
     fields,
     done,
     submit,

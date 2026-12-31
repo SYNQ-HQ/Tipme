@@ -1,4 +1,4 @@
-import type { ProSavings } from '@tipme/contracts';
+import type { ProSavings, ProWorth } from '@tipme/contracts';
 import type { ProSavingsResult } from '@tipme/database';
 
 /**
@@ -29,4 +29,20 @@ export async function savingsOrNull(
     counted: savings.counted,
     leftOut: savings.leftOut,
   };
+}
+
+/** The same for GET /v1/me/pro's worth: a failed read says nothing, and the plan still answers. */
+export async function worthOrNull(
+  read: Promise<ProWorth>,
+  logger: { warn: (entry: Record<string, unknown>) => void },
+): Promise<ProWorth | null> {
+  try {
+    return await read;
+  } catch (error) {
+    logger.warn({
+      event: 'pro.worth_failed',
+      error: error instanceof Error ? error.name : 'unknown',
+    });
+    return null;
+  }
 }
