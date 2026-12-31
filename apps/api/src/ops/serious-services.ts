@@ -9,7 +9,11 @@ import {
 import type { OpsActedAlone, OpsSeriousPending } from '@tipme/contracts';
 import type { MailProvider, MailProviderName } from '@tipme/mail';
 import { isProductionCopy, type Logger } from '@tipme/observability';
-import type { BachsProvider, MockProvider } from '@tipme/payments';
+import {
+  isLiveProvider,
+  type BachsProvider,
+  type MockProvider,
+} from '@tipme/payments';
 import type { Response } from 'express';
 import {
   BACHS_PROVIDER_TOKEN,
@@ -56,6 +60,8 @@ export const seriousServicesProvider: Provider<SeriousActionServices> = {
       authCodeSecret: config.AUTH_CODE_SECRET,
       // Round 5 (N-1): staging and previews aren't production, so the app fees sandbox test can run.
       production: isProductionCopy(config),
+      livePaymentsPossible:
+        config.PAYMENTS_LIVE_ENABLED || isLiveProvider(config.PAYMENT_PROVIDER),
       // Staging: whoever asks may approve it themselves. Production's configuration refuses
       // RELEASE_KIND=test at startup, and it is asked again here.
       testCopy: config.RELEASE_KIND === 'test' && !isProductionCopy(config),

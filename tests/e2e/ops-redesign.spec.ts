@@ -196,6 +196,7 @@ const GROUPS: Record<
     ['/ops/giving/pro-price', 'giving-pro-price'],
     ['/ops/plan-fees', 'plan-fees'],
     ['/ops/plan-fees/waivers', 'waivers'],
+    ['/ops/plan-fees/dollar-tips', 'dollar-tips'],
     ['/ops/collect', 'collect'],
     ['/ops/collect/held', 'collect-held'],
     ['/ops/collect/transfers', 'collect-transfers'],

@@ -11,6 +11,7 @@ import {
   payouts,
   providerEvents,
   statusTransitions,
+  tipDollarCharges,
   tipQuotes,
   tips,
 } from '../schema.js';
@@ -30,10 +31,16 @@ export async function tipProof(
   tipId: string,
 ): Promise<TipProof | null> {
   const [row] = await db
-    .select({ tip: tips, quote: tipQuotes, intentId: paymentIntents.id })
+    .select({
+      tip: tips,
+      quote: tipQuotes,
+      intentId: paymentIntents.id,
+      dollarQuoteId: tipDollarCharges.quoteId,
+    })
     .from(tips)
     .innerJoin(paymentIntents, eq(paymentIntents.id, tips.intentId))
     .innerJoin(tipQuotes, eq(tipQuotes.id, paymentIntents.quoteId))
+    .leftJoin(tipDollarCharges, eq(tipDollarCharges.quoteId, tipQuotes.id))
     .where(eq(tips.id, tipId));
   if (!row) return null;
   const { tip, quote } = row;
@@ -83,8 +90,9 @@ export async function tipProof(
         eq(ledgerTransactions.operationType, 'payment'),
       ),
     );
+  // A tip from abroad paid its fee in dollars: this naira breakdown names none.
   let actualFee: string | null = null;
-  if (paymentTxn) {
+  if (paymentTxn && !row.dollarQuoteId) {
     const [fee] = await db
       .select({ amount: ledgerEntries.amountMinor })
       .from(ledgerEntries)

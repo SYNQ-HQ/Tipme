@@ -38,11 +38,14 @@ import type { GivingIssueSummaryInput } from './giving-issue-summary.js';
 import { enqueueOutbox } from './outbox.js';
 import { recordAudit } from './audit.js';
 import { lockCollectReserve } from './collect-reserve-lock.js';
+import { dollarsWaitingSince } from './dollar-state.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { canonicalId, readMailboxes, sharesMailbox } from './staff.js';
 
 const STUCK_AFTER_MS = 30 * 60 * 1000;
+/** Tips from abroad: dollars paid longer ago than this should have been exchanged. */
+const waitingBefore = (now: Date) => new Date(now.getTime() - 5 * 86_400_000);
 const ACTED_ALONE_CLOSES_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
@@ -162,6 +165,9 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   partner_app_deauthorized: 'account',
   developer_key_paused: 'account',
   developer_app_paused: 'account',
+  // Tips from abroad (ADR-0018).
+  dollars_waiting: 'money',
+  dollar_rate_jump: 'money',
   // Giving phase 2: each slice adds its severities in its own file, never in this list.
   ...GIVING_ROUTE_ISSUE_SEVERITY,
   ...GIVING_SETTLEMENT_ISSUE_SEVERITY,
@@ -363,6 +369,10 @@ function summaryOf(
     case 'partner_app_deauthorized':
       // Ids only (spec 2026-12-11): the subject holds the account, the API log the event id.
       return 'Our payment partner said an app connection to TipMe was disconnected. TipMe uses no app connections, so check the partner dashboard, and the API log webhook.app_deauthorized for the event id.';
+    case 'dollars_waiting':
+      return 'Tips paid in dollars have waited more than five days to be exchanged for naira, so their creators can’t withdraw them yet. Check TipMe’s dollar balance at the partner. This closes itself once none has waited that long.';
+    case 'dollar_rate_jump':
+      return 'The dollar rate read from the partner moved more than 10% from the last good one, so it wasn’t used and dollar tips are closed until a reading is back in line. If the new rate is right, store the dollar tip settings again: readings from before them aren’t compared.';
     default: {
       // Only the slices' kinds reach here: a kind with no case above that is not a slice kind fails
       // this `satisfies`, and a slice kind with no summary fails typecheck in its own file.
@@ -462,6 +472,8 @@ export async function openIssue(
     now: Date;
     /** Ids and plain words only: what is known about this case, after the kind's summary. */
     note?: string;
+    /** Said instead of the kind's own summary, where that would be wrong. */
+    summary?: string;
     /** A Pro member's support request: sorted first among open issues. */
     priority?: boolean;
   },
@@ -470,12 +482,14 @@ export async function openIssue(
     tx,
     input.subject,
   );
-  const summary = summaryOf(
-    input.kind,
-    handle,
-    subject,
-    await otherHandleOf(tx, input.kind, subject),
-  );
+  const summary =
+    input.summary ??
+    summaryOf(
+      input.kind,
+      handle,
+      subject,
+      await otherHandleOf(tx, input.kind, subject),
+    );
   const inserted = await tx
     .insert(issues)
     .values({
@@ -787,6 +801,31 @@ export function runIssueDetectors(
         ).opened
       )
         opened += 1;
+    // Tips from abroad (ADR-0018): dollars nobody has exchanged for days. One open issue, and a new one
+    // at most once a day.
+    const waiting = await dollarsWaitingSince(db, waitingBefore(now));
+    if (waiting) {
+      const [open] = await db
+        .select({ id: issues.id })
+        .from(issues)
+        .where(
+          and(eq(issues.kind, 'dollars_waiting'), eq(issues.status, 'open')),
+        )
+        .limit(1);
+      if (
+        !open &&
+        (
+          await openIssue(db, {
+            dedupeKey: `dollars_waiting.${now.toISOString().slice(0, 10)}`,
+            kind: 'dollars_waiting',
+            subject: {},
+            note: `${waiting.tips} ${waiting.tips === 1 ? 'tip' : 'tips'}, $${waiting.dollarsMinor / 100n}.${String(waiting.dollarsMinor % 100n).padStart(2, '0')}, the oldest paid on ${waiting.oldest.toISOString().slice(0, 10)}.`,
+            now,
+          })
+        ).opened
+      )
+        opened += 1;
+    }
     return { opened };
   });
 }
@@ -973,6 +1012,9 @@ export function autoResolveIssues(
   now: Date,
 ): Promise<{ resolved: number }> {
   return guarded(async () => {
+    const dollarsWait = Boolean(
+      await dollarsWaitingSince(db, waitingBefore(now)),
+    );
     const cleared = await db.execute<{ id: string; reason: string }>(sql`
       SELECT i.id, 'The tip reached a final state.' AS reason
         FROM issues i JOIN tips t ON t.id = (i.subject->>'tipId')::uuid
@@ -1088,6 +1130,10 @@ export function autoResolveIssues(
         FROM issues i JOIN phone_recoveries r ON r.id = (i.subject->>'recoveryId')::uuid
        WHERE i.status = 'open' AND i.kind = 'pending_recovery'
          AND (r.completed_at IS NOT NULL OR r.cancelled_at IS NOT NULL)
+      UNION ALL
+      SELECT i.id, 'No tip paid in dollars has waited that long any more.'
+        FROM issues i
+       WHERE i.status = 'open' AND i.kind = 'dollars_waiting' AND NOT ${dollarsWait}::boolean
       LIMIT 500`);
     let resolved = 0;
     for (const row of cleared.rows)

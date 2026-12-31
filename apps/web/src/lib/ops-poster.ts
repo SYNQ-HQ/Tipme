@@ -62,6 +62,7 @@ const SCENES: Record<string, OpsScene | null> = {
   '/ops/pro-price': 'purple',
   '/ops/plan-fees': 'ink',
   '/ops/plan-fees/waivers': 'lilac',
+  '/ops/plan-fees/dollar-tips': 'purple',
   '/ops/collect': 'ink',
   '/ops/split-accounts': 'purple',
   '/ops/switches': 'lilac',
@@ -142,6 +143,7 @@ const GROUP_OF: [string, OpsPosterGroupName][] = [
   ['/ops/giving/pro-price', 'Money'],
   ['/ops/plan-fees', 'Money'],
   ['/ops/plan-fees/waivers', 'Money'],
+  ['/ops/plan-fees/dollar-tips', 'Money'],
   ['/ops/collect', 'Money'],
   ['/ops/split-accounts', 'Money'],
   // Ops → Developers (public API step 8; step 10 adds more beside Apps).

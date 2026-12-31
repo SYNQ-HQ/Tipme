@@ -1,3 +1,18 @@
+# Current handoff: tips from abroad (31 December 2026)
+
+- **Kobo columns never hold cents.** Dollars live in `tip_dollar_charges`, `tip_dollar_payments`, `dollar_exchanges`, and the `dollar_*` columns of `tip_refunds` and `disputes`. On a dollar tip `tips`, `tip_quotes`, `tip_refunds.amount_minor` and `disputes.amount_minor` stay in naira.
+- **Dollar postings have their own types** (`dollar_payment`, `dollar_reversal`, `currency_exchange`), so a reader of `payment` or `reversal` sees naira only. Keep it so in any new ledger reader.
+- **The exchange** is `runDollarExchange` (`dollar-exchange.ts`), run hourly by the worker (`handlers/dollar-exchange.ts`). It writes a request down before it asks, and an unknown outcome is only ever looked up. `dollar_tips` still can't go on where payments are real (`setFeatureSwitch`, `dollarTipsOpen`): that is the owner's to change, after the sandbox check.
+- **Anything new that gives a dollar tip's money back** must ask `dollarExchangeOpen` under the tip's lock and wait, as refunds and lost disputes do.
+- A refund after a tip's exchange is paid from TipMe's dollar balance, so a small amount of dollars is kept there.
+- The rate is read from the partner when a tip is quoted (`dollar-rate.ts`, `apps/api/src/checkout/dollar-tips.ts`). That call has only been tested against a stand-in: the owner's sandbox check (`docs/runbooks/abroad-sandbox-check.md`) comes first.
+- Everything shows only when the server says so: `dollars` on a tip page, `charge` on an intent, a payment page or a receipt, `hasAbroad` in the tip totals. Without them each screen is as it was.
+- No price, fee or rate is worked out in the browser. `lib/dollars.ts` only writes and reads dollar amounts.
+- A supporter is charged in dollars; a creator sees naira only, and that the tip came from abroad. No screen shows a rate, except Dollar tips in Ops.
+- Dollar cards use one box for the number, date and code. The pretend partner's box is `apps/api/src/checkout/mock-payment-script.ts`; compare it with the real one on staging.
+- Ops has its own page, `/ops/plan-fees/dollar-tips` (`fees.manage`): card cost, smallest tip and what comes off the rate; two people for each change.
+- Page Studio tip pages offer dollars in all 11 styles (`appreciation-form.tsx`, `abroad-studio.spec.ts`).
+
 # Handoff: a lock for the phone apps (31 December 2026)
 
 - `feat/app-lock`. Start with `apps/mobile/src/lock/lock.ts`. Rebuild the native app: `modules/face-pin` has a second module, and its first now takes what it keeps something for.
@@ -50,7 +65,7 @@
 - Open, small: with one app's inner page (`?tab=`) under the list of apps, a link from outside the app to that same app shows the inner page. Nothing inside the app does it.
 - Checks on 30 December: types and lint clean; tests on iPhone, on Android and the file checks pass. Seen in the simulator only (iPhone 18 Pro, iOS 27.3), against made-up data; never on a real iPhone.
 
-# Current handoff: the phone app without its demo (29 December 2026)
+# Earlier handoff: the phone app without its demo (29 December 2026)
 
 - Branch `feat/app-links`. `src/demo` is now `test/made-up`: the server, live stream, store and phone the tests use, put in place by `test/setup.ts`. A test that wants the real store or phone asks for it (`store.ios.test.tsx`, `store.android.test.ts`, `phone-alerts.test.tsx`).
 - The app needs `TIPME_API` when it is built; `app.config.ts` stops without it.

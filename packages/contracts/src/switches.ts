@@ -106,6 +106,8 @@ export const FEATURE_SWITCHES = [
   // One suggestion at a time on Home, the honest Pro page, and the full-team card (owner, 31 Dec 2026).
   // Off everywhere.
   'pro_suggestions',
+  // Tips from abroad, paid in dollars (ADR-0018; owner, 28 Dec 2026). Off everywhere.
+  'dollar_tips',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -537,6 +539,16 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     closesAlone: true,
     default: false,
     env: null,
+  },
+  dollar_tips: {
+    label: 'Tips from abroad, in dollars',
+    description:
+      'Supporters with a card from another country can tip in dollars, on TipMe’s own payment page, on pages TipMe collects for. They pay the card cost on top. The person tipped is always paid in naira. It can’t be turned on until the dollar tip settings are stored in Ops. Off, no new dollar tip starts; one already started finishes.',
+    money: true,
+    default: false,
+    env: null,
+    // Card only, and only on that page: the partner's own page would offer other ways to pay.
+    needs: 'own_checkout',
   },
   withdrawal_pin: {
     label: 'Withdrawal PIN',

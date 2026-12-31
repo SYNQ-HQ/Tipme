@@ -10,6 +10,7 @@ const { CONNECTION_COPY } = await import('../src/lib/connection-copy.ts');
 const {
   AMOUNT_MISMATCH,
   CHECK_UNREACHED,
+  DOLLARS_CLOSED,
   QUOTE_STALE,
   START_ENDED,
   START_UNKNOWN,
@@ -76,6 +77,21 @@ test('amounts that no longer hold ask for a fresh page, not another try', () => 
   );
   assert.equal(trouble(AMOUNT_MISMATCH).next, 'refresh');
   assert.equal(trouble(QUOTE_STALE).next, 'tip');
+});
+
+test('dollars closed: said once, and naira is the way on', () => {
+  const answer = failureMessage(
+    { ok: false, status: 409, code: 'DOLLAR_TIPS_CLOSED' },
+    '$5 or more',
+    'Adaeze',
+  );
+  assert.equal(answer, DOLLARS_CLOSED);
+  assert.deepEqual(trouble(answer), {
+    title: 'Dollar tips are closed right now',
+    words: 'You can still tip in naira.',
+    tone: 'warn',
+    next: 'naira',
+  });
 });
 
 const SRC = new URL('../src/', import.meta.url);

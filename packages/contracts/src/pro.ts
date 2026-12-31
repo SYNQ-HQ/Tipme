@@ -337,6 +337,11 @@ export interface OpsTipRefund {
   businessHeldMinor?: string;
   /** A collect tip (fix round 3, RI3): what the partner refunded that TipMe didn't book. */
   unbookedMinor?: string;
+  /**
+   * A tip from abroad (ADR-0018): what the supporter gets back, and what the partner refunded that
+   * TipMe didn't book, both in cents. The amounts above stay in naira. Absent on a naira tip.
+   */
+  dollars?: { refundMinor: string; unbookedMinor: string };
 }
 
 /** `POST /v1/ops/tips/:tipId/refund`: why, in staff's words (a second person approves). */

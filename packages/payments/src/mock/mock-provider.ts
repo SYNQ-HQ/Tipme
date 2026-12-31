@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { mockWebhookSchema, type MockWebhook } from '@tipme/contracts';
 import type { Redis } from 'ioredis';
-import { UncertainProviderOutcomeError } from '../bachs/errors.js';
+import {
+  BachsRequestNotSentError,
+  UncertainProviderOutcomeError,
+} from '../bachs/errors.js';
 import type { BachsRecipientAccount } from '../bachs/provider.js';
 import {
   CollectTransferRefusedError,
@@ -17,8 +20,10 @@ import type {
   CheckoutSession,
   CollectCheckoutInput,
   DisputeStatus,
+  DollarCheckoutInput,
   EmbeddedCollectCheckout,
   HostedCollectCheckout,
+  PaidMethod,
   PaymentProvider,
   PayoutPort,
   TransactionStatus,
@@ -36,6 +41,7 @@ import {
   disputeEvidenceKey,
   disputeKey,
   disputesKey,
+  exchangeRateKey,
   paymentKey,
   payoutIdKey,
   payoutKey,
@@ -52,9 +58,20 @@ import {
 /** The pretend partner's browser script, as a path on the API (mock-payment-script.controller.ts). */
 export const MOCK_SCRIPT_PATH = '/v1/mock-provider/browser/script.js';
 
-/** Same rounding as CURRENT_FEE_POLICY's estimated processing fee (150 bps, half up). */
-export const mockProviderFee = (amountMinor: bigint): bigint =>
-  (amountMinor * 150n + 5000n) / 10000n;
+/**
+ * Naira: same rounding as CURRENT_FEE_POLICY's estimated processing fee (150 bps, half up). Dollars:
+ * what the real partner takes from a card from abroad, 6.5% rounded up and $0.43 (ADR-0018).
+ */
+export const mockProviderFee = (
+  amountMinor: bigint,
+  currency = 'NGN',
+): bigint =>
+  currency === 'USD'
+    ? (amountMinor * 650n + 9999n) / 10000n + 43n
+    : (amountMinor * 150n + 5000n) / 10000n;
+
+/** What the pretend partner gives for a dollar unless told otherwise: ₦1,485.00. */
+export const PRETEND_DOLLAR_RATE_MINOR = 148_500n;
 
 /** The status the pretend provider ends up holding once a scenario has played out. */
 function finalStatus(scenario: Scenario | undefined): TransactionStatus {
@@ -88,6 +105,11 @@ function orgAccount(
   };
 }
 
+const PAID_METHODS: ReadonlySet<string> = new Set<PaidMethod>([
+  'NGN_CARD',
+  'NGN_BANK_TRANSFER',
+  'USD_CARD',
+]);
 const PAYMENT_STATUSES: ReadonlySet<string> = new Set([
   'succeeded',
   'failed',
@@ -254,10 +276,7 @@ export interface MockProvider
   giftCheckoutMethods(reference: string): Promise<CheckoutMethod[] | null>;
   markStatus(reference: string, status: TransactionStatus): Promise<void>;
   /** Paid Pro: how the pretend payer paid a `mock_pro_` checkout (card unless set). */
-  markMethod(
-    reference: string,
-    method: 'NGN_CARD' | 'NGN_BANK_TRANSFER',
-  ): Promise<void>;
+  markMethod(reference: string, method: PaidMethod): Promise<void>;
   /** Paid Pro: what the pretend partner says it took, for short and over payments. */
   markAmount(reference: string, amountMinor: bigint): Promise<void>;
   /**
@@ -287,6 +306,13 @@ export interface MockProvider
    * to 'PRETEND ACCOUNT HOLDER'). Numbers ending 0000 still do not resolve.
    */
   markResolvedName(accountNumber: string, name: string | null): Promise<void>;
+  /**
+   * Tips from abroad: how the partner answers when asked for its dollar rate, until set again; null
+   * brings the pretend rate back. `delayMs` answers late, `fails` refuses.
+   */
+  markExchangeRate(
+    answer: { rateMinor?: bigint; delayMs?: number; fails?: true } | null,
+  ): Promise<void>;
   /** You collect: TipMe's pretend balances, signed, until set again. */
   markPlatformBalances(rows: readonly PlatformBalanceRow[]): Promise<void>;
   /** Moves the pretend payout to the status its scenario ends in. */
@@ -384,19 +410,33 @@ export function createMockProvider(options: {
     input: CollectCheckoutInput & { ui?: 'hosted' },
   ): Promise<HostedCollectCheckout>;
   function openCollectCheckout(
-    input: CollectCheckoutInput & { ui: 'embedded' },
+    input: (CollectCheckoutInput | DollarCheckoutInput) & { ui: 'embedded' },
   ): Promise<EmbeddedCollectCheckout>;
-  async function openCollectCheckout({
-    attemptId,
-    amountMinor,
-    currency,
-    paymentMethods,
-    ui,
-  }: CollectCheckoutInput & { ui?: 'hosted' | 'embedded' }): Promise<
-    HostedCollectCheckout | EmbeddedCollectCheckout
-  > {
-    // A gift names the methods the server chose; a tip names none (and so stays card).
-    const methods = paymentMethods ? giftMethods(paymentMethods) : null;
+  async function openCollectCheckout(
+    input: (CollectCheckoutInput | DollarCheckoutInput) & {
+      ui?: 'hosted' | 'embedded';
+    },
+  ): Promise<HostedCollectCheckout | EmbeddedCollectCheckout> {
+    const { attemptId, amountMinor, currency, ui } = input;
+    const dollars = input.currency === 'USD';
+    // As the real adapter: dollars only on TipMe's own page, only by a card from abroad.
+    if (
+      dollars &&
+      (ui !== 'embedded' ||
+        input.paymentMethods.length !== 1 ||
+        input.paymentMethods[0] !== 'international_card')
+    )
+      throw new BachsRequestNotSentError(
+        'Dollars are paid by an international card on TipMe’s own page only',
+      );
+    // A gift names the methods the server chose; a tip names none (and so stays card). The browser
+    // script says `card` for a card in any currency, as the partner's does.
+    const methods: CheckoutMethod[] | null =
+      input.currency === 'USD'
+        ? ['card']
+        : input.paymentMethods
+          ? giftMethods(input.paymentMethods)
+          : null;
     const reference = `platform:mock_collect_${randomUUID()}` as const;
     // Written before it is claimed, so whoever loses the claim always reads a whole checkout.
     await redis.hset(paymentKey(prefix, reference), {
@@ -404,7 +444,7 @@ export function createMockProvider(options: {
       collect: '1',
       amountMinor: amountMinor.toString(),
       currency,
-      feeMinor: mockProviderFee(amountMinor).toString(),
+      feeMinor: mockProviderFee(amountMinor, currency).toString(),
       scenario: 'succeed',
       status: 'pending',
       expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
@@ -415,8 +455,11 @@ export function createMockProvider(options: {
         : {}),
       ...(methods ? { methods: methods.join(',') } : {}),
       // The payer picks on a gift's checkout page; until then the first offered.
-      method:
-        methods?.[0] === 'bank_transfer' ? 'NGN_BANK_TRANSFER' : 'NGN_CARD',
+      method: dollars
+        ? 'USD_CARD'
+        : methods?.[0] === 'bank_transfer'
+          ? 'NGN_BANK_TRANSFER'
+          : 'NGN_CARD',
     });
     const claimed = await redis.set(
       attemptKey(prefix, attemptId),
@@ -638,9 +681,11 @@ export function createMockProvider(options: {
         ...(stored['platformFeeMinor'] !== undefined
           ? { platformFeeMinor: BigInt(stored['platformFeeMinor']) }
           : {}),
-        ...(stored['method'] === 'NGN_CARD' ||
-        stored['method'] === 'NGN_BANK_TRANSFER'
-          ? { method: stored['method'], feePaidBy: 'platform' as const }
+        ...(PAID_METHODS.has(stored['method'] ?? '')
+          ? {
+              method: stored['method'] as PaidMethod,
+              feePaidBy: 'platform' as const,
+            }
           : {}),
         // TipMe's own (Pro) payments name their pretend charge, which a refund names.
         ...(stored['purchaseId'] || stored['charge'] || stored['collect']
@@ -1033,6 +1078,12 @@ export function createMockProvider(options: {
               availableMinor: PRETEND_BALANCE_MINOR,
               pendingMinor: 0n,
             },
+            // Tips from abroad: the dollars wait here until they are exchanged.
+            {
+              currency: 'USD',
+              availableMinor: PRETEND_BALANCE_MINOR,
+              pendingMinor: 0n,
+            },
           ];
       const negative = await redis.getdel(
         collectAnswerKey(prefix, PLATFORM_SLOT['balance-usd-negative']!),
@@ -1070,6 +1121,41 @@ export function createMockProvider(options: {
         collectAnswerKey(prefix, PLATFORM_SLOT[scenario] ?? key),
         scenario,
       );
+    },
+
+    async readExchangeRate() {
+      const marked = await redis.get(exchangeRateKey(prefix));
+      const answer = marked
+        ? (JSON.parse(marked) as {
+            rateMinor?: string;
+            delayMs?: number;
+            fails?: true;
+          })
+        : {};
+      if (answer.delayMs)
+        await new Promise((resolve) => {
+          setTimeout(resolve, answer.delayMs).unref();
+        });
+      if (answer.fails) throw lostAnswer('tipme-rate');
+      return {
+        rateMinor: BigInt(answer.rateMinor ?? PRETEND_DOLLAR_RATE_MINOR),
+      };
+    },
+
+    async markExchangeRate(answer) {
+      if (answer === null) await redis.del(exchangeRateKey(prefix));
+      else
+        await redis.set(
+          exchangeRateKey(prefix),
+          JSON.stringify({
+            ...answer,
+            ...(answer.rateMinor === undefined
+              ? {}
+              : { rateMinor: answer.rateMinor.toString() }),
+          }),
+          'PX',
+          MARKED_BALANCE_TTL_MS,
+        );
     },
 
     async markPlatformBalances(rows) {
@@ -1179,7 +1265,22 @@ export function createMockProvider(options: {
       return rows;
     },
 
-    async refundPlatformCharge({ chargeReference, reference }) {
+    async refundPlatformCharge({
+      chargeReference,
+      reference,
+      amountMinor,
+      currency = 'NGN',
+    }) {
+      // As the partner: at most what was paid, in the currency it was paid in.
+      const paid = await redis.hgetall(
+        paymentKey(prefix, chargeReference.replace(/^mock_ch_/, '')),
+      );
+      if (
+        paid['currency'] &&
+        (paid['currency'] !== currency ||
+          amountMinor > BigInt(paid['amountMinor'] ?? '0'))
+      )
+        throw new ProRefundRefusedError('BAD_REQUEST');
       const claimed = await redis.set(
         `mockprovider:${prefix}:refund:${chargeReference}`,
         reference,

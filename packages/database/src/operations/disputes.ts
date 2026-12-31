@@ -4,6 +4,7 @@ import {
   buildDisputeLossPosting,
   disputeRecovery,
   disputeStatusAfter,
+  dollarDisputeHold,
   type DisputeStatus,
 } from '@tipme/domain';
 import {
@@ -56,8 +57,16 @@ type CollectTransferRow = typeof collectTransfers.$inferSelect & {
   profileId: string;
 };
 import { tellDisputeHold } from './dispute-hold.js';
+import { dollarsText } from './dollar-charge.js';
+import {
+  paidDollars,
+  postDollarLoss,
+  type PaidDollars,
+} from './dollar-money-back.js';
+import { dollarExchangeOpen } from './dollar-state.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
+import { moneyText } from './collect-reserve.js';
 import { openIssue } from './issues.js';
 import { postLedgerTransaction } from './ledger.js';
 import { jsonSafe } from './provider-events.js';
@@ -95,8 +104,12 @@ import { queueReferralCheck } from './referral-check.js';
  *             Nothing changes unless the loss can be booked in the payment's currency. Waiting a
  *             day on money in flight raises `dispute_waiting.<id>`.
  *
- * A dispute in another currency than the tip can't be compared with it: the whole share is held, a
- * loss is not booked and staff are told.
+ * Tips from abroad (ADR-0018): the card was charged dollars, so the dispute is compared in cents
+ * (`dollar_minor`) with that charge. `amount_minor` is the naira at stake for the creator (their net in
+ * proportion, never above it), so every step below holds and takes back naira as for any tip. Before the
+ * dollars are exchanged there is no share to hold: an unsettled dispute keeps the tip out of an exchange.
+ * A dispute in another currency than the charge can't be compared: the whole share is held, nothing is
+ * booked and staff are told.
  *
  * Every step is conditional and idempotent; the transfer sweep (`runDisputeSteps`) retries what
  * could not be done yet. The partner documents no dispute fee field, so a fee is booked only when
@@ -229,6 +242,7 @@ export function applyDisputeEvent(
         return { outcome: 'unmatched' as const, disputeId: null };
       }
       const disputeId = newId();
+      const dollars = await paidDollars(tx, tip.id);
       const inserted = await tx
         .insert(disputes)
         .values({
@@ -236,8 +250,7 @@ export function applyDisputeEvent(
           provider: i.provider,
           partnerDisputeId: event.partnerDisputeId,
           tipId: tip.id,
-          amountMinor: event.amountMinor,
-          currency: event.currency,
+          ...stakeOf(event, dollars),
           reason: event.reason,
           status: event.status,
           respondBy: event.respondBy,
@@ -264,7 +277,7 @@ export function applyDisputeEvent(
           dedupeKey: `dispute_opened.${row.id}`,
           kind: 'dispute_opened',
           subject: { tipId: tip.id, attemptId },
-          note: `Dispute ${event.partnerDisputeId}: ${naira(event.amountMinor)} ${event.currency}${event.reason ? `, reason ${event.reason}` : ''}. ${event.respondBy ? `Respond by ${event.respondBy.toISOString()}.` : 'The partner gives no response deadline.'}`,
+          note: `Dispute ${event.partnerDisputeId}: ${disputedWords(event, dollars)}${event.reason ? `, reason ${event.reason}` : ''}. ${event.respondBy ? `Respond by ${event.respondBy.toISOString()}.` : 'The partner gives no response deadline.'}`,
           now,
         });
         // Referrals (owner, 18 Dec 2026): a disputed tip counts toward no later stage. Queued.
@@ -311,6 +324,38 @@ export function applyDisputeEvent(
     if (folded.disputeId) await advanceDispute(db, folded.disputeId, now);
     return { outcome: folded.outcome };
   });
+}
+
+/** What a dispute row stores as disputed: as reported, or for a tip from abroad see the header. */
+function stakeOf(
+  event: CollectDisputeEvent,
+  dollars: PaidDollars | null,
+): { amountMinor: bigint; currency: string; dollarMinor?: bigint } {
+  if (!dollars)
+    return { amountMinor: event.amountMinor, currency: event.currency };
+  if (event.currency !== dollars.charge.currency)
+    return { amountMinor: dollars.netMinor, currency: 'NGN' };
+  return {
+    amountMinor: dollarDisputeHold({
+      netMinor: dollars.netMinor,
+      disputedMinor: event.amountMinor,
+      totalMinor: dollars.charge.totalMinor,
+    }),
+    currency: 'NGN',
+    dollarMinor: event.amountMinor,
+  };
+}
+
+/** The same for staff. */
+function disputedWords(
+  event: CollectDisputeEvent,
+  dollars: PaidDollars | null,
+): string {
+  if (!dollars) return `${naira(event.amountMinor)} ${event.currency}`;
+  const charged = dollarsText(dollars.charge.totalMinor);
+  return event.currency === dollars.charge.currency
+    ? `${dollarsText(event.amountMinor)} of the ${charged} charged for a tip from abroad`
+    : `${moneyText(event.amountMinor, event.currency)}, but the tip was charged ${charged}`;
 }
 
 /**
@@ -431,7 +476,8 @@ async function holdShare(
   now: Date,
 ): Promise<'held' | 'balance' | 'none' | null> {
   if (position.state === 'in_flight') return null;
-  if (position.state === 'gone') return 'none';
+  // Still dollars (a tip from abroad): nothing to hold yet. The dispute keeps it from being exchanged.
+  if (position.state === 'gone' || position.state === 'awaiting') return 'none';
   if (position.state === 'held') {
     const took = await takeUnsentShare(tx, {
       transferId: position.row.id,
@@ -543,7 +589,10 @@ export async function refundKeepsHold(tx: Tx, tipId: string): Promise<boolean> {
                   OR u.payload->>'providerReference' = pa.provider_reference
                   OR u.payload->>'chargeReference' IN (
                        SELECT c.charge_reference FROM collect_transfers c
-                        WHERE c.tip_id = ${tipId} AND c.charge_reference IS NOT NULL)))
+                        WHERE c.tip_id = ${tipId} AND c.charge_reference IS NOT NULL
+                       UNION ALL
+                       SELECT d.charge_reference FROM tip_dollar_payments d
+                        WHERE d.tip_id = ${tipId} AND d.charge_reference IS NOT NULL)))
       AS keeps`);
   return result.rows[0]?.keeps === true;
 }
@@ -643,6 +692,8 @@ async function settleLost(
       now,
       "the share's transfer is still being read back",
     );
+  if (await dollarExchangeOpen(tx, row.tipId))
+    return waiting(tx, row, now, "the tip's dollars are being exchanged");
   // Task 10 (RC1): a refund of the tip gives way. One that may be at the partner makes the loss wait;
   // what refunds already took back from the recipient is counted first, never taken again.
   const refunds = await yieldRefundsToLostDispute(tx, {
@@ -730,6 +781,17 @@ async function settleLost(
     });
     return 'waiting_back';
   }
+  const dollars = await paidDollars(tx, row.tipId);
+  if (dollars && row.dollarMinor === null) {
+    await openIssue(tx, {
+      dedupeKey: `dispute_currency.${row.id}`,
+      kind: 'collect_recon_mismatch',
+      subject: { tipId: row.tipId },
+      note: `Dispute ${row.partnerDisputeId} was lost, but it isn't in dollars, which this tip was charged in. The share stays held and nothing was booked.`,
+      now,
+    });
+    return 'waiting_back';
+  }
 
   // App fees (review I-8, plan Task 5): the app's part comes first, in proportion to its fee in
   // what the supporter paid, so the person tipped (and the business) never give any of it; they
@@ -753,6 +815,8 @@ async function settleLost(
     if ('wait' in recovery) return 'waiting_back';
     personMinor = recovery.fromHeldMinor;
     takeHeld = position.row;
+  } else if (position.state === 'awaiting') {
+    personMinor = min(othersMinor, position.awaitingMinor);
   } else if (position.state === 'moved') {
     const moved = position.row;
     // What a refund of this tip already took back is TipMe's to use first (RC1).
@@ -982,7 +1046,10 @@ async function settleLost(
   await refunds.release();
   // RC2: a refund of the tip was paid as well (its answer had been lost): both went out.
   const [refunded] = await tx
-    .select({ refundedMinor: tipRefunds.refundedMinor })
+    .select({
+      refundedMinor: tipRefunds.refundedMinor,
+      dollarMinor: tipRefunds.dollarRefundedMinor,
+    })
     .from(tipRefunds)
     .where(and(eq(tipRefunds.tipId, row.tipId), eq(tipRefunds.status, 'PAID')));
   if (refunded)
@@ -990,6 +1057,13 @@ async function settleLost(
       tipId: row.tipId,
       refundMinor: refunded.refundedMinor ?? 0n,
       disputeMinor: row.amountMinor,
+      dollars:
+        refunded.dollarMinor && row.dollarMinor
+          ? {
+              refundMinor: refunded.dollarMinor,
+              disputeMinor: row.dollarMinor,
+            }
+          : null,
       now,
     });
   const parts: RecoveredPart[] = [];
@@ -1001,19 +1075,27 @@ async function settleLost(
       businessId: businessSweep.businessId,
     });
   const app = appStep.kind === 'post' ? appStep.app : null;
-  await postLedgerTransaction(tx, {
-    operationType: 'reversal',
-    operationKey: `dispute_loss.${row.id}`,
-    currency: row.currency,
-    tipId: row.tipId,
-    reversesTransactionId: payment.id,
-    traceId: null,
-    lines: buildDisputeLossPosting({
-      disputedMinor: row.amountMinor,
-      recovered: parts,
-      ...(app ? { app } : {}),
-    }),
-  });
+  if (row.dollarMinor)
+    await postDollarLoss(tx, {
+      disputeId: row.id,
+      tipId: row.tipId,
+      disputedMinor: row.dollarMinor,
+      netMinor: personMinor,
+    });
+  else
+    await postLedgerTransaction(tx, {
+      operationType: 'reversal',
+      operationKey: `dispute_loss.${row.id}`,
+      currency: row.currency,
+      tipId: row.tipId,
+      reversesTransactionId: payment.id,
+      traceId: null,
+      lines: buildDisputeLossPosting({
+        disputedMinor: row.amountMinor,
+        recovered: parts,
+        ...(app ? { app } : {}),
+      }),
+    });
   // Review I-9: what TipMe just covered is repaid first from the app's fees still held for it.
   if (app && app.amountMinor > app.heldMinor)
     await repayAppShortfall(tx, { oauthAppId: app.oauthAppId, now });

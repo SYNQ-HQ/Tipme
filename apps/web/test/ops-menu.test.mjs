@@ -271,7 +271,7 @@ test('Fees sits in Work after Prices, only with fees.manage', () => {
     opsMenuGroups(['pro.price', 'fees.manage'])
       .find((group) => group.label === 'Work')
       ?.links.map((link) => link.label),
-    ['Pages', 'Prices', 'Fees', 'Fee waivers'],
+    ['Pages', 'Prices', 'Fees', 'Fee waivers', 'Dollar tips'],
   );
 });
 
@@ -365,6 +365,17 @@ test('Fee waivers sits right after Fees, for fees.manage only', () => {
     opsMenuCurrent(opsMenu(['fees.manage']), '/ops/plan-fees/waivers')?.label,
     'Fee waivers',
   );
+});
+
+test('Dollar tips has its own entry after Fee waivers, for fees.manage only', () => {
+  const path = '/ops/plan-fees/dollar-tips';
+  const menu = hrefs(['fees.manage']);
+  assert.equal(menu[menu.indexOf('/ops/plan-fees/waivers') + 1], path);
+  assert.equal(
+    opsMenuCurrent(opsMenu(['fees.manage']), path)?.label,
+    'Dollar tips',
+  );
+  assert.ok(!hrefs(['search.view']).includes(path));
 });
 
 test('Pages shows to an accounts.reset-only holder', () => {

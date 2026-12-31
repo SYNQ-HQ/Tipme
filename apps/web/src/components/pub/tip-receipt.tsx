@@ -9,6 +9,7 @@ import { returnHostOf } from '@/components/developer-return-link';
 import { Heart } from '@/components/dashboard-redesign/heart';
 import { HeartButton } from '@/components/dashboard-redesign/heart-button';
 import { NavIcon } from '@/components/dashboard-poster/nav-icon';
+import { refundOf, STATEMENT_WORDS } from '@/components/charged';
 import { Money } from '@/components/money';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import { BACK } from '@/components/tip-receipt-poster/tip-receipt-parts';
@@ -87,7 +88,9 @@ function waitingWords(
       words: `Your tip to ${first} wasn’t sent. ${
         site
           ? `To try again, go back to ${site} and start a new tip.`
-          : 'Try another card, or pay by bank transfer.'
+          : tip.charge
+            ? 'Try another card.'
+            : 'Try another card, or pay by bank transfer.'
       }`,
     };
   if (tip.state === 'cancelled')
@@ -207,6 +210,17 @@ export function TipReceipt({
   const back = safeReturnHref(tip.returnUrl);
   const site = tip.returnHost ?? (back ? returnHostOf(back) : null);
   const said = paid ? null : waitingWords(tip, { stopped, online, site });
+  const refunded = tip.refund ?? tip.charge?.refundedMinor;
+  const sentBack = paid ? refundOf(tip) : null;
+  const refundRow = sentBack && (
+    <div data-testid="receipt-refund">
+      <dt>
+        Refunded
+        <small>{sentBack.kept}</small>
+      </dt>
+      <dd>{sentBack.amount}</dd>
+    </div>
+  );
   const note = paid && token && tip.businessNote;
   const recognised = Boolean(tip.recognised && token);
   const canForget = Boolean(celebration || tip.recognised) && !forgotten;
@@ -224,12 +238,24 @@ export function TipReceipt({
       </h2>
       {copy.receiptBanner && <p className="pub-lede">{copy.receiptBanner}</p>}
       <dl className="pub-rows">
-        <div>
-          <dt>Your tip</dt>
-          <dd>
-            <Money minor={tip.amountMinor} />
-          </dd>
-        </div>
+        {tip.charge ? (
+          <>
+            <div>
+              <dt>{paid ? 'You paid' : 'Total'}</dt>
+              <dd>
+                <Money minor={tip.charge.totalMinor} currency="USD" />
+              </dd>
+            </div>
+            {refundRow}
+          </>
+        ) : (
+          <div>
+            <dt>Your tip</dt>
+            <dd>
+              <Money minor={tip.amountMinor} />
+            </dd>
+          </div>
+        )}
         {tip.appFee && (
           <>
             <div>
@@ -250,17 +276,7 @@ export function TipReceipt({
           <dt>To</dt>
           <dd>{name}</dd>
         </div>
-        {paid && tip.refund && (
-          <div data-testid="receipt-refund">
-            <dt>
-              Refunded
-              <small>TipMe’s fee is kept</small>
-            </dt>
-            <dd>
-              <Money minor={Number(tip.refund.refundedMinor)} />
-            </dd>
-          </div>
-        )}
+        {!tip.charge && refundRow}
         {paid && tip.completedAt && (
           <div>
             <dt>Date</dt>
@@ -280,7 +296,9 @@ export function TipReceipt({
       </dl>
       {/* TipMe took this payment, so the bank statement says TipMe. Only when the API says so. */}
       {paid && tip.collectedByTipMe && (
-        <p className="tm-hint">{COLLECT_COPY.receipt(name)}</p>
+        <p className="tm-hint">
+          {tip.charge ? STATEMENT_WORDS : COLLECT_COPY.receipt(name)}
+        </p>
       )}
       {pilotNotice}
       {waiting && !online ? (
@@ -313,7 +331,7 @@ export function TipReceipt({
         </PubButton>
       </div>
       {/* Quiet, and only once their tip has arrived. Not for someone going back to another site. */}
-      {invites && paid && !tip.refund && !site && (
+      {invites && paid && !refunded && !site && (
         <div className="pub-else">
           <p className="pub-lede">Someone else you’d like to tip?</p>
           <Link className="pub-link" href="/invite?new=1" prefetch={false}>
@@ -368,7 +386,7 @@ export function TipReceipt({
             <div className="pub-land" aria-hidden="true">
               <PubFace src={avatarPath} name={name} size={104} eager />
               {/* The heart lands beside them only once the API says paid, and never on a refund. */}
-              {!tip.refund && (
+              {!refunded && (
                 <span className="pub-land__heart">
                   <Heart mood="glad" />
                 </span>
@@ -380,6 +398,7 @@ export function TipReceipt({
               still={tip.state === 'checking' || stopped || !online || noAnswer}
               from={CARD}
               amountMinor={tip.amountMinor}
+              charge={tip.charge}
               name={name}
               src={avatarPath}
             />
@@ -388,13 +407,13 @@ export function TipReceipt({
             <h1 className="pub-big">
               {said
                 ? said.title
-                : tip.refund
+                : refunded
                   ? 'This tip was refunded'
                   : `${first} has your tip`}
             </h1>
             {said && <p className="pub-big__more">{said.words}</p>}
           </div>
-          {paid && tip.thanks && !tip.refund && (
+          {paid && tip.thanks && !refunded && (
             <figure className="pub-thanks" data-style={tip.thanks.style}>
               <blockquote>{tip.thanks.line}</blockquote>
               {tip.thanks.signature && (

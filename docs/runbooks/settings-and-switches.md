@@ -369,6 +369,35 @@ on takes a second person; turning it off takes one.
   address of the sent email. Its log line `tip_invites.swept` holds counts only.
 - **"I don't know this person"** closes the invite and opens one `invite_reported` issue (issues-inbox.md).
 
+#### Tips from abroad, in dollars (28 Dec 2026)
+
+`dollar_tips` (money, off by default, no variable) lets a supporter with a card from another country tip in dollars, on
+`/pay/<tip>`, card only. The supporter pays the card cost on top. The person tipped is owed naira, fixed when the tip is
+quoted. Turning it on, and off, takes two people. Design: `docs/superpowers/specs/2026-12-28-tips-from-abroad-design.md`;
+decision: `docs/adr/ADR-0018-tips-from-abroad.md`. **It stays off in production** until that design's last section is done.
+
+- **It needs `own_checkout` on**, and `own_checkout` can't be turned off while this is on: turn this off first.
+- **It needs its settings** (Ops, `dollar_tips.change`, a second person): the card cost, the smallest tip and an optional
+  cushion. None are in the code. Without them it can't be turned on (`DOLLAR_TIPS_NOT_SET`).
+- **It can't be turned on where payments are real** (`DOLLAR_EXCHANGE_NOT_READY`) until the owner says the exchange has been
+  tried and may be used.
+- **The dollars are exchanged by the worker**, once an hour (`dollars.exchange`), oldest tips first, as soon as they are
+  available at the partner. It carries on when the switch is off. Its log lines are `dollar_exchange.step` and
+  `dollar_exchange.failed`. One exchange is made at a time: `dollar_exchange_requests` has each, `asked` until its outcome is
+  known. Never change or remove a row there.
+- **A page offers dollars** only with `public_redesign` on as well, and only when TipMe collects its tips.
+- **The rate** is read from our payment partner as a tip is quoted, never typed in. If it can't be read, or it is more than
+  10% away from the last good one of the past day, dollar tips answer "closed right now".
+- **Off:** no new dollar tip can be quoted. One already quoted or opened finishes.
+- **The books** keep dollars and naira apart: a paid dollar tip has two entries, `payment.<attempt>` in naira and the same
+  with `.usd` in dollars. Its share waits in `awaiting_exchange`, which is not money TipMe holds, and shows to the creator as
+  on its way. It can be sent and withdrawn only after its exchange.
+- **A refund** gives back the tip less TipMe's fee, in dollars; the card fee is kept. It needs that many dollars in TipMe's
+  own balance at the partner. A refund or dispute the partner reports in another currency than the payment is never booked:
+  a money issue asks staff to look.
+- **One tip's dollars** (staff with `payments.repair`): `GET /v1/ops/tips/<tip>/dollars` says what the card was charged, the
+  rate, and whether it was exchanged.
+
 #### Pro suggestions (31 Dec 2026)
 
 `pro_suggestions` (not money, off by default, no variable) shows one small card at a time on the redesigned Home: a free

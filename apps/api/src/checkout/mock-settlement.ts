@@ -44,7 +44,7 @@ export async function settleMockTip(o: {
     attemptId: checkout.attemptId,
     amountMinor: checkout.chargeMinor,
     currency: checkout.currency,
-    feeMinor: mockProviderFee(checkout.chargeMinor),
+    feeMinor: mockProviderFee(checkout.chargeMinor, checkout.currency),
   });
   const deliver = (part: typeof plan) =>
     runScenario({ plan: part, webhookUrl, secret });

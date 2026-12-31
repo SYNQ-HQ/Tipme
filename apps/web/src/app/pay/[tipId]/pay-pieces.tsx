@@ -8,6 +8,7 @@ import {
 } from 'react';
 import type { TipPaymentView } from '@tipme/contracts';
 import { AvatarImage } from '@/components/avatar';
+import { CardFeeLine, PaidTotal, TipAmount } from '@/components/charged';
 import { Money } from '@/components/money';
 import {
   Icon,
@@ -16,6 +17,7 @@ import {
 } from '@/components/tip-receipt-poster/tip-receipt-parts';
 import { hasAvatar } from '@/lib/avatar-source';
 import { formatNaira } from '@/lib/demo-amount';
+import { formatDollars } from '@/lib/dollars';
 import type { TransferDetails } from '@/lib/pay/pay-flow';
 import { currentToken, withToken } from '@/lib/receipt-token';
 import { safeReturnHref } from '@/lib/return-back';
@@ -194,7 +196,11 @@ export function PayCard({
 }) {
   const fee = view.appFee;
   // The giant amount shrinks for a long one instead of leaving the card.
-  const figures = formatNaira(view.totalMinor).length;
+  const figures = (
+    view.charge
+      ? formatDollars(view.charge.totalMinor)
+      : formatNaira(view.totalMinor)
+  ).length;
   return (
     <section className="tpr-pay" aria-labelledby="pay-title">
       <h2 id="pay-title" className="tpr-sr" tabIndex={-1} data-pay-heading>
@@ -204,8 +210,9 @@ export function PayCard({
         className="tpr-pay__big"
         style={{ '--figures': figures } as CSSProperties}
       >
-        <Money minor={view.totalMinor} />
+        <PaidTotal tip={view} />
       </p>
+      {view.charge && <CardFeeLine charge={view.charge} className="pay-p" />}
       {fee && (
         <dl>
           <div>
@@ -266,8 +273,7 @@ export function Quiet({
                   {initialOf(view.recipient.displayName)}
                 </span>
                 <span>
-                  <Money minor={view.amountMinor} /> tip to{' '}
-                  {view.recipient.displayName}
+                  <TipAmount tip={view} /> tip to {view.recipient.displayName}
                 </span>
               </p>
             )}

@@ -173,3 +173,27 @@ test("a template pill's words either side of its amount, or none when it shows t
   assert.equal(aroundAmount('Say thank you', '2000000'), null);
   assert.equal(aroundAmount('Send a tip', null), null);
 });
+
+// Tips from abroad (ADR-0018): the same words, with the dollars the button charges.
+test('a tip in dollars is named in dollars, in every wording', () => {
+  assert.deepEqual(skinTipLabel('creator', 1000, undefined, 'USD'), {
+    name: 'Support my work Give, tip or appreciate $10',
+    lines: ['Support my work', 'Give, tip or appreciate'],
+  });
+  assert.deepEqual(skinTipLabel('professional', 1505, undefined, 'USD'), {
+    name: 'Send a $15.05 tip',
+  });
+  const words = tipWords('tip-the-artist');
+  assert.deepEqual(skinTipLabel('professional', 1000, words, 'USD'), {
+    name: 'Tip the artist · $10',
+    text: 'Tip the artist · $10',
+  });
+  assert.deepEqual(aroundAmount('Tip the artist · $10', 1000, 'USD'), [
+    'Tip the artist · ',
+    '',
+  ]);
+  assert.deepEqual(skinTipLabel('professional', 123456789, words, 'USD'), {
+    name: 'Tip the artist, $1,234,567.89',
+    text: 'Tip the artist',
+  });
+});

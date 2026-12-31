@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Inject,
   Param,
@@ -13,12 +14,14 @@ import {
   opsTipRefundSchema,
   type ApiDataResponse,
   type OpsActedAlone,
+  type OpsDollarTipView,
   type OpsSeriousPending,
   type OpsTipRefund,
   type OpsTipRefundRequest,
 } from '@tipme/contracts';
 import {
   featureOn,
+  opsDollarTip,
   requestSeriousAction,
   tipRefundFacts,
   type SeriousActionServices,
@@ -82,7 +85,7 @@ export class OpsTipRefundsController {
         const read = await provider.verifyTransaction(facts.providerReference);
         return read.method === 'NGN_BANK_TRANSFER'
           ? 'bank_transfer'
-          : read.method === 'NGN_CARD'
+          : read.method === 'NGN_CARD' || read.method === 'USD_CARD'
             ? 'card'
             : undefined;
       } catch {
@@ -107,6 +110,23 @@ export class OpsTipRefundsController {
     return method === 'bank_transfer'
       ? tipRefundFacts(this.database.db, tipId, { method })
       : facts;
+  }
+
+  /**
+   * A tip from abroad (ADR-0018): what the card was charged, the rate, and whether its dollars were
+   * exchanged. Null on a naira tip. Not behind `tip_refunds`: it only reads.
+   */
+  @Get(':tipId/dollars')
+  @Header('Cache-Control', 'private, no-store')
+  @RateLimit('ops_read')
+  @OpsPermission('payments.repair')
+  async dollars(
+    @Param('tipId') tipId: string,
+  ): Promise<ApiDataResponse<OpsDollarTipView | null>> {
+    if (!UUID.test(tipId)) throw new CodedHttpException(404, 'NOT_FOUND');
+    const found = await opsDollarTip(this.database.db, tipId);
+    if (!found) throw new CodedHttpException(404, 'NOT_FOUND');
+    return { data: found.dollars };
   }
 
   @Get(':tipId/refund')
@@ -144,6 +164,15 @@ export class OpsTipRefundsController {
               // Task 15 follow-up: pulled back from a business for a refund that then failed.
               businessHeldMinor: String(facts.businessHeldMinor),
               unbookedMinor: String(facts.unbookedMinor),
+            }
+          : {}),
+        // A tip from abroad (ADR-0018): the same in dollars, as the partner gives it back.
+        ...(facts.dollars
+          ? {
+              dollars: {
+                refundMinor: String(facts.dollars.refundMinor),
+                unbookedMinor: String(facts.unbookedDollarMinor ?? 0n),
+              },
             }
           : {}),
       },

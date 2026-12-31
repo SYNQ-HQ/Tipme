@@ -48,6 +48,14 @@ test('the shared pieces: Amount, AmountText, Hideable, HiddenDigits, maskAmounts
     'Monday: amount hidden · 3 tips',
   );
   assert.equal(H.maskAmounts('NGN 2,000.00 due'), 'amount hidden due');
+  // Dollars too (ADR-0018), in the currency they were in.
+  for (const said of ['$1,234.50', '−$9.50', 'US$20', 'USD 20.00']) {
+    assert.equal(H.maskAmounts(`Up to ${said}.`), 'Up to amount hidden.');
+    const hid = render(true, h(H.AmountText, { text: `Up to ${said}.` }));
+    assert.doesNotMatch(hid, /1,234|9\.50|>20|20\.00/);
+    assert.match(hid, /Amount hidden/);
+    assert.match(hid, /\$00,000/);
+  }
   // Showing again restores the words exactly.
   assert.equal(
     render(false, h(H.AmountText, { text: 'Up to ₦98,765.' })),

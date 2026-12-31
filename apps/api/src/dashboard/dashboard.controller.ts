@@ -18,6 +18,7 @@ import type { Logger } from '@tipme/observability';
 import type { Response } from 'express';
 import {
   messageReportSchema,
+  myTipsFromSchema,
   myTipsNoteSchema,
   myTipsWhoSchema,
   myWithdrawalsQuerySchema,
@@ -201,6 +202,7 @@ export class DashboardController {
     @Query('q') q?: string,
     @Query('note') note?: string,
     @Query('who') who?: string,
+    @Query('from') from?: string,
   ): Promise<
     ApiDataResponse<{ items: MyTipRow[]; nextCursor: string | null }>
   > {
@@ -215,6 +217,10 @@ export class DashboardController {
       who === undefined ? undefined : myTipsWhoSchema.safeParse(who);
     if (whoFilter && !whoFilter.success)
       throw new CodedHttpException(400, 'VALIDATION_FAILED');
+    const fromFilter =
+      from === undefined ? undefined : myTipsFromSchema.safeParse(from);
+    if (fromFilter && !fromFilter.success)
+      throw new CodedHttpException(400, 'VALIDATION_FAILED');
     return {
       data: await listMyTips(this.database.db, await this.profile(auth), {
         status: status === 'paid' || status === 'confirming' ? status : 'all',
@@ -223,6 +229,7 @@ export class DashboardController {
         ...(q ? { q } : {}),
         ...(noteFilter?.success ? { note: noteFilter.data } : {}),
         ...(whoFilter?.success ? { who: whoFilter.data } : {}),
+        ...(fromFilter?.success ? { from: fromFilter.data } : {}),
       }),
     };
   }

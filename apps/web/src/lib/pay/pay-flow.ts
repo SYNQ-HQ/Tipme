@@ -25,6 +25,7 @@ export type PayView = Pick<
   | 'now'
   | 'payment'
   | 'scriptUrl'
+  | 'charge'
 >;
 
 /** The partner's checkout object, as far as this page uses it. */
@@ -130,7 +131,8 @@ export interface PayFlowDeps<
   readStatus(): Promise<ApiResult<{ state: TipStatusState }>>;
   loadScript(url: string): Promise<PartnerScript<C>>;
   mountBank(checkout: C): Promise<void>;
-  mountBoxes(checkout: C): Promise<void>;
+  /** `one`: the partner's single card box, the one it has for dollars; else its three. */
+  mountBoxes(checkout: C, one: boolean): Promise<void>;
   clearBoxes(): void;
   go(url: string): void;
   /** Away without leaving this page in the history: Back returns to the tip, not to a dead end. */
@@ -355,6 +357,7 @@ export function createPayFlow<
       case 'PAGE_PAUSED':
       case 'PAYMENT_ACCOUNT_REQUIRED':
       case 'PAYMENT_START_REJECTED':
+      case 'DOLLAR_TIPS_CLOSED':
       case 'GIVING_NOT_OPEN':
       case 'GIVING_COLLECTION_NOT_CHOSEN':
         return to('hold');
@@ -417,6 +420,8 @@ export function createPayFlow<
 
   /** The form can't be used here: the partner's own page, the same tip and amount. */
   const hosted = async (mine: number) => {
+    // A dollar charge is taken on this page only (ADR-0018): the other page would offer naira.
+    if (state.view?.charge) return to('net');
     to('fallback');
     const opened = await open(mine, 'hosted');
     if (!opened) return;
@@ -450,6 +455,11 @@ export function createPayFlow<
     if (DONE.has(view.state) || OVER.has(view.state)) return closed(view);
     if (!view.payment.open && view.payment.ui) return closed(view);
     if (flag === 'accepted') return accepted(true);
+    if (
+      view.charge &&
+      (view.payment.ui === 'hosted' || !view.scriptUrl || !card)
+    )
+      return to('hold');
     if (view.payment.ui === 'hosted' || !view.scriptUrl) return hosted(mine);
     to('form', { boxes: false });
     let script: PartnerScript<C>;
@@ -469,6 +479,7 @@ export function createPayFlow<
     loaded = script;
     const opened = await open(mine, 'embedded');
     if (!opened) return;
+    if (opened.ui === 'hosted' && state.view?.charge) return to('hold');
     if (opened.ui === 'hosted') return away(opened.checkoutUrl);
     try {
       const made = await within(
@@ -516,11 +527,12 @@ export function createPayFlow<
           mine !== run || checkout !== target || state.method !== wanted;
         if (stale()) return;
         deps.clearBoxes();
-        await target.updateCurrency('NGN');
+        const abroad = Boolean(state.view?.charge);
+        await target.updateCurrency(abroad ? 'USD' : 'NGN');
         if (stale()) return;
         await target.updatePaymentMethod(wanted);
         if (stale()) return;
-        if (wanted === 'card') await deps.mountBoxes(target);
+        if (wanted === 'card') await deps.mountBoxes(target, abroad);
         if (!stale()) set({ boxes: true });
       })
       .catch(() => {
@@ -643,6 +655,7 @@ export function createPayFlow<
     const { view } = state;
     if (
       !view ||
+      view.charge ||
       until === null ||
       !transfer.bank ||
       !transfer.accountNumber ||

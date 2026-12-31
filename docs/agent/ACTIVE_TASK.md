@@ -1,4 +1,10 @@
-# Current task: a lock for the phone apps (31 December 2026)
+# Current task: tips from abroad (31 December 2026)
+
+- Branch `feat/tips-from-abroad` from `dev`, with the screens (`feat/tips-from-abroad-web`) joined in. One pull request into `dev`; not merged until the owner says so. The owner asked for it and approved the board. A supporter pays by card in dollars; the creator is always owed naira. Design: `docs/superpowers/specs/2026-12-28-tips-from-abroad-design.md`; ADR-0018. Migrations 0199 and 0200. Switch `dollar_tips`, off, and refused wherever payments are real.
+- Built: the tip page, payment page and receipt in dollars, From abroad in Tips and One tip, Dollar tips in Ops, and the books, refunds and disputes behind them. The worker exchanges the dollars into naira once an hour (31 December 2026).
+- What is left: the owner's sandbox check (`docs/runbooks/abroad-sandbox-check.md`, now with the exchange), and the design's last section before the switch goes on where payments are real.
+
+# Earlier task: a lock for the phone apps (31 December 2026)
 
 - The owner approved the drawings (review board, batch 48) and asked for the lock to be built in the iPhone, iPad and Android apps the same day. Branch `feat/app-lock`, from `dev` after #694. The owner asked for it to be pushed, and merged into `dev` once the checks pass, the same day. Not a release.
 - **An app PIN of six digits**, kept on the phone only, with Face ID or a fingerprint beside it if wanted (ADR-0025). Off until someone turns it on. No server change, no switch, no migration.

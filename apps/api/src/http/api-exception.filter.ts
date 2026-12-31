@@ -528,6 +528,13 @@ const messages: Record<ApiErrorCode, string> = {
     'Move to You collect to add a fee. Ask us from Get help and we’ll move your account.',
   APP_FEE_SANDBOX_NOT_PASSED:
     'In production, app fees can’t be turned on until the sandbox test is recorded as passed in Ops → Developers → App fees.',
+  // Tips from abroad (ADR-0018).
+  DOLLAR_TIPS_CLOSED:
+    'Dollar tips are closed right now. You can still tip in naira.',
+  DOLLAR_TIPS_NOT_SET:
+    'Dollar tips can’t be turned on until their settings are stored in Ops → Dollar tips.',
+  DOLLAR_EXCHANGE_NOT_READY:
+    'Dollar tips can’t be turned on where payments are real until exchanging the dollars into naira has been approved there.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */
@@ -1026,6 +1033,10 @@ const operationErrors: Partial<
     status: 409,
     code: 'APP_FEE_SANDBOX_NOT_PASSED',
   },
+  // Tips from abroad (ADR-0018).
+  DOLLAR_TIPS_CLOSED: { status: 409, code: 'DOLLAR_TIPS_CLOSED' },
+  DOLLAR_TIPS_NOT_SET: { status: 409, code: 'DOLLAR_TIPS_NOT_SET' },
+  DOLLAR_EXCHANGE_NOT_READY: { status: 409, code: 'DOLLAR_EXCHANGE_NOT_READY' },
 };
 
 function classify(exception: unknown): {

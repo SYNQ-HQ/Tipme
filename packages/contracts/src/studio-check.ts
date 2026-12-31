@@ -88,9 +88,10 @@ export const STUDIO_WEIGHT = {
    * keeps the whole estimate within 15% of the measured first load. Plus the TipMe logo's two
    * masks every page loads since 24 Nov 2026 (apps/web/public/brand/tipme-wordmark-{ink,accent}.png,
    * about 15 kB with headers; it was inline SVG before). apps/web/test/brand-logo.test.mjs
-   * keeps this in step with the files.
+   * keeps this in step with the files. Plus 3 kB for tips from abroad (ADR-0018): measured 2.6 kB on
+   * the built page, 29 Dec 2026.
    */
-  base: 477_000,
+  base: 480_000,
   phone: 390,
   screen: 844,
   screens: 1.5,

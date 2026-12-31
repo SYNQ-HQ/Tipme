@@ -25520,6 +25520,124 @@
         ]
       }
     },
+    "/v1/ops/dollar-tips": {
+      "get": {
+        "operationId": "OpsDollarTips.state",
+        "tags": [
+          "OpsDollarTips"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-rate-limit": "ops_read",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "fees.manage"
+      },
+      "post": {
+        "operationId": "OpsDollarTips.change",
+        "tags": [
+          "OpsDollarTips"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  },
+                  "cardRateBps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3000
+                  },
+                  "cardFixedMinor": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,7})$"
+                  },
+                  "minMinor": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,7}$"
+                  },
+                  "cushionBps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 500
+                  }
+                },
+                "required": [
+                  "reason",
+                  "cardRateBps",
+                  "cardFixedMinor",
+                  "minMinor",
+                  "cushionBps"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "fees.manage"
+      }
+    },
     "/v1/ops/email/export.csv": {
       "get": {
         "operationId": "OpsEmailConsole.exportCsv",
@@ -28461,6 +28579,8 @@
                 "partner_app_deauthorized",
                 "developer_key_paused",
                 "developer_app_paused",
+                "dollars_waiting",
+                "dollar_rate_jump",
                 "giving_bank_name"
               ]
             }
@@ -34650,6 +34770,54 @@
         "x-tipme-permission": "switches.manage"
       }
     },
+    "/v1/ops/tips/{tipId}/dollars": {
+      "get": {
+        "operationId": "OpsTipRefunds.dollars",
+        "tags": [
+          "OpsTipRefunds"
+        ],
+        "parameters": [
+          {
+            "name": "tipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-rate-limit": "ops_read",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "payments.repair"
+      }
+    },
     "/v1/ops/tips/{tipId}/refund": {
       "get": {
         "operationId": "OpsTipRefunds.read",
@@ -37637,33 +37805,64 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "handle": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 60
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "handle": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60
+                      },
+                      "amountMinor": {
+                        "type": "string",
+                        "pattern": "^\\d{1,12}$"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "const": "NGN"
+                      },
+                      "businessMemberId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "chargeCurrency": {
+                        "not": {}
+                      }
+                    },
+                    "required": [
+                      "handle",
+                      "amountMinor",
+                      "currency"
+                    ],
+                    "additionalProperties": false
                   },
-                  "amountMinor": {
-                    "type": "string",
-                    "pattern": "^\\d{1,12}$"
-                  },
-                  "currency": {
-                    "type": "string",
-                    "const": "NGN"
-                  },
-                  "businessMemberId": {
-                    "type": "string",
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "handle": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60
+                      },
+                      "chargeCurrency": {
+                        "type": "string",
+                        "const": "USD"
+                      },
+                      "amountMinor": {
+                        "type": "string",
+                        "pattern": "^\\d{1,12}$"
+                      }
+                    },
+                    "required": [
+                      "handle",
+                      "chargeCurrency",
+                      "amountMinor"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "handle",
-                  "amountMinor",
-                  "currency"
-                ],
-                "additionalProperties": false
+                ]
               }
             }
           }
@@ -38567,7 +38766,10 @@
                   "APP_FEE_CAP_NOT_SET",
                   "APP_FEE_CHANGED",
                   "APP_FEE_SANDBOX_NOT_PASSED",
-                  "APP_FEE_OWNER_NOT_COLLECT"
+                  "APP_FEE_OWNER_NOT_COLLECT",
+                  "DOLLAR_TIPS_CLOSED",
+                  "DOLLAR_TIPS_NOT_SET",
+                  "DOLLAR_EXCHANGE_NOT_READY"
                 ]
               },
               "message": {

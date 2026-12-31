@@ -11,6 +11,7 @@ import {
   useCopied,
   useTimeLeft,
 } from '@/app/pay/[tipId]/pay-pieces';
+import { PaidTotal } from '@/components/charged';
 import { NavIcon } from '@/components/dashboard-poster/nav-icon';
 import { Money } from '@/components/money';
 import type {
@@ -155,7 +156,9 @@ export function Paying<V extends PayView>({
   const { stage, method, note, emailSent, boxes, refused } = state;
   const { own, email, field, setTyped } = usePayEmail(state);
   const id = useId();
-  const total = <Money minor={view.totalMinor} />;
+  const total = <PaidTotal tip={view} />;
+  // From abroad: card only, in the partner's one box, and the bank's step has no other way beside it.
+  const abroad = Boolean(view.charge);
   const form = stage === 'form';
   const step = stage === 'step';
   const byCard = method === 'card';
@@ -170,7 +173,9 @@ export function Paying<V extends PayView>({
     <>
       {form && note === 'declined' && (
         <PubNote tone="bad" title="This payment was declined">
-          {words.declined} Try again, use another card, or pay by bank transfer.
+          {/* From abroad, the partner's box says what to do next itself. */}
+          {words.declined}
+          {!abroad && ' Try again, use another card, or pay by bank transfer.'}
         </PubNote>
       )}
       {step && refused && (
@@ -179,7 +184,7 @@ export function Paying<V extends PayView>({
           finish it here.
         </PubNote>
       )}
-      {step ? null : emailSent ? (
+      {step ? null : emailSent && !abroad ? (
         <dl className="pub-rows">
           <div>
             <dt>Email</dt>
@@ -197,8 +202,8 @@ export function Paying<V extends PayView>({
             inputMode="email"
             className="tm-input"
             placeholder="name@example.com"
-            value={email}
-            readOnly={!form}
+            value={emailSent ?? email}
+            readOnly={!form || emailSent !== null}
             aria-invalid={badEmail || undefined}
             aria-describedby={hint ? `${id}-hint` : undefined}
             onChange={(event) => {
@@ -217,6 +222,7 @@ export function Paying<V extends PayView>({
         </div>
       )}
       {!step &&
+        !abroad &&
         (view.methods.includes('card') ? (
           <Ways method={method} choose={flow.choose} disabled={!form} />
         ) : (
@@ -230,17 +236,25 @@ export function Paying<V extends PayView>({
       {step && (
         <div className="pub-pay__step">
           <h2 tabIndex={-1} data-pay-heading>
-            {state.step === 'pin'
-              ? 'Enter your card PIN'
-              : 'Enter the code from your bank'}
+            {abroad
+              ? 'Approve it with your bank'
+              : state.step === 'pin'
+                ? 'Enter your card PIN'
+                : 'Enter the code from your bank'}
           </h2>
           <p className="pub-lede">
-            {state.step === 'pin' ? (
-              <>Your bank asks for it to approve {total}.</>
+            {abroad ? (
+              'Your bank wants to check it’s you. Follow what it asks here.'
             ) : (
-              'Your bank sent it to your phone or email.'
-            )}{' '}
-            TipMe never sees it.
+              <>
+                {state.step === 'pin' ? (
+                  <>Your bank asks for it to approve {total}.</>
+                ) : (
+                  'Your bank sent it to your phone or email.'
+                )}{' '}
+                TipMe never sees it.
+              </>
+            )}
           </p>
         </div>
       )}
@@ -251,24 +265,51 @@ export function Paying<V extends PayView>({
         inert={!step}
         data-place="verification"
       />
-      <div
-        className="pub-pay__boxes"
-        hidden={!byCard || step}
-        data-loading={!boxes || undefined}
-      >
-        {!boxes && (
-          <span className="sr-only" role="status">
-            Loading the card boxes
+      {abroad ? (
+        <div
+          className="pub-pay__card"
+          role="group"
+          aria-labelledby={`${id}-card`}
+          aria-describedby={badCard ? `${id}-card-bad` : undefined}
+          hidden={step}
+        >
+          {/* The box has its own heading. */}
+          <span className="sr-only" id={`${id}-card`}>
+            Card
           </span>
-        )}
-        <div data-place="cardNumber" />
-        <div data-place="cardExpiry" />
-        <div data-place="cardCvc" />
-      </div>
+          <div
+            className="pub-pay__boxes"
+            data-one
+            data-loading={!boxes || undefined}
+          >
+            {!boxes && (
+              <span className="sr-only" role="status">
+                Loading the card box
+              </span>
+            )}
+            <div data-place="card" />
+          </div>
+        </div>
+      ) : (
+        <div
+          className="pub-pay__boxes"
+          hidden={!byCard || step}
+          data-loading={!boxes || undefined}
+        >
+          {!boxes && (
+            <span className="sr-only" role="status">
+              Loading the card boxes
+            </span>
+          )}
+          <div data-place="cardNumber" />
+          <div data-place="cardExpiry" />
+          <div data-place="cardCvc" />
+        </div>
+      )}
       {!step && (
         <div aria-live="polite">
           {badCard && (
-            <p className="tm-field-error pub-pay__wrong">
+            <p className="tm-field-error pub-pay__wrong" id={`${id}-card-bad`}>
               Fill in your card number, expiry date and security code.
             </p>
           )}

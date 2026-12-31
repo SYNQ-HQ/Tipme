@@ -15,4 +15,6 @@ export const START_ENDED =
 /** Refused before any payment: usually the page's amounts changed since it loaded (PR-012). */
 export const amountsChanged = (rangeText: string) =>
   `That amount can’t be tipped here right now (this page allows ${rangeText}). Please refresh the page to see the current amounts.`;
+/** Tips from abroad (ADR-0018): refused before any payment. Naira still works. */
+export const DOLLARS_CLOSED = 'Dollar tips are closed right now';
 export const QUOTE_STALE = 'That took a little too long. Please tap Tip again.';

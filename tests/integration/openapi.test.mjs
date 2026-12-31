@@ -58,15 +58,27 @@ test('operations carry ids, request schemas from the contracts, auth and permiss
   assert.equal(new Set(ids).size, ids.length, 'operation ids are unique');
 
   const quote = document.paths['/v1/tip-quotes'].post;
-  const body = quote.requestBody.content['application/json'].schema;
-  assert.deepEqual(Object.keys(body.properties).sort(), [
+  // Two shapes: a tip in naira, and a card charged in dollars (ADR-0018), which names no naira.
+  const [naira, dollars, more] =
+    quote.requestBody.content['application/json'].schema.oneOf;
+  assert.equal(more, undefined);
+  assert.deepEqual(Object.keys(naira.properties).sort(), [
     'amountMinor',
     // Business release 2: the membership a tip page is for, so its share is told before paying.
     'businessMemberId',
+    'chargeCurrency',
     'currency',
     'handle',
   ]);
-  assert.equal(body.additionalProperties, false);
+  assert.deepEqual(naira.properties.chargeCurrency, { not: {} }, 'never sent');
+  assert.equal(naira.additionalProperties, false);
+  assert.deepEqual(Object.keys(dollars.properties).sort(), [
+    'amountMinor',
+    'chargeCurrency',
+    'handle',
+  ]);
+  assert.equal(dollars.properties.chargeCurrency.const, 'USD');
+  assert.equal(dollars.additionalProperties, false);
   assert.equal(quote.security, undefined, 'checkout needs no account');
 
   const rename = document.paths['/v1/me/handle'].put;

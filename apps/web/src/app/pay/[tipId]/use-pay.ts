@@ -111,12 +111,18 @@ function usePayFlow<V extends PayView>(
     const own = token ?? '';
     let boxes: PartnerElement[] = [];
     let bank: PartnerElement | null = null;
-    const mount = async (checkout: PageCheckout, part: PartnerPart) => {
+    const mount = async (
+      checkout: PageCheckout,
+      part: PartnerPart | 'card',
+    ) => {
       const target = await appear(() =>
         root.current?.querySelector<HTMLElement>(`[data-place="${part}"]`),
       );
       target.replaceChildren();
-      const element = checkout.create(part);
+      const element =
+        part === 'card'
+          ? checkout.create(part, { fields: 'never' })
+          : checkout.create(part);
       await element.mount(target);
       return element;
     };
@@ -137,12 +143,16 @@ function usePayFlow<V extends PayView>(
         bank?.destroy();
         bank = await mount(checkout, 'verification');
       },
-      mountBoxes: async (checkout) => {
-        boxes = await Promise.all([
-          mount(checkout, 'cardNumber'),
-          mount(checkout, 'cardExpiry'),
-          mount(checkout, 'cardCvc'),
-        ]);
+      mountBoxes: async (checkout, one) => {
+        boxes = await Promise.all(
+          one
+            ? [mount(checkout, 'card')]
+            : [
+                mount(checkout, 'cardNumber'),
+                mount(checkout, 'cardExpiry'),
+                mount(checkout, 'cardCvc'),
+              ],
+        );
       },
       clearBoxes: () => {
         for (const box of boxes.splice(0)) box.destroy();

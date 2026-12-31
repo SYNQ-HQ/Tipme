@@ -30,6 +30,10 @@ const KIND: Record<AccountCode, 'asset' | 'liability' | 'revenue' | 'expense'> =
     organisation_payable: 'liability',
     // Public API step 9: what TipMe owes an OAuth app for its fees (App earnings).
     app_payable: 'liability',
+    // Tips from abroad (ADR-0018; codes illustrative pending finance sign-off, ADR-0006).
+    currency_exchange: 'asset',
+    awaiting_exchange: 'asset',
+    exchange_difference: 'expense',
     dispute_fee_expense: 'expense',
     dispute_loss_expense: 'expense',
     refund_loss_expense: 'expense',
@@ -102,7 +106,12 @@ export async function postLedgerTransaction(
       | 'collect_transfer'
       | 'dispute_fee'
       // Giving phase 2 (C2): a You collect gift, naming its gift.
-      | 'gift_payment';
+      | 'gift_payment'
+      // Tips from abroad (ADR-0018): a dollar tip's own money (USD) and what goes back of it, and a
+      // batch of dollars exchanged (one transaction in each currency).
+      | 'dollar_payment'
+      | 'dollar_reversal'
+      | 'currency_exchange';
     operationKey: string;
     currency: string;
     tipId?: string;

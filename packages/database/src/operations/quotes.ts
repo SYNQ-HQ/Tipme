@@ -2,10 +2,13 @@ import {
   AmountOutOfRangeError,
   FEE_FREE_VERSION_SUFFIX,
   assertCurrency,
+  dollarCardFee,
+  dollarTipValue,
   feePolicyForPlan,
   planShareBps,
   priceAppFee,
   priceTip,
+  rateAfterCushion,
   waivedFeeVersion,
   type AppFeeSetting,
   type FeeBreakdown,
@@ -17,8 +20,12 @@ import {
   oauthApps,
   oauthGrants,
   profiles,
+  tipDollarCharges,
   tipQuotes,
 } from '../schema.js';
+import { dollarsOf, type DollarChargeRow } from './dollar-charge.js';
+import type { DollarRateReading } from './dollar-rate.js';
+import type { DollarTipSettingsRow } from './dollar-tip-settings.js';
 import { appFeeCapInForce, feeSettingOf } from './app-fee-settings.js';
 import { cardCostInForce } from './card-cost-settings.js';
 import { shareInForce } from './share-at-tip.js';
@@ -61,7 +68,22 @@ export interface QuoteResult {
    * none. `breakdown.payerTotalMinor` is the tip alone; the supporter pays tip + `feeMinor`.
    */
   appFee: { appName: string; feeMinor: bigint } | null;
+  /** A tip from abroad (ADR-0018): what the card is charged, in cents; null on a naira tip. */
+  charge: DollarChargeRow | null;
 }
+
+/**
+ * A tip from abroad (ADR-0018): the tip in cents, priced with these settings and this reading. The
+ * caller has checked that dollar tips are open and that the amount is at least the smallest one.
+ */
+export interface DollarQuote {
+  tipMinor: bigint;
+  settings: DollarTipSettingsRow;
+  reading: DollarRateReading;
+}
+
+/** The largest naira tip a request can name, 12 digits of kobo: a dollar tip is worth no more. */
+const LARGEST_TIP_MINOR = 999_999_999_999n;
 
 /** A quote made by an OAuth app's checkout (step 8 and 9): its app, grant and the fee it asked. */
 export interface QuoteApp {
@@ -75,7 +97,6 @@ export interface QuoteApp {
 
 type QuoteInput = {
   handle: string;
-  tipMinor: bigint;
   currency: string;
   now?: Date;
   /** The business membership the tip page is for (TipMe for businesses). */
@@ -90,20 +111,47 @@ type QuoteInput = {
   /** Public API: the app whose checkout this is (its custom rate, its fee). */
   app?: QuoteApp;
 } & (
-  | {
-      /**
-       * The `you_collect` switch, read once for this quote. Off, the quote takes the recipient's
-       * mode as it stands (undecided is `direct`) and decides nothing.
-       */
-      youCollectOn: false;
-    }
-  | {
-      /** On, an undecided recipient is decided once (R7), against this provider's accounts. */
-      youCollectOn: true;
-      provider: string;
-      environment: string;
-    }
-);
+  | { tipMinor: bigint; dollars?: undefined }
+  | { dollars: DollarQuote; tipMinor?: undefined }
+) &
+  (
+    | {
+        /**
+         * The `you_collect` switch, read once for this quote. Off, the quote takes the recipient's
+         * mode as it stands (undecided is `direct`) and decides nothing.
+         */
+        youCollectOn: false;
+      }
+    | {
+        /** On, an undecided recipient is decided once (R7), against this provider's accounts. */
+        youCollectOn: true;
+        provider: string;
+        environment: string;
+      }
+  );
+
+/** A page anyone can tip: live, public and active. Nothing else is told apart from an unknown one. */
+const tippable = (handle: string) =>
+  and(
+    eq(profiles.handleLower, handle.toLowerCase()),
+    eq(profiles.status, 'active'),
+    eq(profiles.pageState, 'live'),
+    eq(profiles.visibility, 'public'),
+  );
+
+/** The page a quote for this handle would be for; null when a quote would find none. */
+export function quotablePageOf(
+  db: Database,
+  handle: string,
+): Promise<string | null> {
+  return guarded(async () => {
+    const [row] = await db
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(tippable(handle));
+    return row?.id ?? null;
+  });
+}
 
 /** Server-side price for a tip. Hidden, suspended and unknown profiles are indistinguishable. */
 export function createQuote(
@@ -119,6 +167,9 @@ async function quote(db: Database, input: QuoteInput): Promise<QuoteResult> {
   } catch {
     throw new OperationError('AMOUNT_OUT_OF_RANGE');
   }
+  const { dollars } = input;
+  const dollarCharge = dollars ? priceDollars(dollars) : null;
+  const tipMinor = dollarCharge?.nairaMinor ?? input.tipMinor ?? 0n;
   // One instant for the whole quote: the rates, the waiver, the cap check and the expiry.
   const now = input.now ?? new Date();
   const [profile] = await db
@@ -132,16 +183,12 @@ async function quote(db: Database, input: QuoteInput): Promise<QuoteResult> {
       customFeeBps: profiles.customFeeBps,
     })
     .from(profiles)
-    .where(
-      and(
-        eq(profiles.handleLower, input.handle.toLowerCase()),
-        eq(profiles.status, 'active'),
-        eq(profiles.pageState, 'live'),
-        eq(profiles.visibility, 'public'),
-      ),
-    );
+    .where(tippable(input.handle));
   if (!profile) throw new OperationError('PROFILE_NOT_FOUND');
-  const minTipMinor = BigInt(tipAmountsOf(profile).minMinor);
+  // The page's own naira minimum doesn't refuse a dollar tip, which has its own (ADR-0018).
+  const minTipMinor = dollars
+    ? undefined
+    : BigInt(tipAmountsOf(profile).minMinor);
   // The recipient's plan picks the rate (owner, 12 Nov 2026), at the rates in force now: the admin
   // setting, Free 5% and Pro 3% to start (owner, 18 Nov 2026), or those coded defaults when none is
   // stored. The quote records the rate in its version and amounts, so a later plan or rate change
@@ -165,7 +212,7 @@ async function quote(db: Database, input: QuoteInput): Promise<QuoteResult> {
   let breakdown: FeeBreakdown;
   try {
     // A Pro page's own minimum (PR-012), enforced here whatever the page showed.
-    breakdown = priceTip(input.tipMinor, policy, { minTipMinor, shareBps });
+    breakdown = priceTip(tipMinor, policy, { minTipMinor, shareBps });
   } catch (error) {
     if (error instanceof AmountOutOfRangeError)
       throw new OperationError('AMOUNT_OUT_OF_RANGE');
@@ -205,7 +252,7 @@ async function quote(db: Database, input: QuoteInput): Promise<QuoteResult> {
     ) {
       // What the plan or custom rate would have taken, processing included (as a credit stores).
       waived = share;
-      chosen = priceTip(input.tipMinor, policy, {
+      chosen = priceTip(tipMinor, policy, {
         feeFree: true,
         minTipMinor,
       });
@@ -229,7 +276,7 @@ async function quote(db: Database, input: QuoteInput): Promise<QuoteResult> {
       if ((credits?.remaining ?? 0) - open.count > 0) {
         // TipMe gives up its whole share, the processing it would have paid from it included.
         waived = share;
-        chosen = priceTip(input.tipMinor, policy, {
+        chosen = priceTip(tipMinor, policy, {
           feeFree: true,
           minTipMinor,
         });
@@ -249,6 +296,9 @@ async function quote(db: Database, input: QuoteInput): Promise<QuoteResult> {
           environment: input.environment,
         })
       : await collectionModeOf(tx, profile.id);
+    // Dollars are only ever taken on TipMe's own account.
+    if (dollars && collectionMode !== 'collect')
+      throw new OperationError('DOLLAR_TIPS_CLOSED');
     // You collect (Task 12, spec §2.1 step 7, P31): a collect page takes no tip that would take
     // what is held, with its tips still being paid, past the holding cap, until the recipient is
     // verified. Here as a courtesy; the intent's check binds. A direct page is never asked.
@@ -286,6 +336,17 @@ async function quote(db: Database, input: QuoteInput): Promise<QuoteResult> {
       appFeeProcessingPayer: appFee ? appFee.payer : null,
       expiresAt,
     });
+    if (dollars && dollarCharge)
+      await tx.insert(tipDollarCharges).values({
+        quoteId,
+        currency: 'USD',
+        tipMinor: dollars.tipMinor,
+        cardFeeMinor: dollarCharge.cardFeeMinor,
+        totalMinor: dollars.tipMinor + dollarCharge.cardFeeMinor,
+        rateMinor: dollarCharge.rateMinor,
+        settingId: dollars.settings.id,
+        readingId: dollars.reading.id,
+      });
     return {
       waivedPlatformFeeMinor: waived,
       finalBreakdown: chosen,
@@ -313,6 +374,15 @@ async function quote(db: Database, input: QuoteInput): Promise<QuoteResult> {
     appFee: appFee
       ? { appName: appFee.appName, feeMinor: appFee.feeMinor }
       : null,
+    charge:
+      dollars && dollarCharge
+        ? {
+            currency: 'USD',
+            tipMinor: dollars.tipMinor,
+            cardFeeMinor: dollarCharge.cardFeeMinor,
+            totalMinor: dollars.tipMinor + dollarCharge.cardFeeMinor,
+          }
+        : null,
     ...(shared
       ? {
           share: {
@@ -322,6 +392,31 @@ async function quote(db: Database, input: QuoteInput): Promise<QuoteResult> {
         }
       : {}),
   };
+}
+
+/**
+ * A dollar tip's naira value, whole naira rounded down, and the card fee on top in cents. Fixed here:
+ * the rate moving later changes neither.
+ */
+function priceDollars({ tipMinor, settings, reading }: DollarQuote): {
+  nairaMinor: bigint;
+  cardFeeMinor: bigint;
+  rateMinor: bigint;
+} {
+  if (tipMinor < settings.minMinor || tipMinor <= 0n)
+    throw new OperationError('AMOUNT_OUT_OF_RANGE');
+  const rateMinor = rateAfterCushion(
+    reading.rateMinor,
+    BigInt(settings.cushionBps),
+  );
+  const nairaMinor = dollarTipValue(tipMinor, rateMinor);
+  if (nairaMinor > LARGEST_TIP_MINOR)
+    throw new OperationError('AMOUNT_OUT_OF_RANGE');
+  const cardFeeMinor = dollarCardFee(tipMinor, {
+    rateBps: BigInt(settings.cardRateBps),
+    fixedMinor: settings.cardFixedMinor,
+  });
+  return { nairaMinor, cardFeeMinor, rateMinor };
 }
 
 /** What the provider must be asked to charge for a quote. */
@@ -339,10 +434,13 @@ export function findQuoteCharge(
   expiresAt: Date;
   /** Profit guards: the card cost in force at this moment picks the quote's checkout methods. */
   createdAt: Date;
+  /** A tip from abroad: what the card is charged instead of the naira amounts; null on a naira tip. */
+  charge: DollarChargeRow | null;
 } | null> {
   return guarded(async () => {
     const [row] = await db
       .select({
+        dollars: tipDollarCharges,
         profileId: tipQuotes.profileId,
         payerTotalMinor: tipQuotes.payerTotalMinor,
         platformFeeMinor: tipQuotes.platformFeeMinor,
@@ -353,15 +451,16 @@ export function findQuoteCharge(
         createdAt: tipQuotes.createdAt,
       })
       .from(tipQuotes)
+      .leftJoin(tipDollarCharges, eq(tipDollarCharges.quoteId, tipQuotes.id))
       .where(eq(tipQuotes.id, quoteId));
-    return row
-      ? {
-          ...row,
-          profileId: personOf(row.profileId),
-          collectionMode:
-            row.collectionMode === 'collect' ? 'collect' : 'direct',
-        }
-      : null;
+    if (!row) return null;
+    const { dollars, ...quote } = row;
+    return {
+      ...quote,
+      charge: dollarsOf(dollars),
+      profileId: personOf(row.profileId),
+      collectionMode: row.collectionMode === 'collect' ? 'collect' : 'direct',
+    };
   });
 }
 

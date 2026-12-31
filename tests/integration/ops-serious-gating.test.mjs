@@ -689,6 +689,21 @@ const wired = {
       happened: async () => (await now()) === next,
     };
   },
+  // Tips from abroad: the smallest dollar tip, one cent more each time.
+  'dollar_tips.change': async () => {
+    const now = async () =>
+      (await ops.dollarTipSettingsInForce(database.db))?.minMinor ?? null;
+    const next = ((await now()) ?? 500n) + 1n;
+    return {
+      payload: {
+        cardRateBps: 650,
+        cardFixedMinor: '43',
+        minMinor: next.toString(),
+        cushionBps: 0,
+      },
+      happened: async () => (await now()) === next,
+    };
+  },
   // Public API step 9 (approved default 9): the sandbox test record, one more each time.
   'app_fee_sandbox.confirm': async () => {
     const count = async () =>

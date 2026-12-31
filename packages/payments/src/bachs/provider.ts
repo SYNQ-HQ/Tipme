@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { PAYMENT_COUNTRY_CODES } from '@tipme/contracts';
 import {
+  ExchangeRefusedError,
   PlatformCheckoutUnavailableError,
   ProRefundRefusedError,
   SavedCardRefusedError,
@@ -8,10 +10,13 @@ import {
   type CheckoutMethod,
   type CheckoutSession,
   type CollectCheckoutInput,
+  type DollarCheckoutInput,
   type EmbeddedCollectCheckout,
+  type ExchangeAnswer,
   type FeePaidBy,
   type HostedCollectCheckout,
   type NormalizedProviderEvent,
+  type PaidMethod,
   type PaymentProvider,
   type PayoutPort,
   type ProviderCapabilities,
@@ -85,9 +90,11 @@ const checkoutSessionSchema = z.object({
 
 /** A checkout on TipMe's own account, already checked. */
 interface OwnCheckoutInput {
-  paymentMethods?: readonly CheckoutMethod[];
+  /** The partner's names for the methods, in order; both naira ones when left out. */
+  partnerMethods?: string[];
   reference: string;
   amountMinor: bigint;
+  currency?: 'USD';
   idempotencyKey: string;
   successUrl: string;
   cancelUrl: string;
@@ -323,6 +330,83 @@ const PLATFORM_PREFIX = 'platform:';
 const PLATFORM_CHARGE_PREFIX = 'platform-charge:';
 
 // https://docs.bachs.io/guides/refunds
+// https://docs.bachs.io/api-reference/conversions/create-conversion-quote
+const exchangeQuoteSchema = z.object({
+  quote_id: z.string().min(1).max(200),
+  from_currency: z.string(),
+  to_currency: z.string(),
+  from_amount: z.string(),
+  to_amount: z.string(),
+  /** Naira for one dollar. */
+  exchange_rate: z.string(),
+  expires_at: z.string(),
+});
+// https://docs.bachs.io/api-reference/conversions/execute-conversion
+const exchangeSchema = z.object({
+  conversion_id: z.string().min(1).max(200),
+  status: z.enum(['pending', 'completed', 'failed']),
+  from_currency: z.string(),
+  to_currency: z.string(),
+  from_amount: z.string(),
+  to_amount: z.string(),
+  created_at: z.string(),
+  quote_id: z.string().nullable().optional(),
+});
+const exchangeListSchema = z.object({
+  total: z.number().int().min(0),
+  items: z.array(exchangeSchema),
+});
+const EXCHANGE_PAGE = 100;
+/** More than this many exchanges to look through is an answer for staff, not a longer search. */
+const EXCHANGE_PAGES = 20;
+/** How far the partner's clock may be behind TipMe's. */
+const EXCHANGE_CLOCK_MS = 10 * 60_000;
+
+/** Naira as kobo, any part of a kobo dropped: never more than what arrived. */
+const nairaDown = (value: string): bigint =>
+  providerAmountToMinor(value.replace(/^(\d+\.\d\d)\d+$/, '$1'), 'NGN');
+
+/** An exchange as the partner tells it; undefined when it isn't these dollars at this quote. */
+function exchangeOf(
+  told: z.infer<typeof exchangeSchema>,
+  asked: { quoteReference: string; dollarsMinor: bigint },
+): ExchangeAnswer | undefined {
+  const exchangedAt = statedTime(told.created_at);
+  if (
+    told.from_currency !== 'USD' ||
+    told.to_currency !== 'NGN' ||
+    (told.quote_id && told.quote_id !== asked.quoteReference) ||
+    !exchangedAt
+  )
+    return undefined;
+  try {
+    const nairaMinor = nairaDown(told.to_amount);
+    if (
+      providerAmountToMinor(told.from_amount, 'USD') !== asked.dollarsMinor ||
+      (nairaMinor <= 0n && told.status !== 'failed')
+    )
+      return undefined;
+    return {
+      exchangeReference: told.conversion_id,
+      status: told.status,
+      dollarsMinor: asked.dollarsMinor,
+      nairaMinor,
+      exchangedAt,
+    };
+  } catch (error) {
+    if (error instanceof BachsProtocolError) return undefined;
+    throw error;
+  }
+}
+
+/** "1371.7925" naira as kobo, rounded down; undefined for anything but a plain positive decimal. */
+function rateToMinor(value: string): bigint | undefined {
+  const parts = /^(\d{1,7})(?:\.(\d{1,18}))?$/.exec(value);
+  if (!parts?.[1]) return undefined;
+  const kobo = BigInt(parts[1] + (parts[2] ?? '').padEnd(2, '0').slice(0, 2));
+  return kobo > 0n ? kobo : undefined;
+}
+
 const refundCreatedSchema = z.object({
   refund_id: z.string().min(1).max(200),
   status: z.string().min(1),
@@ -823,16 +907,14 @@ export function createBachsProvider(
         body: {
           ...(ui === 'embedded' ? { ui_mode: 'embedded' } : {}),
           pricing: {
-            amount: minorToDecimal(input.amountMinor, 'NGN'),
-            currency: 'NGN',
+            amount: minorToDecimal(input.amountMinor, input.currency ?? 'NGN'),
+            currency: input.currency ?? 'NGN',
           },
           reference: input.reference,
           success_url: input.successUrl,
           ...(ui === 'embedded' ? {} : { cancel_url: input.cancelUrl }),
           customer_creation: 'if_required',
-          payment_method_types: input.paymentMethods
-            ? partnerMethods(input.paymentMethods)
-            : ALL_PARTNER_METHODS,
+          payment_method_types: input.partnerMethods ?? ALL_PARTNER_METHODS,
           customer_bears_fee: false,
           expires_in_minutes: CHECKOUT_MINUTES,
           ...input.extra,
@@ -863,19 +945,35 @@ export function createBachsProvider(
     input: CollectCheckoutInput & { ui?: 'hosted' },
   ): Promise<HostedCollectCheckout>;
   function openCollectCheckout(
-    input: CollectCheckoutInput & { ui: 'embedded' },
+    input: (CollectCheckoutInput | DollarCheckoutInput) & { ui: 'embedded' },
   ): Promise<EmbeddedCollectCheckout>;
   async function openCollectCheckout(
-    input: CollectCheckoutInput & { ui?: 'hosted' | 'embedded' },
+    input: (CollectCheckoutInput | DollarCheckoutInput) & {
+      ui?: 'hosted' | 'embedded';
+    },
   ): Promise<HostedCollectCheckout | EmbeddedCollectCheckout> {
     let checked: { successUrl: string; cancelUrl: string };
+    let methods: string[] | undefined;
     try {
-      if (input.currency !== 'NGN')
-        throw new TypeError('TipMe takes tips in naira only');
+      if (input.currency === 'USD') {
+        // Tips from abroad: a card in dollars, on TipMe's own page and nowhere else.
+        if (input.ui !== 'embedded')
+          throw new TypeError('Dollars are paid on TipMe’s own page only');
+        if (
+          input.paymentMethods?.length !== 1 ||
+          input.paymentMethods[0] !== 'international_card'
+        )
+          throw new TypeError('Dollars are paid by an international card only');
+        methods = ['USD_CARD'];
+      } else {
+        if (input.currency !== 'NGN')
+          throw new TypeError('TipMe takes tips in naira or dollars only');
+        if (input.paymentMethods)
+          methods = partnerMethods(input.paymentMethods);
+      }
       if (![undefined, 'hosted', 'embedded'].includes(input.ui))
         throw new TypeError('Unknown checkout page');
       providerIdentifier(input.attemptId, 'attempt reference');
-      if (input.paymentMethods) partnerMethods(input.paymentMethods);
       checked = checkedOwnCheckout(input);
     } catch (error) {
       throw new BachsRequestNotSentError(
@@ -888,7 +986,8 @@ export function createBachsProvider(
       amountMinor: input.amountMinor,
       idempotencyKey: input.idempotencyKey,
       ...checked,
-      ...(input.paymentMethods ? { paymentMethods: input.paymentMethods } : {}),
+      ...(methods ? { partnerMethods: methods } : {}),
+      ...(input.currency === 'USD' ? { currency: input.currency } : {}),
     };
     return input.ui === 'embedded'
       ? ownEmbeddedCheckout(request)
@@ -1200,7 +1299,7 @@ export function createBachsProvider(
           throw new TypeError('Invalid idempotency key');
         body = {
           charge_id: providerIdentifier(input.chargeReference, 'charge'),
-          amount: minorToDecimal(input.amountMinor, 'NGN'),
+          amount: minorToDecimal(input.amountMinor, input.currency ?? 'NGN'),
           reference: input.reference,
           reason: 'Customer requested cancellation',
           idempotency_key: input.idempotencyKey,
@@ -1318,6 +1417,155 @@ export function createBachsProvider(
               ? 'failed'
               : 'processing',
       };
+    },
+
+    // POST /v1/conversions/quotes on TipMe's own account: a price only, and the one its dollars would
+    // really be exchanged at. Nothing is ever made from this quote, so it moves no money. A fresh key each
+    // time: a repeated one could answer with an old rate.
+    async readExchangeRate(input) {
+      if (input.from !== 'USD' || input.to !== 'NGN')
+        throw new BachsRequestNotSentError('TipMe reads dollars to naira only');
+      const key = `tipme-rate-${randomUUID()}`;
+      const quote = await client.request({
+        method: 'POST',
+        path: '/v1/conversions/quotes',
+        idempotencyKey: key,
+        operationReference: key,
+        body: { from_currency: 'USD', to_currency: 'NGN', amount: '100.00' },
+        schema: exchangeQuoteSchema,
+      });
+      const rateMinor = rateToMinor(quote.exchange_rate);
+      const expiresAt = statedTime(quote.expires_at);
+      if (
+        quote.from_currency !== 'USD' ||
+        quote.to_currency !== 'NGN' ||
+        rateMinor === undefined ||
+        !expiresAt ||
+        expiresAt.getTime() <= Date.now()
+      )
+        throw new BachsProtocolError(
+          'Bachs did not return a current rate for dollars to naira',
+        );
+      return { rateMinor };
+    },
+
+    async quoteExchange({ dollarsMinor }) {
+      const key = `tipme-exchange-quote-${randomUUID()}`;
+      const quote = await client.request({
+        method: 'POST',
+        path: '/v1/conversions/quotes',
+        idempotencyKey: key,
+        operationReference: key,
+        body: {
+          from_currency: 'USD',
+          to_currency: 'NGN',
+          amount: minorToDecimal(dollarsMinor, 'USD'),
+        },
+        schema: exchangeQuoteSchema,
+      });
+      const expiresAt = statedTime(quote.expires_at);
+      const nairaMinor = nairaDown(quote.to_amount);
+      if (
+        quote.from_currency !== 'USD' ||
+        quote.to_currency !== 'NGN' ||
+        providerAmountToMinor(quote.from_amount, 'USD') !== dollarsMinor ||
+        nairaMinor <= 0n ||
+        !expiresAt ||
+        expiresAt.getTime() <= Date.now()
+      )
+        throw new BachsProtocolError(
+          'Bachs did not return a current quote for these dollars',
+        );
+      return {
+        quoteReference: quote.quote_id,
+        dollarsMinor,
+        nairaMinor,
+        expiresAt,
+      };
+    },
+
+    // POST /v1/conversions. Its page does not say the Idempotency-Key is honoured there, so nothing
+    // relies on it: an unknown outcome is looked up by its quote, never sent again.
+    async makeExchange(input) {
+      let told: z.infer<typeof exchangeSchema>;
+      try {
+        told = await client.request({
+          method: 'POST',
+          path: '/v1/conversions',
+          idempotencyKey: input.idempotencyKey,
+          operationReference: input.idempotencyKey,
+          body: {
+            from_currency: 'USD',
+            to_currency: 'NGN',
+            amount: minorToDecimal(input.dollarsMinor, 'USD'),
+            quote_id: input.quoteReference,
+          },
+          schema: exchangeSchema,
+        });
+      } catch (error) {
+        if (!(error instanceof BachsApiError)) throw error;
+        if ([400, 401, 403, 404, 422].includes(error.statusCode))
+          throw new ExchangeRefusedError(error.providerCode);
+        throw new UncertainProviderOutcomeError(
+          input.idempotencyKey,
+          `the payment provider returned HTTP ${error.statusCode}`,
+          { cause: 'http_error', httpStatus: error.statusCode },
+        );
+      }
+      const answer = exchangeOf(told, input);
+      if (!answer)
+        throw new UncertainProviderOutcomeError(
+          input.idempotencyKey,
+          'the payment provider answered with another exchange',
+          { cause: 'unexpected_state' },
+        );
+      return answer;
+    },
+
+    async findExchange(input) {
+      const readable = (told: z.infer<typeof exchangeSchema>) => {
+        const answer = exchangeOf(told, input);
+        if (!answer)
+          throw new BachsProtocolError(
+            'Bachs returned an exchange TipMe can not read as its own',
+          );
+        return answer;
+      };
+      if (input.exchangeReference)
+        return readable(
+          await client.request({
+            method: 'GET',
+            path: `/v1/conversions/${encodeURIComponent(input.exchangeReference)}`,
+            schema: exchangeSchema,
+          }),
+        );
+      const mine: ExchangeAnswer[] = [];
+      let read = 0;
+      for (let page = 0; page < EXCHANGE_PAGES; page += 1) {
+        const { total, items } = await client.request({
+          method: 'GET',
+          path: `/v1/conversions?from_currency=USD&to_currency=NGN&limit=${EXCHANGE_PAGE}&offset=${read}`,
+          schema: exchangeListSchema,
+        });
+        for (const item of items)
+          if (item.quote_id === input.quoteReference) mine.push(readable(item));
+        // One since then that says no quote may be this one: never "none".
+        const nameless = items.some(
+          (item) =>
+            !item.quote_id &&
+            !(
+              Date.parse(item.created_at) <
+              input.askedAt.getTime() - EXCHANGE_CLOCK_MS
+            ),
+        );
+        if (nameless || mine.length > 1) break;
+        read += items.length;
+        if (read >= total) return mine[0] ?? null;
+        if (items.length === 0) break;
+      }
+      throw new BachsProtocolError(
+        'Bachs did not return one clear answer about an exchange',
+      );
     },
 
     // POST /v1/customers on TipMe's own account.
@@ -1526,15 +1774,30 @@ export function createBachsProvider(
       // TipMe's own checkout (paid Pro): TipMe is the merchant and bears the fee, with no platform
       // fee to check. Its fee is the read-back's; with none yet, the money is held as collected.
       if (scopedReference.accountReference === null) {
-        const method = paymentMethodOf(payment);
-        const waitingForFee = providerStatus === 'succeeded' && fee === null;
+        const dollars = payment.currency === 'USD';
+        const named = paymentMethodOf(payment);
+        const method: PaidMethod | undefined =
+          dollars && named === 'NGN_CARD' ? 'USD_CARD' : named;
+        // Tips from abroad: TipMe books the dollars it holds. Ones the partner has already turned
+        // into something else are not those, so the payment waits for a person.
+        const elsewhere =
+          dollars &&
+          providerStatus === 'succeeded' &&
+          payment.settlement_currency &&
+          payment.settlement_currency !== payment.currency
+            ? payment.settlement_currency
+            : null;
+        const held =
+          providerStatus === 'succeeded' &&
+          (fee === null || elsewhere !== null);
         return {
-          status: waitingForFee ? 'pending' : providerStatus,
+          status: held ? 'pending' : providerStatus,
           amountMinor,
           currency: payment.currency,
           feeMinor,
           feePaidBy: 'platform',
-          ...(waitingForFee ? { collected: true as const } : {}),
+          ...(held ? { collected: true as const } : {}),
+          ...(elsewhere ? { settlementCurrency: elsewhere } : {}),
           ...(method ? { method } : {}),
           chargeReference: payment.payment_id,
         };

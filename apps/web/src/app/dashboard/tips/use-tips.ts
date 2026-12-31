@@ -14,12 +14,14 @@ import { apiDownload, apiFetch } from '@/lib/session-client';
 const TIPS_CHANGED: readonly LiveEventType[] = ['tips.changed'];
 const NO_SIGNALS: readonly LiveEventType[] = [];
 
-export type TipsFilter = 'all' | 'notes' | 'anonymous' | 'confirming';
+export type TipsFilter =
+  'all' | 'notes' | 'anonymous' | 'abroad' | 'confirming';
 // "With a note" asks only for paid tips: a note's words reach the recipient with a paid tip.
 const filterQuery: Record<TipsFilter, string> = {
   all: 'status=all',
   notes: 'status=paid&note=with',
   anonymous: 'status=all&who=anonymous',
+  abroad: 'status=all&from=abroad',
   confirming: 'status=confirming',
 };
 export type Page = { items: MyTipRow[]; nextCursor: string | null };

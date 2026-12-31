@@ -31,6 +31,7 @@ import {
   type EndedMonth,
 } from './pro-purchases.js';
 import { recordTransition } from './transitions.js';
+import type { PaidMethodName } from './paid-method.js';
 
 /*
  * Pro refunds, card only (plan Task 9; ruling 6). Staff ask on the member's request, within 14 days
@@ -243,7 +244,7 @@ export interface ProRefundProvider {
   /** How the purchase was paid, read again before a refund (only `method` is used here). */
   verifyTransaction?(
     providerReference: string,
-  ): Promise<{ method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER' }>;
+  ): Promise<{ method?: PaidMethodName }>;
   refundPlatformCharge?(input: {
     chargeReference: string;
     amountMinor: bigint;

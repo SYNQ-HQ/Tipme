@@ -70,12 +70,25 @@ export const tipsLine = (
 ): string =>
   `${totals.allCount} ${tipCountWord(totals.allCount)}, ${totals.withNoteCount} with a note.`;
 
-/** The filters worth showing: All, the chosen one, and any that lists something. */
+/**
+ * The filters worth showing: All, the chosen one, and any that lists something. From abroad only for
+ * someone who has such tips (ADR-0018), so nobody else hears of it.
+ */
 export function shownChips(
-  totals: Parameters<typeof tipsChips>[0],
+  totals:
+    | (NonNullable<Parameters<typeof tipsChips>[0]> &
+        Pick<TipTotals, 'abroadCount' | 'hasAbroad'>)
+    | null,
   chosen: TipsChipValue,
 ): ReturnType<typeof tipsChips> {
-  return tipsChips(totals).filter(
+  const chips = tipsChips(totals);
+  if (totals?.hasAbroad || chosen === 'abroad')
+    chips.splice(-1, 0, {
+      value: 'abroad',
+      label: 'From abroad',
+      count: totals?.abroadCount ?? null,
+    });
+  return chips.filter(
     (chip) => chip.value === 'all' || chip.value === chosen || chip.count !== 0,
   );
 }

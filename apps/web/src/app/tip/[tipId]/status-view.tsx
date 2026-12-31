@@ -13,6 +13,7 @@ import { hasAvatar } from '@/lib/avatar-source';
 import { BusinessNote } from './business-note';
 import { RecognitionChoice } from './recognition-choice';
 import { CONNECTION_COPY } from '@/lib/connection-copy';
+import { refundOf, STATEMENT_WORDS, TipAmount } from '@/components/charged';
 import { Money } from '@/components/money';
 import { FINAL, useTipReceipt } from './use-tip-receipt';
 
@@ -73,7 +74,8 @@ export function StatusView({ pilotNotice }: { pilotNotice?: ReactNode }) {
   const initial = Array.from(name.trim())[0]?.toUpperCase() ?? '';
   // Their photo when the API sends one (only while it is public), else their initial.
   const photo = tip.recipient.avatarPath;
-  const amount = <Money minor={tip.amountMinor} />;
+  const amount = <TipAmount tip={tip} />;
+  const refund = refundOf(tip);
   const profile = `/@${tip.recipient.handle}`;
   const paid = tip.state === 'paid';
   const retry = tip.state === 'declined' || tip.state === 'cancelled';
@@ -187,7 +189,7 @@ export function StatusView({ pilotNotice }: { pilotNotice?: ReactNode }) {
             <h1>This payment didn’t go through</h1>
             <p>
               Your tip to {name} wasn’t sent. You can try again with another
-              card or bank.
+              card{tip.charge ? '' : ' or bank'}.
             </p>
           </>
         )}
@@ -224,6 +226,14 @@ export function StatusView({ pilotNotice }: { pilotNotice?: ReactNode }) {
           <dl>
             <dt>Your tip</dt>
             <dd>{amount}</dd>
+            {tip.charge && (
+              <>
+                <dt>You paid</dt>
+                <dd>
+                  <Money minor={tip.charge.totalMinor} currency="USD" />
+                </dd>
+              </>
+            )}
             {tip.reference && (
               <>
                 <dt>Reference</dt>
@@ -234,12 +244,13 @@ export function StatusView({ pilotNotice }: { pilotNotice?: ReactNode }) {
           {/* You collect (spec §2.2, ruling P16): TipMe took this payment, so the card statement
               says TipMe. Only when the API says so; older APIs send nothing. */}
           {tip.collectedByTipMe && (
-            <p className="tip-thanks__paid-to">{COLLECT_COPY.receipt(name)}</p>
+            <p className="tip-thanks__paid-to">
+              {tip.charge ? STATEMENT_WORDS : COLLECT_COPY.receipt(name)}
+            </p>
           )}
-          {tip.refund && (
+          {refund && (
             <p className="tip-thanks__refund" data-testid="receipt-refund">
-              Refunded <Money minor={Number(tip.refund.refundedMinor)} />{' '}
-              (TipMe’s fee is kept)
+              Refunded {refund.amount} ({refund.kept})
             </p>
           )}
           {pilotNotice}

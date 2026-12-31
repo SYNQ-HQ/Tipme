@@ -89,6 +89,11 @@ export interface SeriousActionServices {
    */
   production?: boolean;
   /**
+   * Real money can move on this copy (a live provider, or live payments switched on in its
+   * configuration): `dollar_tips` can't turn on there while nothing exchanges the dollars. Left out: it can.
+   */
+  livePaymentsPossible?: boolean;
+  /**
    * This is a test copy (RELEASE_KIND=test, never production): whoever asked may approve it
    * themselves (approveOwnRequest). Left out: it isn't.
    */

@@ -16,6 +16,7 @@ import {
   type OpsPage,
   type PagePlan,
   type ProfilePatch,
+  type PublicDollarTips,
   type PublicProfile,
   type TipAmounts,
   PRO_LINK_LIMIT,
@@ -1107,6 +1108,8 @@ export function publicProfile(
     modeOf?: TipReadiness['modeOf'];
     /** TipMe's fee to say beside the Tip button, or null for none (`refundFeeBps`). */
     refundFeeBps?: (profileId: string) => Promise<number | null>;
+    /** Tips from abroad (ADR-0018): what a page that takes tips now offers in dollars, or null. */
+    dollars?: (profileId: string) => Promise<PublicDollarTips | null>;
     /** False while ADULT_PLATFORM_LINKS is off: OnlyFans and Fansly links don't show. */
     adultLinks?: boolean;
     /** True while SUPPORTER_RECOGNITION is on: a Pro page then offers the recognition tick box. */
@@ -1144,6 +1147,7 @@ export function publicProfile(
     const refundFeeBps = acceptingTips
       ? await options.refundFeeBps?.(profile.id)
       : null;
+    const dollars = acceptingTips ? await options.dollars?.(profile.id) : null;
     const studio = options.studio
       ? await publicStudioFor(db, studioPageFacts(profile))
       : undefined;
@@ -1164,6 +1168,7 @@ export function publicProfile(
       tipAmounts: tipAmountsOf(profile),
       acceptingTips,
       ...(refundFeeBps ? { refundFeeBps } : {}),
+      ...(dollars ? { dollars } : {}),
       cover: resolveCover({
         ...profile,
         ...(profile.coverPath ? await coverWidthsOf(db, profile.id) : {}),
