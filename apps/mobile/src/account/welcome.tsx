@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useEffectEvent, useState } from 'react';
+import { Platform, useWindowDimensions, View } from 'react-native';
 import { usePhoto } from '@/app/dashboard/settings/sections/use-my-page';
 import {
   templateCards,
@@ -12,7 +13,9 @@ import {
 } from '@/app/dashboard/welcome/use-welcome';
 import { useShareLink } from '@/components/dashboard-poster/use-share-link';
 import { ImagePicker } from '@/components/image-picker/image-picker';
+import { WEB_ORIGIN } from '~/native/config';
 import { followHref } from '~/native/links';
+import { LinkCode } from '~/qr/link-code';
 import { Flow, type FlowPage } from '~/shell/flow';
 import { ListField, ListRow, Section } from '~/ui/list';
 import { Photo, Slip, Tag } from '~/ui/parts';
@@ -22,6 +25,9 @@ import { useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
 import { Said, StepBars } from './pieces';
 
+/** As long as the website's. */
+const BIO = 280;
+const ANDROID = Platform.OS === 'android';
 type WelcomeState = ReturnType<typeof useWelcome>;
 
 /** Straight after the username: a name and a face, then the page is live, then a look for it. */
@@ -74,7 +80,7 @@ export function Welcome() {
 }
 
 function Who({ welcome }: { welcome: WelcomeState }) {
-  const { profile, name, role, busy, error, live, finish } = welcome;
+  const { profile, name, role, bio, busy, error, live, finish } = welcome;
   const photo = usePhoto();
   // Asked for here, before the hook would look for the field on a web page.
   const [unnamed, setUnnamed] = useState(false);
@@ -157,6 +163,16 @@ function Who({ welcome }: { welcome: WelcomeState }) {
           value={role}
           onChangeText={welcome.setRole}
         />
+        <ListField
+          label="About you"
+          hideLabel
+          multiline
+          placeholder={ANDROID ? 'Optional' : 'About you'}
+          maxLength={BIO}
+          room={BIO - bio.length}
+          value={bio}
+          onChangeText={welcome.setBio}
+        />
       </Section>
     </Screen>
   );
@@ -174,10 +190,11 @@ function Live({
 }) {
   const t = useTheme();
   const { share } = useShareLink();
-  const soon = welcome.tipsStartSoon;
+  const { height } = useWindowDimensions();
+  const { tipsStartSoon: soon, actionsReady, profile } = welcome;
+  const bank = actionsReady ? welcome.bankNext : null;
   return (
     <Said
-      heart="glad"
       title="Your page is live"
       testID="welcome"
       foot={
@@ -188,6 +205,14 @@ function Live({
             full
             onPress={() => void share()}
           />
+          {bank && (
+            <Button
+              label={bank.action.label}
+              kind="quiet"
+              full
+              href={bank.action.href}
+            />
+          )}
           <Button
             label={onLook ? 'Pick a look' : 'Go to Home'}
             kind="plain"
@@ -197,15 +222,27 @@ function Live({
         </>
       }
     >
+      <View style={{ marginTop: 12 }}>
+        <LinkCode
+          link={`${WEB_ORIGIN}/@${profile.handle}`}
+          side={height < 700 ? 140 : 196}
+        />
+      </View>
+      <Txt
+        weight={600}
+        color={t.ink}
+        center
+        selectable
+        style={{ marginTop: 6 }}
+      >
+        {welcome.link}
+      </Txt>
       <Txt color={t.cardQuiet} center style={{ maxWidth: 300 }}>
         {soon === null
           ? ' '
           : soon
             ? 'Tips start soon. You can share your link now.'
             : 'Send it to one person who already likes your work.'}
-      </Txt>
-      <Txt color={t.cardQuiet} center selectable style={{ marginTop: 6 }}>
-        {welcome.link}
       </Txt>
     </Said>
   );

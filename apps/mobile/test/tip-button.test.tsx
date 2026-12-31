@@ -11,6 +11,20 @@ import { pullChoice } from './pull';
 /** The tip button for a website, on the iPhone (the board, batch 23). */
 
 const mockCopied = jest.fn(async (_: string) => true);
+const mockTaken = jest.fn(async () => 'file:///tmp/taken.png');
+jest.mock('react-native-view-shot', () => ({ captureRef: () => mockTaken() }));
+jest.mock('~/qr/files', () => {
+  const real =
+    jest.requireActual<typeof import('../src/qr/files')>('~/qr/files');
+  return {
+    ...real,
+    sendPicture: (...asked: Parameters<typeof real.sendPicture>) =>
+      mockSent(asked[1]),
+  };
+});
+const mockSent = jest.fn(
+  async (_: { file: string; save: boolean; link?: string }) => 'photos',
+);
 jest.mock('expo-clipboard', () => ({
   setStringAsync: (text: string) => mockCopied(text),
 }));
@@ -58,7 +72,7 @@ test('words the button can’t carry are said beside it, and nothing is copied',
 });
 
 test('a card has the amounts that are ticked, and needs one', async () => {
-  await open(`${PATH}?tab=qr`);
+  await open(PATH);
   await screen.findByLabelText('Preview: a button, Tip Adaeze');
   await pick('Card');
   // It has one look, so there is no colour to choose.
@@ -95,6 +109,40 @@ test('a site without scripts gets another code; just a link can start at an amou
   await fireEvent.changeText(screen.getByLabelText('Start at, in ₦'), '2000');
   expect(await copied('Copy link')).toMatch(/@adaeze\?.*src=website/);
   expect(mockCopied.mock.lastCall?.[0]).toContain('2000');
+});
+
+test('a QR code of it: to save or share, starting at an amount and named', async () => {
+  await open(PATH);
+  await screen.findByLabelText('Preview: a button, Tip Adaeze');
+  await pullChoice('QR code')!.press();
+  expect(words()).toContain('Print it, or show it on a screen.');
+  // Scans count as scans, as My QR's do.
+  await screen.findByLabelText(/^QR code for https?:.*@adaeze\?src=qr$/);
+  // It isn't a button any more: there is no colour or kind to choose.
+  expect(screen.queryByRole('radio', { name: 'Badge' })).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText('Start at, in ₦'), '1');
+  expect(button('Save code')).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText('Start at, in ₦'), '2000');
+  await fireEvent.changeText(
+    screen.getByLabelText('Name for this place'),
+    'till-1',
+  );
+  await screen.findByLabelText(/^QR code for .*2000.*src=till-1$/);
+  await fireEvent.press(button('Save code'));
+  expect(mockSent).toHaveBeenLastCalledWith({
+    file: 'tipme-adaeze-till-1-qr.png',
+    save: true,
+    link: expect.stringContaining('src=till-1'),
+  });
+  await screen.findByText('Saved to your photos');
+  await fireEvent.press(button('Share'));
+  expect(mockSent.mock.lastCall?.[0].save).toBe(false);
+});
+
+test('an address that asks for the code opens on it', async () => {
+  await open(`${PATH}?tab=qr`);
+  await screen.findByLabelText(/^QR code for/);
+  expect(pullChoice('QR code')!.on).toBe(true);
 });
 
 test('a link to one way of adding it shows that way, though the page is already open', async () => {

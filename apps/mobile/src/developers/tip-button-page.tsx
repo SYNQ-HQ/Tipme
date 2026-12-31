@@ -1,7 +1,18 @@
+import { useRef, useState } from 'react';
 import { Share, StyleSheet, View } from 'react-native';
 import { EMBED_LABEL_MAX } from '@tipme/contracts/tip-link';
 import { useRecipient } from '@/components/account/recipient-context';
+import { PAGE_LINK, qrFileName } from '@/lib/poster-qr';
 import { nairaLabel } from '@/components/embed/embed-pieces';
+import {
+  keptWords,
+  PICTURE_FAILED,
+  PICTURE_SIDE,
+  sendPicture,
+  type ViewHandle,
+} from '~/qr/files';
+import { LinkCode } from '~/qr/link-code';
+import { OutOfSight } from '~/qr/use-card';
 import { Words } from '~/settings/parts';
 import { Columns } from '~/pad/columns';
 import { ListField, ListRow, Section } from '~/ui/list';
@@ -13,7 +24,7 @@ import { Screen } from '~/ui/screen';
 import { STAGE_SPACE, sampleGround, sampleInk } from '~/ui/stage-look';
 import { BRAND, RADIUS, useTheme } from '~/ui/theme';
 import { Dot } from '~/ui/tiles';
-import { copyLink } from '~/ui/toast';
+import { copyLink, say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
 import { PreviewBadge, PreviewButton, PreviewCard } from './button-preview';
 import {
@@ -25,7 +36,7 @@ import {
 } from './use-tip-button';
 
 const TITLE = 'Tip button';
-/** The kinds of code by where they go: their own names mean little to most people. */
+/** The ways to add it by where they go: their own names mean little to most people. */
 const PLACES: { id: How; label: string; foot: string }[] = [
   {
     id: 'script',
@@ -41,6 +52,11 @@ const PLACES: { id: How; label: string; foot: string }[] = [
     id: 'link',
     label: 'Just a link',
     foot: 'Works anywhere you can paste a link: a bio, an email, a menu.',
+  },
+  {
+    id: 'qr',
+    label: 'QR code',
+    foot: 'Print it, or show it on a screen.',
   },
 ];
 const FILLS = {
@@ -221,31 +237,35 @@ function Make({ start, handle }: { start: How; handle: string }) {
               </Section>
             )}
             {where}
-            <View style={styles.acts}>
-              <Button
-                full
-                kind="purple"
-                label={copy}
-                disabled={of.blocked}
-                onPress={() =>
-                  void copyLink(
-                    of.text,
-                    of.linked ? 'Link copied' : 'Code copied',
-                  )
-                }
-              />
-              <View style={styles.send}>
-                <TextButton
-                  label="Send it to someone"
+            {of.how === 'qr' ? (
+              <CodeActs of={of} handle={handle} />
+            ) : (
+              <View style={styles.acts}>
+                <Button
+                  full
+                  kind="purple"
+                  label={copy}
                   disabled={of.blocked}
                   onPress={() =>
-                    void Share.share({ message: of.text }).catch(
-                      () => undefined,
+                    void copyLink(
+                      of.text,
+                      of.linked ? 'Link copied' : 'Code copied',
                     )
                   }
                 />
+                <View style={styles.send}>
+                  <TextButton
+                    label="Send it to someone"
+                    disabled={of.blocked}
+                    onPress={() =>
+                      void Share.share({ message: of.text }).catch(
+                        () => undefined,
+                      )
+                    }
+                  />
+                </View>
               </View>
-            </View>
+            )}
           </>
         }
       >
@@ -253,7 +273,11 @@ function Make({ start, handle }: { start: How; handle: string }) {
           testID="sample ground"
           style={[styles.view, { backgroundColor: sampleGround(t) }]}
         >
-          {of.linked ? (
+          {of.how === 'qr' ? (
+            <View style={styles.sample}>
+              <LinkCode link={of.qrLink} side={168} />
+            </View>
+          ) : of.linked ? (
             <Txt color={sampleInk(t)} center selectable>
               {of.text}
             </Txt>
@@ -276,6 +300,52 @@ function Make({ start, handle }: { start: How; handle: string }) {
         </View>
       </Columns>
     </Screen>
+  );
+}
+
+/** The code kept on the phone, or given to another app: with its words left off, so it fits any sign. */
+function CodeActs({
+  of,
+  handle,
+}: {
+  of: ReturnType<typeof useTipButton>;
+  handle: string;
+}) {
+  const picture = useRef<ViewHandle>(null);
+  const [sending, setSending] = useState(false);
+  const off = of.blocked || sending;
+  const send = async (save: boolean) => {
+    if (off) return;
+    setSending(true);
+    const how = await sendPicture(picture, {
+      file: qrFileName(handle, of.tag ?? PAGE_LINK, 'png'),
+      save,
+      link: of.qrLink,
+    });
+    setSending(false);
+    const said = how === 'failed' ? PICTURE_FAILED : keptWords(how);
+    if (said) say(said);
+  };
+  return (
+    <View style={styles.acts}>
+      <Button
+        full
+        kind="purple"
+        label="Save code"
+        disabled={off}
+        onPress={() => void send(true)}
+      />
+      <View style={styles.send}>
+        <TextButton
+          label="Share"
+          disabled={off}
+          onPress={() => void send(false)}
+        />
+      </View>
+      <OutOfSight>
+        <LinkCode ref={picture} flat link={of.qrLink} side={PICTURE_SIDE} />
+      </OutOfSight>
+    </View>
   );
 }
 

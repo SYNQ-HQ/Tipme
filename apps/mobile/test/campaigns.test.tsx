@@ -12,6 +12,10 @@ import { Ask } from '~/ui/ask';
 /** Campaigns on the iPhone (the board, batch 23): the list, a new one, one campaign, its code and its own page. */
 
 const mockCopied = jest.fn(async (_: string) => true);
+const mockBrowser = jest.fn(async (_: string) => ({ type: 'opened' }));
+jest.mock('expo-web-browser', () => ({
+  openBrowserAsync: (url: string) => mockBrowser(url),
+}));
 jest.mock('expo-clipboard', () => ({
   setStringAsync: (text: string) => mockCopied(text),
 }));
@@ -301,6 +305,32 @@ test('its own page is kept by the tick, and the campaign says On', async () => {
   expect(
     await screen.findByRole('link', { name: 'Its own page, On' }),
   ).toBeTruthy();
+});
+
+test('its own page is seen as it is made, and its link opens', async () => {
+  await open(MIRROR);
+  await said('₦49,000');
+  await act(async () => router.push(`${MIRROR}/own` as never));
+  const own = await screen.findByRole('switch', { name: 'Use its own page' });
+  // On the usual page there is nothing to see here, but the link still opens.
+  const opens = () => screen.getByRole('link', { name: 'Open the link' });
+  expect(opens()).toBeTruthy();
+  expect(screen.queryByTestId('own-preview')).toBeNull();
+  await flip(own);
+  const seen = () => screen.getByTestId('own-preview').props.accessibilityLabel;
+  expect(seen()).toBe('Preview: Adaeze Okon');
+  await fireEvent.changeText(screen.getByLabelText('Title'), 'Thank you');
+  await fireEvent.changeText(
+    screen.getByLabelText('Line under it'),
+    'For sitting so still',
+  );
+  expect(seen()).toBe('Preview: Thank you. For sitting so still');
+  await fireEvent.press(opens());
+  await waitFor(() =>
+    expect(mockBrowser).toHaveBeenCalledWith(
+      expect.stringMatching(/^https:\/\/[^/]+\/@adaeze\/mirror$/),
+    ),
+  );
 });
 
 test('going back from its own page with something typed asks first', async () => {

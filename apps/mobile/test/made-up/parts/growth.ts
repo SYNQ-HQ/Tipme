@@ -377,6 +377,17 @@ export const growth: MadeUpPart = {
       () => ({ data: { home: null, priceMinor: null, team: false } }),
     ],
     ['POST', /^\/v1\/me\/suggestions\/[\w-]+$/, () => ({ data: {} })],
+    // They aren't one of the people in the trial.
+    [
+      'GET',
+      /^\/v1\/me\/dashboard-trial\/app$/,
+      () => ({ data: { ask: false } }),
+    ],
+    [
+      'POST',
+      /^\/v1\/me\/dashboard-trial\/[\w-]+$/,
+      () => ({ data: { saved: true } }),
+    ],
     [
       'POST',
       /^\/v1\/me\/pro\/store-purchases$/,

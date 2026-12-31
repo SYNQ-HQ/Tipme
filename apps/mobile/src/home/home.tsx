@@ -53,9 +53,11 @@ import { Bone, LoadFailed, Notice, RowBones } from '~/ui/parts';
 import { Button, IconButton, Pair, TextButton } from '~/ui/press';
 import { BRAND, useTheme } from '~/ui/theme';
 import { TipRow } from '~/ui/tip-row';
+import { trialCardWaits } from '@/lib/trial-feedback';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
 import { useReturn } from '~/withdraw/parts';
+import { EasyToUse, useEasyToUse } from '~/feedback/easy-to-use';
 import { CountingMoney } from './counting';
 import { said } from './home-words';
 import { GetReady } from './get-ready';
@@ -117,6 +119,7 @@ function Balances() {
     { live: ['tips.changed'] },
   );
   const suggested = useSuggested();
+  const easy = useEasyToUse();
   const offer = useOffer();
   const hidden = useAmountsHidden();
   const online = useOnline();
@@ -353,6 +356,27 @@ function Balances() {
       rows={list}
     />
   );
+  // One question at a time: the phone's own about notifications comes first.
+  const question = easy.ask && (
+    <EasyToUse
+      // An open sheet stays, with its answers, when a first tip changes what Home is.
+      key="easy-to-use"
+      putAway={easy.putAway}
+      waits={
+        offer.show ||
+        moving !== null ||
+        trialCardWaits({
+          attention,
+          collect,
+          collectKnown,
+          suspended: Boolean(profile.suspended),
+          withdrawals,
+          needsCheck,
+          now: openedAt,
+        })
+      }
+    />
+  );
   // The older of the two reads on screen, when a refresh of either failed.
   const lastRead = [balance, recent]
     .filter((panel) => panel.error === 'refresh' && panel.updatedAt)
@@ -402,6 +426,7 @@ function Balances() {
           />
         )}
         {setup}
+        {question}
         {mode}
       </HeroScreen>
     );
@@ -424,7 +449,7 @@ function Balances() {
       notices: notices.length,
       setup: list.length > 0,
       needsCheck,
-      asked: offer.show,
+      asked: offer.show || easy.ask,
       suspended: Boolean(profile.suspended),
       pageOffline,
     });
@@ -515,6 +540,7 @@ function Balances() {
           <RowBones rows={4} faces label="Loading your tips" />
         )}
       </Section>
+      {question}
       {roomToSuggest && <Suggestion suggested={suggested} />}
     </HeroScreen>
   );

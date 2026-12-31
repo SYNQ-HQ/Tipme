@@ -421,6 +421,18 @@ describe('links', () => {
     await at(screen, '/dashboard/page/links');
     expect(sent('/v1/me/links').at(-1)).toMatchObject({ links: [LINKS[0]] });
   });
+  test('its address can’t become one that is there already', async () => {
+    page({ links: LINKS });
+    const screen = await open('/dashboard/page/links');
+    await fireEvent.press(await screen.findByRole('link', { name: /^TikTok/ }));
+    await fireEvent.changeText(
+      await screen.findByLabelText('Link'),
+      LINKS[0]!.url,
+    );
+    await save();
+    await said(screen, 'You’ve added this link already.');
+    expect(sent('/v1/me/links')).toEqual([]);
+  });
   test('they can all be hidden; a save that fails says so and changes nothing', async () => {
     page({ links: LINKS });
     server.answers['PUT /v1/me/links'] = () => refused('INTERNAL_ERROR');

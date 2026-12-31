@@ -169,7 +169,7 @@ function Whole({ start }: { start: string }) {
                 {developers && (
                   <ListRow
                     title="Tip button for a website"
-                    href={`${developerHref.button}?from=qr&tab=qr`}
+                    href={`${developerHref.button}?from=qr`}
                   />
                 )}
                 {developers && (

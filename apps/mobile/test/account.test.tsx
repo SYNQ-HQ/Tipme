@@ -373,6 +373,20 @@ describe('getting back in', () => {
   });
 });
 
+/** TipMe collects for them, and has nowhere to send it yet. */
+const NO_BANK = {
+  mode: 'collect',
+  verified: false,
+  readdBank: false,
+  heldMinor: '0',
+  keptMinor: '0',
+  onItsWayMinor: '0',
+  refundHeldMinor: '0',
+  disputeHeldMinor: '0',
+  paused: false,
+  pauseOn: null,
+  bank: null,
+};
 /** Straight after the username. */
 describe('the welcome', () => {
   test('the name is already there, and a live page is one to share', async () => {
@@ -407,6 +421,52 @@ describe('the welcome', () => {
     await type('Name', ' ');
     await press('Make page live');
     await screen.findByText('Add the name people know you by.');
+  });
+  test('a line about them is kept with the rest', async () => {
+    privately();
+    const sent: unknown[] = [];
+    const made = globalThis.fetch;
+    globalThis.fetch = ((url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') sent.push(JSON.parse(String(init.body)));
+      return made(url, init);
+    }) as typeof fetch;
+    await open('/dashboard/welcome');
+    await type('About you', 'Braids and bridal.');
+    // An iPhone says so while they type.
+    await fireEvent(screen.getByLabelText('About you'), 'focus');
+    expect(wordsOn(screen)).toContain('262 left');
+    await press('Make page live');
+    await waitFor(() =>
+      expect(sent).toEqual([
+        expect.objectContaining({ bio: 'Braids and bridal.' }),
+      ]),
+    );
+  });
+  test('it ends with their own code, and the bank account while there is none', async () => {
+    const made = globalThis.fetch;
+    globalThis.fetch = ((url: string, init?: RequestInit) =>
+      url.endsWith('/v1/me/collect')
+        ? Promise.resolve(
+            new Response(JSON.stringify({ data: NO_BANK }), {
+              headers: { 'content-type': 'application/json' },
+            }),
+          )
+        : made(url, init)) as typeof fetch;
+    await open('/dashboard/welcome');
+    await act(async () => press(/^(Make page live|Save)$/));
+    await screen.findByText('Your page is live');
+    await screen.findByLabelText(/^QR code for .*\/@adaeze$/);
+    await fireEvent.press(
+      await screen.findByRole('link', { name: 'Add bank account' }),
+    );
+    await waitFor(() => expect(screen).toHavePathname('/dashboard/withdraw'));
+  });
+  test('with a bank account there is nothing more to ask for', async () => {
+    await open('/dashboard/welcome');
+    await act(async () => press(/^(Make page live|Save)$/));
+    await screen.findByText('Your page is live');
+    await screen.findByRole('button', { name: /^(Pick a look|Go to Home)$/ });
+    expect(screen.queryByText('Add bank account')).toBeNull();
   });
   test('kept private, it goes to Home', async () => {
     privately();

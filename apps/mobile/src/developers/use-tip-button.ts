@@ -139,6 +139,7 @@ export function useTipButton(start: How) {
     linked,
     text,
     qrLink,
+    tag,
     amountNaira,
     /** The words on the button. */
     words: label.trim() || usual,
