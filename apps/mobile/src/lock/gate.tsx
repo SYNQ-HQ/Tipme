@@ -1,6 +1,13 @@
 import { useNavigation } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
-import { AppState, Keyboard, Platform, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  AppState,
+  Keyboard,
+  Platform,
+  TextInput,
+  View,
+  type HostInstance,
+} from 'react-native';
 import { appPin } from '~/native/app-pin';
 import { useTheme } from '~/ui/theme';
 import { cameBack, leftApp, useLock } from './lock';
@@ -29,9 +36,17 @@ export function Gate({ children }: { children: ReactNode }) {
   }, []);
   // The picture the phone takes of it for the list of open apps is taken before this page can cover itself.
   useEffect(() => void appPin.hide(lock.on).catch(() => undefined), [lock.on]);
-  // The keys of a page under the cover must not type into it.
+  // The keys of a page under the cover must not type into it. They come back with it.
+  const typing = useRef<HostInstance | null>(null);
   useEffect(() => {
-    if (covered && inside) Keyboard.dismiss();
+    if (!inside) return;
+    if (covered) {
+      typing.current = TextInput.State.currentlyFocusedInput() ?? null;
+      Keyboard.dismiss();
+    } else {
+      typing.current?.focus();
+      typing.current = null;
+    }
   }, [covered, inside]);
   // With no page under it yet, nothing else says what colour the clock is.
   const navigation = useNavigation();

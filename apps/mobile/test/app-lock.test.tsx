@@ -2,7 +2,7 @@ import '~/native/boot';
 import { act, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
-import { AppState, Platform } from 'react-native';
+import { AppState, Platform, TextInput } from 'react-native';
 import { SEEN_KEY } from '@/lib/tip-arrival';
 import { wakeLock } from '~/lock/lock';
 import type { FaceRead } from '~/native/face';
@@ -456,6 +456,21 @@ describe('leaving TipMe', () => {
     await isOpen();
     await at('/dashboard/withdraw');
   });
+  test('the field they were typing in has the keys again, once they are in', async () => {
+    await opened();
+    await type('App PIN', PIN);
+    await isOpen();
+    const field = { focus: jest.fn() };
+    jest
+      .spyOn(TextInput.State, 'currentlyFocusedInput')
+      .mockReturnValueOnce(field as never);
+    await away(60_000);
+    await isLocked();
+    expect(field.focus).not.toHaveBeenCalled();
+    await type('App PIN', PIN);
+    await isOpen();
+    expect(field.focus).toHaveBeenCalledTimes(1);
+  });
   test('the phone’s clock was turned back meanwhile: locked', async () => {
     await inside();
     await away(-3_600_000);
@@ -538,6 +553,13 @@ describe('offered once', () => {
     await press('Use PIN only');
     await at('/dashboard');
     expect(kept()).not.toBeNull();
+  });
+  test('a link to it never sets another PIN over the one there is', async () => {
+    await opened({ path: '/dashboard/lock' });
+    await type('App PIN', PIN);
+    await isOpen();
+    await at('/dashboard/settings/security');
+    expect(wordsOn(screen)).not.toMatch(QUESTION);
   });
   test('someone who had a lock and signed in again is asked for a new PIN', async () => {
     await opened({ wrong: 5 });

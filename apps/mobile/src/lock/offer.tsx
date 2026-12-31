@@ -1,4 +1,4 @@
-import { useIsFocused, useRouter } from 'expo-router';
+import { Redirect, useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRecipient } from '@/components/account/recipient-context';
@@ -45,6 +45,10 @@ export function LockOffer() {
 
 /** The question, and the PIN after it (the board, batch 48). */
 export function LockAsked() {
+  // As it was opened: the lock they set here goes on while they are still on it.
+  const [on] = useState(useLock().on);
+  // A link can lead here. Whoever has a PIN changes it where the old one is asked for.
+  if (on) return <Redirect href="/dashboard/settings/security" />;
   return (
     <OnSheet value>
       <Asked />
