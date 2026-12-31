@@ -2,7 +2,7 @@ import '~/native/boot';
 import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
-import { AppState, Platform, TextInput } from 'react-native';
+import { AppState, Platform, StatusBar, TextInput } from 'react-native';
 import { KeyboardEvents } from 'react-native-keyboard-controller';
 import { SEEN_KEY } from '@/lib/tip-arrival';
 import { wakeLock } from '~/lock/lock';
@@ -379,6 +379,16 @@ describe('a wrong PIN', () => {
     expect(screen.queryByLabelText('App PIN')).toBeNull();
     expect(kept().wrong).toBe(5);
   });
+  (ANDROID ? test : test.skip)(
+    'its own window starts with the white clock of the launch screen: it is told',
+    async () => {
+      const clock = jest.spyOn(StatusBar, 'setBarStyle');
+      await opened();
+      await isLocked();
+      await fireEvent(screen.getByTestId('app-locked'), 'show');
+      expect(clock).toHaveBeenLastCalledWith('dark-content');
+    },
+  );
   (ANDROID ? test : test.skip)(
     'the number pad is asked for again until it comes: a window that has just come in front lets that pass',
     async () => {
