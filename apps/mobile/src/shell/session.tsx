@@ -67,6 +67,7 @@ import { PhoneAlerts } from '~/alerts/phone-alerts';
 import { forgetVisit } from '~/native/window';
 import { Purchases } from '~/pro/purchases';
 import { LoadFailed } from '~/ui/parts';
+import { endVisit } from './end-visit';
 import { forgetHere } from './forget';
 import { useRelease } from './release';
 import { Waiting } from './waiting';
@@ -315,20 +316,10 @@ export function Session({ children }: { children: ReactNode }) {
   const signOut = useCallback(
     async (gone = false) => {
       signingOut.current = true;
-      const result = await apiFetch('/v1/auth/sign-out', {
-        method: 'POST',
-        body: {},
-      });
-      // Only the server's answer ends the visit: without it, whoever holds the phone next would be let in.
-      if (!result.ok && result.status !== 401 && !gone) {
+      if (!(await endVisit({ gone }))) {
         signingOut.current = false;
         return false;
       }
-      forgetAllPendingInvites();
-      forgetVisit();
-      forgetHere();
-      // An invitation link they never answered was theirs, not the next person's.
-      location.hash = '';
       router.replace('/start' as never);
       return true;
     },

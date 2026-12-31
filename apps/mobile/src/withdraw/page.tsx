@@ -32,13 +32,20 @@ export const Lead = ({ children }: { children: ReactNode }) => (
 export function Wrong({
   children,
   quiet,
+  middle = MIDDLE,
 }: {
   children: string;
   quiet?: ReactNode;
+  middle?: boolean;
 }) {
   const t = useTheme();
   return children ? (
-    <Txt kind="small" color={t.bad} accessibilityLiveRegion="assertive">
+    <Txt
+      kind="small"
+      color={t.bad}
+      center={middle}
+      accessibilityLiveRegion="assertive"
+    >
       {children}
     </Txt>
   ) : quiet ? (
@@ -67,6 +74,7 @@ export const One = ({
   body,
   children,
   foot,
+  offline = AWAY,
 }: {
   icon: IconName;
   title: string;
@@ -74,10 +82,12 @@ export const One = ({
   /** Under it, as wide as the page. */
   children?: ReactNode;
   foot?: ReactNode;
+  /** False: it does the same without a connection. */
+  offline?: string | false;
 }) => {
   const t = useTheme();
   return (
-    <Screen testID="withdraw" foot={foot} offline={AWAY}>
+    <Screen testID="withdraw" foot={foot} offline={offline}>
       <View style={styles.one} accessibilityLiveRegion="polite">
         <Icon name={icon} color={t.link} size={40} />
         <Words title={title} body={body} />

@@ -189,7 +189,7 @@ Dependencies of `@tipme/mobile` only (`apps/mobile`, its own install and lockfil
 | `react-dom` | 19.3.0 | MIT | app |
 | `react-native` | 0.88.2 | MIT | app |
 | `react-native-gesture-handler` | 3.3.0 | MIT | app |
-| `react-native-keyboard-controller` | 1.22.7 | MIT | app |
+| `react-native-keyboard-controller` | 1.25.1 | MIT | app |
 | `react-native-reanimated` | 4.7.1 | MIT | app |
 | `react-native-safe-area-context` | 5.11.1 | MIT | app |
 | `react-native-screens` | 4.31.0 | MIT | app |

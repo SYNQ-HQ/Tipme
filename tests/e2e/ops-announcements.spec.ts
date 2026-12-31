@@ -319,7 +319,7 @@ test('the New Year starter: its picture is at the top, light and dark, and it ca
     const start = main.getByRole('group', { name: 'Start from' });
     await start.getByRole('button', { name: 'New Year 2027' }).click();
     await expect(main.getByLabel('Subject')).toHaveValue(
-      'Happy New Year. Someone wants to meet you.',
+      'What should we build for you in January?',
     );
     await expect(
       main.getByLabel('Picture at the top'),
@@ -343,7 +343,8 @@ test('the New Year starter: its picture is at the top, light and dark, and it ca
       );
       for (const picture of [
         heart,
-        frame.getByRole('img', { name: /coming this year/ }),
+        frame.getByRole('img', { name: /new dashboard/ }),
+        frame.getByRole('img', { name: /iPhone and Android/ }),
       ])
         await expect
           .poll(() =>

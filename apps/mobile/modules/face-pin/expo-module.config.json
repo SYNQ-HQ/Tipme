@@ -1,9 +1,12 @@
 {
   "platforms": ["apple", "android"],
   "apple": {
-    "modules": ["FacePinModule"]
+    "modules": ["FacePinModule", "AppPinModule"]
   },
   "android": {
-    "modules": ["xyz.usetipme.facepin.FacePinModule"]
+    "modules": [
+      "xyz.usetipme.facepin.FacePinModule",
+      "xyz.usetipme.facepin.AppPinModule"
+    ]
   }
 }

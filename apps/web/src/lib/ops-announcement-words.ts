@@ -131,7 +131,7 @@ export const MARKS: { example: string; means: string }[] = [
   {
     example: '[picture] home-present',
     means:
-      'a picture between sections, or at the top if it starts the text: heart-present, home-present, new-year or home-soon',
+      'a picture between sections, or at the top if it starts the text: heart-present, home-present, new-year, home-soon, dashboard-new or apps-next',
   },
 ];
 
@@ -152,7 +152,7 @@ export const reachWords = (a: Pick<OpsAnnouncement, 'kind' | 'audience'>) =>
     ? `${announcementTo(a)}, unless they turned these emails off`
     : `${announcementKind(a.kind)}, ${announcementTo(a).toLowerCase()}`;
 
-/** Emails to start from. New Year and Christmas are as the owner approved them (26 and 25 Dec 2026). */
+/** Emails to start from. Christmas is as the owner approved it (25 Dec 2026); New Year asks what to build (31 Dec 2026). */
 export const STARTERS: {
   id: 'new-year-2027' | 'christmas-2026' | 'greeting' | 'tips';
   label: string;
@@ -165,36 +165,44 @@ export const STARTERS: {
       ...EMPTY_DRAFT,
       kind: 'update',
       template: 'greeting',
-      subject: 'Happy New Year. Someone wants to meet you.',
-      preheader: 'Plus your TipMe number, and what’s coming this year.',
-      heading: 'Happy New Year, {name}.\nSomeone wants to meet you.',
+      subject: 'What should we build for you in January?',
+      preheader:
+        'Happy New Year. Reply with one thing, and see what’s ready for you now.',
+      heading: 'Happy New Year, {name}.\nWhat should we build for you?',
       text: `[picture] new-year
 
-This is TipMe’s new heart. You’re among the first to see it, because you were among the first to trust us.
+Today, TipMe opens to everyone. You got here first. You’re member **No. {number}**, and that number stays yours however big this gets.
 
-[card] You are TipMe member | No. {number} | However big this gets, that number is yours. Thank you for being this early.
+[card] Your turn | What should we build for you in January? | Press reply and tell us one thing: something you wish TipMe did, or something that confuses you. We read every reply, and we’ll choose one to start on this month.
 
-## What we did with your trust in 2026
+[picture] dashboard-new
 
-Since real tips opened on 2 November:
+## Ready now: your new dashboard
 
-[number] 203 | features and fixes built
-[number] 10% → 5% | our fee on each tip, cut in half
+Open it and the first thing you see is what you can withdraw, with your link and QR code just below.
 
-[picture] home-soon
+- **Hide your amounts** with one tap.
+- **A PIN on your withdrawals**, for one more lock on your money.
+- **Half the fee.** We started at 10% of each tip. It’s now 5%, or 3% on Pro.
 
-## What’s coming this year
+**Still waiting for your first tip?** Send your link today to one person who already loves your work.
 
-We’re rebuilding TipMe from the first screen to the last. Simpler to read, quicker to use, and with a lot more heart.
+[picture] apps-next
 
-## One small favour
+## Next: TipMe for iPhone and Android
 
-Our heart doesn’t have a name yet. **Reply to this email with one.** We’ll pick a favourite and tell you who named it.
+We’re building a real app for each, in the style your phone already uses. Neither is out yet. You’ll hear it from us first.
+
+## Let’s talk more this year
+
+Expect a short email about once a month: what we built, what you asked for, and one idea to help you get tipped.
 
 May this be the year your work gets noticed, and tipped well.
 
 With love,
 **The team at TipMe**`,
+      buttonLabel: 'See your new dashboard',
+      buttonUrl: '/dashboard',
     },
   },
   {

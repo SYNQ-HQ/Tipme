@@ -21,7 +21,7 @@ const SHAKE = [-9, 9, -7, 7, 0];
 const EACH = { duration: 68, easing: Easing.linear };
 
 /**
- * A PIN as four, typed on the phone's own number pad. The fourth digit sends it on; there is no button.
+ * A PIN's four or six, typed on the phone's own number pad. The last digit sends it on; there is no button.
  * What is typed is hidden from the screen, from pictures of it, and from the phone's password manager.
  */
 export function PinDots({
@@ -32,17 +32,23 @@ export function PinDots({
   problem,
   refused = true,
   busy = false,
+  length = 4,
+  middle,
 }: {
   label: string;
   value: string;
   onChange: (digits: string) => void;
-  /** All four are there. */
+  /** All of them are there. */
   onFull: (digits: string) => void;
   problem: string;
   /** The problem is that it was the wrong one, not that this one won't do. */
   refused?: boolean;
   /** On its way to be checked. */
   busy?: boolean;
+  /** The app's own PIN has six. */
+  length?: 4 | 6;
+  /** On a page whose words stand in the middle. */
+  middle?: boolean;
 }) {
   const t = useTheme();
   const still = useReducedMotion();
@@ -61,7 +67,7 @@ export function PinDots({
   const moved = useAnimatedStyle(() => ({
     transform: [{ translateX: x.get() }],
   }));
-  // The four last sent on: until this page answers, the phone's field keeps them, and quick typing brings
+  // The ones last sent on: until this page answers, the phone's field keeps them, and quick typing brings
   // them again with the next digit. They must never count as another try.
   const old = useRef('');
   const typed = (text: string) => {
@@ -72,9 +78,9 @@ export function PinDots({
     if (before && digits.length > before.length && digits.startsWith(before))
       digits = digits.slice(before.length);
     else old.current = '';
-    digits = digits.slice(0, 4);
+    digits = digits.slice(0, length);
     onChange(digits);
-    if (digits.length < 4) return;
+    if (digits.length < length) return;
     old.current = digits;
     onFull(digits);
   };
@@ -85,11 +91,12 @@ export function PinDots({
     <View style={styles.all}>
       <View collapsable={false} style={[styles.space, SPACE]}>
         <Animated.View
-          style={[busy ? styles.busy : null, moved]}
+          style={[length > 4 && styles.wide, busy ? styles.busy : null, moved]}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
           <Four
+            of={length}
             length={value.length}
             focused={focused}
             bad={refused && problem !== ''}
@@ -119,7 +126,7 @@ export function PinDots({
           style={styles.field}
         />
       </View>
-      <Wrong>{problem}</Wrong>
+      <Wrong middle={middle}>{problem}</Wrong>
     </View>
   );
 }
@@ -127,6 +134,7 @@ export function PinDots({
 const styles = StyleSheet.create({
   all: { gap: 2 },
   space: { justifyContent: 'center' },
+  wide: { alignSelf: 'stretch' },
   busy: { opacity: 0.5 },
   field: { ...StyleSheet.absoluteFill, color: 'transparent', fontSize: 1 },
 });

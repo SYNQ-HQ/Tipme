@@ -1,6 +1,7 @@
 import { useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useContext } from 'react';
 import { Platform } from 'react-native';
+import { useLock } from '~/lock/lock';
 import { OnSheet, useTheme } from './theme';
 
 type Navigation = {
@@ -23,6 +24,8 @@ const ANDROID = Platform.OS === 'android';
 const LIGHT = 'light' as const;
 /** An iPhone left to itself follows the look. Android's clock is white wherever nobody says, so it is told. */
 const DARK = ANDROID ? ('dark' as const) : undefined;
+/** Where no purple is behind it. */
+export const plainClock = (dark: boolean) => (ANDROID && dark ? LIGHT : DARK);
 
 /** Whether purple is behind the clock on the page any sheet stands over. Home is under one opened by a link. */
 let under = true;
@@ -37,10 +40,13 @@ export function useWhiteClock(white = true, brief = false): void {
   const own = useNavigation() as unknown as Navigation;
   const sheet = useContext(OnSheet);
   const { dark } = useTheme();
+  // The locked page stands over all of them, and is light: the page under it says so for it. Not while TipMe is
+  // away: an iPhone lets that pass, and hears nothing new when they are back.
+  const covered = useLock().is === 'locked';
   useFocusEffect(
     useCallback(() => {
       const clock = (is: boolean) => ({
-        statusBarStyle: is || (ANDROID && dark) ? LIGHT : DARK,
+        statusBarStyle: (is && !covered) || (ANDROID && dark) ? LIGHT : DARK,
       });
       const page = holder(own);
       const around = (is: boolean) => {
@@ -53,6 +59,6 @@ export function useWhiteClock(white = true, brief = false): void {
       page.setOptions(clock(white));
       around(white);
       if (brief) return () => page.setOptions(clock(false));
-    }, [own, white, brief, sheet, dark]),
+    }, [own, white, brief, sheet, dark, covered]),
   );
 }

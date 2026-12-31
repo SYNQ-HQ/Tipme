@@ -1,4 +1,13 @@
-# Handoff: the Android app, and what the apps still lacked (31 December 2026)
+# Handoff: a lock for the phone apps (31 December 2026)
+
+- `feat/app-lock`. Start with `apps/mobile/src/lock/lock.ts`. Rebuild the native app: `modules/face-pin` has a second module, and its first now takes what it keeps something for.
+- An iPhone calls the app inactive while its own Face ID box is up. Only `background` counts as leaving, or a refused look would be asked again for ever.
+- The picture for the list of open apps is taken before JavaScript could cover the page: `AppPinModule` does that itself.
+- `useWhiteClock` hears of the lock: the page under the cover still says what colour the clock is. On Android a window over the page copies that colour as it opens, and nothing changes it after.
+- **Android: one `KeyboardProvider`, at the root** (`test/pad-follower.test.mjs`). A second one inside a Modal silences it for good once that closes. A Modal that was typed in closes through `afterPad` (`src/ui/pad-gone.ts`), and a sheet stands on the pad (`PadUnder` in `src/ui/sheet.tsx`).
+- The keyboard of a practice phone floats and covers nothing. Try these with one that is fixed to the foot of the screen.
+
+# Earlier handoff: the Android app, and what the apps still lacked (31 December 2026)
 
 - `feat/android-look`. How it is put together: "One set of screens, two looks" and "Android's own look" in `apps/mobile/AGENTS.md`. Large in lines because the iPhone's screens became the shared ones and the old shared ones went.
 - Rebuild the native app for it: `modules/home-widgets`, `modules/face-pin` and the new `modules/phone-files` have Android sides.

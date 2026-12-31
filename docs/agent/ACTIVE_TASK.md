@@ -1,4 +1,13 @@
-# Current task: the Android app, drawn for Android, and what the apps still lacked (31 December 2026)
+# Current task: a lock for the phone apps (31 December 2026)
+
+- The owner approved the drawings (review board, batch 48) and asked for the lock to be built in the iPhone, iPad and Android apps the same day. Branch `feat/app-lock`, from `dev` after #694. The owner asked for it to be pushed, and merged into `dev` once the checks pass, the same day. Not a release.
+- **An app PIN of six digits**, kept on the phone only, with Face ID or a fingerprint beside it if wanted (ADR-0025). Off until someone turns it on. No server change, no switch, no migration.
+- Not on the drawings, and needed: changing the PIN or turning the lock off asks for the PIN first.
+- In the same branch, Android's keyboard: a newer keyboard library (1.25.1); a page's button that stayed behind the number pad, or up in the middle of the page, after the lock, a question or a sheet had closed; and sheets that stayed behind the keyboard.
+- What is left: in the light look the clock over the locked page is sometimes white on Android. Lying down on an iPad, and a real iPhone and iPad, are not tried yet.
+- Not in it: the website's lock, which is drawn and not approved.
+
+# Earlier task: the Android app, drawn for Android, and what the apps still lacked (31 December 2026)
 
 - The owner approved every Android phone and tablet screen on the review board (batches 31 to 41) and the order to build them in. Branch `feat/android-look` from `dev` (after #693), one pull request into `dev`. The owner asked for it to be merged once the checks pass. Not a release.
 - **Android** has its own look on phones and tablets, with widgets, choices when the icon is held, and a fingerprint or a face for withdrawals. Both phones now share one set of screens (ADR-0024).
