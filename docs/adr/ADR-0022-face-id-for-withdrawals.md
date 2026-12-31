@@ -30,8 +30,9 @@ ADR-0017 asks for a four-digit PIN at every withdrawal. On an iPhone people expe
 
 ## Android (added 31 December 2026, asked for by the owner)
 
-The same nine rules, with Android's own parts:
+The same nine rules, but for the sixth, with Android's own parts:
 
+- **Nothing asks by itself** (in the place of rule 6; the owner, 31 December 2026, after trying it on a Samsung). The last page shows what will arrive and where, then "Use your fingerprint" and "Use PIN". The PIN's boxes show only to someone who chose the PIN, or has to type it. Android's box has "Use PIN" too; not every phone was seen to show it, so the choice doesn't depend on it.
 - **What counts.** A fingerprint, or a face where Android rates that phone's face unlock as strong enough to open a key (`BIOMETRIC_STRONG`). Many phones' face unlock isn't; there it is a fingerprint, or the PIN. TipMe asks the phone which of them it accepts, and names only that one.
 - **Where the PIN is.** Locked with a key made in the phone's own keystore. The key can't leave the phone, opens once for each finger, and only after Android's own box has recognised the person. The PIN is stored only in its locked form, in the app's files, which are in no backup.
 - **A finger or face added, or the screen lock taken off,** makes Android destroy the key. The PIN must then be typed.
@@ -56,7 +57,7 @@ No server switch: the app offers it only while the server asks for a PIN (`withd
 ## Validation evidence
 
 - `apps/mobile/test/face-pin.ios.test.tsx`: 20 cases.
-- `apps/mobile/test/face-pin.android.test.tsx`: 9 cases. `test/face-pin.kt`: which one the phone is said to use.
+- `apps/mobile/test/face-pin.android.test.tsx`: 11 cases. `test/face-pin.kt`: which one the phone is said to use.
 - **Not done:** a real iPhone, with a real face, a second face added, and the passcode taken off.
 
 ## Linked PRD requirements

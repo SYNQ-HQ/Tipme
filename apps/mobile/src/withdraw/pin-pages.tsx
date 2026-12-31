@@ -1,5 +1,11 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Keyboard,
+  Platform,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { Ask } from '~/ui/ask';
 import { WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
 import type { WithdrawalPin } from '@/components/dashboard-redesign/use-withdrawal-pin';
@@ -23,6 +29,21 @@ import { usePinSteps, WAIT_HOURS } from './use-pin-steps';
 
 const HELP = '/dashboard/help';
 const ANDROID = Platform.OS === 'android';
+/** Longer than a number pad takes to go. */
+const PAD_OUT_MS = 400;
+/** Under the phone's box the page would keep the pad's room until the box is gone. */
+const padGone = () =>
+  new Promise<void>((done) => {
+    if (!ANDROID || !Keyboard.isVisible()) return done();
+    const end = () => {
+      heard.remove();
+      clearTimeout(late);
+      done();
+    };
+    const heard = Keyboard.addListener('keyboardDidHide', end);
+    const late = setTimeout(end, PAD_OUT_MS);
+    Keyboard.dismiss();
+  });
 /** An iPhone's: the page has slid in and what will arrive can be read before the phone looks. */
 const PAGE_IN_MS = 600;
 
@@ -321,6 +342,11 @@ export function ConfirmPage({
     if (looking.current || !online || busy) return;
     looking.current = true;
     setChanged(false);
+    if (ANDROID) {
+      send.setPin('');
+      how.type(false);
+      await padGone();
+    }
     const read = await face.read(
       amount ? `Withdraw ${amount}` : 'Withdraw',
       derived?.ready ? `to ${bankLabel(derived.ready.destination)}` : undefined,
@@ -402,10 +428,7 @@ export function ConfirmPage({
                   full
                   kind="plain"
                   label={`Use ${face.name}`}
-                  onPress={() => {
-                    how.type(false);
-                    void look();
-                  }}
+                  onPress={() => void look()}
                 />
               )}
               <Button

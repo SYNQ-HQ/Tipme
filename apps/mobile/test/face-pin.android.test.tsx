@@ -157,6 +157,20 @@ test('“Use PIN” on the page: it is typed, and the finger is one press away',
   await press(FINGER);
   await waitFor(() => expect(sent()).toHaveLength(1));
 });
+test('what was wrong with a typed PIN isn’t said once the finger is chosen', async () => {
+  await withFinger();
+  phone.looks = false;
+  server.answers['POST /v1/me/withdrawals'] = () =>
+    refused('WITHDRAWAL_PIN_WRONG');
+  await go('/dashboard/withdraw');
+  await toChoice();
+  await press('Use PIN');
+  await type(FIELD, '1111');
+  await words(/That PIN isn’t right/);
+  await press(FINGER);
+  await button('Use PIN');
+  expect(wordsOn(screen)).not.toMatch(/isn’t right/);
+});
 test('“Use PIN” in the phone’s box is the same choice', async () => {
   await withFinger();
   phone.types = true;
