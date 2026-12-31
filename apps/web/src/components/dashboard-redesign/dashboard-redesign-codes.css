@@ -69,6 +69,10 @@
 .dr .dr-newlogo :is(.image-picker__or, .image-picker__button svg) {
   display: none;
 }
+/* Two buttons alike: the picker's underline is for one with no fill. */
+.dr .dr-newlogo .image-picker__remove {
+  text-decoration: none;
+}
 .dr .dr-newlogo .image-picker__limits {
   grid-column: 2;
 }
