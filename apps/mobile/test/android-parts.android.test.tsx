@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import type { ReactElement } from 'react';
 import { StyleSheet, Text } from 'react-native';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import type * as MenuBoxFile from '~/ui/menu-box';
 import { Ask, Asks } from '~/ui/ask';
 import { SwitchRow } from '~/ui/parts';
@@ -168,6 +169,17 @@ describe('a sheet', () => {
     expect(feet).toContainEqual(
       expect.objectContaining({ paddingBottom: 24 + 34 }),
     );
+  });
+  test('stands on the number pad, its button too, and never behind it', async () => {
+    const pad = useReanimatedKeyboardAnimation().height.get as jest.Mock;
+    pad.mockReturnValue(-300);
+    try {
+      await show(sheet({ footer: <Text>Save</Text> }));
+      // The foot has the phone's own margin already.
+      expect(styleOf('sheet-pad').height).toBe(300 - 34);
+    } finally {
+      pad.mockReturnValue(0);
+    }
   });
   test('stays with the page it was opened on', async () => {
     await show(sheet(), <Text>Another page</Text>);
