@@ -42,6 +42,24 @@ test('the bar has four places, by name', async () => {
   expect(places()).toEqual(['Home', 'Tips', 'My QR', 'Page']);
 });
 
+test('no page has the phone’s own title bar over the one it draws', async () => {
+  for (const path of ['', '/tips', '/qr', '/page', '/qr/print', '/campaigns']) {
+    await open(`/dashboard${path}`);
+    await screen.findAllByTestId('top-bar');
+    const shown = screen.container
+      .queryAll((one) => (one.type as unknown) === 'RNSScreenStackHeaderConfig')
+      .filter((one) => one.props.hidden !== true);
+    expect([path, shown.map((one) => one.props.title)]).toEqual([path, []]);
+  }
+});
+
+test('My QR is called that on its page too', async () => {
+  await open('/dashboard/qr');
+  await waitFor(() =>
+    expect(bar().getByRole('header', { name: 'My QR' })).toBeOnTheScreen(),
+  );
+});
+
 test('Home has the bell and the account at its right, and no way back', async () => {
   await open('/dashboard');
   await screen.findAllByText(/Femi/);

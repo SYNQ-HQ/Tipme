@@ -13,6 +13,7 @@ import { firstWithdrawalRowNote } from '@/lib/withdraw-state';
 import type { HomeNotice } from '@/lib/redesign-home';
 import { outKind, outWords } from '@/lib/redesign-withdraw';
 import { apiFetch } from '@/lib/session-client';
+import { LOCK_SCREEN } from '~/alerts/lock-screen';
 import { useOffer } from '~/alerts/use-offer';
 import { Icon } from '~/ui/icon';
 import { Group, ListRow, ListSwitch } from '~/ui/list';
@@ -132,7 +133,7 @@ export function NowCard({
             Know when a tip arrives
           </Txt>
           <Txt kind="small" color={t.cardQuiet}>
-            Names and amounts stay off your Lock Screen.
+            {`Names and amounts stay off your ${LOCK_SCREEN}.`}
           </Txt>
           <Pair style={styles.two}>
             <Button full label="Not now" kind="quiet" onPress={offer.notNow} />

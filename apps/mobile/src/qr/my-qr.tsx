@@ -13,6 +13,7 @@ import { useDeveloperOpen } from '@/lib/developers/use-developer-open';
 import { PAGE_LINK, printHref } from '@/lib/poster-qr';
 import { Columns } from '~/pad/columns';
 import { Changing } from '~/pad/inspector';
+import { QR } from '~/pad/places';
 import { useColumns, usePad } from '~/pad/room';
 import { Icon } from '~/ui/icon';
 import { ListRow, Section } from '~/ui/list';
@@ -101,10 +102,13 @@ function Whole({ start }: { start: string }) {
   );
   return (
     <>
-      <Stack.Screen options={{ headerShown: !(designing && pad) }} />
+      {/* Android's pages draw their own. */}
+      {Platform.OS === 'ios' && (
+        <Stack.Screen options={{ headerShown: !(designing && pad) }} />
+      )}
       <Screen
         columns
-        title="QR"
+        title={QR}
         end={
           designing || previewing ? undefined : (
             <IconButton

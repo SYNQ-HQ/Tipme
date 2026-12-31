@@ -69,9 +69,20 @@ describe('before it is known who is signed in', () => {
     await renderRouter(ROUTES, { initialUrl: '/dashboard' });
     const waiting = await screen.findByLabelText('Loading your dashboard');
     expect(waiting).toBeBusy();
-    expect(screen.getByTestId('launch-top', hidden)).toHaveStyle({
-      height: 277,
-    });
+    if (Platform.OS === 'ios')
+      expect(screen.getByTestId('launch-top', hidden)).toHaveStyle({
+        height: 277,
+      });
+    // Android's is purple all over, with the heart in the middle of it.
+    else {
+      expect(screen.getByTestId('launch', hidden)).toHaveStyle({
+        flex: 1,
+        backgroundColor: '#7a32f9',
+      });
+      expect(screen.getByTestId('launch-heart', hidden)).toHaveStyle({
+        width: 132,
+      });
+    }
   });
 
   test('a read that failed says so there, with a way to try again', async () => {
@@ -81,6 +92,9 @@ describe('before it is known who is signed in', () => {
     expect(
       screen.getByRole('button', { name: /try again/i }),
     ).toBeOnTheScreen();
+    // On Android what went wrong is on a page as quiet as the rest, and not under purple.
+    if (Platform.OS === 'android')
+      expect(screen.queryByTestId('launch', hidden)).toBeNull();
   });
 });
 
@@ -102,7 +116,12 @@ describe('opening the app', () => {
   test('the launch picture is there before anything has been asked', async () => {
     server({ [PROFILE]: () => new Promise(() => {}) });
     await renderRouter(ROUTES, { initialUrl: '/' });
-    expect(screen.getAllByTestId('launch-top', hidden)[0]).toBeOnTheScreen();
+    expect(
+      screen.getAllByTestId(
+        Platform.OS === 'ios' ? 'launch-top' : 'launch',
+        hidden,
+      )[0],
+    ).toBeOnTheScreen();
   });
 });
 

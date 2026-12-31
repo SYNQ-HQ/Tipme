@@ -6,6 +6,7 @@ import {
   emailPrefKeys,
   type EmailPrefKey,
 } from '@/lib/notification-prefs';
+import { LOCK_SCREEN } from '~/alerts/lock-screen';
 import { useChoices } from '~/alerts/use-choices';
 import { ListRow, ListSwitch, Section } from '~/ui/list';
 import { RowBones } from '~/ui/parts';
@@ -119,8 +120,8 @@ function OnThisPhone() {
         problem ??
         (on
           ? details
-            ? 'Anyone holding this phone can read names and amounts on the Lock Screen.'
-            : 'Names and amounts stay off the Lock Screen.'
+            ? `Anyone holding this phone can read names and amounts on the ${LOCK_SCREEN}.`
+            : `Names and amounts stay off the ${LOCK_SCREEN}.`
           : undefined)
       }
       bad={problem !== null}

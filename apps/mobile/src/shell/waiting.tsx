@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { Wordmark } from '~/ui/avatar';
 import { useWhiteClock } from '~/ui/clock';
-import { Purple, TOP } from '~/ui/purple';
-import { useTheme } from '~/ui/theme';
+import { Heart } from '~/ui/heart';
+import { Screen } from '~/ui/screen';
+import { BRAND } from '~/ui/theme';
 
-/** Before the dashboard is known: the launch screen, still up, or under its purple what went wrong. */
+/** Before the dashboard is known: the launch screen, still up. What went wrong is on a page as quiet as the rest. */
 export function Waiting({
   label = 'Loading',
   children,
@@ -13,47 +15,45 @@ export function Waiting({
   label?: string;
   children?: ReactNode;
 }) {
+  if (children)
+    return <Screen mark={<Wordmark height={26} />}>{children}</Screen>;
+  return <Still label={label} />;
+}
+function Still({ label }: { label: string }) {
   useWhiteClock(true, true);
-  return <Launch label={label}>{children}</Launch>;
+  return <Launch label={label} />;
 }
 
-/** The picture itself, for a page whose clock is white anyway. */
-export function Launch({
-  label,
-  children,
-}: {
-  label: string;
-  children?: ReactNode;
-}) {
-  const t = useTheme();
-  return (
-    <View style={[styles.page, { backgroundColor: t.ground }]}>
-      <View testID="launch-top" style={styles.top} aria-hidden>
-        <Purple />
-      </View>
-      {children ? (
-        <View style={styles.words}>{children}</View>
-      ) : (
-        <View
-          accessible
-          accessibilityLabel={label}
-          accessibilityState={{ busy: true }}
-          style={styles.wait}
-        >
-          <Animated.View style={LATE}>
-            <ActivityIndicator color={t.cardQuiet} />
-          </Animated.View>
-        </View>
-      )}
+/** As wide as the phone draws it (app.config.ts), so that nothing moves as this takes its place. */
+const WIDE = 132;
+
+/** The phone's own launch screen, drawn again, for a page whose clock is white anyway. */
+export const Launch = ({ label }: { label: string }) => (
+  <View
+    testID="launch"
+    accessible
+    accessibilityLabel={label}
+    accessibilityState={{ busy: true }}
+    style={styles.page}
+  >
+    <View testID="launch-heart" style={styles.heart}>
+      <Heart mood="glad" size={WIDE} />
+      <Animated.View style={[styles.wait, LATE]}>
+        <ActivityIndicator color={BRAND.white} />
+      </Animated.View>
     </View>
-  );
-}
+  </View>
+);
 
 const styles = StyleSheet.create({
-  page: { flex: 1 },
-  top: { height: TOP },
-  words: { flex: 1, paddingHorizontal: 16, paddingTop: 26 },
-  wait: { flex: 1, alignItems: 'center', paddingTop: 60 },
+  page: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: BRAND.purple,
+  },
+  heart: { width: WIDE, height: WIDE },
+  wait: { position: 'absolute', top: WIDE + 24, left: 0, right: 0 },
 });
 /** Most phones never see it: only a slow answer needs to look like one. */
 const LATE = {
