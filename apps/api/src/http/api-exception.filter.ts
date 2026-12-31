@@ -248,9 +248,9 @@ const messages: Record<ApiErrorCode, string> = {
   SWITCH_NOT_BUILT:
     'Nothing is built behind this switch yet, so it can’t be turned on.',
   SWITCH_NEEDS_ANOTHER_ON:
-    '“Withdrawal PIN”, “Business Free limits after Business Pro” and “Pro suggestions” need the redesigned dashboard on for everyone. Turn that on first.',
+    '“Withdrawal PIN”, “Business Free limits after Business Pro”, “Pro suggestions” and “Website lock” need the redesigned dashboard on for everyone. Turn that on first.',
   SWITCH_NEEDED_BY_ANOTHER:
-    'Something that is on needs the redesigned dashboard. Turn off “Withdrawal PIN”, “Business Free limits after Business Pro” and “Pro suggestions” first.',
+    'Something that is on needs the redesigned dashboard. Turn off “Withdrawal PIN”, “Business Free limits after Business Pro”, “Pro suggestions” and “Website lock” first.',
   TIP_REFUNDS_OFF: 'Tip refunds aren’t switched on.',
   PRO_AUTO_RENEW_OFF: 'Auto-renew isn’t available.',
   PRO_AUTO_RENEW_NEEDS_EMAIL:
@@ -354,6 +354,7 @@ const messages: Record<ApiErrorCode, string> = {
   WITHDRAWAL_PIN_HELD:
     'Your sign-in email changed recently, so your PIN can’t be changed yet.',
   WITHDRAWAL_PIN_TOO_EASY: 'That PIN is too easy to guess. Try another.',
+  BROWSER_LOCKED: 'TipMe is locked in this browser. Unlock it to carry on.',
   PAYOUT_SETUP_NEEDED: 'Finish setting up how you get paid to withdraw.',
   PAYOUT_DESTINATION_NEEDED: 'Add the bank account you want to be paid to.',
   PAYOUT_DESTINATION_REFUSED:

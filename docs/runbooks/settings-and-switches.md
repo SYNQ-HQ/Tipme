@@ -277,8 +277,8 @@ takes one. The website reads it from `/health/release` (`publicRedesign`) and ke
 - **Where `dashboard_redesign` is already on:** before 25 Dec 2026 that one switch covered public pages too. After the
   release that splits them, public pages go back to today's look until `public_redesign` is turned on.
 
-The two switches don't need each other and can go on or off in any order. `withdrawal_pin`, `business_free_limits`
-and `pro_suggestions` need `dashboard_redesign`.
+The two switches don't need each other and can go on or off in any order. `withdrawal_pin`, `business_free_limits`,
+`pro_suggestions` and `browser_lock` need `dashboard_redesign`.
 
 The rebuilt screens are listed in `apps/web/src/lib/dashboard-redesign.ts` (`REBUILT`). A screen joins the list in the
 pull request that builds it, once the owner has approved it on the review board. **Keep it off in production until every
@@ -429,6 +429,18 @@ in one order:
   sign-in email changed they can't replace a PIN. Staff can't see, set or clear one.
 - **Before changing `AUTH_CODE_SECRET`**, turn this off: every stored PIN stops matching, so people would be locked out
   one by one. Clear `withdrawal_pins` as part of that change, before turning it on again.
+
+#### Website lock (31 Dec 2026)
+
+`browser_lock` (not money, off by default, no variable, needs `dashboard_redesign`) adds "Lock this browser" to Settings,
+Sign-in and security (ADR-0026). A browser that turns it on locks 15 minutes after it was last used, and opens with the
+withdrawal PIN or a code sent to the account's email. The server refuses everything else until then.
+
+- **Turn it on** only after every API copy runs a release with the lock: an older copy would answer a locked browser.
+- **It works without `withdrawal_pin`.** Then only the emailed code opens a browser.
+- **Wrong PINs count with a withdrawal's**: five in a row lock withdrawals too, until a new PIN is set.
+- **Someone locked out** presses "Email me a code", or signs out and signs in again. Staff can't open a browser for them.
+- **Off again**, every browser opens at once. Those that had the lock have it again if the switch goes back on.
 
 #### Business Free's limits after Business Pro (24 Dec 2026)
 

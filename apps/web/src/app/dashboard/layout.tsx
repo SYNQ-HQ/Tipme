@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { Container, Skeleton } from '@tipme/ui';
+import { BrowserLock } from '@/components/browser-lock/browser-lock';
 import { PilotNotice } from '@/components/pilot-notice';
 import { PaymentModeScope } from '@/components/payment-mode-slot';
 import { ReleaseFlagsScope } from '@/components/release-flags-slot';
@@ -149,7 +150,9 @@ export default function DashboardLayout({
         </main>
       }
     >
-      <DashboardFrame>{children}</DashboardFrame>
+      <BrowserLock>
+        <DashboardFrame>{children}</DashboardFrame>
+      </BrowserLock>
     </Suspense>
   );
 }

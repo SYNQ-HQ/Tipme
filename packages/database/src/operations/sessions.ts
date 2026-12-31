@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { BROWSER_LOCK_AFTER_MS } from '@tipme/contracts';
 import { and, desc, eq, gt, isNull, ne } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
-import { sessions, users } from '../schema.js';
+import { featureSwitches, sessions, users } from '../schema.js';
 import { recordAudit } from './audit.js';
 import { guarded } from './errors.js';
 import { isActiveStaff } from './staff.js';
@@ -30,6 +31,20 @@ export function createSession(
   const sessionId = newId();
   const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
   return guarded(async () => {
+    // "Lock this browser" is the browser's (ADR-0026): signing in again there keeps it, open to begin with.
+    const [last] = input.deviceHash
+      ? await db
+          .select({ openUntil: sessions.openUntil })
+          .from(sessions)
+          .where(
+            and(
+              eq(sessions.userId, input.userId),
+              eq(sessions.deviceHash, input.deviceHash),
+            ),
+          )
+          .orderBy(desc(sessions.createdAt))
+          .limit(1)
+      : [];
     await db.insert(sessions).values({
       id: sessionId,
       userId: input.userId,
@@ -40,17 +55,30 @@ export function createSession(
       createdAt: now,
       lastSeenAt: now,
       expiresAt,
+      openUntil: last?.openUntil
+        ? new Date(now.getTime() + BROWSER_LOCK_AFTER_MS)
+        : null,
     });
     return { token, sessionId, expiresAt };
   });
 }
 
-/** The live session for a cookie token, or null. Use is recorded but never extends it. */
-export function resolveSession(
+export interface LiveSession {
+  sessionId: string;
+  userId: string;
+  expiresAt: Date;
+}
+
+/**
+ * The live session for a cookie token, locked or not, or null. Only the session guard asks this: it
+ * must tell a locked browser so. Everything else asks `resolveSession`. Use is recorded but never
+ * extends it, nor keeps a browser open (`stayOpen` does).
+ */
+export function resolveSessionOrLocked(
   db: Database,
   token: string,
   now: Date,
-): Promise<{ sessionId: string; userId: string; expiresAt: Date } | null> {
+): Promise<(LiveSession & { locked: boolean }) | null> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return Promise.resolve(null);
   return guarded(async () => {
     const [row] = await db
@@ -68,14 +96,47 @@ export function resolveSession(
         userId: sessions.userId,
         // A live stream closes at this instant (additive; no extra query).
         expiresAt: sessions.expiresAt,
+        openUntil: sessions.openUntil,
       });
     if (!row) return null;
     const [user] = await db
       .select({ deletedAt: users.deletedAt })
       .from(users)
       .where(eq(users.id, row.userId));
-    return user && !user.deletedAt ? row : null;
+    if (!user || user.deletedAt) return null;
+    const { openUntil, ...session } = row;
+    return { ...session, locked: await isLocked(db, openUntil, now) };
   });
+}
+
+/** The live session for a cookie token, or null. A locked browser has none (ADR-0026). */
+export async function resolveSession(
+  db: Database,
+  token: string,
+  now: Date,
+): Promise<LiveSession | null> {
+  const found = await resolveSessionOrLocked(db, token, now);
+  if (!found || found.locked) return null;
+  const { sessionId, userId, expiresAt } = found;
+  return { sessionId, userId, expiresAt };
+}
+
+/**
+ * Whether a browser is locked (ADR-0026). The switch is asked only about one left too long, and from
+ * the database, never `featureOn`: that answers "off" when it can't read, which would open it. A lost
+ * row counts as on: a lock can only be turned on while the switch is.
+ */
+export async function isLocked(
+  db: Pick<Database, 'select'>,
+  openUntil: Date | null,
+  now: Date,
+): Promise<boolean> {
+  if (!openUntil || openUntil > now) return false;
+  const [row] = await db
+    .select({ enabled: featureSwitches.enabled })
+    .from(featureSwitches)
+    .where(eq(featureSwitches.key, 'browser_lock'));
+  return row?.enabled ?? true;
 }
 
 export function listSessions(

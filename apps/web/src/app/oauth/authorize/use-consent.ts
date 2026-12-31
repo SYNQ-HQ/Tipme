@@ -116,8 +116,8 @@ export function useConsent() {
         setCodeError(refused);
         return;
       }
-      // Signed out meanwhile: the sign-in state, then back here.
-      if (result.status === 401) {
+      // Signed out, or locked, meanwhile: the sign-in state, then back here.
+      if (result.status === 401 || result.status === 423) {
         read();
         setBusy('');
         return;

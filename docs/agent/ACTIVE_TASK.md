@@ -1,4 +1,11 @@
-# Current task: tips from abroad (31 December 2026)
+# Current task: a lock for the website (31 December 2026)
+
+- The owner approved the drawing (review board, batch 48) and asked for it to be built and left as a pull request. Branch `feat/website-lock` from `dev` (after #700). Not merged until the owner says so.
+- A browser can lock when it is left for 15 minutes; the withdrawal PIN or an emailed code opens it (ADR-0026). The server holds it. Behind `browser_lock`, off.
+- One migration, 0201, which only adds.
+- What is left: the owner's look, the merge, and turning the switch on.
+
+# Earlier task: tips from abroad (31 December 2026)
 
 - Branch `feat/tips-from-abroad` from `dev`, with the screens (`feat/tips-from-abroad-web`) joined in. One pull request into `dev`; not merged until the owner says so. The owner asked for it and approved the board. A supporter pays by card in dollars; the creator is always owed naira. Design: `docs/superpowers/specs/2026-12-28-tips-from-abroad-design.md`; ADR-0018. Migrations 0199 and 0200. Switch `dollar_tips`, off, and refused wherever payments are real.
 - Built: the tip page, payment page and receipt in dollars, From abroad in Tips and One tip, Dollar tips in Ops, and the books, refunds and disputes behind them. The worker exchanges the dollars into naira once an hour (31 December 2026).
@@ -10,9 +17,9 @@
 - **An app PIN of six digits**, kept on the phone only, with Face ID or a fingerprint beside it if wanted (ADR-0025). Off until someone turns it on. No server change, no switch, no migration.
 - Not on the drawings, and needed: changing the PIN or turning the lock off asks for the PIN first.
 - In the same branch, Android's keyboard: a newer keyboard library (1.25.1); a page's button that stayed behind the number pad, or up in the middle of the page, after the lock, a question or a sheet had closed; and sheets that stayed behind the keyboard.
-- The clock over Android's locked page was sometimes white on white: fixed on `fix/android-lock-clock`, one pull request into `dev`, not merged until the owner says so.
+- The clock over Android's locked page was sometimes white on white: fixed (#701, in `dev`).
 - What is left: lying down on an iPad, and a real iPhone and iPad, are not tried yet.
-- Not in it: the website's lock, which is drawn and not approved.
+- Not in it: the website's lock (above).
 
 # Earlier task: the Android app, drawn for Android, and what the apps still lacked (31 December 2026)
 

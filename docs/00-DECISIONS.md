@@ -63,6 +63,8 @@
 
 > **Withdrawal PIN: the owner's decision, 24 Dec 2026.** A person enters a 4-digit PIN each time they withdraw their own balance, or pay for Pro from it (added the same day); a business's withdrawals and an app's earnings ask for the acting owner's own PIN too (added the same day); Giving withdrawals are unchanged. It is set with an emailed code, and easy PINs are refused. Five wrong tries lock withdrawals until a new PIN is set; a replaced PIN makes withdrawals wait 24 hours; the person is emailed each time. Behind the money switch `withdrawal_pin`, off everywhere. Details and the engineering choices: ADR-0017. This is a product and security decision, not a legal, regulatory or payment-partner approval: **D-04 and D-06 stay OPEN.**
 >
+> **Locking TipMe in a browser: the owner's decision, 31 Dec 2026.** A person can lock a browser when they leave it for 15 minutes; the withdrawal PIN or an emailed code opens it. The server holds the lock. Built as a pull request behind `browser_lock`, off; turning it on needs the owner's yes (ADR-0026).
+>
 > **Businesses' daily withdrawal limit: the owner's decision, 28 Dec 2026.** A business can withdraw up to ₦2,000,000 in a Lagos day, all its owners together, the transfer fee included, as an organisation can. TipMe staff can give one business a higher limit (up to ₦50,000,000) or put it back, with a reason and a second person. No switch: it applies once released. This is a product and risk decision, not a legal, regulatory or payment-partner approval: **D-04 and D-06 stay OPEN.**
 
 > **PR-011 notes (21 Oct 2026), all PROPOSED:**

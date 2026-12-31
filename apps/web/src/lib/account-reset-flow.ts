@@ -228,13 +228,15 @@ const view = (shown: ResetView, error?: string): ResetScreen =>
   error === undefined
     ? { step: 'view', view: shown }
     : { step: 'view', view: shown, error };
+/** Signed out, or a browser the website's lock closed (423): signing in answers both. */
+const signedOut = (status: number) => status === 401 || status === 423;
 const SIGN_IN = () => view(resetViewOf(null, false));
 const BAD_LINK = () => view(resetViewOf(null, true));
 
 /** The link read on load, after sign-in or on "Try again". */
 export function screenAfterPreview(read: PreviewRead): ResetScreen {
   if (read.ok) return view(resetViewOf(read.preview, true));
-  if (read.status === 401) return SIGN_IN();
+  if (signedOut(read.status)) return SIGN_IN();
   // The token's shape was refused: the same neutral answer as any link that doesn't work.
   if (read.status === 400) return BAD_LINK();
   return { step: 'unread', limited: read.status === 429 };
@@ -249,11 +251,11 @@ export function screenAfterFailedConfirm(
   status: number,
   reread?: PreviewRead,
 ): ResetScreen | 'reread' {
-  if (status === 401) return SIGN_IN();
+  if (signedOut(status)) return SIGN_IN();
   if (status === 400) return BAD_LINK();
   if (!reread) return 'reread';
   if (!reread.ok) {
-    if (reread.status === 401) return SIGN_IN();
+    if (signedOut(reread.status)) return SIGN_IN();
     if (reread.status === 400) return BAD_LINK();
     return { step: 'unknown' };
   }
@@ -270,7 +272,7 @@ export function screenAfterFailedConfirm(
 export function screenAfterFailedDecline(
   status: number,
 ): { screen: ResetScreen } | { error: string } {
-  if (status === 401) return { screen: SIGN_IN() };
+  if (signedOut(status)) return { screen: SIGN_IN() };
   if (status === 400) return { screen: BAD_LINK() };
   return {
     error: status === 429 ? RESET_TOO_MANY_TRIES : RESET_COULD_NOT_DECLINE,

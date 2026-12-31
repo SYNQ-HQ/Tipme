@@ -1,7 +1,7 @@
 # ADR-0025 — Locking TipMe on a phone
 
 Date: 2026-12-31
-Status: PROPOSED. The owner approved the drawings (review board, batch 48) and asked for it to be built in the phone apps on 31 December 2026. The website's lock is drawn and not approved.
+Status: PROPOSED. The owner approved the drawings (review board, batch 48) and asked for it to be built in the phone apps on 31 December 2026. The website's lock is ADR-0026.
 Owners: Product (owner), Engineering
 
 This is a product decision, not a legal or store approval. D-02, D-04, D-06, D-07 and D-11 stay OPEN.
