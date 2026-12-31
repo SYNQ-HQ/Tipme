@@ -165,6 +165,7 @@ export * from './operations/phone-alerts.js';
 export * from './operations/earnings.js';
 export * from './operations/earnings-figures.js';
 export * from './operations/pro-savings.js';
+export * from './operations/suggestions.js';
 export * from './operations/campaigns.js';
 export * from './operations/tip-link-tags.js';
 export * from './operations/tip-measures.js';

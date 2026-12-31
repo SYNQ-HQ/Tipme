@@ -466,6 +466,9 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/studio/images` | yes | `avatars` | – |
 | PUT | `/v1/me/studio/images/{imageId}/focus` | yes | `avatars` | – |
 | POST | `/v1/me/studio/publish` | yes | `studio_drafts` | – |
+| GET | `/v1/me/suggestions` | n/a (read) | – | – |
+| POST | `/v1/me/suggestions/not-now` | yes | – | – |
+| POST | `/v1/me/suggestions/style-tries` | yes | – | – |
 | GET | `/v1/me/support` | n/a (read) | – | – |
 | POST | `/v1/me/support` | yes | – | – |
 | PUT | `/v1/me/thanks` | yes | – | – |

@@ -4,31 +4,37 @@ import type { MyStudio, StudioIssue } from '@tipme/contracts';
 import { useStudioEditor } from '@/app/dashboard/studio/use-studio-editor';
 import type { Part } from '@/lib/redesign-studio';
 import { useReturn } from '~/withdraw/parts';
-import { lendTemplate, takeTemplateBack } from './template-address';
+import { lendAddress, takeAddressBack } from './lent-address';
 import { useCoverPick } from './use-cover-pick';
 
-export type Opened = { template: string | null; again: () => void };
+export type Opened = {
+  template: string | null;
+  /** From Home's "See it": put on in the draft, as if picked here. */
+  style: string | null;
+  again: () => void;
+};
 
 /** The website's own editor, opened on what was read: which part is in sight, and what waits for what. */
 export function useOpenedStudio(
   initial: MyStudio,
-  { template, again }: Opened,
+  { template, style, again }: Opened,
 ) {
   const router = useRouter();
   // Around the editor's own first effect, which reads the address.
   useEffect(() => {
-    if (template) lendTemplate(template);
-  }, [template]);
+    if (style) lendAddress('style', style);
+    else if (template) lendAddress('template', template);
+  }, [style, template]);
   // Cover is its own part here; the editor keeps it with the styles.
   const [cover, setCover] = useState(false);
   const editor = useStudioEditor(initial, {
     onShowCover: () => setCover(true),
   });
   useEffect(() => {
-    if (!template) return;
-    takeTemplateBack();
-    router.setParams({ template: undefined });
-  }, [template, router]);
+    if (!template && !style) return;
+    takeAddressBack();
+    router.setParams({ template: undefined, style: undefined });
+  }, [template, style, router]);
 
   const { studio, readOnly, canDiscard } = editor;
   const pick = useCoverPick(editor);

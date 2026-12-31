@@ -7,7 +7,13 @@ import { useLiveEvents } from '@/components/live/live-provider';
 import { useOnline } from '@/components/use-online';
 import { formatNaira } from '@/lib/demo-amount';
 import { dateOf } from '@/lib/lagos-time';
-import { chargedOn, keptOf, paysForItselfMinor } from '@/lib/redesign-pro';
+import {
+  chargedOn,
+  keptOf,
+  paysForItselfMinor,
+  worthOf,
+  type Worth,
+} from '@/lib/redesign-pro';
 import { sideBySide } from '@/lib/redesign-settings';
 import { Moves } from '~/settings/moves';
 import { Words } from '~/settings/parts';
@@ -33,6 +39,7 @@ import {
   useStorePrice,
 } from './buying';
 import { PHONE_STORE, shop, type StorePrice } from './shop';
+import { worthAtStore } from './store-worth';
 import { planWords } from './words';
 
 const SIGNALS = ['pro.changed', 'profile.changed'] as const;
@@ -213,17 +220,33 @@ function Offer({
       pro: formatNaira(keptOf(SAMPLE_TIP_MINOR, rates.proPercent)),
     },
   });
-  const foot = [
-    even !== null &&
-      `Pro pays for itself above ${formatNaira(even)} in tips a month.`,
-    saved &&
-      BigInt(saved) > 0n &&
-      `On Pro you’d have kept ${formatNaira(saved)} more in the last 12 weeks.`,
-  ].filter(Boolean);
+  // Only while suggestions are on (pro_suggestions): what Pro does first, then their own numbers.
+  const worth = (pro?.plan === 'free' && pro.worth) || null;
+  const said =
+    worth && price?.nairaMinor
+      ? worthOf(
+          worthAtStore(
+            worth,
+            plan.price?.amountMinor ?? null,
+            price.nairaMinor,
+          ),
+          price.nairaMinor,
+          rates,
+        )
+      : null;
+  const foot = worth
+    ? []
+    : [
+        even !== null &&
+          `Pro pays for itself above ${formatNaira(even)} in tips a month.`,
+        saved &&
+          BigInt(saved) > 0n &&
+          `On Pro you’d have kept ${formatNaira(saved)} more in the last 12 weeks.`,
+      ].filter(Boolean);
   return (
     <>
       <Top
-        title="Keep more of every tip"
+        title={worth ? 'Do more with your page' : 'Keep more of every tip'}
         words={sold && price ? `${price.shown} a month` : undefined}
       />
       {sold && price === undefined && (
@@ -247,6 +270,7 @@ function Offer({
       {!sold && !plan.retrying && !startedByCard(plan) && (
         <Notice quiet icon="info" body="Pro isn’t available in the app yet." />
       )}
+      {said && price && <WorthIt said={said} price={price.shown} />}
       <Section foot={foot.length > 0 ? foot.join(' ') : undefined}>
         {[
           <Names key="names" />,
@@ -279,6 +303,43 @@ function Offer({
         </View>
       )}
     </>
+  );
+}
+
+/** Whether it is worth it for them, from what they were tipped (the board, batch 42). Never a promise. */
+function WorthIt({ said, price }: { said: Worth; price: string }) {
+  return (
+    <Section testID="pro-worth">
+      {said.kind === 'saved' ? (
+        <ListRow
+          title={
+            <>
+              Pro would have saved you <Money minor={said.savedMinor} /> last
+              month
+            </>
+          }
+          small={
+            <>
+              You got <Money minor={said.tipsMinor} /> in tips. That’s after
+              paying {price} for Pro.
+            </>
+          }
+          lines={4}
+        />
+      ) : (
+        <ListRow
+          title="Free is enough for now"
+          small={
+            <>
+              You got <Money minor={said.tipsMinor} /> in tips in the last 30
+              days. The lower fee only pays for Pro above{' '}
+              {formatNaira(said.evenMinor)}.
+            </>
+          }
+          lines={5}
+        />
+      )}
+    </Section>
   );
 }
 

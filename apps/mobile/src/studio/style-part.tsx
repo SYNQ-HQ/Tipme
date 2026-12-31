@@ -34,6 +34,7 @@ import {
 } from '@/app/dashboard/studio/template-model';
 import type { StudioEditorModel } from '@/app/dashboard/studio/use-studio-editor';
 import { pageColourChoices } from '@/lib/poster-studio';
+import { apiFetch } from '@/lib/session-client';
 import { ListRow, Section } from '~/ui/list';
 import { Chips, Problem, Slip } from '~/ui/parts';
 import { PullRow } from '~/ui/pull';
@@ -48,6 +49,14 @@ const MODES: readonly StudioMode[] = ['light', 'dark', 'auto'];
 const PRO_STYLES = STUDIO_STYLE_IDS.filter(
   (id) => !STUDIO_FREE_STYLES.includes(id),
 );
+/** A Pro style looked at on Free, for Home's suggestion (pro_suggestions). Lost, it is only one try fewer. */
+const tried = (style: StudioStyleId, plan: StudioEditorModel['plan']) => {
+  if (plan === 'free' && STUDIO_STYLES[style].plan === 'pro')
+    void apiFetch('/v1/me/suggestions/style-tries', {
+      method: 'POST',
+      body: { style },
+    });
+};
 /** Style: how the page looks, its colour, light or dark, and templates. */
 export function StylePart({
   editor,
@@ -57,7 +66,7 @@ export function StylePart({
   onTemplates: () => void;
 }) {
   const t = useTheme();
-  const { draft, studio, proStyle, style: now } = editor;
+  const { draft, plan, studio, proStyle, style: now } = editor;
   const template = shownTemplate(draft);
   const hidden = hiddenTemplateLine(draft);
   const tile = (style: StudioStyleId) => {
@@ -69,8 +78,9 @@ export function StylePart({
         picked={draft.style === style}
         ground={GROUND[style]}
         onPick={() => {
-          if (draft.style !== style)
-            studio.change(withStyle(draft, style, editor.coverChoice));
+          if (draft.style === style) return;
+          studio.change(withStyle(draft, style, editor.coverChoice));
+          tried(style, plan);
         }}
       >
         <Letters style={style} />

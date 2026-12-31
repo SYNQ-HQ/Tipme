@@ -1073,3 +1073,72 @@ test('a login with no page has its own few links and its account button @mobile'
     .click();
   await expect(page.getByRole('dialog')).toBeVisible();
 });
+
+test('a full free team hears of Business Pro once, and can put it away for a month @mobile', async ({
+  page,
+}, testInfo) => {
+  const { businessId } = await running(page, testInfo);
+  const usage: BusinessPro['usage'] = {
+    plan: 'free',
+    staff: { used: 3, limit: 3 },
+    locations: { used: 1, limit: 1 },
+  };
+  const base = `**/v1/me/businesses/${businessId}`;
+  await page.route(base, async (route) => {
+    const { data } = (await (await route.fetch()).json()) as {
+      data: BusinessDetail;
+    };
+    await route.fulfill({ json: { data: { ...data, plan: 'free', usage } } });
+  });
+  await page.route(`${base}/pro`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          plan: 'free',
+          usage,
+          current: null,
+          next: null,
+          openPurchase: null,
+          paymentUnderReview: false,
+          price: { amountMinor: '500000', currency: 'NGN', interval: 'month' },
+          methods: ['card'],
+          balanceMinor: null,
+          billingOn: true,
+          canBuy: true,
+          autoRenew: {
+            available: { card: true, balance: false },
+            on: false,
+            refused: false,
+            source: null,
+          },
+          lapsedAt: null,
+          ownerName: null,
+        } as BusinessPro,
+      },
+    }),
+  );
+  await page.route('**/v1/me/suggestions', (route) =>
+    route.fulfill({
+      json: { data: { home: null, priceMinor: '300000', team: true } },
+    }),
+  );
+  const refused: unknown[] = [];
+  await page.route('**/v1/me/suggestions/not-now', (route) => {
+    refused.push(route.request().postDataJSON());
+    return route.fulfill({ json: { data: { hidden: true } } });
+  });
+  await page.goto('/dashboard/business#team');
+  const card = page.getByTestId('suggestion');
+  await expect(card).toContainText('All 3 of your staff spots are used');
+  await expect(card).toContainText(
+    'Business Pro has room for 25 staff and 25 places. ₦5,000 a month.',
+  );
+  await expect(
+    card.getByRole('link', { name: 'See Business Pro' }),
+  ).toHaveAttribute('href', '#plan');
+  await card.getByRole('button', { name: 'Not now' }).click();
+  await expect(page.getByText('Hidden for a month')).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByText('3 of 3 staff on Free')).toBeFocused();
+  expect(refused).toEqual([{ kind: 'team' }]);
+});

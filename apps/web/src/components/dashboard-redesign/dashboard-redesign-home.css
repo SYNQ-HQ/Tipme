@@ -142,6 +142,49 @@
 .dr .dr-col--right {
   grid-template-rows: 1fr auto;
 }
+/* With a suggestion on top, the week still takes what is left. */
+.dr .dr-col--right:has(> .dr-sug) {
+  grid-template-rows: auto 1fr auto;
+}
+.dr .dr-sug h2 {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.dr .dr-sug .dr-small {
+  margin-top: 6px;
+  font-size: 15px;
+}
+.dr .dr-sug .dr-acts {
+  margin-top: 16px;
+}
+.dr .dr-sug__said {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.dr .dr-sug__said > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The Studio's own small picture of the style, in TipMe's purple. */
+.dr .dr-sug__style {
+  --c: #7a32f9;
+  --r: 9px;
+  position: relative;
+  flex: none;
+  width: 60px;
+  height: 84px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px #0b0b0b1f;
+}
 .dr .dr-home__wait {
   display: grid;
   gap: 14px;

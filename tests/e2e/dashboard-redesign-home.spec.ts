@@ -236,3 +236,102 @@ test('Home: a withdrawal goes out from the sheet, once, and Home follows it', as
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByTestId('balance')).toContainText('₦1,800');
 });
+
+// ---- Home's one quiet suggestion (approved 31 Dec 2026, board batch 42), behind pro_suggestions ----
+
+const SAVING = {
+  home: { kind: 'saving', savedMinor: '64000', tipsMinor: '18200000' },
+  priceMinor: '300000',
+  team: false,
+};
+
+/** What the API would suggest, without the switch every test on the lane shares. */
+const suggest = (page: Page, data: unknown) =>
+  page.route(
+    (url) => url.pathname === '/v1/me/suggestions',
+    (route) => route.fulfill({ json: { data } }),
+  );
+
+test('Home: a suggestion can be put away, and hides this person’s money but not Pro’s price @mobile', async ({
+  page,
+  browser,
+}, testInfo) => {
+  await withTips(page, browser, testInfo);
+  await suggest(page, SAVING);
+  const refused: unknown[] = [];
+  let works = false;
+  await page.route(
+    (url) => url.pathname === '/v1/me/suggestions/not-now',
+    async (route) => {
+      refused.push(route.request().postDataJSON());
+      await route.fulfill(
+        works
+          ? { json: { data: { hidden: true } } }
+          : { status: 400, json: { error: { code: 'NO', message: 'No' } } },
+      );
+    },
+  );
+  await page.goto('/dashboard');
+  const card = page.getByTestId('suggestion');
+  await expect(card).toContainText('On Pro you’d have kept ₦640 more');
+  await expect(card).toContainText('You got ₦182,000 in tips.');
+  await expect(card.getByRole('link', { name: 'See Pro' })).toHaveAttribute(
+    'href',
+    '/dashboard/pro',
+  );
+
+  await page.getByRole('button', { name: 'Hide amounts' }).click();
+  await expect(card).not.toContainText(/640|182,000/);
+  await expect(card).toContainText('That’s after paying ₦3,000 for it.');
+
+  // Not heard by the server: it comes back, and says so.
+  const no = card.getByRole('button', { name: 'Not now' });
+  await no.click();
+  await expect(page.getByText('That didn’t work. Try again.')).toBeVisible();
+  works = true;
+  await no.click();
+  await expect(page.getByText('Hidden for a month')).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Earnings' })).toBeFocused();
+  expect(refused).toEqual([{ kind: 'saving' }, { kind: 'saving' }]);
+});
+
+test('Home: a suggestion waits behind a withdrawal that failed', async ({
+  page,
+  browser,
+}, testInfo) => {
+  await withTips(page, browser, testInfo);
+  await suggest(page, SAVING);
+  await answer<Record<string, unknown>[]>(page, '/v1/me/activity', () => [
+    {
+      id: 'w1',
+      kind: 'withdrawal',
+      at: new Date().toISOString(),
+      amountMinor: '100000',
+      state: 'failed',
+    },
+  ]);
+  const asked = page.waitForResponse((response) =>
+    response.url().endsWith('/v1/me/suggestions'),
+  );
+  await page.goto('/dashboard');
+  await asked;
+  await expect(page.getByTestId('balance')).toContainText('₦3,800');
+  await expect(page.locator('.dr-notice--home')).toBeVisible();
+  await expect(page.getByTestId('suggestion')).toHaveCount(0);
+});
+
+test('Home: “See it on my page” opens the Studio with that style on', async ({
+  page,
+  browser,
+}, testInfo) => {
+  await withTips(page, browser, testInfo);
+  await suggest(page, {
+    ...SAVING,
+    home: { kind: 'style', style: 'stage', times: 3 },
+  });
+  await page.goto('/dashboard');
+  await page.getByRole('link', { name: 'See it on my page' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/studio$/);
+  await expect(page.getByRole('radio', { name: /^Stage/ })).toBeChecked();
+});

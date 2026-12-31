@@ -52,6 +52,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'pro_pay_from_balance',
     'pro_refunds',
     'pro_store_sales',
+    'pro_suggestions',
     'public_redesign',
     'referral_device_match',
     'referrals',
@@ -72,7 +73,8 @@ test('the registered switches, page_studio and refund_fee_return included for th
     // developer_api and developer_test_mode (spec 2026-12-16) replaced none either, nor oauth_apps,
     // nor business_pro_billing, own_checkout or sign_in_bot_check (owner, 22 Dec 2026), nor
     // dashboard_redesign and business_free_limits (owner, 24 Dec 2026), nor public_redesign (25 Dec), nor
-    // ops_redesign (27 Dec), nor pro_store_sales and phone_alerts (28 Dec).
+    // ops_redesign (27 Dec), nor pro_store_sales and phone_alerts (28 Dec),
+    // nor pro_suggestions (31 Dec).
     if (
       key === 'sign_in_bot_check' ||
       key === 'business_pro_billing' ||
@@ -91,6 +93,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
       key === 'delete_closed_notes' ||
       key === 'delete_expired_records' ||
       key === 'tip_invites' ||
+      key === 'pro_suggestions' ||
       key === 'withdrawal_pin' ||
       key === 'business_free_limits' ||
       key === 'developer_app_fees'
@@ -636,6 +639,21 @@ test('public_redesign is its own switch, off by default, moves no money, and nee
   assert.match(entry.description, /Off,/);
 });
 
+// One quiet suggestion at a time (owner, 31 Dec 2026).
+test('pro_suggestions is off by default, moves no money, and needs the redesigned dashboard', async () => {
+  const { featureSwitchNeeds, featureSwitchBuilt } =
+    await import('../dist/index.js');
+  const entry = FEATURE_SWITCH_CATALOGUE.pro_suggestions;
+  assert.equal(entry.label, 'Pro suggestions');
+  assert.equal(entry.money, false);
+  assert.equal(entry.secondPerson, undefined);
+  assert.equal(entry.default, false);
+  assert.equal(entry.env, null);
+  assert.equal(featureSwitchBuilt('pro_suggestions'), true);
+  assert.equal(featureSwitchNeeds('pro_suggestions'), 'dashboard_redesign');
+  assert.match(entry.description, /Off,/);
+});
+
 // The admin in the redesigned dashboard's look (owner, 27 Dec 2026). Staff only, so one person's.
 test('ops_redesign is its own switch, off by default, moves no money, and one person may turn it on', async () => {
   const { featureSwitchNeeds, featureSwitchNeededBy, featureSwitchBuilt } =
@@ -743,6 +761,7 @@ test('withdrawal_pin is a money switch, off by default, and needs the redesigned
   assert.equal(featureSwitchNeeds('withdrawal_pin'), 'dashboard_redesign');
   assert.deepEqual(featureSwitchNeededBy('dashboard_redesign').sort(), [
     'business_free_limits',
+    'pro_suggestions',
     'withdrawal_pin',
   ]);
   assert.equal(featureSwitchNeeds('dashboard_redesign'), null);
