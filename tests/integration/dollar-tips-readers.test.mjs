@@ -430,11 +430,7 @@ async function sums() {
   assert.equal(hasAbroad, abroadCount !== undefined);
   const { csv } = await ops.exportMyTipsCsv(db, TOBI.id);
   // Its moments are not sums, and the worker beside this test adds the first tip's when it gets there.
-  const { moments: _moments, ...report } = await ops.buildWeeklyReport(
-    db,
-    TOBI.id,
-    ops.isoWeekOf(now),
-  );
+  const report = await ops.buildWeeklyReport(db, TOBI.id, ops.isoWeekOf(now));
   return {
     totals,
     // Who, the three amounts and the state: not the time or the reference.
@@ -446,7 +442,7 @@ async function sums() {
       basis: 'free',
       now,
     }),
-    report,
+    report: { ...report, moments: null },
     savings: await ops.proSavings(db, {
       profileId: TOBI.id,
       basis: 'free',
