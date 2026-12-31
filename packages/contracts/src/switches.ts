@@ -103,6 +103,9 @@ export const FEATURE_SWITCHES = [
   'delete_expired_records',
   // Inviting someone who isn't on TipMe to get a tip (owner, 28 Dec 2026). Off everywhere.
   'tip_invites',
+  // One suggestion at a time on Home, the honest Pro page, and the full-team card (owner, 31 Dec 2026).
+  // Off everywhere.
+  'pro_suggestions',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -556,6 +559,16 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     env: null,
     // Only the redesigned Business lets an owner choose who. The server also asks for business_pro:
     // with that off nobody is paused.
+    needs: 'dashboard_redesign',
+  },
+  pro_suggestions: {
+    label: 'Pro suggestions',
+    description:
+      'Home may show one small card that suggests a free code or Pro, from what the person already does, after their third tip. “Not now” hides them for a month. The Pro page says whether Pro is worth it for them, and a business owner whose free staff spots are full sees what Business Pro has. Nobody is charged by it. Off, none of it shows.',
+    money: false,
+    default: false,
+    env: null,
+    // Only the redesigned screens draw it.
     needs: 'dashboard_redesign',
   },
 };

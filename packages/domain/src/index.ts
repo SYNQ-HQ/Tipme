@@ -24,6 +24,7 @@ export * from './checkout-methods.js';
 export * from './bank-name-match.js';
 export * from './giving-settlement.js';
 export * from './pro-savings.js';
+export * from './pro-suggestion.js';
 export * from './lagos-day.js';
 export * from './app-fees.js';
 export * from './record-retention.js';
