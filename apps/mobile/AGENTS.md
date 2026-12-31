@@ -35,8 +35,10 @@ supporters see stay on the web. Why it is built this way: `docs/adr/ADR-0018-pho
 
 - **Face ID** (`src/withdraw/face-pin.ts`, ADR-0022) stands in for typing the PIN, never for the PIN: the server
   still gets it every time. A simulator's keychain gives the PIN without asking, so the app asks first; keep it so.
+  On Android the PIN is locked with a key only a strong finger or face opens; name only the one that phone accepts.
 - **The widgets** (`modules/home-widgets`, ADR-0023) show what the app left for them: never the sign-in, never an amount
-  while amounts are hidden, never an old figure as today's.
+  while amounts are hidden, never an old figure as today's. Android's ask the server themselves, with the app's own sign-in, and keep no note
+  or name.
 - Whatever an iPhone keeps of someone outside our own screens goes in `forgetHere` (`src/shell/forget.ts`), which
   every way of being signed out calls.
 
