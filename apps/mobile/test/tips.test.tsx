@@ -2,6 +2,7 @@ import '~/native/boot';
 import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { screen } from 'expo-router/testing-library';
+import { Platform } from 'react-native';
 
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { barMenu } from './bar-menu';
@@ -64,24 +65,30 @@ describe('the list', () => {
     // Said by the groups and the menu: not a line of counts as well.
     expect(wordsOn(screen)).not.toMatch(/16 tips|You kept/);
   });
-  test('the button at the top shows only some of them, and all of them again', async () => {
-    await open('/dashboard/tips');
-    const tips = await list();
-    await tips.findByText('Femi');
-    await waitFor(() =>
-      expect(barMenu(/^Filter/)?.items).toMatchObject([
-        { title: 'All tips', state: 'on', subtitle: '16' },
-        { title: 'With a note', state: 'off', subtitle: '8' },
-        { title: 'Anonymous', state: 'off', subtitle: '5' },
-      ]),
-    );
-    await act(async () => barMenu(/^Filter/)?.choose('With a note'));
-    await waitFor(() => expect(tips.queryByText('Femi')).toBeNull());
-    await tips.findByText(NOTE);
-    expect(barMenu(/^Filter/)?.name).toBe('Filter, with a note');
-    await fireEvent.press(tips.getByRole('button', { name: 'Show all tips' }));
-    await tips.findByText('Femi');
-  });
+  // Android's choices and its three buttons: today.android.test.tsx.
+  onIphone(
+    'the button at the top shows only some of them, and all of them again',
+    async () => {
+      await open('/dashboard/tips');
+      const tips = await list();
+      await tips.findByText('Femi');
+      await waitFor(() =>
+        expect(barMenu(/^Filter/)?.items).toMatchObject([
+          { title: 'All tips', state: 'on', subtitle: '16' },
+          { title: 'With a note', state: 'off', subtitle: '8' },
+          { title: 'Anonymous', state: 'off', subtitle: '5' },
+        ]),
+      );
+      await act(async () => barMenu(/^Filter/)?.choose('With a note'));
+      await waitFor(() => expect(tips.queryByText('Femi')).toBeNull());
+      await tips.findByText(NOTE);
+      expect(barMenu(/^Filter/)?.name).toBe('Filter, with a note');
+      await fireEvent.press(
+        tips.getByRole('button', { name: 'Show all tips' }),
+      );
+      await tips.findByText('Femi');
+    },
+  );
   test('a tip opens on a page of its own, in this tab', async () => {
     await open('/dashboard/tips');
     const tips = await list();
@@ -180,30 +187,37 @@ describe('one tip', () => {
     const tip = await page();
     await tip.findByText(NOTE);
     const words = wordsOn(screen);
-    expect(words).toMatch(/Chukwuemeka.* tipped you\s+₦5,000/);
+    expect(words).toMatch(
+      Platform.OS === 'ios'
+        ? /Chukwuemeka.* tipped you\s+₦5,000/
+        : /₦5,000\s+from\s+Chukwuemeka/,
+    );
     expect(words).toMatch(/You keep ₦4,750/);
     expect(words).toMatch(/Came from Your page/);
     expect(words).not.toMatch(/partner|Bachs/i);
   });
-  test('its note is hidden from the menu, and the page says so', async () => {
-    await open(TIP);
-    const tip = await page();
-    await tip.findByText(NOTE);
-    expect(barMenu('More')?.items.map((one) => one.title)).toEqual([
-      'Copy note',
-      'Hide note',
-      'Report note',
-    ]);
-    asked('Hide note');
-    await act(async () => barMenu('More')?.choose('Hide note'));
-    await tip.findByText('You hid this note.');
-    expect(tip.queryByText(NOTE)).toBeNull();
-    expect(barMenu('More')).toBeNull();
-    await act(async () => router.back());
-    await waitFor(async () =>
-      expect((await list()).queryByText(NOTE)).toBeNull(),
-    );
-  });
+  onIphone(
+    'its note is hidden from the menu, and the page says so',
+    async () => {
+      await open(TIP);
+      const tip = await page();
+      await tip.findByText(NOTE);
+      expect(barMenu('More')?.items.map((one) => one.title)).toEqual([
+        'Copy note',
+        'Hide note',
+        'Report note',
+      ]);
+      asked('Hide note');
+      await act(async () => barMenu('More')?.choose('Hide note'));
+      await tip.findByText('You hid this note.');
+      expect(tip.queryByText(NOTE)).toBeNull();
+      expect(barMenu('More')).toBeNull();
+      await act(async () => router.back());
+      await waitFor(async () =>
+        expect((await list()).queryByText(NOTE)).toBeNull(),
+      );
+    },
+  );
   test('one still being checked says how far it got', async () => {
     const own = Object.values(recorded.details).find(
       (one) => one.tipId === noted.tipId,
@@ -214,7 +228,9 @@ describe('one tip', () => {
     const tip = await page();
     await tip.findByText('Being checked');
     expect(tip.getByText('Usually a few minutes')).toBeVisible();
-    expect(wordsOn(screen)).toMatch(/is tipping you/);
+    expect(wordsOn(screen)).toMatch(
+      Platform.OS === 'ios' ? /is tipping you/ : /from\s+Chukwuemeka/,
+    );
     expect(wordsOn(screen)).toMatch(/You’ll keep/);
   });
   test('a link to a tip that isn’t theirs says so and leads to the list', async () => {

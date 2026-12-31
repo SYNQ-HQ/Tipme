@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import type { DashboardSummary } from '@tipme/contracts';
 import { useAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { formatNaira } from '@/lib/demo-amount';
@@ -12,6 +12,16 @@ import { Txt } from '~/ui/type';
 /** The tallest bar; the shortest is still something to press. */
 const TALL = 76;
 const LEAST = 6;
+/** Android's stand flat on their day. */
+const FOOT =
+  Platform.OS === 'android'
+    ? {
+        borderTopLeftRadius: 99,
+        borderTopRightRadius: 99,
+        borderBottomLeftRadius: 4,
+        borderBottomRightRadius: 4,
+      }
+    : { borderRadius: 7 };
 
 /** What was kept since Monday, and each of the last seven days: pressing one shows it, again puts it back. */
 export function Week({
@@ -25,6 +35,9 @@ export function Week({
   const hidden = useAmountsHidden();
   const [picked, setPicked] = useState<string | null>(null);
   const bars = dayBars(summary.last7Days, now);
+  const android = Platform.OS === 'android';
+  const onto = android ? t.main : BRAND.purple;
+  const off = android ? t.face : t.dark ? '#5a3f94' : BRAND.lilac;
   const day = bars.find((bar) => bar.label === picked);
   return (
     <View testID="home-week" style={[styles.card, { backgroundColor: t.card }]}>
@@ -57,13 +70,9 @@ export function Week({
                   height: hidden
                     ? LEAST
                     : Math.max(LEAST, Math.round(bar.scale * TALL)),
-                  borderRadius: 7,
+                  ...FOOT,
                   borderCurve: 'continuous',
-                  backgroundColor: on
-                    ? BRAND.purple
-                    : t.dark
-                      ? '#5a3f94'
-                      : BRAND.lilac,
+                  backgroundColor: on ? onto : off,
                 }}
               />
               <Txt

@@ -217,19 +217,25 @@ export function Button({
   );
 }
 
-/** Two buttons of one width, side by side; over each other when the phone's words are large. */
+/** Two buttons, side by side and of one width unless one leads; over each other when the phone's words are large. */
 export function Pair({
   children,
+  lead = false,
   style,
 }: {
   children: ReactNode;
+  /** Android: the first is the one that matters, and the wider. */
+  lead?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const big = useBigWords();
   return (
     <View style={[styles.pair, big ? styles.over : null, style]}>
       {Children.toArray(children).map((one, at) => (
-        <View key={at} style={big ? null : styles.half}>
+        <View
+          key={at}
+          style={big ? null : lead && at === 0 ? styles.lead : styles.half}
+        >
           {one}
         </View>
       ))}
@@ -371,6 +377,7 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: 8 },
   over: { flexDirection: 'column' },
   half: { flex: 1 },
+  lead: { flex: 1.6 },
   round: { alignItems: 'center', justifyContent: 'center' },
   dot: {
     position: 'absolute',

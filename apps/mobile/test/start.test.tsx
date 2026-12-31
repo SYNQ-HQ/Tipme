@@ -5,8 +5,9 @@ import {
   renderRouter,
   screen,
   waitFor,
+  within,
 } from 'expo-router/testing-library';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { ROUTES } from './open';
 import { press, refuses, server, SIGNED_OUT } from './signed-out';
 import { opening } from '~/account/opening';
@@ -108,6 +109,21 @@ describe('opening the app', () => {
       expect(screen.queryByTestId('opening-waits', hidden)).toBeNull(),
     );
   });
+  if (Platform.OS === 'android')
+    test('the heart the phone opened with is the one on the page: as wide, and there at once', async () => {
+      opening.first = true;
+      server({ [PROFILE]: SIGNED_OUT });
+      await renderRouter(ROUTES, { initialUrl: '/start' });
+      const heart = screen.getByTestId('opening-waits', hidden);
+      expect(within(heart).getByTestId('start-heart', hidden)).toBeTruthy();
+      const { opacity, transform } = StyleSheet.flatten(heart.props.style);
+      expect(opacity ?? 1).toBe(1);
+      const { scale } = transform.find((one: object) => 'scale' in one);
+      const { width } = StyleSheet.flatten(
+        within(heart).getByTestId('start-heart', hidden).parent!.props.style,
+      );
+      expect(Math.round(scale * width)).toBe(132);
+    });
   test('someone signed in goes straight to Home, and signing out later does not play it again', async () => {
     opening.first = true;
     await renderRouter(ROUTES, { initialUrl: '/' });

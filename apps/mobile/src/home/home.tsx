@@ -45,7 +45,6 @@ import { useColumns, useRoom } from '~/pad/room';
 import { useArrived } from '~/shell/arrivals';
 import { Banners } from '~/shell/top';
 import { HeroScreen } from '~/ui/hero-screen';
-import { Icon } from '~/ui/icon';
 import { Group, ListRow, Section } from '~/ui/list';
 import { Money } from '~/ui/money';
 import { Bone, LoadFailed, Notice, RowBones } from '~/ui/parts';
@@ -57,6 +56,8 @@ import { Txt } from '~/ui/type';
 import { useReturn } from '~/withdraw/parts';
 import { CountingMoney } from './counting';
 import { said } from './home-words';
+import { GetReady } from './get-ready';
+import { Moment } from './moment';
 import { NoteCard } from './note-card';
 import { activityWords, followPath, isMoving, NowCard } from './now-card';
 import { TakeBackNotice } from './take-back';
@@ -86,12 +87,17 @@ const readable = (summary: DashboardSummary) =>
 const MONEY = ['tips.changed', 'withdrawals.changed'] as const;
 
 /**
- * The iPhone's Home (the board, batches 20 and 21): the balance and the two things people do with it, one
- * thing to know, the newest note, what came in. The reads and every rule are Android's and the website's
- * (home.tsx); what else that Home lists has its own place here: Page, Earnings and your account.
+ * Home, on both phones: the balance and the two things people do with it, one thing to know, the newest note,
+ * what came in (the board, batches 20, 21 and 31). The reads and every rule are the website's.
  */
-export function Home() {
-  const t = useTheme();
+export const Home = () => (
+  <>
+    <Balances />
+    <Moment />
+  </>
+);
+
+function Balances() {
   const router = useRouter();
   const { profile, attention, collect, collectKnown, paymentsNeedSetup } =
     useRecipient();
@@ -297,7 +303,7 @@ export function Home() {
       <ButtonBones />
     </View>
   ) : (
-    <Pair>
+    <Pair lead>
       <Button full kind="onPurple" label={LABEL[main]} {...action(main)} />
       {second && (
         <Button
@@ -328,23 +334,10 @@ export function Home() {
           // The big button already says these.
         }).filter((row) => row.id !== 'share' && !(first && row.id === 'live'));
   const setup = list.length > 0 && (
-    <Section
+    <GetReady
       heading={kind === 'reset' ? 'Set up your page again' : 'Get ready'}
-      testID="home-setup"
-    >
-      {list.map((row) => (
-        <ListRow
-          key={row.id}
-          title={row.title}
-          small={row.id === 'payments' && !row.done ? row.small : undefined}
-          href={row.done ? undefined : row.href}
-          label={row.done ? `${row.title}. Done` : undefined}
-          end={
-            row.done ? <Icon name="done" color={t.good} size={22} /> : undefined
-          }
-        />
-      ))}
-    </Section>
+      rows={list}
+    />
   );
   // The older of the two reads on screen, when a refresh of either failed.
   const lastRead = [balance, recent]
@@ -408,6 +401,7 @@ export function Home() {
     <>
       <Section
         heading="This week"
+        more="Earnings"
         onHeading={() => go('/dashboard/earnings')}
         bare
       >

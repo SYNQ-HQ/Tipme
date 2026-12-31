@@ -279,39 +279,44 @@ test('what didn’t load says so, and can be tried again', async () => {
   expect(wordsOn(screen)).toContain('₦72,400');
 });
 
-test('a tip arrives in its place: its note takes the card and nothing covers Home', async () => {
-  const screen = await home();
-  // The figure only climbs, and nothing under it comes and goes while the reads catch up.
-  const seen: string[] = [];
-  const caption = jest.fn();
-  const look = () => {
-    const words = wordsOn(screen);
-    seen.push(/₦[\d,]+/.exec(words)?.[0] ?? '');
-    if (/Your balance|Ready to withdraw by/.test(words)) caption(words);
-  };
-  await act(async () => tipArrives());
-  for (let i = 0; i < 60; i += 1) {
-    await act(async () => jest.advanceTimersByTimeAsync(20));
-    look();
-  }
-  const worth = seen.map((text) => Number(text.replace(/[₦,]/g, '')));
-  expect(worth).toEqual([...worth].sort((a, b) => a - b));
-  expect(worth.some((one) => one > 72_400 && one < 77_250)).toBe(true);
-  expect(caption).not.toHaveBeenCalled();
-  const card = await screen.findByRole(
-    'button',
-    { name: /Just now.*For the bridal look/s },
-    { timeout: 5_000 },
-  );
-  expect(card).toBeVisible();
-  await screen.findAllByText('₦77,250', {}, { timeout: 5_000 });
-  expect(screen.queryByTestId('tip-moment')).toBeNull();
-  expect(screen.queryByTestId('tip-line')).toBeNull();
-  // What had the card is in the list now.
-  expect(
-    within(screen.getByTestId('home-recent')).getByText('Femi'),
-  ).toBeVisible();
-}, 20_000);
+// Android gives it the whole screen (today.android.test.tsx).
+onIphone(
+  'a tip arrives in its place: its note takes the card and nothing covers Home',
+  async () => {
+    const screen = await home();
+    // The figure only climbs, and nothing under it comes and goes while the reads catch up.
+    const seen: string[] = [];
+    const caption = jest.fn();
+    const look = () => {
+      const words = wordsOn(screen);
+      seen.push(/₦[\d,]+/.exec(words)?.[0] ?? '');
+      if (/Your balance|Ready to withdraw by/.test(words)) caption(words);
+    };
+    await act(async () => tipArrives());
+    for (let i = 0; i < 60; i += 1) {
+      await act(async () => jest.advanceTimersByTimeAsync(20));
+      look();
+    }
+    const worth = seen.map((text) => Number(text.replace(/[₦,]/g, '')));
+    expect(worth).toEqual([...worth].sort((a, b) => a - b));
+    expect(worth.some((one) => one > 72_400 && one < 77_250)).toBe(true);
+    expect(caption).not.toHaveBeenCalled();
+    const card = await screen.findByRole(
+      'button',
+      { name: /Just now.*For the bridal look/s },
+      { timeout: 5_000 },
+    );
+    expect(card).toBeVisible();
+    await screen.findAllByText('₦77,250', {}, { timeout: 5_000 });
+    expect(screen.queryByTestId('tip-moment')).toBeNull();
+    expect(screen.queryByTestId('tip-line')).toBeNull();
+    // What had the card is in the list now.
+    expect(
+      within(screen.getByTestId('home-recent')).getByText('Femi'),
+    ).toBeVisible();
+  },
+  20_000,
+);
 test('a tip that comes while another page is open says nothing over it', async () => {
   const screen = await home();
   await act(async () => router.push('/dashboard/earnings'));

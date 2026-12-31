@@ -38,8 +38,8 @@ const FRESH_MS = 60_000;
 const LIVE = ['tips.changed'] as const;
 
 /**
- * Knows when a tip is new to this person. The iPhone's Home shows it where it belongs, in the note's own
- * card and the balance (home/note-card.tsx); nothing drops over a page, and no other page mentions it.
+ * Knows when a tip is new to this person. Home shows it where it belongs, in the note's own card and the balance
+ * (home/note-card.tsx), on Android after its moment (home/moment.tsx). No other page mentions it.
  */
 export function Arrivals({ children }: { children: ReactNode }) {
   const { handle } = useRecipient().profile;
@@ -81,6 +81,10 @@ export function Arrivals({ children }: { children: ReactNode }) {
     <ArrivedContext value={{ ...value, arrived }}>{children}</ArrivedContext>
   );
 }
+
+/** The tip that just came, for what only shows it. */
+export const useNewest = (): Arrived | null =>
+  useContext(ArrivedContext).arrived;
 
 /** For Home: the tip that just came. Looked at and left, it is a tip like the others. */
 export function useArrived(): Arrived | null {

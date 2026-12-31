@@ -8,19 +8,16 @@ import Animated, {
 import type { MyTipRow } from '@tipme/contracts';
 import { noteWhen } from '@/lib/poster-home';
 import type { Arrived } from '~/shell/arrivals';
-import { Heart } from '~/ui/heart';
 import { Money, Sentence, useSpoken } from '~/ui/money';
 import { Press } from '~/ui/press';
 import { RADIUS, useBigWords, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-const INK = '#0b0b0b';
-const QUIET = '#4a4456';
+const ENTERS = Easing.bezier(0.05, 0.7, 0.1, 1);
 
 /**
- * What someone wrote, newest first, on lilac; pressing it opens their tip. A tip that has just come takes
- * the card, with a glad heart looking over its edge, whether or not they wrote anything.
+ * What someone wrote, newest first, on lilac; pressing it opens their tip. A tip that has just come takes the
+ * card once its moment (moment.tsx) is over, whether or not they wrote anything.
  */
 export function NoteCard({
   tip,
@@ -38,79 +35,57 @@ export function NoteCard({
   const still = useReducedMotion();
   const spoken = useSpoken();
   const who = tip.supporterLabel ?? 'Anonymous';
-  const words = tip.note?.trim() || `${who} tipped you`;
-  const fresh = arrived
+  const note = tip.note?.trim();
+  const words = note || `${who} tipped you`;
+  const when = arrived
     ? arrived.away
-      ? 'While you were away'
-      : 'Just now'
-    : null;
-  const foot = tip.note?.trim()
-    ? fresh === 'Just now'
-      ? who
-      : `${who}, ${noteWhen(tip.at, new Date(now))}`
-    : fresh === 'Just now'
-      ? 'You keep'
-      : noteWhen(tip.at, new Date(now));
+      ? 'while you were away'
+      : 'just now'
+    : noteWhen(tip.at, new Date(now));
+  const foot = note
+    ? `${who}, ${when}`
+    : when.charAt(0).toUpperCase() + when.slice(1);
   return (
     <Animated.View
       key={tip.tipId}
       entering={
-        fresh
+        arrived
           ? still
             ? FadeIn.duration(200)
-            : FadeInDown.duration(300).easing(EASE_OUT)
+            : FadeInDown.duration(300).easing(ENTERS)
           : undefined
       }
-      style={[styles.place, fresh ? styles.peeked : null]}
+      style={styles.place}
     >
       <Press
         onPress={() => onOpen(tip.tipId)}
-        accessibilityLabel={`${fresh ? `${fresh}. ` : ''}${spoken(words)}. ${foot}`}
+        accessibilityLabel={`${spoken(words)}. ${foot}`}
+        ripple={t.lilacInk}
         style={[styles.card, { backgroundColor: t.lilac }]}
       >
-        {fresh && (
-          <Txt kind="label" color={QUIET}>
-            {fresh}
-          </Txt>
-        )}
-        <Txt
-          kind="note"
-          color={INK}
-          numberOfLines={4}
-          style={[styles.words, fresh ? styles.beside : null]}
-        >
+        <Txt kind="note" color={t.lilacInk} numberOfLines={4}>
           <Sentence text={words} />
         </Txt>
         <View style={[styles.foot, under ? styles.under : null]}>
-          <Txt kind="small" color={QUIET} style={under ? null : styles.who}>
+          <Txt
+            kind="label"
+            color={t.lilacInk}
+            style={under ? null : styles.who}
+          >
             {foot}
           </Txt>
-          <Txt kind="small" weight={600} color={INK}>
+          <Txt kind="label" color={t.lilacInk}>
             <Money minor={tip.netMinor} />
           </Txt>
         </View>
       </Press>
-      {fresh && (
-        <View style={styles.heart} pointerEvents="none">
-          <Heart mood="glad" size={76} />
-        </View>
-      )}
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  place: { marginBottom: 26 },
-  peeked: { marginTop: 18 },
-  card: {
-    paddingTop: 18,
-    paddingHorizontal: 16,
-    paddingBottom: 14,
-    borderRadius: RADIUS.card,
-    borderCurve: 'continuous',
-  },
-  words: { fontSize: 20, lineHeight: 26, letterSpacing: -0.4 },
-  beside: { paddingRight: 80 },
+  place: { marginBottom: 24 },
+  card: { padding: 16, borderRadius: RADIUS.card },
   foot: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -120,10 +95,4 @@ const styles = StyleSheet.create({
   },
   under: { flexDirection: 'column', alignItems: 'flex-start' },
   who: { flex: 1 },
-  heart: {
-    position: 'absolute',
-    right: 14,
-    top: -34,
-    transform: [{ rotate: '8deg' }],
-  },
 });

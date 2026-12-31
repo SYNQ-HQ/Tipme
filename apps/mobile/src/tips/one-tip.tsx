@@ -16,18 +16,9 @@ import { Money } from '~/ui/money';
 import { Alone, LoadFailed, Notice, RowBones, Steps } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
-import { useTheme } from '~/ui/theme';
-import { FONT, Txt } from '~/ui/type';
 import { useReadOut } from '~/withdraw/parts';
 import { useNoteActs, useNoteGone } from './note-acts';
-
-/** What happened, by where the money stands. */
-const SENT: Record<MyTipDetail['state'], string> = {
-  paid: 'tipped you',
-  confirming: 'is tipping you',
-  failed: 'tried to tip you',
-  cancelled: 'started to tip you',
-};
+import { ONE_LIST, TIP, TipHead, tipMenu } from './tip-head';
 
 /** One tip, on a page of the tab it was opened in. Never names the payment partner. */
 export function OneTip({ tipId }: { tipId: string }) {
@@ -42,21 +33,18 @@ export function OneTip({ tipId }: { tipId: string }) {
     if (gone === tipId) void reload();
   });
   const note = tip?.messageHidden ? null : (tip?.message ?? null);
+  const can = note ? acts.menu(tipId, note) : null;
   const lost = failedStatus === 404 || failedStatus === 400;
   return (
     <Screen
-      title="One tip"
+      title={TIP}
       small
       testID="one-tip"
       reads={tip ? [panel] : undefined}
-      menu={
-        note
-          ? { label: 'More', icon: 'more', groups: acts.menu(tipId, note) }
-          : null
-      }
+      menu={tipMenu(can)}
     >
       {tip ? (
-        <Detail tip={tip} refreshFailed={error === 'refresh'} />
+        <Detail tip={tip} acts={can} refreshFailed={error === 'refresh'} />
       ) : error !== 'load' ? (
         <Section>
           <RowBones rows={4} label="Loading this tip" />
@@ -86,12 +74,14 @@ export function OneTip({ tipId }: { tipId: string }) {
 
 function Detail({
   tip,
+  acts,
   refreshFailed,
 }: {
   tip: MyTipDetail;
+  /** What can be done with its note, when there is one. */
+  acts: ReturnType<ReturnType<typeof useNoteActs>['menu']> | null;
   refreshFailed: boolean;
 }) {
-  const t = useTheme();
   const copy = paymentModeCopy(usePaymentMode());
   const fee = feeLine(
     tip.platformFeeMinor,
@@ -108,6 +98,18 @@ function Detail({
     tip.state === 'paid' || checking
       ? rows.filter((row) => row.minor !== undefined)
       : [];
+  const facts = rows.filter((row) => row.minor === undefined);
+  const covered = tip.feeCoveredByTipMe
+    ? FEE_WAIVER_RECIPIENT_COPY.tipCovered
+    : undefined;
+  const kept = money.map((row, i) => (
+    <ListRow
+      key={row.label}
+      title={i === 0 && checking ? 'You’ll keep' : row.label}
+      value={<Money minor={row.minor ?? '0'} />}
+      strong={i === 0}
+    />
+  ));
   const gone = tip.messageReported
     ? 'You reported this note. It is hidden, and TipMe is reviewing it.'
     : 'You hid this note.';
@@ -115,17 +117,7 @@ function Detail({
   useReadOut(tip.messageHidden && !wasHidden ? gone : '');
   return (
     <>
-      {!tip.messageHidden && tip.message && (
-        <Txt kind="note" color={t.ink} style={styles.note}>
-          {tip.message}
-        </Txt>
-      )}
-      <Txt color={t.cardQuiet} style={styles.who}>
-        <Txt weight={600} color={t.ink}>
-          {tip.supporterLabel ?? 'Anonymous'}
-        </Txt>{' '}
-        {SENT[tip.state]} <Money minor={tip.grossMinor} />
-      </Txt>
+      <TipHead tip={tip} acts={acts} />
       {refreshFailed && (
         <Notice quiet icon="info" body="This tip didn’t refresh." />
       )}
@@ -140,31 +132,19 @@ function Detail({
           />
         </Section>
       )}
-      {money.length > 0 && (
-        <Section
-          foot={
-            tip.feeCoveredByTipMe
-              ? FEE_WAIVER_RECIPIENT_COPY.tipCovered
-              : undefined
-          }
-        >
-          {money.map((row, i) => (
-            <ListRow
-              key={row.label}
-              title={i === 0 && checking ? 'You’ll keep' : row.label}
-              value={<Money minor={row.minor ?? '0'} />}
-              strong={i === 0}
-            />
-          ))}
+      {ONE_LIST ? (
+        <Section foot={covered ?? copy.tipFineNote ?? undefined}>
+          {kept}
+          {facts.filter((row) => row.label !== 'When').map(fact)}
         </Section>
+      ) : (
+        <>
+          {kept.length > 0 && <Section foot={covered}>{kept}</Section>}
+          <Section foot={copy.tipFineNote ?? undefined}>
+            {facts.map(fact)}
+          </Section>
+        </>
       )}
-      <Section foot={copy.tipFineNote ?? undefined}>
-        {rows
-          .filter((row) => row.minor === undefined)
-          .map((row) => (
-            <ListRow key={row.label} title={row.label} value={row.value} />
-          ))}
-      </Section>
       <Section>
         <ListRow
           title="Something wrong with this tip?"
@@ -175,13 +155,10 @@ function Detail({
   );
 }
 
+const fact = (row: { label: string; value: string }) => (
+  <ListRow key={row.label} title={row.label} value={row.value} />
+);
+
 const styles = StyleSheet.create({
-  note: {
-    fontFamily: FONT[600],
-    letterSpacing: -0.78,
-    marginHorizontal: 4,
-    marginBottom: 4,
-  },
-  who: { marginHorizontal: 4, marginBottom: 10 },
   alone: { alignSelf: 'center' },
 });

@@ -4,7 +4,13 @@ import {
   useRouter,
 } from 'expo-router';
 import { memo, useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View, type ListRenderItem } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  type ListRenderItem,
+} from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { MyTipRow } from '@tipme/contracts';
 import {
@@ -14,39 +20,36 @@ import {
 } from '@/app/dashboard/tips/use-tips';
 import { useShareLink } from '@/components/dashboard-poster/use-share-link';
 import { POSTER_PAGE, posterTipsPhase } from '@/lib/poster-tips';
-import { groupTips, shownChips } from '@/lib/redesign-tips';
+import { groupTips } from '@/lib/redesign-tips';
 import { useGoes, useInList, useOpenRow } from '~/pad/beside';
 import { BarSoon } from '~/ui/bar';
 import { Heart } from '~/ui/heart';
 import { Hold } from '~/ui/hold';
 import { Icon } from '~/ui/icon';
 import { Group, LongRow } from '~/ui/list';
-import type { BarMenu } from '~/ui/menu';
 import { Money } from '~/ui/money';
 import { Bone, Empty, LoadFailed, Notice, RowBones } from '~/ui/parts';
-import { Button, TextButton } from '~/ui/press';
+import { Button } from '~/ui/press';
 import { BRAND, useTheme } from '~/ui/theme';
 import { TipRow } from '~/ui/tip-row';
 import { Txt } from '~/ui/type';
 import { useReturn, WhenSeen } from '~/withdraw/parts';
+import { Chosen, chooseMenu, useTipsFile } from './choose';
 import { Find } from './find';
 import { Finds } from './finds';
 import { ListScreen } from './list-screen';
 import { useNoteActs, useNoteGone } from './note-acts';
+import { SHOWS } from './shows';
 
 type Line =
   | { kind: 'group'; title: string; keptMinor: string | null }
   | { kind: 'tip'; tip: MyTipRow; first: boolean; last: boolean };
+/** Its days stay under the bar while their tips go by. */
+const ANDROID = Platform.OS === 'android';
+const DAY = ANDROID ? ({ kind: 'card' } as const) : ({ weight: 600 } as const);
 const keyOf = (line: Line) =>
   line.kind === 'tip' ? line.tip.tipId : `group ${line.title}`;
 
-/** What each choice shows, as the button at the top says it. */
-const SHOWS: Record<TipsFilter, string> = {
-  all: 'All tips',
-  notes: 'With a note',
-  anonymous: 'Anonymous',
-  confirming: 'Being checked',
-};
 const isFilter = (words: unknown): words is TipsFilter =>
   typeof words === 'string' && words in SHOWS;
 
@@ -112,6 +115,11 @@ export function TipsList() {
       ])
     : [];
   const { now } = model;
+  const file = useTipsFile();
+  // After what stands over the rows, which is counted too.
+  const days = lines.flatMap((line, i) =>
+    line.kind === 'group' ? [i + 1] : [],
+  );
   const goes = useGoes();
   const open = useCallback(
     (tipId: string) => goes.push(`/dashboard/tips/${tipId}` as never),
@@ -128,18 +136,18 @@ export function TipsList() {
           open={item.tip.tipId === beside}
         />
       ) : (
-        <View style={styles.group}>
-          <Txt weight={600} color={t.cardQuiet} accessibilityRole="header">
+        <View style={[styles.group, ANDROID && { backgroundColor: t.ground }]}>
+          <Txt {...DAY} color={t.cardQuiet} accessibilityRole="header">
             {item.title}
           </Txt>
           {item.keptMinor !== null && (
-            <Txt weight={600} color={t.cardQuiet}>
+            <Txt {...DAY} color={t.cardQuiet}>
               <Money minor={item.keptMinor} />
             </Txt>
           )}
         </View>
       ),
-    [now, open, beside, t.cardQuiet],
+    [now, open, beside, t.cardQuiet, t.ground],
   );
   const showMore = () => {
     if (more || model.next === null) return;
@@ -149,7 +157,9 @@ export function TipsList() {
   return (
     <ListScreen
       title="Tips"
-      menu={listed ? filterMenu(model) : null}
+      menu={listed ? chooseMenu(model) : null}
+      act={listed ? file : null}
+      sticky={ANDROID ? days : undefined}
       testID="tips"
       data={lines}
       keyOf={keyOf}
@@ -162,7 +172,11 @@ export function TipsList() {
             <LoadFailed onRetry={model.reload} />
           ) : phase === 'loading' ? (
             <View style={styles.waiting}>
-              <Bone height={14} width={120} round />
+              <Bone
+                height={ANDROID ? 32 : 14}
+                width={ANDROID ? '70%' : 120}
+                round
+              />
               <Group>
                 <RowBones rows={8} faces label="Loading your tips" />
               </Group>
@@ -190,26 +204,8 @@ export function TipsList() {
   );
 }
 
-const filterMenu = (model: TipsModel): BarMenu => ({
-  label:
-    model.filter === 'all'
-      ? 'Filter'
-      : `Filter, ${SHOWS[model.filter].toLowerCase()}`,
-  icon: 'filter',
-  active: model.filter !== 'all',
-  groups: [
-    shownChips(model.totals.data, model.filter).map((chip) => ({
-      label: SHOWS[chip.value],
-      note: chip.count === null ? undefined : String(chip.count),
-      on: chip.value === model.filter,
-      onPress: () => model.setFilter(chip.value),
-    })),
-  ],
-});
-
 /** Over the rows: only what they don't say themselves. */
 function Above({ model }: { model: TipsModel }) {
-  const t = useTheme();
   const none = (model.items ?? []).length === 0;
   return (
     <>
@@ -226,26 +222,16 @@ function Above({ model }: { model: TipsModel }) {
           />
         </View>
       )}
-      {model.filter !== 'all' &&
-        (none ? (
-          <Empty
-            title="Nothing here now"
-            action={{
-              label: 'Show all tips',
-              onPress: () => model.setFilter('all'),
-            }}
-          />
-        ) : (
-          <View style={styles.chosen}>
-            <Txt color={t.cardQuiet} style={styles.grow}>
-              {SHOWS[model.filter]}
-            </Txt>
-            <TextButton
-              label="Show all tips"
-              onPress={() => model.setFilter('all')}
-            />
-          </View>
-        ))}
+      <Chosen model={model} none={none} />
+      {model.filter !== 'all' && none && (
+        <Empty
+          title="Nothing here now"
+          action={{
+            label: 'Show all tips',
+            onPress: () => model.setFilter('all'),
+          }}
+        />
+      )}
     </>
   );
 }
@@ -339,8 +325,9 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
     justifyContent: 'space-between',
     columnGap: 12,
-    paddingHorizontal: 16,
-    paddingTop: 18,
+    ...(ANDROID
+      ? { paddingTop: 14 }
+      : { paddingHorizontal: 16, paddingTop: 18 }),
     paddingBottom: 8,
   },
   behind: { width: 84, alignItems: 'center', justifyContent: 'center' },
@@ -354,11 +341,4 @@ const styles = StyleSheet.create({
   },
   waiting: { gap: 12, paddingTop: 18 },
   fresh: { marginTop: 8 },
-  chosen: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-  },
-  grow: { flex: 1 },
 });

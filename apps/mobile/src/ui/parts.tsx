@@ -829,6 +829,7 @@ export function Chips<T extends string>({
       keyboardShouldPersistTaps="handled"
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
+      testID={`choose ${label}`}
       style={{ marginHorizontal: -bleed, flexGrow: 0 }}
       contentContainerStyle={[styles.chips, { paddingHorizontal: bleed }]}
     >

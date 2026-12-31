@@ -6,6 +6,7 @@ import { useWhiteClock } from '~/ui/clock';
 import { Heart } from '~/ui/heart';
 import { Screen } from '~/ui/screen';
 import { BRAND } from '~/ui/theme';
+import { WIDE } from './launch-heart';
 
 /** Before the dashboard is known: the launch screen, still up. What went wrong is on a page as quiet as the rest. */
 export function Waiting({
@@ -23,9 +24,6 @@ function Still({ label }: { label: string }) {
   useWhiteClock(true, true);
   return <Launch label={label} />;
 }
-
-/** As wide as the phone draws it (app.config.ts), so that nothing moves as this takes its place. */
-const WIDE = 132;
 
 /** The phone's own launch screen, drawn again, for a page whose clock is white anyway. */
 export const Launch = ({ label }: { label: string }) => (

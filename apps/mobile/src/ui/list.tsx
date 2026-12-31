@@ -133,6 +133,7 @@ export function Section({
   name,
   end,
   onHeading,
+  more = 'See all',
   foot,
   bad = false,
   good = false,
@@ -145,6 +146,8 @@ export function Section({
   name?: string;
   end?: ReactNode;
   onHeading?: () => void;
+  /** Android: what `onHeading` opens, when it isn't all of the same. */
+  more?: string;
   /** A sentence under it. */
   foot?: ReactNode;
   /** The sentence says what went wrong. */
@@ -174,12 +177,12 @@ export function Section({
           {onHeading ? (
             <Press
               onPress={onHeading}
-              accessibilityLabel={`See all, ${over}`}
+              accessibilityLabel={`${more}, ${over}`}
               ripple={t.link}
               style={styles.see}
             >
               <Txt kind="card" color={t.link}>
-                See all
+                {more}
               </Txt>
             </Press>
           ) : typeof end === 'string' ? (

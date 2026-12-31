@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useReducedMotion } from 'react-native-reanimated';
-import { countUp } from '~/shell/tip-moment';
 import { Money } from '~/ui/money';
+import { countUp } from './count-up';
 
 const RISE_MS = 700;
 

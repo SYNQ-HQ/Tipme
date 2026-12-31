@@ -1,6 +1,13 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
 import {
+  type ComponentRef,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import {
+  Platform,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -13,6 +20,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { opening } from '~/account/opening';
 import { usePad } from '~/pad/room';
+import { WIDE } from '~/shell/launch-heart';
 import { Wordmark } from '~/ui/avatar';
 import { LiveHeart } from '~/ui/live-heart';
 import { Button } from '~/ui/press';
@@ -23,8 +31,9 @@ import { Txt } from '~/ui/type';
 const HELLO = 'A little tip goes a long way';
 
 /**
- * The first screen, signed out: make a page or sign in. As the app opens, the launch screen's purple grows
- * down into it and the heart comes up; the next time it is simply there.
+ * The first screen, signed out: make a page or sign in. As the app opens, the iPhone's launch screen grows its
+ * purple down into it and the heart comes up; Android's is purple already, and its heart moves to its place
+ * here. The next time it is simply there.
  */
 export default function Start() {
   const t = useTheme();
@@ -49,8 +58,32 @@ export default function Start() {
     );
   const moves = <Motion extends object>(motion: Motion) =>
     !grows ? null : ready ? motion : styles.unseen;
+  const size = Math.min(288, width * 0.7, height * 0.38);
+  const page = useRef<ComponentRef<typeof View>>(null);
+  const middle = useRef<ComponentRef<typeof View>>(null);
+  /** How far under its place here the launch picture's heart is. */
+  const [below, setBelow] = useState(0);
+  // Before the first of it is drawn, so that the heart never shows anywhere else.
+  useLayoutEffect(() => {
+    if (!ANDROID || !grows) return;
+    page.current?.measureInWindow((_x, top, _w, high) =>
+      middle.current?.measureInWindow((_left, at, _wide, tall) =>
+        setBelow(top + high / 2 - (at + tall / 2)),
+      ),
+    );
+  }, [grows]);
+  const launched = {
+    transform: [{ translateY: below }, { scale: WIDE / size }],
+  };
+  const heart = !ANDROID
+    ? moves(MOVES.heart)
+    : !grows
+      ? null
+      : ready
+        ? { ...MOVES.settles, animationName: { from: launched, to: PLACE } }
+        : launched;
   return (
-    <View style={styles.page} testID="start">
+    <View ref={page} style={styles.page} testID="start">
       <ScrollView
         alwaysBounceVertical={false}
         contentContainerStyle={[
@@ -65,13 +98,18 @@ export default function Start() {
           <Wordmark ink={BRAND.white} accent={BRAND.white} height={30} />
         </Animated.View>
         <View style={styles.middle}>
-          <Animated.View style={moves(MOVES.heart)}>
-            <LiveHeart
-              testID="start-heart"
-              onShown={() => setReady(true)}
-              size={Math.min(288, width * 0.7, height * 0.38)}
-            />
-          </Animated.View>
+          <View ref={middle} collapsable={false}>
+            <Animated.View
+              testID={ANDROID && grows && !ready ? 'opening-waits' : undefined}
+              style={heart}
+            >
+              <LiveHeart
+                testID="start-heart"
+                onShown={() => setReady(true)}
+                size={size}
+              />
+            </Animated.View>
+          </View>
           <Animated.View style={moves(rise(160))}>
             {/* Broken here so neither line is one lone word, from 320 to 430 wide. */}
             <Txt
@@ -115,7 +153,7 @@ export default function Start() {
           />
         </Animated.View>
       </ScrollView>
-      {grows && (
+      {grows && !ANDROID && (
         <>
           <Animated.View
             testID={ready ? undefined : 'opening-waits'}
@@ -144,6 +182,8 @@ export default function Start() {
   );
 }
 
+const ANDROID = Platform.OS === 'android';
+const PLACE = { transform: [{ translateY: 0 }, { scale: 1 }] };
 const OUT = cubicBezier(0.23, 1, 0.32, 1);
 const rise = (delay: number) => ({
   animationName: {
@@ -201,6 +241,12 @@ const MOVES = {
     },
     animationDuration: 700,
     animationTimingFunction: cubicBezier(0.3, 1.35, 0.5, 1),
+    animationFillMode: 'both',
+  },
+  /** Android's, from where the launch picture has it. */
+  settles: {
+    animationDuration: 600,
+    animationTimingFunction: cubicBezier(0.05, 0.7, 0.1, 1),
     animationFillMode: 'both',
   },
   top: {

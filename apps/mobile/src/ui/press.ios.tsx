@@ -185,6 +185,8 @@ export function Pair({
   style,
 }: {
   children: ReactNode;
+  /** Android: the first is the one that matters, and the wider. */
+  lead?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const big = useBigWords();

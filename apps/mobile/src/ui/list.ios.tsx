@@ -130,6 +130,8 @@ export function Section({
   name?: string;
   end?: ReactNode;
   onHeading?: () => void;
+  /** Android: what `onHeading` opens, when it isn't all of the same. */
+  more?: string;
   /** A sentence under it. */
   foot?: ReactNode;
   /** The sentence says what went wrong. */

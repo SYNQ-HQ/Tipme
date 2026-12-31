@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import {
   useAmountsHidden,
   writeAmountsHidden,
@@ -119,12 +119,15 @@ export const BalanceBones = ({ label }: { label: string }) => (
     <Bone height={46} width={220} on="purple" />
   </View>
 );
-export const ButtonBones = () => (
-  <PlaceActions>
-    <Bone height={50} on="purple" round />
-    <Bone height={50} on="purple" round />
-  </PlaceActions>
-);
+export const ButtonBones = () =>
+  Platform.OS === 'android' ? (
+    <Bone height={56} on="purple" round />
+  ) : (
+    <PlaceActions>
+      <Bone height={50} on="purple" round />
+      <Bone height={50} on="purple" round />
+    </PlaceActions>
+  );
 export const PlaceWaiting = ({
   name,
   label,
