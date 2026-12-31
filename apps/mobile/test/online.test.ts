@@ -41,3 +41,14 @@ test('a phone that is offline when the app opens says so', async () => {
   await settle();
   expect(isOnline()).toBe(false);
 });
+
+// Android asks an address of Google's before it says the internet can be reached. On a network that blocks or
+// delays that, TipMe still answers, so its word alone must not lock the app.
+test('a network the phone couldn’t check is not offline', async () => {
+  watchNetwork();
+  mockPhone.tell({ isConnected: true, isInternetReachable: false });
+  expect(isOnline()).toBe(true);
+  mockPhone.answer({ isConnected: true, isInternetReachable: false });
+  await settle();
+  expect(isOnline()).toBe(true);
+});

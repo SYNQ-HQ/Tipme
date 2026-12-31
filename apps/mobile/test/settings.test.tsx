@@ -2,7 +2,6 @@ import '~/native/boot';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
-import { Platform } from 'react-native';
 import { flip, open, wordsOn } from './open';
 
 // The phone's web view (the robot check) has no native half here.
@@ -40,10 +39,7 @@ test.each([
   ['notifications', 'Each tip'],
   ['security', 'Chrome on Windows'],
   ['plan', 'Everything in Pro'],
-  [
-    'device',
-    Platform.OS === 'ios' ? 'follows your iPhone' : 'follows your phone',
-  ],
+  ['device', 'Look'],
   ['data', 'Close account'],
   // Ids other screens and emails use: a part, and the sheet they meant.
   ['recovery', 'A second way in, if you lose the first.'],

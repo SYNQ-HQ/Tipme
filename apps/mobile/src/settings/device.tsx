@@ -1,12 +1,9 @@
-import { ownDevice } from '~/pad/room';
-import { Panel } from '~/ui/parts';
-import { Soft } from './parts';
+import { LookRow } from '~/shell/look-row';
+import { Section } from '~/ui/list';
 
-/** Light or dark is the device's own choice, for every app at once. */
+/** The Look row by itself, for a link that names this part: Account has it among the others. */
 export const SettingsDevice = () => (
-  <Panel title="Light or dark">
-    <Soft>
-      {`TipMe follows your ${ownDevice()}. Change it in the ${ownDevice()}’s own Settings.`}
-    </Soft>
-  </Panel>
+  <Section>
+    <LookRow />
+  </Section>
 );

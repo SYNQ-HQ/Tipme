@@ -224,7 +224,7 @@ export function Pair({
   style,
 }: {
   children: ReactNode;
-  /** Android: the first is the one that matters, and the wider. */
+  /** Android: the first is the one that matters, and takes the room the other leaves. */
   lead?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -234,7 +234,15 @@ export function Pair({
       {Children.toArray(children).map((one, at) => (
         <View
           key={at}
-          style={big ? null : lead && at === 0 ? styles.lead : styles.half}
+          style={
+            big
+              ? null
+              : !lead
+                ? styles.half
+                : at === 0
+                  ? styles.lead
+                  : styles.own
+          }
         >
           {one}
         </View>
@@ -377,7 +385,9 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: 8 },
   over: { flexDirection: 'column' },
   half: { flex: 1 },
-  lead: { flex: 1.6 },
+  lead: { flex: 1, minWidth: '45%' },
+  // Beside one that leads: as wide as its words, so they stay on one line.
+  own: { flexShrink: 1 },
   round: { alignItems: 'center', justifyContent: 'center' },
   dot: {
     position: 'absolute',
