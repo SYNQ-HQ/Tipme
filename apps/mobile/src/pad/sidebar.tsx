@@ -65,7 +65,10 @@ export function Strip({
               onPress={() => onPlace(place)}
               style={styles.place}
             >
+              {/* Kept while it has no colour: a view Android makes only when the colour comes loses its round ends. */}
               <View
+                testID="pill"
+                collapsable={false}
                 style={[
                   styles.pill,
                   chosen ? { backgroundColor: t.fill } : null,

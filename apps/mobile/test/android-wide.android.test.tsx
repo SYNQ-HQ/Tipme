@@ -51,6 +51,9 @@ test('upright, the four places are in a strip, with the account at its foot', as
   await fireEvent.press(strip().getByRole('tab', { name: 'Tips' }));
   await waitFor(() => expect(screen).toHavePathname('/dashboard/tips'));
   expect(strip().getByRole('tab', { name: 'Tips' })).toBeSelected();
+  // Android rounds a mark only when it was there before its colour came: without this it turns square on moving.
+  for (const pill of strip().getAllByTestId('pill'))
+    expect(pill.props.collapsable).toBe(false);
 });
 
 test('with the places at the side, a page goes down to the edge: no room is kept for a bar', async () => {
