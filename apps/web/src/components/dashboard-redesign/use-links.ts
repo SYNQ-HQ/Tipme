@@ -1,3 +1,4 @@
+'use client';
 import { useState } from 'react';
 import {
   detectPlatform,
@@ -28,7 +29,7 @@ export const siteOf = ({ platform }: Pick<SocialLink, 'platform'>) =>
   SOCIAL_PLATFORMS[platform].label;
 
 /**
- * The page's links, for either phone. Each change is saved as it is made; the server checks every one again.
+ * The page's links, for the website and both phones. Each change is saved as it is made; the server checks every one again.
  * `saved` is told what happened, in words. What can't be saved is in `problem`.
  */
 export function useLinks(saved: (words: string) => void = () => undefined) {
@@ -127,6 +128,8 @@ export function useLinks(saved: (words: string) => void = () => undefined) {
       const url = wholeLink(typed);
       const is = read(url);
       if (is.wrong !== undefined) return refuse(is.wrong);
+      if (rows.some((other) => other.url === url && other.url !== row.url))
+        return refuse('You’ve added this link already.');
       const next = setRowUrl(rows, indexOf(row), url).map((other, i) =>
         i === indexOf(row) ? { ...other, platform: is.platform } : other,
       );

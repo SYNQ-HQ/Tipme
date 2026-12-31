@@ -7464,7 +7464,8 @@
                         "type": "string",
                         "enum": [
                           "new",
-                          "old"
+                          "old",
+                          "app"
                         ]
                       },
                       "ease": {
@@ -7583,6 +7584,42 @@
         },
         "x-tipme-access": "recipient",
         "x-tipme-csrf": true,
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/me/dashboard-trial/app": {
+      "get": {
+        "operationId": "DashboardTrial.app",
+        "tags": [
+          "DashboardTrial"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
         "security": [
           {
             "session": []

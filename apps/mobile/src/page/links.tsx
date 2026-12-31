@@ -5,7 +5,7 @@ import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { PRO } from '@/lib/dashboard-nav';
 import type { LinkRow } from '@/lib/link-editor';
 import { bareLink } from '@/lib/redesign-settings';
-import { siteOf, useLinks } from '~/settings/use-links';
+import { siteOf, useLinks } from '@/components/dashboard-redesign/use-links';
 import { Icon } from '~/ui/icon';
 import { ListRow, ListSwitch, Section } from '~/ui/list';
 import { Empty, Problem, Slip } from '~/ui/parts';

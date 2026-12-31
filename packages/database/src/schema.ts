@@ -41,7 +41,7 @@ import type {
   DashboardTrialGroup,
   SocialLink,
   TrialCard,
-  TrialDashboard,
+  TrialAbout,
   TrialEase,
   TrialEasier,
   TrialHard,
@@ -727,6 +727,8 @@ export const dashboardTrialPeople = pgTable(
     userId: uuid('user_id').references(() => users.id),
     // Their first load of this entry's dashboard: nobody is asked about it before the next day.
     firstUsedAt: timestamp('first_used_at', { withTimezone: true }),
+    // The same for the phone app, which is neither dashboard and has a first day of its own.
+    firstAppAt: timestamp('first_app_at', { withTimezone: true }),
     reason: text('reason').notNull(),
     addedBy: uuid('added_by')
       .notNull()
@@ -779,7 +781,7 @@ export const dashboardTrialAnswers = pgTable(
     // As they were when they answered: the group can change after, and so can the choice.
     groupName: text('group_name').$type<DashboardTrialGroup>().notNull(),
     state: text('state').$type<'asked' | 'put_away' | 'answered'>().notNull(),
-    dashboard: text('dashboard').$type<TrialDashboard>(),
+    dashboard: text('dashboard').$type<TrialAbout>(),
     ease: text('ease').$type<TrialEase>(),
     hard: text('hard')
       .array()
@@ -808,13 +810,13 @@ export const dashboardTrialAnswers = pgTable(
       'dashboard_trial_answers_state',
       sql`${table.state} IN ('asked', 'put_away', 'answered')`,
     ),
-    // An answer has its needed part and the dashboard it was about; the others say nothing at all.
+    // An answer has its needed part and what it was about; the others say nothing at all.
     check(
       'dashboard_trial_answers_said',
       sql`CASE WHEN ${table.state} = 'answered'
-        THEN ${table.dashboard} IS NOT NULL AND ${table.dashboard} IN ('new', 'old') AND CASE ${table.card}
+        THEN ${table.dashboard} IS NOT NULL AND ${table.dashboard} IN ('new', 'old', 'app') AND CASE ${table.card}
           WHEN 'three' THEN ${table.ease} IS NOT NULL AND ${table.ease} IN ('easy', 'okay', 'hard') AND ${table.easier} IS NULL
-          ELSE ${table.easier} IS NOT NULL AND ${table.easier} IN ('new', 'old', 'same') AND ${table.ease} IS NULL AND ${table.hard} = '{}' END
+          ELSE ${table.dashboard} <> 'app' AND ${table.easier} IS NOT NULL AND ${table.easier} IN ('new', 'old', 'same') AND ${table.ease} IS NULL AND ${table.hard} = '{}' END
         ELSE ${table.dashboard} IS NULL AND ${table.ease} IS NULL AND ${table.easier} IS NULL AND ${table.comment} IS NULL AND ${table.hard} = '{}' END`,
     ),
   ],

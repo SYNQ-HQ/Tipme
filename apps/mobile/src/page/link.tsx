@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { SOCIAL_PLATFORM_KEYS } from '@tipme/contracts';
 import { bareLink } from '@/lib/redesign-settings';
-import { siteOf, useLinks } from '~/settings/use-links';
+import { siteOf, useLinks } from '@/components/dashboard-redesign/use-links';
 import { ListField, ListRow, ListSwitch, Section } from '~/ui/list';
 import { buzz } from '~/ui/press';
 import { Screen } from '~/ui/screen';

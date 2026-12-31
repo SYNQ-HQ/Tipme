@@ -159,11 +159,15 @@ export function SetSheet({
   busy,
   onClose,
   children,
+  ...back
 }: {
   title: string;
   busy?: boolean;
   onClose: () => void;
   children: ReactNode;
+  labelledBy?: string;
+  onBack?: () => void;
+  backTo?: string;
 }) {
   return (
     <PosterSheet
@@ -171,6 +175,7 @@ export function SetSheet({
       onClose={onClose}
       title={title}
       busy={busy}
+      {...back}
       className="dr-setsheet"
     >
       {children}

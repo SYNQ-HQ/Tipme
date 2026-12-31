@@ -611,12 +611,15 @@ Home asks people on the list, in both groups, and nobody else. The card never op
 - The card waits while Home has a money problem to show: a payment notice, a paused or suspended account, a bank account
   to add again, or a failed withdrawal that week. Someone who hasn't added a bank account yet is asked too; the card sits
   below the notice asking for one.
+- The phone app asks the same three questions on its Home, from the day after the person first opened it once listed. It
+  never asks which dashboard is easier, and opening the app doesn't count as using either dashboard. (31 Dec 2026)
 - **Not now**, or sending an answer, puts that card away for good on every device. Each person answers each card once.
 
 **Read the answers.** Ops → Switches, under the list, "What people said" (`switches.manage`):
 
 - For each dashboard: how many said Easy, Okay and Hard, and how many picked each hard thing. An answer counts under
   the dashboard that was on screen when it was sent, not under the person's group.
+- "Phone app": the same counts for what people said in the app.
 - "Which one is easier to use?": how many chose the new one, the old one, or the same.
 - For each group on the first card, and for both groups together on the last one, three separate numbers out of how many
   people: **Answered**; **Asked, no answer** (the card was on their Home; "Not now" is here); and **Not asked yet** (not

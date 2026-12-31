@@ -113,7 +113,30 @@ test('Links: a short one is made whole, a wrong one is explained, and one is rem
   await toast(page, 'Instagram added');
   await expect(sheet(page)).toContainText('1 of 3');
   await expect(sheet(page)).toContainText('instagram.com/adaeze.hair');
-  await sheet(page).getByRole('button', { name: 'Remove Instagram' }).click();
+  // A link opens by itself, where its address is put right or the link goes.
+  const change = sheet(page).getByRole('button', { name: 'Change Instagram' });
+  await change.click();
+  await expect(
+    sheet(page).getByRole('heading', { name: 'Instagram' }),
+  ).toBeFocused();
+  await sheet(page).getByRole('button', { name: 'Back to your links' }).click();
+  await expect(change).toBeFocused();
+  await change.click();
+  const address = sheet(page).getByLabel('Address');
+  await expect(address).toHaveValue('instagram.com/adaeze.hair');
+  await address.fill('instagram');
+  await sheet(page).getByRole('button', { name: 'Save' }).click();
+  await expect(sheet(page).getByRole('alert')).toContainText(
+    'Paste the full link from the app or site.',
+  );
+  await expect(address).toBeFocused();
+  await address.fill('instagram.com/adaeze.okon');
+  await sheet(page).getByRole('button', { name: 'Save' }).click();
+  await toast(page, 'Instagram saved');
+  await expect(sheet(page)).toContainText('instagram.com/adaeze.okon');
+  await expect(change).toBeFocused();
+  await change.click();
+  await sheet(page).getByRole('button', { name: 'Remove link' }).click();
   await toast(page, 'Instagram removed');
   await expect(sheet(page)).toContainText('0 of 3');
 });

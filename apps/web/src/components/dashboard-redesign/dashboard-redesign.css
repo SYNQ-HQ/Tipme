@@ -413,6 +413,15 @@ html:has(
   gap: 12px;
   padding: 22px 24px 6px;
 }
+.dr .dps-sh .dps-back {
+  margin-left: -8px;
+}
+.dr .dps-back svg {
+  transform: rotate(180deg);
+}
+.dr .dps-back + h2 {
+  flex: 1;
+}
 .dr .dps-sh h2 {
   min-width: 0;
   color: inherit;

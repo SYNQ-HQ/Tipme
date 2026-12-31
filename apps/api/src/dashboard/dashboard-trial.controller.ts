@@ -20,6 +20,7 @@ import {
   type DashboardTrialCheck,
   type MyDashboardTrial,
   type MyDashboardTrialSetRequest,
+  type MyTrialApp,
   type TrialAnswerRequest,
   type TrialNotNowRequest,
   type TrialSaved,
@@ -56,6 +57,16 @@ export class DashboardTrialController {
     const mine = await this.trial.choose(auth.userId, body.useNew);
     if (!mine) throw new CodedHttpException(404, 'NOT_FOUND');
     return { data: mine };
+  }
+
+  /** For the phone app's Home. `ask` is false for anyone outside the trial, so nothing tells them of one. */
+  @Get('v1/me/dashboard-trial/app')
+  @UseGuards(SessionGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async app(
+    @CurrentUser() auth: AuthContext,
+  ): Promise<ApiDataResponse<MyTrialApp>> {
+    return { data: await this.trial.app(auth.userId) };
   }
 
   /**

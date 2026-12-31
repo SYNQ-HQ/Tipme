@@ -136,6 +136,37 @@ test('nobody outside the trial is told of a card, or can send or put one away', 
   }
 });
 
+test('the phone app asks the listed only, from the day after it was first opened, and staff read it apart', async () => {
+  const APP = '/v1/me/dashboard-trial/app';
+  const app = async (who) => {
+    const answer = await call(who.cookie, 'GET', APP);
+    assert.equal(answer.status, 200);
+    assert.equal(answer.headers.get('cache-control'), 'private, no-store');
+    return (await answer.json()).data;
+  };
+  assert.equal((await fetch(`${stack.api}${APP}`)).status, 401);
+  assert.deepEqual(await app(await person('out')), { ask: false });
+  const who = await person('app', 'old');
+  assert.deepEqual(await app(who), { ask: false });
+  await q(
+    `UPDATE dashboard_trial_people
+        SET first_app_at = now() - make_interval(days => 2) WHERE email = $1`,
+    [who.email],
+  );
+  assert.deepEqual(await app(who), { ask: true });
+  await setSwitch(database.pool, 'dashboard_redesign', true);
+  assert.deepEqual(await app(who), { ask: false }, 'the trial is over');
+  await setSwitch(database.pool, 'dashboard_redesign', false);
+  const before = (await feedback()).app.ease.hard;
+  const sent = await call(who.cookie, 'POST', ANSWERS, {
+    ...THREE,
+    dashboard: 'app',
+  });
+  assert.equal(sent.status, 200);
+  assert.deepEqual(await app(who), { ask: false });
+  assert.equal((await feedback()).app.ease.hard, before + 1);
+});
+
 test('both groups get the first card from their second day, poster on or off', async () => {
   for (const group of ['new', 'old']) {
     const today = await person('a', group);
