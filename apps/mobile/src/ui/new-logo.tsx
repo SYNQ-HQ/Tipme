@@ -13,12 +13,15 @@ export function NewLogoField({
   name,
   icon,
   logo,
+  error,
   disabled,
 }: {
   name: string;
   /** What stands there until one is chosen. */
   icon: IconName;
   logo: NewLogo;
+  /** Why it was refused, once it was sent. */
+  error?: string;
   disabled: boolean;
 }) {
   const has = logo.url !== null;
@@ -36,6 +39,7 @@ export function NewLogoField({
           )
         }
         limits=""
+        error={error}
         disabled={disabled}
         onSave={logo.save}
         around={(picture, { choose, take, saving }) => (

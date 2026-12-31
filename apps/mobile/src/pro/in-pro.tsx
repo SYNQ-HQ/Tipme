@@ -12,10 +12,10 @@ export function InPro() {
   const rates = fees.state === 'read' ? fees.fees : null;
   const built = PRO_LIST.map(({ title, items }) => ({
     title,
-    names: items.filter((item) => !item.coming).map((item) => item.name),
+    has: items.filter((item) => !item.coming),
   }));
   const coming = PRO_LIST.flatMap(({ items }) =>
-    items.filter((item) => item.coming).map((item) => item.name),
+    items.filter((item) => item.coming),
   );
   return (
     <Screen title="In Pro" small>
@@ -24,28 +24,37 @@ export function InPro() {
           <Has name={`${rates.proPercent}% instead of ${rates.freePercent}%`} />
         </Section>
       )}
-      {built.map(({ title, names }) => (
+      {built.map(({ title, has }) => (
         <Section key={title} name={title} inset="icon">
-          {names.map((name) => (
-            <Has key={name} name={name} />
+          {has.map(({ name, detail }) => (
+            <Has key={name} name={name} detail={detail} />
           ))}
         </Section>
       ))}
       {coming.length > 0 && (
         <Section name="Coming" inset="icon">
-          {coming.map((name) => (
-            <Has key={name} name={name} coming />
+          {coming.map(({ name, detail }) => (
+            <Has key={name} name={name} detail={detail} coming />
           ))}
         </Section>
       )}
     </Screen>
   );
 }
-function Has({ name, coming = false }: { name: string; coming?: boolean }) {
+function Has({
+  name,
+  detail,
+  coming = false,
+}: {
+  name: string;
+  detail?: string;
+  coming?: boolean;
+}) {
   const t = useTheme();
   return (
     <ListRow
       title={name}
+      small={detail}
       before={
         <View style={{ width: 28, alignItems: 'center' }}>
           <Icon

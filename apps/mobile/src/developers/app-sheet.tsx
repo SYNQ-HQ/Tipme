@@ -8,6 +8,7 @@ import { developerHref } from '@/lib/developers/developer-paths';
 import { SCOPES } from '@/lib/redesign-developers';
 import { go } from '~/native/go';
 import { useSheetLeave } from '~/shell/sheet-leave';
+import { NewLogoField } from '~/ui/new-logo';
 import { ListField, ListPick, Section, type InputHandle } from '~/ui/list';
 import { Alone } from '~/ui/parts';
 import { buzz } from '~/ui/press';
@@ -247,6 +248,15 @@ function AppForm({
         body: (
           <Screen testID="developers-app-form">
             <Refused>{of.problem}</Refused>
+            {!app && (
+              <NewLogoField
+                name={form.name}
+                icon="code"
+                logo={of.logo}
+                error={errors.logoUploadId}
+                disabled={busy}
+              />
+            )}
             <Section
               bad={Boolean(wrong)}
               foot={

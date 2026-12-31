@@ -11,7 +11,7 @@ import { useRecipient } from '@/components/account/recipient-context';
 import { useOnline } from '@/components/use-online';
 import { PRO } from '@/lib/dashboard-nav';
 import { madeOn } from '@/lib/poster-campaigns';
-import { campaignFull, cells } from '@/lib/redesign-campaigns';
+import { campaignFull, cells, placesUsed } from '@/lib/redesign-campaigns';
 import { followHref } from '~/native/links';
 import {
   useChanged,
@@ -141,7 +141,10 @@ export function Campaigns({ start }: { start?: 'new' }) {
         ) : (
           <>
             {panel.error && <Stale onRetry={panel.reload} />}
-            <Section name="Last 30 days">
+            <Section
+              name="Last 30 days"
+              foot={`${placesUsed(list.used, list.limit)}.`}
+            >
               <Place
                 name="Your page link"
                 of={list.pageLink}

@@ -2,26 +2,38 @@ import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { NoteReport } from '@tipme/contracts';
-import { reportBusinessNote } from '@/lib/business/insights-api';
+import { currentWeek, reportBusinessNote } from '@/lib/business/insights-api';
 import { Hold } from '~/ui/hold';
 import { ListPick, Section } from '~/ui/list';
 import { Alone, Bone, LoadFailed } from '~/ui/parts';
 import { Button, buzz } from '~/ui/press';
 import { Screen } from '~/ui/screen';
+import { RADIUS, useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
+import { useReturn } from '~/withdraw/parts';
 import { NOTE_REASONS } from '~/work/words';
 import { CustomerNote } from './note-card';
 import { inBusiness, type InBusiness } from './place';
 import { FAILED, useRun } from './sheets';
-import { notesOf } from './use-week';
+import { notesOf, useWeek } from './use-week';
+import { WeekStepper } from './week-stepper';
 
 const REPORT = '/dashboard/business/report';
 
-/** What customers wrote this week, the newest first. */
+/** What customers wrote, a week at a time, the newest first. */
 export const Customers = inBusiness('From customers', Said);
 
-function Said({ business, week }: InBusiness) {
+function Said({ business, week: current }: InBusiness) {
   const router = useRouter();
+  const t = useTheme();
+  const now = currentWeek();
+  const [shown, setShown] = useState(now);
+  const latest = shown >= now;
+  // This week is what Home has; another is read here.
+  const past = useWeek(business, latest ? null : shown);
+  const week = latest ? current : past;
+  // One reported on its sheet says so when that closes.
+  useReturn(() => void past.reload());
   const notes = week.read && notesOf(business, week.read);
   const failed = week.read === null || notes === null;
   return (
@@ -30,8 +42,10 @@ function Said({ business, week }: InBusiness) {
       small
       testID="business-customers"
       reads={[week]}
-      middle={notes?.length === 0}
     >
+      <View style={[styles.weeks, { backgroundColor: t.card }]}>
+        <WeekStepper week={shown} onWeek={setShown} />
+      </View>
       {week.read === undefined ? (
         <View accessible accessibilityLabel="Loading notes" style={styles.list}>
           <Bone height={86} />
@@ -42,7 +56,7 @@ function Said({ business, week }: InBusiness) {
       ) : notes?.length === 0 ? (
         <Alone
           icon="tips"
-          title="No notes this week"
+          title={latest ? 'No notes this week' : 'No notes that week'}
           body="What customers write about your team shows here."
         />
       ) : (
@@ -128,4 +142,12 @@ function Report({ business, week }: InBusiness) {
   );
 }
 
-const styles = StyleSheet.create({ list: { gap: 12 } });
+const styles = StyleSheet.create({
+  list: { gap: 12 },
+  weeks: {
+    marginBottom: 16,
+    padding: 4,
+    borderRadius: RADIUS.card,
+    borderCurve: 'continuous',
+  },
+});

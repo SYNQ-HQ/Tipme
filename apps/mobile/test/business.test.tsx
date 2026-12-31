@@ -317,6 +317,33 @@ describe('what customers said', () => {
     );
     await words(/Reported\. TipMe is looking at it\./);
   });
+  test('earlier weeks are there too, and one with none says so', async () => {
+    await open(`${AT}/customers`);
+    await words(/Best service we have had in Lekki\./);
+    expect(await button('Later')).toBeDisabled();
+    await press('Earlier');
+    await words(/She sang for my mother’s birthday\./);
+    expect(wordsOn(screen)).not.toMatch(/Best service/);
+    await press('Earlier');
+    await words('No notes that week');
+    await press('Later');
+    await words(/She sang for my mother’s birthday\./);
+    await press('Later');
+    await words(/This week/);
+    await words(/Best service we have had in Lekki\./);
+  });
+  test('one from an earlier week, reported, says so when its sheet closes', async () => {
+    await open(`${AT}/customers`);
+    await press('Earlier');
+    await words(/She sang for my mother’s birthday\./);
+    const [note] = await screen.findAllByTestId('customer-note');
+    await fireEvent(note!, 'accessibilityAction', {
+      nativeEvent: { actionName: 'report' },
+    });
+    await words(/Report note/);
+    await press('Send report');
+    await words(/Reported\. TipMe is looking at it\./);
+  });
 });
 
 test('the split somebody suggested is not said twice once it is answered', async () => {

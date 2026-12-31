@@ -84,6 +84,18 @@ describe('its first page', () => {
     await words('Test never moves real money.');
     // Nothing here says how TipMe itself is doing: it is not known.
     await link('Status');
+    for (const guide of [
+      'Quick start',
+      'Keys and scopes',
+      'Test mode',
+      'Webhooks',
+      'Errors',
+      'API reference',
+    ])
+      expect(
+        (await screen.findAllByRole('link', { name: `Guide: ${guide}` }))
+          .length,
+      ).toBeGreaterThan(0);
     expect(wordsOn(screen)).not.toContain('All working');
   });
   test('Live has no setting up, and its own counts', async () => {

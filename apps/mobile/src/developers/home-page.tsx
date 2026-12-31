@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { ApiKeyMode } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
-import { DOCS } from '@/components/dashboard-poster/developers/parts';
+import { GUIDES } from '@/components/dashboard-poster/developers/parts';
 import { developerApi, developerAppsApi } from '@/lib/developers/developer-api';
 import { developerHref } from '@/lib/developers/developer-paths';
 import { stepsOf } from '@/lib/developers/developer-words';
@@ -154,8 +154,17 @@ function Home({ dev }: { dev: DevHere }) {
           live ? 'Live keys take real money.' : 'Test never moves real money.'
         }
       >
-        <ListRow title="Guides" value={new URL(DOCS).host} href={DOCS} />
         <ListRow title="Status" href={STATUS} />
+      </Section>
+      <Section name="Guides">
+        {GUIDES.map(([name, href]) => (
+          <ListRow
+            key={name}
+            title={name}
+            label={`Guide: ${name}`}
+            href={href}
+          />
+        ))}
       </Section>
     </Screen>
   );

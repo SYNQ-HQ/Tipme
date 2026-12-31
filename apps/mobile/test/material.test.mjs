@@ -42,6 +42,7 @@ const WORDS = [
   ['onInk', ['on']],
   ['fillInk', ['fill']],
   ['lilacInk', ['lilac', 'chosen']],
+  ['lilacQuiet', ['lilac']],
   ['chosenQuiet', ['chosen']],
   ['faceInk', ['face']],
   ['bad', ['ground', 'card', 'raised', 'sheet', 'high']],

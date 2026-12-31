@@ -28,8 +28,9 @@ export interface Colors extends Shared {
   side: string;
   /** What stands over a page: a menu, a tip that has come in. */
   floating: string;
-  /** Words on `lilac` and `chosen`. */
+  /** Words on `lilac` and `chosen`, and the quieter ones. */
   lilacInk: string;
+  lilacQuiet: string;
   /** A second button, and the pill behind the open place. */
   fill: string;
   fillInk: string;
@@ -75,6 +76,7 @@ const light: Colors = {
   side: '#f2ecf4',
   floating: '#f2ecf4',
   lilacInk: '#5800c8',
+  lilacQuiet: '#5800c8',
   fill: '#e9def8',
   fillInk: '#4a4358',
   bar: '#f2ecf4',
@@ -115,6 +117,7 @@ const dark: Colors = {
   side: '#211f24',
   floating: '#211f24',
   lilacInk: '#eaddff',
+  lilacQuiet: '#eaddff',
   fill: '#4a4358',
   fillInk: '#e9def8',
   bar: '#211f24',

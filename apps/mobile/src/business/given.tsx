@@ -1,23 +1,15 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { MemberWeek } from '@tipme/contracts';
-import {
-  currentWeek,
-  stepWeek,
-  tagLabel,
-  weekText,
-} from '@/lib/business/insights-api';
+import { currentWeek, stepWeek, tagLabel } from '@/lib/business/insights-api';
 import { stampValue, weekCountedLine } from '@/lib/poster-business';
 import { busiestLine } from '@/lib/redesign-business';
 import { Columns } from '~/pad/columns';
 import { ListRow, Section } from '~/ui/list';
 import { Money } from '~/ui/money';
 import { Bone, Face, LoadFailed } from '~/ui/parts';
-import { buzz } from '~/ui/press';
 import { Screen } from '~/ui/screen';
-import { StepArrow } from '~/ui/step-arrow';
 import { RADIUS, useTheme } from '~/ui/theme';
-import { Txt } from '~/ui/type';
 import { inBusiness, type InBusiness } from './place';
 import {
   nairaOf,
@@ -27,6 +19,7 @@ import {
   type WeekRead,
 } from './use-week';
 import { Given } from './week-card';
+import { WeekStepper } from './week-stepper';
 
 const FACE = 40;
 
@@ -43,10 +36,6 @@ function Drawn(here: InBusiness) {
   const past = useWeek(business, latest ? null : week);
   const { read, reload } = latest ? here.week : past;
   const before = useWeekMoney(business.id, stepWeek(week, -1));
-  const step = (by: 1 | -1) => {
-    buzz.step();
-    setWeek(stepWeek(week, by));
-  };
   const counted = read && weekCountedLine(read.money);
   return (
     <Screen
@@ -60,21 +49,7 @@ function Drawn(here: InBusiness) {
         <Section foot={counted} bare>
           <View style={[styles.card, { backgroundColor: t.card }]}>
             <View style={styles.stepper}>
-              <StepArrow label="Earlier" onPress={() => step(-1)} />
-              <Txt
-                weight={600}
-                color={t.cardInk}
-                center
-                accessibilityRole="header"
-                accessibilityLiveRegion="polite"
-                style={styles.when}
-              >
-                {latest ? 'This week' : weekText(week)}
-              </Txt>
-              <StepArrow
-                label="Later"
-                onPress={latest ? null : () => step(1)}
-              />
+              <WeekStepper week={week} onWeek={setWeek} />
             </View>
             {read ? (
               <Given
@@ -201,11 +176,5 @@ function Person({ person, here }: { person: MemberWeek; here: boolean }) {
 
 const styles = StyleSheet.create({
   card: { padding: 16, borderRadius: RADIUS.card, borderCurve: 'continuous' },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: -10,
-    marginHorizontal: -12,
-  },
-  when: { flex: 1 },
+  stepper: { marginTop: -10, marginHorizontal: -12 },
 });

@@ -5,9 +5,6 @@ import { Txt } from '~/ui/type';
 import { noteDay } from './days';
 import type { PlaceNote } from './use-week';
 
-const INK = '#0b0b0b';
-const QUIET = '#4a4456';
-
 /** What a customer wrote about someone at the business, on lilac. */
 export function CustomerNote({
   note,
@@ -41,22 +38,26 @@ export function CustomerNote({
     >
       <Txt
         kind={note.body ? 'note' : 'body'}
-        color={INK}
+        color={t.lilacInk}
         numberOfLines={lines}
         style={note.body ? styles.wrote : null}
       >
         {main}
       </Txt>
       <View style={[styles.foot, under ? styles.under : null]}>
-        <Txt kind="small" color={QUIET} style={under ? null : styles.who}>
+        <Txt
+          kind="small"
+          color={t.lilacQuiet}
+          style={under ? null : styles.who}
+        >
           {who}
         </Txt>
-        <Txt kind="small" color={QUIET}>
+        <Txt kind="small" color={t.lilacQuiet}>
           {day}
         </Txt>
       </View>
       {after ? (
-        <Txt kind="small" color={QUIET}>
+        <Txt kind="small" color={t.lilacQuiet}>
           {after}
         </Txt>
       ) : null}

@@ -12,6 +12,7 @@ import {
   stageCounts,
   withStage,
   type StagePick,
+  REFERRAL_COUNTS as COUNTS,
 } from '@/lib/referral-stages';
 import {
   referredLines,
@@ -20,14 +21,6 @@ import {
 } from '@/lib/redesign-extras';
 import { Bone, LoadFailedCard } from './parts';
 import { copyLink, Toast, useToast } from './toast';
-
-/** The four counts, each with what it means. */
-const COUNTS = [
-  ['signedUp', 'Signed up', 'Made a TipMe account'],
-  ['pageLive', 'Page live', 'Their page or business went live'],
-  ['firstTip', 'First tip', 'Got their first tip'],
-  ['qualified', 'Qualified', 'Reached the tipping milestone'],
-] as const;
 
 /**
  * The redesigned Referrals (approved on the review board, 24 Dec 2026). Drawing only: the read is

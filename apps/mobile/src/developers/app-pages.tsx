@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Ask } from '~/ui/ask';
 import { bpsWords, type OAuthAppView } from '@tipme/contracts';
 import { ImagePicker } from '@/components/image-picker/image-picker';
@@ -87,6 +87,8 @@ function Letter({
   round?: boolean;
 }) {
   const t = useTheme();
+  // Android's lilac is dark in the dark, and has an ink of its own.
+  const onLilac = Platform.OS === 'android' ? t.lilacInk : BRAND.purple;
   return (
     <View
       style={[
@@ -99,7 +101,7 @@ function Letter({
     >
       <Txt
         weight={600}
-        color={round ? BRAND.purple : t.faceInk}
+        color={round ? onLilac : t.faceInk}
         maxFontSizeMultiplier={1}
         style={{ fontSize: size * 0.43, lineHeight: size * 0.6 }}
       >

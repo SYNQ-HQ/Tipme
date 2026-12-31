@@ -155,7 +155,7 @@ export const business = (money: boolean): Places => ({
             'bank',
             `${BUSINESS}/withdrawals`,
             `${BUSINESS}/(tabs)/(home)`,
-            /\/business\/withdrawals$/,
+            /\/business\/withdrawals(\/|$)/,
           ),
         ]
       : []),

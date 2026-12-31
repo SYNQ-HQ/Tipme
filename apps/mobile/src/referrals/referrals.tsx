@@ -12,6 +12,7 @@ import {
   stageCounts,
   withStage,
   type StagePick,
+  REFERRAL_COUNTS as COUNTS,
 } from '@/lib/referral-stages';
 import { referredName, type ReferredPerson } from '@/lib/redesign-extras';
 import {
@@ -25,7 +26,7 @@ import { OutOfSight } from '~/qr/use-card';
 import type { FlowPage } from '~/shell/flow';
 import { SheetFlow } from '~/shell/sheet-flow';
 import { Icon } from '~/ui/icon';
-import { ListRow, Section, ValueRow } from '~/ui/list';
+import { ListRow, Section } from '~/ui/list';
 import { Alone, Face, LoadFailed, Notice, RowBones } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { PullRow } from '~/ui/pull';
@@ -141,12 +142,8 @@ function Ready({ data, onCode }: { data: MyReferrals; onCode: () => void }) {
   );
 }
 
-const COUNTS = [
-  ['signedUp', 'Signed up'],
-  ['pageLive', 'Page live'],
-  ['firstTip', 'First tip'],
-  ['qualified', 'Qualified'],
-] as const;
+/** The one count whose name doesn't say it; a screen reader has what each means. */
+const MEANS = 'Qualified: they reached the tipping milestone.';
 const TALL = 64;
 /** How many got as far as each stage, side by side; one under another in very large words. */
 function Counts({ counts }: { counts: MyReferrals['counts'] }) {
@@ -155,22 +152,25 @@ function Counts({ counts }: { counts: MyReferrals['counts'] }) {
   if (useBigWords())
     return (
       <Section>
-        {COUNTS.map(([key, name]) => (
-          <ValueRow key={key} label={name}>
-            {n(counts[key])}
-          </ValueRow>
+        {COUNTS.map(([key, name, means]) => (
+          <ListRow
+            key={key}
+            title={name}
+            small={means}
+            value={n(counts[key])}
+          />
         ))}
       </Section>
     );
   const most = Math.max(1, ...COUNTS.map(([key]) => counts[key]));
   return (
-    <Section>
+    <Section foot={MEANS}>
       <View style={styles.counts}>
-        {COUNTS.map(([key, name]) => (
+        {COUNTS.map(([key, name, means]) => (
           <View
             key={key}
             accessible
-            accessibilityLabel={`${name}: ${n(counts[key])}`}
+            accessibilityLabel={`${name}: ${n(counts[key])}. ${means}`}
             style={styles.count}
           >
             <Txt

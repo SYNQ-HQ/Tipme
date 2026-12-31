@@ -15,9 +15,6 @@ import { RADIUS, useBigWords, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-const INK = '#0b0b0b';
-const QUIET = '#4a4456';
-
 /**
  * What someone wrote, newest first, on lilac; pressing it opens their tip. A tip that has just come takes
  * the card, with a glad heart looking over its edge, whether or not they wrote anything.
@@ -69,23 +66,27 @@ export function NoteCard({
         style={[styles.card, { backgroundColor: t.lilac }]}
       >
         {fresh && (
-          <Txt kind="label" color={QUIET}>
+          <Txt kind="label" color={t.lilacQuiet}>
             {fresh}
           </Txt>
         )}
         <Txt
           kind="note"
-          color={INK}
+          color={t.lilacInk}
           numberOfLines={4}
           style={[styles.words, fresh ? styles.beside : null]}
         >
           <Sentence text={words} />
         </Txt>
         <View style={[styles.foot, under ? styles.under : null]}>
-          <Txt kind="small" color={QUIET} style={under ? null : styles.who}>
+          <Txt
+            kind="small"
+            color={t.lilacQuiet}
+            style={under ? null : styles.who}
+          >
             {foot}
           </Txt>
-          <Txt kind="small" weight={600} color={INK}>
+          <Txt kind="small" weight={600} color={t.lilacInk}>
             <Money minor={tip.netMinor} />
           </Txt>
         </View>

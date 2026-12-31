@@ -1,5 +1,6 @@
 import '~/native/boot';
 import { fireEvent, waitFor } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import { screen } from 'expo-router/testing-library';
 import type { MyReferrals } from '@tipme/contracts';
 import { apiFetch } from '@/lib/session-client';
@@ -29,6 +30,15 @@ test('the link, how far people got, and each at the furthest stage', async () =>
   const words = wordsOn(screen);
   for (const stage of ['Signed up', 'Page live', 'First tip', 'Qualified'])
     expect(words).toContain(stage);
+  // Words as large as the iPhone's here: each count says what it is under its name.
+  if (Platform.OS === 'ios')
+    expect(words).toContain('Their page or business went live');
+  else {
+    expect(words).toContain('Qualified: they reached the tipping milestone.');
+    screen.getByLabelText(
+      /^Page live: \d+\. Their page or business went live$/,
+    );
+  }
   expect(words).toContain('@chefngozi');
   await pullChoice('Page live, 1')!.press();
   expect(wordsOn(screen)).toContain('Mainland Barbers');

@@ -1,6 +1,3 @@
-import { File as FileOnPhone } from 'expo-file-system';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import * as ImagePicker from 'expo-image-picker';
 import { useRef, useState } from 'react';
 import {
   PUBLIC_API_SCOPES,
@@ -22,11 +19,10 @@ import {
 import { developerAppsApi } from '@/lib/developers/developer-api';
 import { refusal } from '@/lib/developers/developer-words';
 import type { PickerOutcome } from '@/lib/photo-errors';
+import { useNewLogo } from '@/lib/use-new-logo';
 import { useRun } from '~/business/sheets';
 import type { Once } from './once';
 
-const LOGO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-export const LOGO_MAX_BYTES = 5 * 1024 * 1024;
 export type AppErrors = Partial<Record<AppFormField, string>>;
 
 /** A client id only; anything else is not an app, and never goes into an address. */
@@ -54,31 +50,6 @@ function secretsOf(saved: OAuthAppSaved): Once[] {
       });
   }
   return out;
-}
-
-/** The chosen picture, in a kind the server takes (a phone's own kind is made a JPEG); null: none chosen. */
-export async function chooseLogo(): Promise<
-  { uri: string; file: File } | 'refused' | null
-> {
-  try {
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      exif: false,
-    });
-    const asset = picked.canceled ? null : picked.assets[0];
-    if (!asset) return null;
-    let { uri } = asset;
-    if (!LOGO_TYPES.includes(asset.mimeType ?? '')) {
-      const whole = await ImageManipulator.manipulate(uri).renderAsync();
-      uri = (await whole.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 }))
-        .uri;
-    }
-    const file = new FileOnPhone(uri);
-    if (file.size > LOGO_MAX_BYTES) return 'refused';
-    return { uri, file: file as unknown as File };
-  } catch {
-    return 'refused';
-  }
 }
 
 export interface SavedApp {
@@ -134,8 +105,9 @@ export function useAppForm({
   const [errors, setErrors] = useState<AppErrors>({});
   const { busy, problem, go } = useRun();
   const [coding, setCoding] = useState(false);
-  /** The picture chosen but not saved yet. */
-  const [picture, setPicture] = useState<string | null>(null);
+  const logo = useNewLogo();
+  /** The logo that has gone up, so another try doesn't send it again. */
+  const up = useRef<{ file: Blob; id: string } | null>(null);
   const code = useEmailCode();
   const kept = useRef(false);
   const set = <K extends keyof AppForm>(name: K, value: AppForm[K]) =>
@@ -152,18 +124,22 @@ export function useAppForm({
   const save = async () => {
     // The logo goes up only now, so a form left half done leaves nothing behind.
     let ready = form;
-    if (form.logoFile) {
-      const logo = await developerAppsApi.uploadLogo(form.logoFile);
-      if (!logo.ok) {
-        setCoding(false);
-        return mark({
-          logoUploadId: ['INVALID_IMAGE', 'IMAGE_TOO_LARGE'].includes(logo.code)
-            ? LOGO_REFUSED
-            : refusal(logo),
-        });
+    if (logo.file) {
+      if (up.current?.file !== logo.file) {
+        const sent = await developerAppsApi.uploadLogo(logo.file);
+        if (!sent.ok) {
+          setCoding(false);
+          return mark({
+            logoUploadId: ['INVALID_IMAGE', 'IMAGE_TOO_LARGE'].includes(
+              sent.code,
+            )
+              ? LOGO_REFUSED
+              : refusal(sent),
+          });
+        }
+        up.current = { file: logo.file, id: sent.data.id };
       }
-      ready = { ...form, logoUploadId: logo.data.id, logoFile: null };
-      setForm(ready);
+      ready = { ...form, logoUploadId: up.current.id };
     }
     const emailCode = needsCode ? { emailCode: code.code } : {};
     const result = app
@@ -215,21 +191,8 @@ export function useAppForm({
           scope === id ? on : form.scopes.includes(scope),
         ),
       ),
-    picture,
-    hasLogo: form.logoUploadId !== null || Boolean(form.logoFile),
-    pickLogo: async () => {
-      const chosen = await chooseLogo();
-      if (!chosen) return;
-      const refused = chosen === 'refused';
-      setErrors((was) => ({
-        ...was,
-        logoUploadId: refused ? LOGO_REFUSED : undefined,
-      }));
-      if (refused) return;
-      setPicture(chosen.uri);
-      set('logoFile', chosen.file);
-    },
-    removeLogo: () => setForm({ ...form, logoUploadId: null, logoFile: null }),
+    /** A new app's; one that is made has its logo on its own page. */
+    logo,
   };
 }
 

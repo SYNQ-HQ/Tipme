@@ -146,3 +146,46 @@ describe('a new organisation', () => {
     expect(sentTo(PATH)).toHaveLength(1);
   });
 });
+
+describe('a new developer app', () => {
+  const PATH = '/v1/me/developer/apps';
+  const fill = async () => {
+    await open('/dashboard/dev/app');
+    await type('Name', 'Salon till');
+    await type('Website', 'https://salon.example.com');
+    await type('Privacy', 'https://salon.example.com/privacy');
+    await type('Go back to', 'https://salon.example.com/done');
+    await fireEvent.press(
+      await screen.findByRole('radio', { name: /^A phone or browser app/ }),
+    );
+  };
+  test('its logo goes up first, and the app is made with it', async () => {
+    await fill();
+    await chooseLogo();
+    expect(sentTo(`${PATH}/logo`)).toHaveLength(0);
+    await barButton('Make')!.press();
+    await words('Client id and secret');
+    expect(sentTo(`${PATH}/logo`)).toEqual([
+      { url: `${PATH}/logo`, body: LOGO },
+    ]);
+    expect(sentTo(PATH)[0]!.body).toMatchObject({ logoUploadId: 'demo-logo' });
+  });
+  test('with none chosen, or taken off again, it has none', async () => {
+    await fill();
+    await chooseLogo();
+    await pullChoice('Remove logo', { on: 'top' })!.press();
+    await button('Add a logo');
+    await barButton('Make')!.press();
+    await words('Client id and secret');
+    expect(sentTo(`${PATH}/logo`)).toHaveLength(0);
+    expect(sentTo(PATH)[0]!.body).toMatchObject({ logoUploadId: null });
+  });
+  test('a logo that is refused is said under it, and no app is made', async () => {
+    await fill();
+    server.answers[`PUT ${PATH}/logo`] = () => refused('INVALID_IMAGE', 422);
+    await chooseLogo();
+    await barButton('Make')!.press();
+    await words(/JPEG, PNG or WebP/);
+    expect(sentTo(PATH)).toHaveLength(0);
+  });
+});

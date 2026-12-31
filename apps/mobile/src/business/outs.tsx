@@ -39,7 +39,13 @@ function Listed({ business }: InBusiness) {
           {!rows ? (
             <RowBones rows={4} label="Loading withdrawals" />
           ) : rows.length > 0 ? (
-            rows.map((row) => <OutRow key={row.payoutId} row={row} />)
+            rows.map((row) => (
+              <OutRow
+                key={row.payoutId}
+                row={row}
+                href={`/dashboard/business/withdrawals/${row.payoutId}`}
+              />
+            ))
           ) : (
             <ListRow title="Withdrawals show here" ink="quiet" />
           )}

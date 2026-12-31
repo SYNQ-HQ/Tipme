@@ -10,7 +10,7 @@ import { json, refused, stubServer } from './growing-server';
 import { startOver } from './made-up';
 import { onIphone, open, wordsOn } from './open';
 import { offPad, onPad } from './pad';
-import { button, link, press, words } from './seen';
+import { button, follow, link, press, words } from './seen';
 
 // A business's money over time (the board, batches 24 and 29): what each day brought its team, and what it has
 // withdrawn.
@@ -186,6 +186,49 @@ describe('Withdrawals', () => {
     lists('', [out(1)], null);
     await press('Try again');
     await words(/₦10,000/);
+  });
+  test('one opens: where it went, how much and how it stands', async () => {
+    lists('', [out(1)], null);
+    await open(`${AT}/withdrawals`);
+    await press(/₦10,000/);
+    await waitFor(() =>
+      expect(screen).toHavePathname(`${AT}/withdrawals/${out(1).payoutId}`),
+    );
+    await words(/₦10,000\s+reached the bank/);
+    await words(/To\s+Zenith Bank ••4821/);
+    expect(screen.queryByRole('link', { name: 'Try again' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Get help/ })).toBeNull();
+  });
+  test('one that failed can be tried again, or its bank looked at', async () => {
+    lists('', [out(2, { state: 'failed', paidAt: null })], null);
+    await open(`${AT}/withdrawals/${out(2).payoutId}`);
+    await words(/₦20,000\s+didn’t reach the bank/);
+    await words(/The money is back in the business’s balance\./);
+    await link('Check bank details');
+    await follow('Try again');
+    await waitFor(() => expect(screen).toHavePathname(`${AT}/withdraw`));
+  });
+  test('one that is still being checked has a way to ask', async () => {
+    lists('', [out(3, { state: 'in_review', paidAt: null })], null);
+    await open(`${AT}/withdrawals/${out(3).payoutId}`);
+    await words(/₦30,000\s+is being checked/);
+    await link('Get help with this');
+  });
+  test('an older one is looked for further down the list', async () => {
+    lists('', [out(3)], 'more');
+    lists('?cursor=more', [out(1)], null);
+    await open(`${AT}/withdrawals/${out(1).payoutId}`);
+    await words(/₦10,000\s+reached the bank/);
+  });
+  test('one that isn’t there says so; one that didn’t load can be tried again', async () => {
+    lists('', [out(3)], null);
+    await open(`${AT}/withdrawals/${out(1).payoutId}`);
+    await words('We can’t find this withdrawal');
+    server.answers[`GET ${PATH}`] = () => refused('INTERNAL_ERROR');
+    await open(`${AT}/withdrawals/${out(1).payoutId}`);
+    lists('', [out(1)], null);
+    await press('Try again');
+    await words(/₦10,000\s+reached the bank/);
   });
   onIphone(
     'a manager who isn’t an owner has no way to it, and finds nothing there',

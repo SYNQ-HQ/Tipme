@@ -748,9 +748,6 @@ function CodePage({ membership }: { membership: MyMembership }) {
   );
 }
 
-const INK = '#0b0b0b';
-const QUIET = '#4a4456';
-
 /** What customers wrote about them there, newest first. */
 function NotesPage({
   notes,
@@ -851,21 +848,21 @@ function Note({
     >
       <Txt
         kind={wrote ? 'note' : 'body'}
-        color={INK}
+        color={t.lilacInk}
         style={wrote ? styles.wrote : null}
       >
         {main}
       </Txt>
       <View style={styles.noteFoot}>
-        <Txt kind="small" color={QUIET} style={styles.fill}>
+        <Txt kind="small" color={t.lilacQuiet} style={styles.fill}>
           {under}
         </Txt>
-        <Txt kind="small" color={QUIET}>
+        <Txt kind="small" color={t.lilacQuiet}>
           {day}
         </Txt>
       </View>
       {after ? (
-        <Txt kind="small" color={QUIET}>
+        <Txt kind="small" color={t.lilacQuiet}>
           {after}
         </Txt>
       ) : null}
