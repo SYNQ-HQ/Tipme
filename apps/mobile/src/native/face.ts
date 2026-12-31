@@ -4,7 +4,8 @@ import { Platform } from 'react-native';
 /** The PIN; `no` when it wasn't them or they stopped it; `gone` when there is none to read. */
 export type FaceRead = { pin: string } | 'no' | 'gone';
 interface FacePin {
-  kind: () => 'face' | 'touch' | 'eyes' | null;
+  /** `either`: an Android phone with both, which can't say which it would use. */
+  kind: () => 'face' | 'touch' | 'either' | 'eyes' | null;
   ask: (reason: string) => Promise<boolean>;
   keep: (pin: string) => Promise<void>;
   /** `where`: a second line, which only Android's box has. */

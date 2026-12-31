@@ -2,7 +2,7 @@ package xyz.usetipme.facepin
 
 import android.app.KeyguardManager
 import android.content.Context
-import android.hardware.fingerprint.FingerprintManager
+import android.content.pm.PackageManager
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
@@ -47,7 +47,7 @@ class FacePinModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("FacePin")
 
-    /** `touch` or `face`; nothing where the phone has none, none is set up, or it isn't safe enough to open a key. */
+    /** `touch`, `face`, or `either` where that can't be told; nothing where the phone has none, none is set up, or it isn't safe enough to open a key. */
     Function("kind") { kind(context) }
 
     AsyncFunction("ask") Coroutine { title: String ->
@@ -80,12 +80,20 @@ class FacePinModule : Module() {
     val secure = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
     val can = BiometricManager.from(context).canAuthenticate(BIOMETRIC_STRONG)
     if (can != BiometricManager.BIOMETRIC_SUCCESS || !secure.isDeviceSecure) return null
-    // The only question Android has about which of them it is.
-    @Suppress("DEPRECATION")
-    val finger = (context.getSystemService(Context.FINGERPRINT_SERVICE) as? FingerprintManager)
-      ?.hasEnrolledFingerprints() == true
-    return if (finger) "touch" else "face"
+    val phone = context.packageManager
+    val face = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+      phone.hasSystemFeature(PackageManager.FEATURE_FACE)
+    return which(phone.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT), face, said(context))
   }
+
+  /** What Android would write on a button for the ones that may open a key. */
+  private fun said(context: Context): String? =
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+      null
+    } else {
+      context.getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+        ?.getStrings(BIOMETRIC_STRONG)?.buttonLabel?.toString()
+    }
 
   /** Android's own box. Null when it wasn't them, they chose the button, or it was taken away. */
   private suspend fun look(

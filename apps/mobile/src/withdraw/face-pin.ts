@@ -12,10 +12,17 @@ const KEY = 'tipme.face-pin';
 /** Inside a sentence. */
 const NAMES =
   Platform.OS === 'ios'
-    ? ({ face: 'Face ID', touch: 'Touch ID', eyes: 'Optic ID' } as const)
+    ? ({
+        face: 'Face ID',
+        touch: 'Touch ID',
+        // Never on an iPhone: Android's alone.
+        either: 'Face ID or Touch ID',
+        eyes: 'Optic ID',
+      } as const)
     : ({
         face: 'Face Unlock',
         touch: 'your fingerprint',
+        either: 'your fingerprint or face',
         eyes: 'your eyes',
       } as const);
 
@@ -67,7 +74,10 @@ export function useFacePin() {
     name,
     /** The same, where a sentence begins with it. */
     Name: name && `${name.charAt(0).toUpperCase()}${name.slice(1)}`,
-    icon: kind === 'touch' ? ('touch' as const) : ('face' as const),
+    icon:
+      kind === 'touch' || kind === 'either'
+        ? ('touch' as const)
+        : ('face' as const),
     on,
     /** It can stand in for the PIN now. */
     ready: on && note?.kept === true,

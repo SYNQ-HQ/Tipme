@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { noKotlin, runKotlin } from './kotlin.mjs';
 
 // ADR-0022. A simulator's keychain gives the PIN without a look, so nothing that runs in one would notice this gone.
 test('the kept PIN is read only with a face the app itself has just asked for', () => {
@@ -45,3 +47,21 @@ test('on Android the kept PIN opens only with the finger the key was made for', 
   assert.match(kotlin, /CryptoObject\(cipher\)/);
   assert.doesNotMatch(kotlin, /\bLog\.|println/);
 });
+
+test(
+  'what the phone would open it with, where it has a finger reader and a face camera',
+  { skip: noKotlin },
+  () => {
+    const at = (file) => fileURLToPath(new URL(file, import.meta.url));
+    const said = runKotlin(
+      [
+        at(
+          '../modules/face-pin/android/src/main/java/xyz/usetipme/facepin/Which.kt',
+        ),
+        at('face-pin.kt'),
+      ],
+      'Face_pinKt',
+    );
+    assert.equal(said, 'tried\n');
+  },
+);

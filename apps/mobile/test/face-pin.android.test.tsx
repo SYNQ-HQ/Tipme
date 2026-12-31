@@ -11,7 +11,7 @@ import { button, press, type, words } from './seen';
 // The fingerprint in the PIN's place on Android (ADR-0022): the iPhone's rules (face-pin.ios.test.tsx), with
 // Android's own box, which says how much and where, and Android's words.
 const phone = {
-  kind: 'touch' as 'face' | 'touch' | null,
+  kind: 'touch' as 'face' | 'touch' | 'either' | null,
   looks: true,
   kept: null as string | null,
   gone: false,
@@ -100,6 +100,11 @@ test('a phone that only knows a face says that', async () => {
   phone.kind = 'face';
   await setOne();
   await words('Use Face Unlock to withdraw?');
+});
+test('a phone with both, which can’t say which is set up, names both', async () => {
+  phone.kind = 'either';
+  await setOne();
+  await words('Use your fingerprint or face to withdraw?');
 });
 test('a phone with neither asks nothing', async () => {
   phone.kind = null;
