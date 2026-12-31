@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { Wordmark } from '~/ui/avatar';
@@ -7,6 +7,7 @@ import { Heart } from '~/ui/heart';
 import { Screen } from '~/ui/screen';
 import { BRAND } from '~/ui/theme';
 import { WIDE } from './launch-heart';
+import { heartComing, heartDrawn } from './splash';
 
 /** Before the dashboard is known: the launch screen, still up. What went wrong is on a page as quiet as the rest. */
 export function Waiting({
@@ -26,22 +27,25 @@ function Still({ label }: { label: string }) {
 }
 
 /** The phone's own launch screen, drawn again, for a page whose clock is white anyway. */
-export const Launch = ({ label }: { label: string }) => (
-  <View
-    testID="launch"
-    accessible
-    accessibilityLabel={label}
-    accessibilityState={{ busy: true }}
-    style={styles.page}
-  >
-    <View testID="launch-heart" style={styles.heart}>
-      <Heart mood="glad" size={WIDE} />
-      <Animated.View style={[styles.wait, LATE]}>
-        <ActivityIndicator color={BRAND.white} />
-      </Animated.View>
+export function Launch({ label }: { label: string }) {
+  useLayoutEffect(heartComing, []);
+  return (
+    <View
+      testID="launch"
+      accessible
+      accessibilityLabel={label}
+      accessibilityState={{ busy: true }}
+      style={styles.page}
+    >
+      <View testID="launch-heart" style={styles.heart}>
+        <Heart mood="glad" size={WIDE} onShown={heartDrawn} />
+        <Animated.View style={[styles.wait, LATE]}>
+          <ActivityIndicator color={BRAND.white} />
+        </Animated.View>
+      </View>
     </View>
-  </View>
-);
+  );
+}
 
 const styles = StyleSheet.create({
   page: {

@@ -8,6 +8,7 @@ import { opening } from '~/account/opening';
 import { PreviewPassword } from '~/account/preview-password';
 import { usePad } from '~/pad/room';
 import { Release } from '~/shell/release';
+import { lettersReady } from '~/shell/splash';
 import { Asks } from '~/ui/ask';
 import { useLetters } from '~/ui/fonts';
 import { useTheme } from '~/ui/theme';
@@ -19,7 +20,7 @@ export default function Root() {
   const t = useTheme();
   const ready = useLetters();
   useEffect(() => {
-    if (ready) void SplashScreen.hideAsync();
+    if (ready) lettersReady();
   }, [ready]);
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(t.ground);
