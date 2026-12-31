@@ -10,7 +10,8 @@
 - **An app PIN of six digits**, kept on the phone only, with Face ID or a fingerprint beside it if wanted (ADR-0025). Off until someone turns it on. No server change, no switch, no migration.
 - Not on the drawings, and needed: changing the PIN or turning the lock off asks for the PIN first.
 - In the same branch, Android's keyboard: a newer keyboard library (1.25.1); a page's button that stayed behind the number pad, or up in the middle of the page, after the lock, a question or a sheet had closed; and sheets that stayed behind the keyboard.
-- What is left: in the light look the clock over the locked page is sometimes white on Android. Lying down on an iPad, and a real iPhone and iPad, are not tried yet.
+- The clock over Android's locked page was sometimes white on white: fixed on `fix/android-lock-clock`, one pull request into `dev`, not merged until the owner says so.
+- What is left: lying down on an iPad, and a real iPhone and iPad, are not tried yet.
 - Not in it: the website's lock, which is drawn and not approved.
 
 # Earlier task: the Android app, drawn for Android, and what the apps still lacked (31 December 2026)
