@@ -385,6 +385,10 @@ describe('a wrong PIN', () => {
       const clock = jest.spyOn(StatusBar, 'setBarStyle');
       await opened();
       await isLocked();
+      // Before its window is made: what colours the clock is loaded at its first use, and never hears of a window
+      // that was there already.
+      expect(clock).toHaveBeenLastCalledWith('dark-content');
+      clock.mockClear();
       await fireEvent(screen.getByTestId('app-locked'), 'show');
       expect(clock).toHaveBeenLastCalledWith('dark-content');
     },
