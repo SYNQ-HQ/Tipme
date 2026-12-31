@@ -220,6 +220,7 @@ export function ImagePicker({
   keepAlpha = false,
   frame: framed = true,
   phoneFrame = false,
+  chooseLabel,
   buttonRef,
   handleRef,
   onActiveChange,
@@ -255,6 +256,8 @@ export function ImagePicker({
    * picture, with its own position and zoom. It follows the wide frame until it is moved.
    */
   phoneFrame?: boolean;
+  /** The button's words while there is no picture, where "Choose …" isn't what is meant. */
+  chooseLabel?: string;
   buttonRef?: RefObject<HTMLButtonElement | null>;
   /** See `ImagePickerHandle`. */
   handleRef?: RefObject<ImagePickerHandle | null>;
@@ -859,7 +862,7 @@ export function ImagePicker({
                   <path d="M8 11V3M4.5 6.5 8 3l3.5 3.5M3 13h10" />
                 </svg>
               )}
-              {hasImage ? words.change : words.choose}
+              {hasImage ? words.change : (chooseLabel ?? words.choose)}
             </Button>
             {fine && <span className="image-picker__or">or drag one here</span>}
             {remove && hasImage && (

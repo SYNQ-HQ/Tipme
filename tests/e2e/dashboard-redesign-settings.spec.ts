@@ -29,7 +29,7 @@ test('A phone opens a list that says what is set, a part, and back @mobile', asy
   await page.setViewportSize(PHONE);
   const { handle } = await openSettings(page, testInfo);
   const list = main(page).getByRole('navigation', { name: 'Settings' });
-  await expect(list.getByRole('link')).toHaveCount(8);
+  await expect(list.getByRole('link')).toHaveCount(9);
   await expect(list.getByRole('link', { name: /^Bank account/ })).toContainText(
     'Not added yet',
   );
@@ -43,7 +43,12 @@ test('A phone opens a list that says what is set, a part, and back @mobile', asy
   expect(await fitsViewport(page)).toBe(true);
   await main(page).getByRole('link', { name: 'Settings' }).click();
   await expect(main(page)).toContainText(`@${handle}`);
-  await expect(list.getByRole('link')).toHaveCount(8);
+  await expect(list.getByRole('link')).toHaveCount(9);
+  // Campaigns have a page of their own; this leads to it.
+  const campaigns = list.getByRole('link', { name: /^Campaigns/ });
+  await expect(campaigns).toContainText('None yet');
+  await campaigns.click();
+  await expect(page).toHaveURL('/dashboard/campaigns');
 });
 
 test('A computer keeps the list beside the part, and old links open the right one', async ({
@@ -51,6 +56,8 @@ test('A computer keeps the list beside the part, and old links open the right on
 }, testInfo) => {
   await openSettings(page, testInfo);
   const nav = main(page).getByRole('navigation', { name: 'Settings' });
+  // In the menu above on a computer, so not here too.
+  await expect(nav.getByRole('link', { name: 'Campaigns' })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: 'My page' })).toHaveAttribute(
     'aria-current',
     'page',
@@ -106,7 +113,30 @@ test('Links: a short one is made whole, a wrong one is explained, and one is rem
   await toast(page, 'Instagram added');
   await expect(sheet(page)).toContainText('1 of 3');
   await expect(sheet(page)).toContainText('instagram.com/adaeze.hair');
-  await sheet(page).getByRole('button', { name: 'Remove Instagram' }).click();
+  // A link opens by itself, where its address is put right or the link goes.
+  const change = sheet(page).getByRole('button', { name: 'Change Instagram' });
+  await change.click();
+  await expect(
+    sheet(page).getByRole('heading', { name: 'Instagram' }),
+  ).toBeFocused();
+  await sheet(page).getByRole('button', { name: 'Back to your links' }).click();
+  await expect(change).toBeFocused();
+  await change.click();
+  const address = sheet(page).getByLabel('Address');
+  await expect(address).toHaveValue('instagram.com/adaeze.hair');
+  await address.fill('instagram');
+  await sheet(page).getByRole('button', { name: 'Save' }).click();
+  await expect(sheet(page).getByRole('alert')).toContainText(
+    'Paste the full link from the app or site.',
+  );
+  await expect(address).toBeFocused();
+  await address.fill('instagram.com/adaeze.okon');
+  await sheet(page).getByRole('button', { name: 'Save' }).click();
+  await toast(page, 'Instagram saved');
+  await expect(sheet(page)).toContainText('instagram.com/adaeze.okon');
+  await expect(change).toBeFocused();
+  await change.click();
+  await sheet(page).getByRole('button', { name: 'Remove link' }).click();
   await toast(page, 'Instagram removed');
   await expect(sheet(page)).toContainText('0 of 3');
 });

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   campaignFull,
+  campaignsLine,
   cells,
   placesUsed,
   weekBars,
@@ -71,4 +72,13 @@ test('only the last eight weeks are drawn', () => {
   }));
   assert.equal(weekBars(many).length, 8);
   assert.equal(weekBars(many).at(-1).best, true);
+});
+
+test('Settings says how many are running, and never counts a stopped one', () => {
+  const running = { stoppedAt: null };
+  const stopped = { stoppedAt: '2026-12-01T09:00:00Z' };
+  assert.equal(campaignsLine([]), 'None yet');
+  assert.equal(campaignsLine([running]), '1 running');
+  assert.equal(campaignsLine([running, stopped, running]), '2 running');
+  assert.equal(campaignsLine([stopped]), 'None running');
 });

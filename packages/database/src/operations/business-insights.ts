@@ -4,6 +4,7 @@ import {
   MIN_GROUP,
   shownCount,
   type BusinessNoteTag,
+  type BusinessDay,
   type BusinessNoteView,
   type BusinessStatus,
   type BusinessWeek,
@@ -14,7 +15,12 @@ import {
   type ShownOrHidden,
   type TotalShown,
 } from '@tipme/contracts';
-import { LAGOS_TIME_ZONE, lagosWeekRange, onShift } from '@tipme/domain';
+import {
+  LAGOS_TIME_ZONE,
+  lagosDateOf,
+  lagosWeekRange,
+  onShift,
+} from '@tipme/domain';
 import { sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import { managerOf, ownMembership } from './business-access.js';
@@ -330,6 +336,7 @@ export async function businessWeek(
       });
     let countedTo: Date | null = null;
     let sums: PlaceSums[] = [];
+    const days: BusinessDay[] = [];
     for (const cut of weekCuts(range, now)) {
       const next = standing(countedTo ?? range.from, cut);
       // The week's last day can add nothing and still say the week is all counted.
@@ -340,6 +347,12 @@ export async function businessWeek(
       const total = weekTotal(totalOf(next.map((place) => place.all)));
       if (!('totalMinor' in total)) continue;
       const earlier = sums;
+      days.push({
+        from: lagosDateOf(countedTo ?? range.from),
+        // The day that ended at this midnight.
+        date: lagosDateOf(new Date(cut.getTime() - 1)),
+        totalMinor: added.reduce((sum, step) => sum + step.net, 0n).toString(),
+      });
       sums = next.map((place, index) => ({
         ...place.all,
         id: place.id,
@@ -360,6 +373,7 @@ export async function businessWeek(
       week: q.week,
       total,
       countedTo: countedTo?.toISOString() ?? null,
+      days,
       places: reads.map(({ id, rows }) => ({
         locationId: id,
         tips: shownCount(rows.length),

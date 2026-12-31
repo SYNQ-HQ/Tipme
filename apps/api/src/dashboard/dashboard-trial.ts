@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type {
   MyDashboardPreview,
   MyDashboardTrial,
+  MyTrialApp,
   TrialAnswerRequest,
   TrialCard,
 } from '@tipme/contracts';
@@ -11,6 +12,7 @@ import {
   saveTrialAnswer,
   setDashboardTrialChoice,
   skipTrialCard,
+  trialAppAsks,
   trialCardFor,
 } from '@tipme/database';
 import { API_CONFIG, type ApiConfig } from '../config.js';
@@ -71,6 +73,12 @@ export class DashboardTrial {
       trialCardFor(this.database.db, { userId }),
     ]);
     return { ...(trial ? { trial } : {}), ...(feedback ? { feedback } : {}) };
+  }
+
+  /** Whether the phone app asks its three questions now: as the website's card, over once the switch is on. */
+  async app(userId: string): Promise<MyTrialApp> {
+    if (await this.switches.on('dashboard_redesign')) return { ask: false };
+    return { ask: await trialAppAsks(this.database.db, { userId }) };
   }
 
   /** Keeps what they said. False when the card isn't theirs. */

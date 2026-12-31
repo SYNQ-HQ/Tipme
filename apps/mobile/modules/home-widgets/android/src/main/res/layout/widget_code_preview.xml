@@ -1,0 +1,15 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_paper"
+    android:clipToOutline="true"
+    android:padding="12dp">
+  <ImageView
+      android:id="@+id/widget_code"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:contentDescription="@string/widget_code_read"
+      android:scaleType="fitCenter"
+      android:src="@drawable/widget_code_sample" />
+</FrameLayout>

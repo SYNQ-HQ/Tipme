@@ -147,3 +147,70 @@ Decision: ADOPTED (pinned exact).
 - **Accessibility and motion:** Fumadocs' layout is keyboard reachable (search on ⌘K / Ctrl K, skip link, focus rings); theme follows the system setting with a manual switch. Motion is limited to the library's short sidebar and dialog transitions.
 - **Tests:** `apps/docs/test/*.test.mjs` (assets, OpenAPI source, content, theme, the built export), `scripts/edge-caddy.test.mjs` (the docs host), `scripts/ship-docs.test.mjs`.
 - **Decision:** ADOPTED (pinned exact).
+
+## The phone app's packages (ADR-0018, 28 December 2026)
+
+Dependencies of `@tipme/mobile` only (`apps/mobile`, its own install and lockfile, so none of them reaches the API, worker or web images). Versions are the ones Expo 58 was tested with (`npx expo install`), held by `apps/mobile/pnpm-lock.yaml`.
+
+| Package | Version | Licence | For |
+| --- | --- | --- | --- |
+| `@expo-google-fonts/inter` | 0.4.3 | MIT AND OFL-1.1 | app |
+| `@expo-google-fonts/manrope` | 0.4.3 | MIT AND OFL-1.1 | app |
+| `@expo/metro-runtime` | 58.0.19 | MIT | app |
+| `@expo/ui` | 58.2.1 | MIT | app |
+| `@react-native-masked-view/masked-view` | 0.3.2 | MIT | app |
+| `expo` | 58.1.5 | MIT | app |
+| `expo-blur` | 58.0.7 | MIT | app |
+| `expo-clipboard` | 58.0.4 | MIT | app |
+| `expo-constants` | 58.0.16 | MIT | app |
+| `expo-crypto` | 58.0.9 | MIT | app |
+| `expo-file-system` | 58.0.18 | MIT | app |
+| `expo-font` | 58.0.12 | MIT | app |
+| `expo-glass-effect` | 58.0.6 | MIT | app |
+| `expo-haptics` | 58.0.8 | MIT | app |
+| `expo-iap` | 6.8.3 | MIT | app; Apple's and Google's own purchase sheets (ADR-0019). By hyochan, not Expo. Only its calls to the phone's store are used: none of its hosted services |
+| `expo-image` | 58.0.19 | MIT | app |
+| `expo-image-manipulator` | 58.0.16 | MIT | app |
+| `expo-image-picker` | 58.0.10 | MIT | app |
+| `expo-linking` | 58.0.18 | MIT | app |
+| `expo-network` | 58.0.6 | MIT | app |
+| `expo-notifications` | 58.1.12 | MIT | app; asks the phone, gets its address and hears taps (ADR-0020). Expo's own push service is not used: our worker sends straight to Apple and Google |
+| `expo-print` | 58.0.9 | MIT | app |
+| `expo-router` | 58.1.2 | MIT | app |
+| `expo-sharing` | 58.0.25 | MIT | app |
+| `expo-splash-screen` | 58.0.16 | MIT | app |
+| `expo-sqlite` | 58.0.20 | MIT | app |
+| `expo-status-bar` | 58.0.6 | MIT | app |
+| `expo-symbols` | 58.0.5 | MIT | app |
+| `expo-system-ui` | 58.0.7 | MIT | app |
+| `expo-web-browser` | 58.1.0 | MIT | app |
+| `qrcode` | 1.5.4 | MIT | app |
+| `react` | 19.3.0 | MIT | app |
+| `react-dom` | 19.3.0 | MIT | app |
+| `react-native` | 0.88.2 | MIT | app |
+| `react-native-gesture-handler` | 3.3.0 | MIT | app |
+| `react-native-keyboard-controller` | 1.22.7 | MIT | app |
+| `react-native-reanimated` | 4.7.1 | MIT | app |
+| `react-native-safe-area-context` | 5.11.1 | MIT | app |
+| `react-native-screens` | 4.31.0 | MIT | app |
+| `react-native-svg` | 15.16.0 | MIT | app |
+| `react-native-view-shot` | 6.1.1 | MIT | app |
+| `react-native-webview` | 14.0.1 | MIT | app |
+| `react-native-worklets` | 0.13.3 | MIT | app |
+| `@testing-library/react-native` | 14.1.1 | MIT | development |
+| `@types/jest` | 30.0.0 | MIT | development |
+| `@types/node` | 24.19.2 | MIT | development |
+| `@types/qrcode` | 1.5.6 | MIT | development |
+| `@types/react` | 19.3.0 | MIT | development |
+| `eslint` | 9.39.5 | MIT | development |
+| `eslint-plugin-react-hooks` | 7.1.1 | MIT | development |
+| `jest` | 30.5.2 | MIT | development |
+| `jest-expo` | 58.0.18 | MIT | development |
+| `test-renderer` | 1.3.0 | MIT | development |
+| `typescript` | 5.9.3 | Apache-2.0 | development |
+| `typescript-eslint` | 8.71.2 | MIT | development |
+
+- **Fonts:** Manrope and Inter are the website's own (SIL Open Font License 1.1), carried inside the app.
+- **Services:** none. No analytics, crash reporting, advertising, push or update service, and no Expo account. `EXPO_NO_TELEMETRY=1` in the build commands.
+- **Permissions:** photos (only what the person picks). No camera, microphone, location, contacts or tracking.
+- **Decision:** PROPOSED with the app.

@@ -1,5 +1,6 @@
 import type { MyPro, PublicProPrice } from '@tipme/contracts';
 import { formatNaira } from './demo-amount.ts';
+import { paidInStore, storeWords } from './pro-store.ts';
 
 // The poster Pro's decisions as pure functions (dashboard poster remake, SCREENS §14). Relative
 // imports only: node --test reads this file. No price and no fee is written here: the price is the
@@ -119,7 +120,8 @@ export interface ProStatus {
  * lib/pro-buy.ts's rule, passed in so this file stays free of the browser's modules.
  */
 export function proStatus(
-  pro: Pick<MyPro, 'plan' | 'source' | 'current' | 'next'>,
+  pro: Pick<MyPro, 'plan' | 'source' | 'current' | 'next'> &
+    Partial<Pick<MyPro, 'store'>>,
   inGrace: boolean,
   dateOf: (iso: string) => string,
 ): ProStatus {
@@ -130,11 +132,13 @@ export function proStatus(
       ? `Pay by ${dateOf(pro.current.graceEndsAt)} to keep Pro. After that your page goes back to Free; nothing is deleted.`
       : null;
   const line =
-    pro.current && !inGrace
-      ? `Paid until ${dateOf(pro.current.endsAt)}.`
-      : pro.source === 'staff'
-        ? 'Turned on by the TipMe team.'
-        : '';
+    pro.store && paidInStore(pro.current)
+      ? storeWords(pro.store)
+      : pro.current && !inGrace
+        ? `Paid until ${dateOf(pro.current.endsAt)}.`
+        : pro.source === 'staff'
+          ? 'Turned on by the TipMe team.'
+          : '';
   return {
     onPro: true,
     line,

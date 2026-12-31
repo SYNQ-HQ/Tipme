@@ -52,6 +52,7 @@ import {
   PAYOUT_SWEEP_MAX_RATE_LIMITED_IN_A_ROW,
 } from './payout-destinations.js';
 import { holdWithdrawals } from './payouts.js';
+import { alertAccountProblem } from './phone-alerts.js';
 import { openSecret, sealSecret } from './secret-box.js';
 
 // TipMe's own bank-name check on You collect (spec 2026-12-09 §3.3): a bank whose account name only
@@ -388,6 +389,14 @@ async function tellPersonOnce(
       createdAt: input.now,
     })
     .onConflictDoNothing();
+  // A check under way or passed asks nothing of them, so the phone stays quiet.
+  if (input.kind === 'collect_bank_refused')
+    await alertAccountProblem(tx, {
+      userId: input.userId,
+      key: `${input.kind}.${input.reviewId}`,
+      notice: input.notice,
+      href: '/dashboard/withdraw',
+    });
 }
 
 /** The greeting a mail about the page uses. */

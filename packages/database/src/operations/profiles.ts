@@ -70,6 +70,7 @@ import {
   supportRequests,
   users,
   withdrawalPins,
+  phones,
 } from '../schema.js';
 import {
   cancelResetsOnDeletion,
@@ -1395,6 +1396,8 @@ export function deleteAccount(
         userId: input.userId,
         email: person?.email ?? null,
       });
+      // Their phones' addresses at Apple and Google, and what waited for them.
+      await tx.delete(phones).where(eq(phones.userId, input.userId));
       // The withdrawal PIN's hash and lock too (ADR-0017). An account reset keeps them.
       await tx
         .delete(withdrawalPins)

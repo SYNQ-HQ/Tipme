@@ -11,6 +11,7 @@ import {
 } from '@/lib/account-end-words';
 import { loadBusinessRoles } from '@/lib/business/roles-api';
 import { apiDownload, apiFetch } from '@/lib/session-client';
+import { useStoreCharging } from '@/lib/use-store-charging';
 import { SettingsChapter } from './section';
 
 // Your data and page (ScreenSettings): a copy of your tips, and deleting the page.
@@ -186,10 +187,12 @@ export function DeletePage({
     remove,
     sendCode,
   } = useCloseAccount(words);
+  const charging = useStoreCharging();
   return (
     <Card className="settings-section settings-section--danger">
       <h3>{words.heading}</h3>
       <p>{words.body}</p>
+      {charging && <p>{charging}</p>}
       <form onSubmit={remove} noValidate className="settings-form">
         {step === 'word' ? (
           <InputField

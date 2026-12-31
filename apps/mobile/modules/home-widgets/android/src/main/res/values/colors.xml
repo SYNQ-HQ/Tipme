@@ -1,0 +1,9 @@
+<resources>
+  <!-- TipMe’s own, where the phone has no colours of its wallpaper to give (before Android 12). -->
+  <color name="widget_face">#e7dbff</color>
+  <color name="widget_ink">#22005d</color>
+  <color name="widget_act">#7a32f9</color>
+  <color name="widget_on_act">#ffffff</color>
+  <color name="widget_ripple">#33ffffff</color>
+  <color name="shortcut_face">#eaddff</color>
+</resources>

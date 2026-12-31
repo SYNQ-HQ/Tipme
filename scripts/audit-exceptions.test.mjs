@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -15,6 +15,16 @@ const EXCEPTIONS = {
   'GHSA-fc5q-39xc-vjpf': { until: '2027-01-01' },
 };
 
+// The phone app is a workspace of its own (apps/mobile/pnpm-workspace.yaml), with its own audit.
+const APP_EXCEPTIONS = {
+  // domutils, twice: slow on documents made to be slow. Reached only through css-select, which
+  // react-native-svg loads for its separate `react-native-svg/css` part. The app never loads that
+  // part (the test below), so no document of anybody's gets there. css-select 5 can't take the
+  // patched domutils 4. To be confirmed by the owner before the app is merged.
+  'GHSA-42h4-gpjh-8xhf': { until: '2027-02-01' },
+  'GHSA-67qx-9g9r-35qr': { until: '2027-02-01' },
+};
+
 function ignoredGhsas(yaml) {
   const block = yaml.match(
     /^auditConfig:\n\s+ignoreGhsas:\n((?:[ \t]+(?:-\s+.+|#.*)\n?)+)/m,
@@ -28,11 +38,40 @@ function ignoredGhsas(yaml) {
 test('every skipped audit advisory has a reason and an end date here, and nothing else is skipped', () => {
   const yaml = readFileSync('pnpm-workspace.yaml', 'utf8');
   assert.deepEqual(ignoredGhsas(yaml).sort(), Object.keys(EXCEPTIONS).sort());
+  const app = readFileSync('apps/mobile/pnpm-workspace.yaml', 'utf8');
+  assert.deepEqual(
+    ignoredGhsas(app).sort(),
+    Object.keys(APP_EXCEPTIONS).sort(),
+  );
+});
+
+test('the phone app never loads the part of react-native-svg its two skips are about', () => {
+  const files = globSync(
+    'apps/mobile/{src,index.ts,scripts}{,/**/*.{ts,tsx,mjs}}',
+  ).filter((file) => /\.(ts|tsx|mjs)$/.test(file));
+  assert.ok(files.length > 50);
+  for (const file of files)
+    assert.doesNotMatch(
+      readFileSync(file, 'utf8'),
+      /react-native-svg\/|css-select/,
+      file,
+    );
+});
+
+test('CI audits the phone app’s own packages too', () => {
+  const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
+  assert.match(
+    ci,
+    /run: pnpm audit --prod --audit-level=high\n\s+working-directory: apps\/mobile\n/,
+  );
 });
 
 test('no audit skip is past its end date', () => {
   const today = new Date().toISOString().slice(0, 10);
-  for (const [id, { until }] of Object.entries(EXCEPTIONS)) {
+  for (const [id, { until }] of Object.entries({
+    ...EXCEPTIONS,
+    ...APP_EXCEPTIONS,
+  })) {
     assert.ok(
       today < until,
       `${id} was skipped until ${until}. Check for a patched version, then remove the skip or ask the owner to extend it.`,

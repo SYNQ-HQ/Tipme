@@ -1,0 +1,7 @@
+ALTER TABLE "dashboard_trial_answers" DROP CONSTRAINT "dashboard_trial_answers_said";--> statement-breakpoint
+ALTER TABLE "dashboard_trial_people" ADD COLUMN "first_app_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "dashboard_trial_answers" ADD CONSTRAINT "dashboard_trial_answers_said" CHECK (CASE WHEN "dashboard_trial_answers"."state" = 'answered'
+        THEN "dashboard_trial_answers"."dashboard" IS NOT NULL AND "dashboard_trial_answers"."dashboard" IN ('new', 'old', 'app') AND CASE "dashboard_trial_answers"."card"
+          WHEN 'three' THEN "dashboard_trial_answers"."ease" IS NOT NULL AND "dashboard_trial_answers"."ease" IN ('easy', 'okay', 'hard') AND "dashboard_trial_answers"."easier" IS NULL
+          ELSE "dashboard_trial_answers"."dashboard" <> 'app' AND "dashboard_trial_answers"."easier" IS NOT NULL AND "dashboard_trial_answers"."easier" IN ('new', 'old', 'same') AND "dashboard_trial_answers"."ease" IS NULL AND "dashboard_trial_answers"."hard" = '{}' END
+        ELSE "dashboard_trial_answers"."dashboard" IS NULL AND "dashboard_trial_answers"."ease" IS NULL AND "dashboard_trial_answers"."easier" IS NULL AND "dashboard_trial_answers"."comment" IS NULL AND "dashboard_trial_answers"."hard" = '{}' END);

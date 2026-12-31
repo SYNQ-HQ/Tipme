@@ -260,6 +260,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/businesses/{businessId}/payout-destination/code` | yes | `auth_code` | – |
 | POST | `/v1/me/businesses/{businessId}/payout-destination/resolve` | yes | `bank_resolve` | – |
 | GET | `/v1/me/businesses/{businessId}/withdrawal-quote` | n/a (read) | – | – |
+| GET | `/v1/me/businesses/{businessId}/withdrawals` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{businessId}/withdrawals` | yes | – | – |
 | GET | `/v1/me/businesses/{id}` | n/a (read) | – | – |
 | PATCH | `/v1/me/businesses/{id}` | yes | – | – |
@@ -317,6 +318,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | PUT | `/v1/me/dashboard-preview` | yes | – | – |
 | PUT | `/v1/me/dashboard-trial` | yes | – | – |
 | POST | `/v1/me/dashboard-trial/answers` | yes | – | – |
+| GET | `/v1/me/dashboard-trial/app` | n/a (read) | – | – |
 | POST | `/v1/me/dashboard-trial/not-now` | yes | – | – |
 | POST | `/v1/me/dashboard-trial/shown` | yes | – | – |
 | GET | `/v1/me/developer/apps` | n/a (read) | – | – |
@@ -425,11 +427,15 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/payout-destination/code` | yes | `auth_code` | – |
 | POST | `/v1/me/payout-destination/resolve` | yes | `bank_resolve` | – |
 | PUT | `/v1/me/phone` | yes | `auth_verify` | – |
+| DELETE | `/v1/me/phone-alerts` | yes | – | – |
+| GET | `/v1/me/phone-alerts` | n/a (read) | – | – |
+| PUT | `/v1/me/phone-alerts` | yes | – | – |
 | POST | `/v1/me/phone/code` | yes | `auth_code` | – |
 | GET | `/v1/me/pro` | n/a (read) | – | – |
 | POST | `/v1/me/pro/auto-renew/off` | yes | – | – |
 | POST | `/v1/me/pro/purchases` | yes | – | – |
 | GET | `/v1/me/pro/purchases/{purchaseId}` | n/a (read) | – | – |
+| POST | `/v1/me/pro/store-purchases` | yes | – | – |
 | GET | `/v1/me/profile` | n/a (read) | – | – |
 | PATCH | `/v1/me/profile` | yes | – | – |
 | GET | `/v1/me/qr-art` | n/a (read) | `qr_art` | – |
@@ -461,6 +467,9 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/studio/images` | yes | `avatars` | – |
 | PUT | `/v1/me/studio/images/{imageId}/focus` | yes | `avatars` | – |
 | POST | `/v1/me/studio/publish` | yes | `studio_drafts` | – |
+| GET | `/v1/me/suggestions` | n/a (read) | – | – |
+| POST | `/v1/me/suggestions/not-now` | yes | – | – |
+| POST | `/v1/me/suggestions/style-tries` | yes | – | – |
 | GET | `/v1/me/support` | n/a (read) | – | – |
 | POST | `/v1/me/support` | yes | – | – |
 | PUT | `/v1/me/thanks` | yes | – | – |

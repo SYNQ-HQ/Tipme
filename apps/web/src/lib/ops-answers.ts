@@ -228,9 +228,9 @@ const REFUSALS: Record<string, string> = {
   SWITCH_NOT_BUILT:
     'Nothing is built behind this switch yet, so it can’t be turned on. Nothing changed.',
   SWITCH_NEEDS_ANOTHER_ON:
-    '“Withdrawal PIN” and “Business Free limits after Business Pro” both need the redesigned dashboard on for everyone: only its screens can ask for a PIN, or let an owner choose who takes tips. Turn it on first. Nothing changed.',
+    '“Withdrawal PIN”, “Business Free limits after Business Pro” and “Pro suggestions” need the redesigned dashboard on for everyone: only its screens can ask for a PIN, let an owner choose who takes tips, or suggest Pro. Turn it on first. Nothing changed.',
   SWITCH_NEEDED_BY_ANOTHER:
-    'Something that is on needs the redesigned dashboard. Turn off “Withdrawal PIN” and “Business Free limits after Business Pro” first. Nothing changed.',
+    'Something that is on needs the redesigned dashboard. Turn off “Withdrawal PIN”, “Business Free limits after Business Pro” and “Pro suggestions” first. Nothing changed.',
   APPROVAL_NO_APPROVER:
     'Nobody who can approve this is set up yet. Nothing changed; ask an owner to give someone changelog.publish.',
 };

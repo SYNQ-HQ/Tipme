@@ -12,13 +12,23 @@ import { useOnline } from '@/components/use-online';
 
 import { businessAmountProblem } from '@/lib/business/money-state';
 import { formatNaira } from '@/lib/demo-amount';
+import { useBusinessOuts } from '@/lib/business/use-business-outs';
 import { groupDigits, wrongPinWords } from '@/lib/redesign-withdraw';
 import { bankLabel } from '@/lib/withdrawal-bank';
 import { Bone, LoadFailedCard, Money, Pair, Sentence, Steps } from './parts';
 import { savedRow } from './settings-bank';
 import { Main, Problem, Quiet, SetSheet } from './settings-parts';
 import { useWithdrawalPin } from './use-withdrawal-pin';
+import { WithdrawalSheet, WithdrawHistory } from './withdraw-history';
 import { DigitsField, PinPanel } from './withdraw-pin';
+
+/** To the bank below, once the sheet that asked has closed and given its own focus back. */
+const toBank = () =>
+  requestAnimationFrame(() => {
+    const bank = document.getElementById('business-bank');
+    bank?.scrollIntoView({ block: 'center' });
+    bank?.querySelector('button')?.focus({ preventScroll: true });
+  });
 
 /**
  * The business's share of tips, its bank and its withdrawals. Owners only. Every read, rule and
@@ -28,6 +38,8 @@ export function BusinessMoney({ business }: { business: BusinessDetail }) {
   const money = useBusinessMoney(business.id, business.suspendedReason);
   const online = useOnline();
   const [withdrawing, setWithdrawing] = useState(false);
+  const outs = useBusinessOuts(business.id);
+  const [open, setOpen] = useState<string | null>(null);
   const { loaded, state, load, payoutSteps } = money;
   if (loaded.kind === 'loading')
     return (
@@ -55,6 +67,13 @@ export function BusinessMoney({ business }: { business: BusinessDetail }) {
   const onTheWay = BigInt(balance.onTheWayMinor);
   const heldBack = BigInt(balance.heldBackMinor);
   const nothing = balance.balanceMinor === '0';
+  const history = {
+    rows: outs.rows,
+    failed: outs.failed,
+    refreshFailed: outs.failed,
+    next: outs.next,
+    onMore: () => outs.more?.(),
+  };
   return (
     <div className="dr-setcol">
       <section className="dr-card" aria-label="Balance">
@@ -127,6 +146,12 @@ export function BusinessMoney({ business }: { business: BusinessDetail }) {
           </p>
         )}
       </section>
+      <WithdrawHistory
+        whose="business"
+        history={history}
+        onReload={() => void outs.reload()}
+        onOpen={setOpen}
+      />
       {payoutSteps && (
         <section className="dr-panel" aria-label="Before you can be paid">
           <h2>Where should your share go?</h2>
@@ -176,10 +201,28 @@ export function BusinessMoney({ business }: { business: BusinessDetail }) {
           />
         </div>
       )}
+      {open && (
+        <WithdrawalSheet
+          key={open}
+          whose="business"
+          history={history}
+          payoutId={open}
+          onClose={() => setOpen(null)}
+          onRetry={() => {
+            setOpen(null);
+            setWithdrawing(true);
+          }}
+          changeBank={() => {
+            setOpen(null);
+            toBank();
+          }}
+        />
+      )}
       {withdrawing && (
         <WithdrawSheet
           money={money}
           online={online}
+          onSent={() => void outs.reload()}
           onClose={() => {
             money.setRaw('');
             setWithdrawing(false);
@@ -193,10 +236,12 @@ export function BusinessMoney({ business }: { business: BusinessDetail }) {
 function WithdrawSheet({
   money,
   online,
+  onSent,
   onClose,
 }: {
   money: BusinessMoneyModel;
   online: boolean;
+  onSent: () => void;
   onClose: () => void;
 }) {
   const id = useId();
@@ -285,12 +330,14 @@ function WithdrawSheet({
     const to = bankLabel(quote.destination);
     const result = await money.send(needsPin ? typedPin : undefined);
     sending.current = false;
-    if (result.kind === 'sent')
+    if (result.kind === 'sent') {
+      onSent();
       return setSent({
         amount: result.sent.amount,
         to,
         parts: result.sent.parts?.length ?? 1,
       });
+    }
     setTypedPin('');
     if (result.kind === 'refused') return;
     if (result.code !== 'WITHDRAWAL_PIN_WRONG') return void pin.reload();

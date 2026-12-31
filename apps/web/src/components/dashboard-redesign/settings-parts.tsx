@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import {
   useId,
   type InputHTMLAttributes,
@@ -37,6 +38,13 @@ export function SetRow({
       <NavIcon name="chev" />
     </>
   );
+  // A part of this page is an address on it; anything else is a page of its own.
+  if (href !== undefined && !href.startsWith('#'))
+    return (
+      <Link className="dr-row dr-row--go" href={href}>
+        {inside}
+      </Link>
+    );
   return href !== undefined ? (
     <a className="dr-row dr-row--go" href={href}>
       {inside}
@@ -151,11 +159,15 @@ export function SetSheet({
   busy,
   onClose,
   children,
+  ...back
 }: {
   title: string;
   busy?: boolean;
   onClose: () => void;
   children: ReactNode;
+  labelledBy?: string;
+  onBack?: () => void;
+  backTo?: string;
 }) {
   return (
     <PosterSheet
@@ -163,6 +175,7 @@ export function SetSheet({
       onClose={onClose}
       title={title}
       busy={busy}
+      {...back}
       className="dr-setsheet"
     >
       {children}

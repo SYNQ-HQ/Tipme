@@ -97,3 +97,11 @@ export function opsStageSay(
     return `All ${all} ${all === 1 ? 'referral' : 'referrals'}, newest first.`;
   return `Showing ${shown} of ${all} · ${WORDS[pick].full}.`;
 }
+
+/** The four counts, each with what it means. */
+export const REFERRAL_COUNTS = [
+  ['signedUp', 'Signed up', 'Made a TipMe account'],
+  ['pageLive', 'Page live', 'Their page or business went live'],
+  ['firstTip', 'First tip', 'Got their first tip'],
+  ['qualified', 'Qualified', 'Reached the tipping milestone'],
+] as const;

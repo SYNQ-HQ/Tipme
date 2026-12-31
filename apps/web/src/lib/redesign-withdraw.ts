@@ -2,6 +2,7 @@
 // unit tested; every figure comes from the API or useWithdraw(). Relative imports only: node --test
 // reads this file.
 import type { WithdrawalRow } from '@tipme/contracts';
+import { formatNaira } from './demo-amount.ts';
 import { codeRequestRefusal } from './email-code-words.ts';
 import { dateOf, timeOf } from './lagos-time.ts';
 import { sentIn } from './poster-withdraw-lower.ts';
@@ -64,6 +65,26 @@ export function backMinor(
   return back > BigInt(0) ? back : null;
 }
 
+/** Whose money it is: the reader's own, or a business's, which is never said to be theirs. */
+export type Whose = 'you' | 'business';
+
+/** What was sent and what came back of a split withdrawal; null while a part is anything else. */
+export function settledParts(
+  row: Pick<WithdrawalRow, 'parts'>,
+): { sentMinor: bigint; backMinor: bigint } | null {
+  const parts = row.parts ?? [];
+  const sum = (state: string) =>
+    parts
+      .filter((part) => part.state === state)
+      .reduce((all, part) => all + BigInt(part.amountMinor), BigInt(0));
+  if (
+    parts.length < 2 ||
+    parts.some((part) => part.state !== 'sent' && part.state !== 'failed')
+  )
+    return null;
+  return { sentMinor: sum('sent'), backMinor: sum('failed') };
+}
+
 export interface OutWords {
   /** The amount is said first when `amount` is true: "₦19,950 is on its way". */
   title: { amount: boolean; text: string };
@@ -77,41 +98,55 @@ export interface OutWords {
  */
 export function outWords(
   row: Pick<WithdrawalRow, 'state' | 'parts' | 'requestedAt' | 'paidAt'>,
-  options: { first: boolean },
+  options: { first: boolean; whose?: Whose },
 ): OutWords {
   const took = sentIn(row.requestedAt, row.paidAt);
+  const yours = options.whose !== 'business';
   const arriving = options.first
     ? 'First withdrawals can take a few hours.'
     : `${WITHDRAW_TIMING}.`;
   switch (outKind(row)) {
     case 'paid':
       return {
-        title: { amount: true, text: 'reached your bank' },
-        body: took ? `Sent in ${took}.` : 'It’s in your bank account.',
+        title: {
+          amount: true,
+          text: yours ? 'reached your bank' : 'reached the bank',
+        },
+        body: took
+          ? `Sent in ${took}.`
+          : yours
+            ? 'It’s in your bank account.'
+            : 'It’s in the business’s account.',
         tag: { text: took ? `Sent in ${took}` : 'Sent', tone: 'good' },
       };
     case 'review':
       return {
         title: { amount: true, text: 'is being checked' },
-        body: 'Our payment partner is checking it. Your money is safe.',
+        body: `Our payment partner is checking it. ${yours ? 'Your' : 'The'} money is safe.`,
         tag: { text: 'Being checked', tone: 'wait' },
       };
-    case 'partly':
+    case 'partly': {
+      const settled = yours ? null : settledParts(row);
       return {
         title: { amount: false, text: 'Part of it was sent.' },
-        body: 'Some of it was sent and some hasn’t been. Each payment is listed here.',
+        body: settled
+          ? `${formatNaira(settled.sentMinor)} was sent. ${formatNaira(settled.backMinor)} is back in the balance.`
+          : 'Some of it was sent and some hasn’t been. Each payment is listed here.',
         tag: { text: 'Partly sent', tone: 'wait' },
       };
+    }
     case 'failed':
       return {
         title: { amount: false, text: 'That didn’t go through.' },
-        body: `${BACK} Check the account number, then try again.`,
+        body: yours
+          ? `${BACK} Check the account number, then try again.`
+          : 'The money is back in the business’s balance. Check the account number, then try again.',
         tag: { text: 'Failed', tone: 'bad' },
       };
     case 'reversed':
       return {
         title: { amount: false, text: 'The payment was reversed.' },
-        body: 'Your balance shows where the money is.',
+        body: `${yours ? 'Your' : 'The business’s'} balance shows where the money is.`,
         tag: { text: 'Reversed', tone: 'bad' },
       };
     case 'way':
@@ -138,15 +173,23 @@ export interface OutStep {
 /** The three steps under a withdrawal: leaving TipMe, on its way, landed. */
 export function outSteps(
   row: Pick<WithdrawalRow, 'state' | 'parts' | 'requestedAt' | 'paidAt'>,
+  whose: Whose = 'you',
 ): OutStep[] {
   const kind = outKind(row);
+  const yours = whose === 'you';
+  const parts = row.parts ?? [];
+  const went = parts.filter((part) => part.state === 'sent').length;
   const paid = kind === 'paid';
   const bad = kind === 'failed' || kind === 'reversed';
   const second: Record<OutKind, string> = {
     leaving: 'Next',
     way: 'With the bank now',
-    review: 'We’ll tell you when it’s done',
-    partly: 'Some payments went through',
+    review: yours
+      ? 'We’ll tell you when it’s done'
+      : 'With our payment partner',
+    partly: yours
+      ? 'Some payments went through'
+      : `${went} of ${parts.length} payments went through`,
     paid: 'Sent',
     failed: 'Stopped',
     reversed: 'Sent back',
@@ -161,9 +204,11 @@ export function outSteps(
     {
       label: 'Landed',
       small: paid
-        ? row.paidAt
-          ? whenAt(row.paidAt)
-          : 'In your bank account'
+        ? !yours
+          ? 'In the business’s account'
+          : row.paidAt
+            ? whenAt(row.paidAt)
+            : 'In your bank account'
         : 'Not yet',
       state: paid ? 'done' : 'next',
     },

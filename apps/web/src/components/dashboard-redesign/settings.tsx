@@ -1,6 +1,7 @@
 'use client';
 import { usePathname } from 'next/navigation';
 import {
+  Fragment,
   useContext,
   useEffect,
   useRef,
@@ -8,7 +9,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import type { OwnPayoutDestinationState } from '@tipme/contracts';
+import type { CampaignList, OwnPayoutDestinationState } from '@tipme/contracts';
 import { useProPlan } from '@/app/dashboard/settings/sections/plan';
 import {
   useNumberMove,
@@ -28,6 +29,7 @@ import { useLiveEvents } from '@/components/live/live-provider';
 import { LOOK_LABEL } from '@/lib/dashboard-redesign';
 import { dateOf } from '@/lib/lagos-time';
 import { accountOnlyEmailPrefKeys } from '@/lib/notification-prefs';
+import { campaignsLine } from '@/lib/redesign-campaigns';
 import {
   placeOf,
   SETTINGS,
@@ -208,7 +210,9 @@ function Settings() {
             ? `Pro ended. Pay by ${dateOf(pro.current.graceEndsAt)}`
             : pro.source === 'staff' || !pro.current
               ? 'Pro, from the TipMe team'
-              : `Pro until ${dateOf(pro.current.endsAt)}`,
+              : plan.inStore?.renews
+                ? `Pro, renews ${dateOf(plan.inStore.paidUntil)}`
+                : `Pro until ${dateOf(pro.current.endsAt)}`,
     device: `${LOOK_LABEL[look]} dashboard`,
     data: 'Download, or close your account',
   };
@@ -278,13 +282,15 @@ function Settings() {
               </div>
               <nav className="dr-panel dr-setlist" aria-label="Settings">
                 {SETTINGS.map(({ id, title }) => (
-                  <SetRow
-                    key={id}
-                    title={title}
-                    now={now[id]}
-                    after={dot(id)}
-                    href={`#${id}`}
-                  />
+                  <Fragment key={id}>
+                    <SetRow
+                      title={title}
+                      now={now[id]}
+                      after={dot(id)}
+                      href={`#${id}`}
+                    />
+                    {id === 'yours' && <CampaignsRow />}
+                  </Fragment>
                 ))}
               </nav>
             </>
@@ -293,6 +299,21 @@ function Settings() {
       </div>
       <Toast text={text} />
     </>
+  );
+}
+
+/**
+ * Campaigns have a page of their own; people look for them here too (batch 45, approved 31 Dec
+ * 2026). Only on a phone: on a computer they are always in the menu above.
+ */
+function CampaignsRow() {
+  const { data } = usePanel<CampaignList>('/v1/me/campaigns');
+  return (
+    <SetRow
+      title="Campaigns"
+      now={data ? campaignsLine(data.campaigns) : ''}
+      href="/dashboard/campaigns"
+    />
   );
 }
 

@@ -98,6 +98,8 @@ export function PlanNotices({
       `Pro won’t renew by itself this month. Pay before ${dateOf(pro.current.endsAt)} to keep it.`,
       press(payWords(true, false), onPay),
     );
+  if (plan.retrying)
+    say('retrying', 'Your last payment didn’t go through', plan.retrying);
   for (const id of ids)
     switch (id) {
       case 'renew-off':

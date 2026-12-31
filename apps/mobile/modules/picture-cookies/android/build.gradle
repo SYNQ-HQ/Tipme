@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'xyz.usetipme'
+version = '1.0.0'
+
+android {
+  namespace "xyz.usetipme.pictures"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // Where the app's own connections are made, and the cookies they carry.
+  implementation 'com.facebook.react:react-android'
+}

@@ -45,7 +45,32 @@ export function proSavings(
 ): Promise<ProSavingsResult> {
   const window = lastTwelveWeeks(lagosDay(input.now));
   if (!window) throw new RangeError('bad date');
-  const { basis } = input;
+  return proSavingsBetween(db, { ...input, window }).then(
+    ({ basis, savedMinor, counted, leftOut, from, to }) => ({
+      basis,
+      savedMinor,
+      counted,
+      leftOut,
+      from,
+      to,
+    }),
+  );
+}
+
+/**
+ * The same over any Lagos dates, both counted, with what those tips came to before any fee (the ones
+ * left out of the saving are still tips).
+ */
+export function proSavingsBetween(
+  db: Database,
+  input: {
+    profileId: string;
+    basis: FeePlan;
+    now: Date;
+    window: { from: string; to: string };
+  },
+): Promise<ProSavingsResult & { grossMinor: bigint }> {
+  const { basis, window } = input;
   return guarded(async () => {
     const current = await planFeeRatesInForce(db, input.now);
     const rows = await db.execute<{
@@ -100,6 +125,10 @@ export function proSavings(
         });
       }),
     );
-    return { basis, ...total, from: window.from, to: window.to };
+    const grossMinor = rows.rows.reduce(
+      (sum, row) => sum + BigInt(row.tip_gross),
+      0n,
+    );
+    return { basis, ...total, grossMinor, from: window.from, to: window.to };
   });
 }

@@ -116,16 +116,18 @@ export function planLine(
   /** What a lapse put away; null until read. */
   paused: Paused | null,
   now: number = Date.now(),
+  /** False in the phone app, which sells no Giving Pro and so asks nobody to renew (ADR-0019). */
+  sold = true,
 ): string {
   const day = dates(now);
   const period = running(state, now);
   if (period && ended(period, now))
-    return `Your month ended on ${day(period.endsAt)}. Everything keeps working until ${day(period.graceEndsAt)}. Renew by then to keep it.`;
+    return `Your month ended on ${day(period.endsAt)}. Everything keeps working until ${day(period.graceEndsAt)}.${sold ? ' Renew by then to keep it.' : ''}`;
   if (period)
     return `Paid until ${day(period.endsAt)}. ${
       state.next
         ? `The next month is paid too, until ${day(state.next.endsAt)}.`
-        : `If you don’t renew, everything keeps working until ${day(period.graceEndsAt)}.`
+        : `${sold ? 'If you don’t renew' : 'After that'}, everything keeps working until ${day(period.graceEndsAt)}.`
     }`;
   if (state.plan === 'pro') return '';
   if (!state.lapsedAt) return 'For one place and a small team.';
@@ -138,7 +140,7 @@ export function planLine(
   return [
     `Giving Pro ended on ${day(state.lapsedAt)}.`,
     ...(away.length ? [`${away.join(' and ')}.`] : []),
-    'Renew and everything comes back as it was.',
+    sold ? 'Renew and everything comes back as it was.' : 'Nothing is deleted.',
   ].join(' ');
 }
 

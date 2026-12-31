@@ -14,6 +14,10 @@ export const FEATURE_SWITCHES = [
   'pro_pay_from_balance',
   'pro_refunds',
   'pro_auto_renew',
+  // Pro sold in the phone app by Apple and Google (ADR-0019; owner, 28 Dec 2026). Off everywhere.
+  'pro_store_sales',
+  // Notifications on the phone, from the phone app (ADR-0020; owner, 28 Dec 2026). Off everywhere.
+  'phone_alerts',
   'business',
   'business_shares',
   'team_tips',
@@ -99,6 +103,9 @@ export const FEATURE_SWITCHES = [
   'delete_expired_records',
   // Inviting someone who isn't on TipMe to get a tip (owner, 28 Dec 2026). Off everywhere.
   'tip_invites',
+  // One suggestion at a time on Home, the honest Pro page, and the full-team card (owner, 31 Dec 2026).
+  // Off everywhere.
+  'pro_suggestions',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -185,6 +192,22 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     money: true,
     default: false,
     env: onOff('PRO_AUTO_RENEW'),
+  },
+  pro_store_sales: {
+    label: 'Sell Pro in the phone app',
+    description:
+      'People can buy Pro in the phone app, paid through Apple or Google, who set the final price and keep a share. Needs each store’s keys on this server. Off, nothing new is sold; Pro already bought there keeps going.',
+    money: true,
+    default: false,
+    env: null,
+  },
+  phone_alerts: {
+    label: 'Phone notifications',
+    description:
+      'People with the phone app can turn on notifications for tips, withdrawals and problems with their account. Needs Apple’s and Google’s sending keys on this server. Off, the app doesn’t offer them and none are sent.',
+    money: false,
+    default: false,
+    env: null,
   },
   business: {
     label: 'TipMe for businesses',
@@ -536,6 +559,16 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     env: null,
     // Only the redesigned Business lets an owner choose who. The server also asks for business_pro:
     // with that off nobody is paused.
+    needs: 'dashboard_redesign',
+  },
+  pro_suggestions: {
+    label: 'Pro suggestions',
+    description:
+      'Home may show one small card that suggests a free code or Pro, from what the person already does, after their third tip. “Not now” hides them for a month. The Pro page says whether Pro is worth it for them, and a business owner whose free staff spots are full sees what Business Pro has. Nobody is charged by it. Off, none of it shows.',
+    money: false,
+    default: false,
+    env: null,
+    // Only the redesigned screens draw it.
     needs: 'dashboard_redesign',
   },
 };
