@@ -93,9 +93,7 @@ export function stayOpen(
     const moved = await db
       .update(sessions)
       .set({ openUntil: openFrom(now) })
-      .where(
-        and(eq(sessions.id, input.sessionId), gt(sessions.openUntil, now)),
-      )
+      .where(and(eq(sessions.id, input.sessionId), gt(sessions.openUntil, now)))
       .returning({ id: sessions.id });
     if (moved.length > 0) return 'open';
     const [row] = await db
@@ -133,7 +131,11 @@ export function browserLockView(
     return {
       on: row.openUntil !== null,
       locked: await isLocked(db, row.openUntil, now),
-      who: row.handle ? `@${row.handle}` : row.email ? maskEmail(row.email) : '',
+      who: row.handle
+        ? `@${row.handle}`
+        : row.email
+          ? maskEmail(row.email)
+          : '',
       pin: await pinOpens(db, input.userId),
     };
   });
@@ -164,12 +166,7 @@ export function requestBrowserUnlockCode(
 }
 
 export type OpenBrowserLock =
-  | 'open'
-  | 'invalid'
-  | 'expired'
-  | 'no_email'
-  | 'signed_out'
-  | EmailCodeLocked;
+  'open' | 'invalid' | 'expired' | 'no_email' | 'signed_out' | EmailCodeLocked;
 
 /**
  * Opens a locked browser with the PIN or the emailed code. One that isn't locked is open already, and
@@ -211,7 +208,10 @@ export async function openBrowserLock(
       .update(sessions)
       .set({ openUntil: openFrom(now) })
       .where(and(own, isNotNull(sessions.openUntil)));
-    const [row] = await tx.select({ id: sessions.id }).from(sessions).where(own);
+    const [row] = await tx
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(own);
     return row ? 'open' : 'signed_out';
   };
   if (emailCode === undefined) {

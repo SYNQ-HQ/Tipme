@@ -251,6 +251,11 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/activity` | n/a (read) | – | – |
 | DELETE | `/v1/me/avatar` | yes | – | – |
 | PUT | `/v1/me/avatar` | yes | `avatars` | – |
+| GET | `/v1/me/browser-lock` | n/a (read) | – | – |
+| PUT | `/v1/me/browser-lock` | yes | – | – |
+| POST | `/v1/me/browser-lock/active` | yes | – | – |
+| POST | `/v1/me/browser-lock/code` | yes | `auth_code` | – |
+| POST | `/v1/me/browser-lock/open` | yes | – | – |
 | GET | `/v1/me/business-roles` | n/a (read) | – | – |
 | POST | `/v1/me/businesses` | yes | `business_apply` | – |
 | GET | `/v1/me/businesses/{businessId}/balance` | n/a (read) | – | – |

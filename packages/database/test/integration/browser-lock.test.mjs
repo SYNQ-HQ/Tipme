@@ -144,8 +144,7 @@ test('the website’s lock', async (t) => {
     'using it keeps it open; once locked, use does not open it',
     async () => {
       const session = await fresh();
-      const stay = (now) =>
-        stayOpen(db, { sessionId: session.sessionId, now });
+      const stay = (now) => stayOpen(db, { sessionId: session.sessionId, now });
       assert.equal(await stay(T0), 'off', 'nothing to keep open');
       assert.equal(await locked(session, at(HOUR)), false, 'and none begun');
       await lock(session, true);
@@ -181,14 +180,17 @@ test('the website’s lock', async (t) => {
     },
   );
 
-  await t.test('an account with no confirmed email can’t turn it on', async () => {
-    const session = await fresh();
-    await q('UPDATE users SET email_verified_at = NULL WHERE id = $1', [
-      TOBI_USER,
-    ]);
-    assert.deepEqual(await lock(session, true), { status: 'no_email' });
-    assert.equal(await locked(session, at(HOUR)), false);
-  });
+  await t.test(
+    'an account with no confirmed email can’t turn it on',
+    async () => {
+      const session = await fresh();
+      await q('UPDATE users SET email_verified_at = NULL WHERE id = $1', [
+        TOBI_USER,
+      ]);
+      assert.deepEqual(await lock(session, true), { status: 'no_email' });
+      assert.equal(await locked(session, at(HOUR)), false);
+    },
+  );
 
   await t.test('the PIN opens it for another 15 minutes', async () => {
     const session = await fresh();
@@ -230,26 +232,29 @@ test('the website’s lock', async (t) => {
     },
   );
 
-  await t.test('tries that arrive together are counted one by one', async () => {
-    const session = await fresh();
-    await setPin();
-    await lock(session, true);
-    const answers = await Promise.all(
-      Array.from({ length: 8 }, () =>
-        said(open(session, { pin: '1357' }, at(HOUR))),
-      ),
-    );
-    assert.deepEqual(answers.sort(), [
-      'WITHDRAWAL_PIN_LOCKED',
-      'WITHDRAWAL_PIN_LOCKED',
-      'WITHDRAWAL_PIN_LOCKED',
-      'WITHDRAWAL_PIN_LOCKED',
-      'WITHDRAWAL_PIN_WRONG:1',
-      'WITHDRAWAL_PIN_WRONG:2',
-      'WITHDRAWAL_PIN_WRONG:3',
-      'WITHDRAWAL_PIN_WRONG:4',
-    ]);
-  });
+  await t.test(
+    'tries that arrive together are counted one by one',
+    async () => {
+      const session = await fresh();
+      await setPin();
+      await lock(session, true);
+      const answers = await Promise.all(
+        Array.from({ length: 8 }, () =>
+          said(open(session, { pin: '1357' }, at(HOUR))),
+        ),
+      );
+      assert.deepEqual(answers.sort(), [
+        'WITHDRAWAL_PIN_LOCKED',
+        'WITHDRAWAL_PIN_LOCKED',
+        'WITHDRAWAL_PIN_LOCKED',
+        'WITHDRAWAL_PIN_LOCKED',
+        'WITHDRAWAL_PIN_WRONG:1',
+        'WITHDRAWAL_PIN_WRONG:2',
+        'WITHDRAWAL_PIN_WRONG:3',
+        'WITHDRAWAL_PIN_WRONG:4',
+      ]);
+    },
+  );
 
   await t.test(
     'an open browser is never told whether a PIN is right',
@@ -330,10 +335,7 @@ test('the website’s lock', async (t) => {
         now: at(HOUR),
       });
       assert.equal(pin.status, 'invalid');
-      assert.equal(
-        await open(session, { emailCode: code }, at(HOUR)),
-        'open',
-      );
+      assert.equal(await open(session, { emailCode: code }, at(HOUR)), 'open');
       assert.equal(await locked(session, at(HOUR)), false);
       // Spent.
       assert.notEqual(
@@ -384,25 +386,28 @@ test('the website’s lock', async (t) => {
     },
   );
 
-  await t.test('a login with no page is named by its hidden email', async () => {
-    await fresh();
-    const nopage = '00000000-0000-7000-8000-00000000aa01';
-    await q(
-      `INSERT INTO users (id, email, email_verified_at) VALUES ($1, 'binta@example.test', now())`,
-      [nopage],
-    );
-    const session = await createSession(db, {
-      userId: nopage,
-      deviceLabel: 'Browser',
-      now: T0,
-    });
-    const of = { userId: nopage, sessionId: session.sessionId };
-    await setBrowserLock(db, { ...of, on: true, now: T0 });
-    assert.deepEqual(await browserLockView(db, { ...of, now: at(HOUR) }), {
-      on: true,
-      locked: true,
-      who: 'b•••@example.test',
-      pin: 'none',
-    });
-  });
+  await t.test(
+    'a login with no page is named by its hidden email',
+    async () => {
+      await fresh();
+      const nopage = '00000000-0000-7000-8000-00000000aa01';
+      await q(
+        `INSERT INTO users (id, email, email_verified_at) VALUES ($1, 'binta@example.test', now())`,
+        [nopage],
+      );
+      const session = await createSession(db, {
+        userId: nopage,
+        deviceLabel: 'Browser',
+        now: T0,
+      });
+      const of = { userId: nopage, sessionId: session.sessionId };
+      await setBrowserLock(db, { ...of, on: true, now: T0 });
+      assert.deepEqual(await browserLockView(db, { ...of, now: at(HOUR) }), {
+        on: true,
+        locked: true,
+        who: 'b•••@example.test',
+        pin: 'none',
+      });
+    },
+  );
 });

@@ -13,6 +13,7 @@ export function PubFrame({
   tone,
   label,
   foot,
+  linked = false,
   children,
 }: {
   tone: 'join' | 'lilac';
@@ -20,11 +21,13 @@ export function PubFrame({
   label: string;
   /** Before the legal links. */
   foot?: ReactNode;
+  /** The page brings the sheet itself: one that must be drawn with no connection (the website's lock). */
+  linked?: boolean;
   children: ReactNode;
 }) {
   return (
     <>
-      <PubStyles />
+      {!linked && <PubStyles />}
       <div className="pub" data-tone={tone} data-pub={label}>
         <header className="pub-head">
           <Link href="/" className="pub-logo" aria-label="TipMe home">

@@ -159,8 +159,7 @@ test('from another site, nothing changes', async () => {
 test('a locked browser reaches nothing of the account', async () => {
   await lockIt();
   // Everything that can be on is on, so a switched-off part's 404 hides nothing.
-  for (const key of FEATURE_SWITCHES)
-    await setSwitch(database.pool, key, true);
+  for (const key of FEATURE_SWITCHES) await setSwitch(database.pool, key, true);
   invalidateFeatureSwitches();
   const { paths } = JSON.parse(readFileSync('docs/api/openapi.json', 'utf8'));
   const open = new Set([
@@ -195,11 +194,7 @@ test('a locked browser reaches nothing of the account', async () => {
   assert.deepEqual(wrong, []);
   assert.ok(locked > 270, `only ${locked} were refused as locked`);
   await refused(await call('GET', '/v1/me/sessions'), 423, 'BROWSER_LOCKED');
-  await refused(
-    await call('PUT', LOCK, { on: false }),
-    423,
-    'BROWSER_LOCKED',
-  );
+  await refused(await call('PUT', LOCK, { on: false }), 423, 'BROWSER_LOCKED');
   await refused(await call('POST', `${LOCK}/active`), 423, 'BROWSER_LOCKED');
   assert.equal((await state()).locked, true);
 });
@@ -220,10 +215,7 @@ test('the PIN opens it, with the withdrawal PIN’s tries', async () => {
   );
   assert.equal(wrong.triesLeft, 4);
   assert.equal((await call('GET', '/v1/me/sessions')).status, 423);
-  assert.equal(
-    (await call('POST', `${LOCK}/open`, { pin: PIN })).status,
-    200,
-  );
+  assert.equal((await call('POST', `${LOCK}/open`, { pin: PIN })).status, 200);
   assert.equal((await call('GET', '/v1/me/sessions')).status, 200);
   for (const pin of ['1357', PIN]) {
     const logs = JSON.stringify(stack.logs);

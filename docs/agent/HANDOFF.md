@@ -1,4 +1,13 @@
-# Current handoff: tips from abroad (31 December 2026)
+# Current handoff: a lock for the website (31 December 2026)
+
+- `feat/website-lock`. Start with ADR-0026, then `packages/database/src/operations/browser-lock.ts` and `apps/web/src/lib/browser-lock.ts`.
+- **A new signed-in route is locked by default** (`SessionGuard`, 423 `BROWSER_LOCKED`). `@AllowWhenLocked()` lets a locked browser use it: only the lock's own state, code and open routes, and signing out.
+- **Outside the guard ask `resolveSession`**, which answers a locked browser as signed out. Only the guard uses `resolveSessionOrLocked`.
+- `isLocked` reads the switch from the database, never `featureOn`, which says "off" when it can't read.
+- In the browser every API answer passes `noteLockedAnswer`; `BrowserLock` wraps the dashboard's and the admin's layouts and takes the page away. The page's own clock runs a second behind the server's, never ahead.
+- `localStorage['tipme:lock']` holds only when this browser was last known to be open. Without it nothing is asked.
+
+# Handoff: tips from abroad (31 December 2026)
 
 - **Kobo columns never hold cents.** Dollars live in `tip_dollar_charges`, `tip_dollar_payments`, `dollar_exchanges`, and the `dollar_*` columns of `tip_refunds` and `disputes`. On a dollar tip `tips`, `tip_quotes`, `tip_refunds.amount_minor` and `disputes.amount_minor` stay in naira.
 - **Dollar postings have their own types** (`dollar_payment`, `dollar_reversal`, `currency_exchange`), so a reader of `payment` or `reversal` sees naira only. Keep it so in any new ledger reader.

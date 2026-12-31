@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { Container, Skeleton } from '@tipme/ui';
+import { BrowserLock } from '@/components/browser-lock/browser-lock';
 import { PaymentModeScope } from '@/components/payment-mode-slot';
 import { getDashboardPosterOn } from '@/lib/dashboard-poster-switch-api';
 import { getOpsRedesignOn } from '@/lib/ops-redesign-api';
@@ -38,7 +39,9 @@ export default function OpsLayout({ children }: { children: React.ReactNode }) {
         </main>
       }
     >
-      <OpsFrame>{children}</OpsFrame>
+      <BrowserLock>
+        <OpsFrame>{children}</OpsFrame>
+      </BrowserLock>
     </Suspense>
   );
 }
