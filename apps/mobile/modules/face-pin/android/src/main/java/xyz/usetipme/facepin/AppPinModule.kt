@@ -4,6 +4,8 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+import android.view.inspector.WindowInspector
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.security.KeyStore
@@ -29,6 +31,22 @@ class AppPinModule : Module() {
       val activity = appContext.currentActivity
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         activity?.runOnUiThread { activity.setRecentsScreenshotEnabled(!on) }
+      }
+    }
+
+    /**
+     * The clock over the window in front of the app's own, which is the last one opened. It copied the app's as it
+     * opened, and nothing else reaches it after. Android before 11 keeps the copy.
+     */
+    AsyncFunction("clock") { dark: Boolean ->
+      val activity = appContext.currentActivity
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        activity?.runOnUiThread {
+          WindowInspector.getGlobalWindowViews()
+            .lastOrNull { it !== activity.window.decorView }
+            ?.windowInsetsController
+            ?.setSystemBarsAppearance(if (dark) APPEARANCE_LIGHT_STATUS_BARS else 0, APPEARANCE_LIGHT_STATUS_BARS)
+        }
       }
     }
   }
