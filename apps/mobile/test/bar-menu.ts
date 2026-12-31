@@ -113,8 +113,9 @@ export function barButton(name: string) {
   return null;
 }
 function drawnButton(name: string) {
-  // What adds one more to a list stands at its end.
-  for (const bar of screen.queryAllByTestId(/^(top-bar|fab)$/).reverse()) {
+  // What adds one more to a list stands at its end; what ends the last page, at its foot.
+  const places = name === 'Done' ? /^(top-bar|page-foot)$/ : /^(top-bar|fab)$/;
+  for (const bar of screen.queryAllByTestId(places).reverse()) {
     const [button] = within(bar).queryAllByRole('button', { name });
     if (!button) continue;
     const { disabled } = (button.props.accessibilityState ?? {}) as {

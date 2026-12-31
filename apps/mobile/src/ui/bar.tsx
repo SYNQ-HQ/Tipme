@@ -61,6 +61,10 @@ export const InFlow = createContext<{
   open: boolean;
   /** A field to search with, at the top of the page. */
   search?: SearchField;
+  /** It is the last: a wide button at the foot says so. */
+  done?: () => void;
+  /** The page has buttons of its own there. */
+  foots?: (own: boolean) => void;
 } | null>(null);
 
 /** Runs when a step is come back to: the phone doesn't give its field the keyboard again by itself. */

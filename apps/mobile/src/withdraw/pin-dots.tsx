@@ -14,14 +14,14 @@ import type { InputHandle } from '~/ui/list';
 import { buzz } from '~/ui/press';
 import { useTheme } from '~/ui/theme';
 import { Wrong } from './page';
+import { Four, SPACE } from './pin-four';
 
-const FOUR = [0, 1, 2, 3];
 /** Side to side, as the phone's own passcode is refused: 340 ms in all. */
 const SHAKE = [-9, 9, -7, 7, 0];
 const EACH = { duration: 68, easing: Easing.linear };
 
 /**
- * A PIN as four dots, typed on the phone's own number pad. The fourth digit sends it on; there is no button.
+ * A PIN as four, typed on the phone's own number pad. The fourth digit sends it on; there is no button.
  * What is typed is hidden from the screen, from pictures of it, and from the phone's password manager.
  */
 export function PinDots({
@@ -30,6 +30,7 @@ export function PinDots({
   onChange,
   onFull,
   problem,
+  refused = true,
   busy = false,
 }: {
   label: string;
@@ -38,6 +39,8 @@ export function PinDots({
   /** All four are there. */
   onFull: (digits: string) => void;
   problem: string;
+  /** The problem is that it was the wrong one, not that this one won't do. */
+  refused?: boolean;
   /** On its way to be checked. */
   busy?: boolean;
 }) {
@@ -48,12 +51,12 @@ export function PinDots({
   const focus = () => field.current?.focus();
   useComeBack(focus);
   const x = useSharedValue(0);
-  const refused = useEffectEvent(() => {
+  const shaken = useEffectEvent(() => {
     buzz.refused();
     if (!still) x.set(withSequence(...SHAKE.map((to) => withTiming(to, EACH))));
   });
   useEffect(() => {
-    if (problem) refused();
+    if (problem) shaken();
   }, [problem]);
   const moved = useAnimatedStyle(() => ({
     transform: [{ translateX: x.get() }],
@@ -80,25 +83,17 @@ export function PinDots({
   );
   return (
     <View style={styles.all}>
-      <View collapsable={false} style={styles.space}>
+      <View collapsable={false} style={[styles.space, SPACE]}>
         <Animated.View
-          style={[styles.dots, busy ? styles.busy : null, moved]}
+          style={[busy ? styles.busy : null, moved]}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          {FOUR.map((i) => (
-            <View
-              key={i}
-              style={[
-                styles.dot,
-                {
-                  borderColor:
-                    focused || i < value.length ? t.ink : t.cardQuiet,
-                },
-                i < value.length ? { backgroundColor: t.ink } : null,
-              ]}
-            />
-          ))}
+          <Four
+            length={value.length}
+            focused={focused}
+            bad={refused && problem !== ''}
+          />
         </Animated.View>
         <TextInput
           ref={field}
@@ -131,9 +126,7 @@ export function PinDots({
 
 const styles = StyleSheet.create({
   all: { gap: 2 },
-  space: { height: 52, justifyContent: 'center', alignItems: 'center' },
-  dots: { flexDirection: 'row', gap: 22 },
+  space: { justifyContent: 'center' },
   busy: { opacity: 0.5 },
-  dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 1.5 },
   field: { ...StyleSheet.absoluteFill, color: 'transparent', fontSize: 1 },
 });

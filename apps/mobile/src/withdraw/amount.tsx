@@ -12,15 +12,15 @@ import { groupDigits } from '@/lib/redesign-withdraw';
 import { FEE_DIFFERENCE_NOTE } from '@/lib/withdraw-state';
 import { bankLabel } from '@/lib/withdrawal-bank';
 import { useKeys } from '~/pad/keys';
-import { usePad } from '~/pad/room';
 import { useComeBack } from '~/ui/bar';
 import { ListRow, Section, type InputHandle } from '~/ui/list';
 import { Money, Sentence } from '~/ui/money';
-import { Bone, Chips } from '~/ui/parts';
+import { Chips } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { useBigWords, useTheme } from '~/ui/theme';
 import { moneyFace } from '~/ui/type';
+import { AmountBox, FIGURES, PICKS, sizeOf, WaitBones } from './amount-look';
 import type { AmountModel } from './model';
 import { AWAY, Wrong } from './page';
 import { useAmount } from './use-amount';
@@ -28,9 +28,6 @@ import { useAmount } from './use-amount';
 /** Too little is said once typing has paused: every amount starts out too small. */
 const PAUSE_MS = 700;
 const MASK = '••••';
-const sizeOf = (text: string) =>
-  text.length > 9 ? 42 : text.length > 7 ? 52 : 60;
-
 /** How much, where it goes and what arrives; the fee's own words are never hidden with the balance. */
 export function Amount({
   model,
@@ -56,7 +53,6 @@ export function Amount({
 }) {
   const t = useTheme();
   const big = useBigWords();
-  const pad = usePad();
   const field = useRef<InputHandle>(null);
   useComeBack(() => field.current?.focus());
   const amount = useAmount({ model, online, sending });
@@ -82,12 +78,14 @@ export function Amount({
     amount.type(groupDigits(next));
   };
   const text = `₦${dots ? MASK : shown}`;
-  const size = sizeOf(text);
+  const wrong =
+    model.checked && tooSmall
+      ? `The smallest withdrawal is ${formatNaira(withdrawalMinimumMinor())}.`
+      : amount.problem;
   const user = fee?.feePaidBy === 'user';
   const chips = quick.length > 0 && (
     <Chips
-      fill
-      loose
+      {...PICKS}
       label="Quick amounts"
       options={quick.map(({ label }) => ({
         id: label,
@@ -119,7 +117,18 @@ export function Amount({
       }
     >
       {top}
-      <View style={[styles.amount, pad ? styles.close : null]}>
+      <AmountBox
+        bad={wrong !== ''}
+        under={
+          <Wrong
+            quiet={
+              <Sentence text={`${formatNaira(derived.withdrawable)} ready`} />
+            }
+          >
+            {wrong}
+          </Wrong>
+        }
+      >
         <Figures
           ref={field}
           accessibilityLabel="Amount to withdraw, in naira"
@@ -132,21 +141,12 @@ export function Amount({
           value={text}
           onChangeText={typed}
           style={[
-            styles.figure,
+            FIGURES,
             moneyFace(700),
-            { color: t.ink, fontSize: size },
+            { color: t.ink, fontSize: sizeOf(text) },
           ]}
         />
-        <Wrong
-          quiet={
-            <Sentence text={`${formatNaira(derived.withdrawable)} ready`} />
-          }
-        >
-          {model.checked && tooSmall
-            ? `The smallest withdrawal is ${formatNaira(withdrawalMinimumMinor())}.`
-            : amount.problem}
-        </Wrong>
-      </View>
+      </AmountBox>
       {/* The largest words need the room over the number pad for the figures. */}
       {big && chips}
       <Section foot={(user && note) || undefined}>
@@ -211,29 +211,12 @@ export const AmountWait = () => (
       accessible
       accessibilityLabel="Loading what you can withdraw"
       accessibilityState={{ busy: true }}
-      style={styles.wait}
     >
-      <Bone width={226} height={58} />
-      <Bone width={164} height={18} />
-      <View style={styles.waitList}>
-        <Bone height={106} />
-      </View>
+      <WaitBones />
     </View>
   </Screen>
 );
 
 const styles = StyleSheet.create({
-  amount: { alignItems: 'center', gap: 2, marginTop: 12, marginBottom: 8 },
-  // With the keys on the sheet, what will arrive must still be in sight.
-  close: { marginTop: -10, marginBottom: 0 },
-  figure: {
-    alignSelf: 'stretch',
-    height: 76,
-    padding: 0,
-    textAlign: 'center',
-    letterSpacing: -0.5,
-  },
   foot: { gap: 10 },
-  waitList: { alignSelf: 'stretch', marginTop: 14 },
-  wait: { alignItems: 'center', gap: 14, marginTop: 34 },
 });

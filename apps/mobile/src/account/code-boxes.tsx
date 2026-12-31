@@ -3,12 +3,10 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import { useComeBack } from '~/ui/bar';
 import type { InputHandle } from '~/ui/field';
 import { useTheme } from '~/ui/theme';
-import { Txt } from '~/ui/type';
-
-const SIX = [0, 1, 2, 3, 4, 5];
+import { Six } from './code-six';
 
 /**
- * Six boxes and one field over them, so the phone can offer the code from Mail and a paste fills all six.
+ * The six of a code and one field over them, so the phone can offer the code from Mail and a paste fills all six.
  * After a refusal the six stay to be looked at; the next digit typed is the first of a new try.
  */
 export function CodeBoxes({
@@ -51,34 +49,10 @@ export function CodeBoxes({
   return (
     <View collapsable={false} style={busy ? styles.busy : null}>
       <View
-        style={styles.boxes}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        {SIX.map((i) => (
-          <View
-            key={i}
-            style={[
-              styles.box,
-              { backgroundColor: t.card },
-              refused
-                ? { borderWidth: 1.5, borderColor: t.bad }
-                : focused && i === value.length
-                  ? { borderWidth: 2, borderColor: t.link }
-                  : null,
-            ]}
-          >
-            <Txt
-              color={t.ink}
-              weight={600}
-              center
-              maxFontSizeMultiplier={1.3}
-              style={styles.digit}
-            >
-              {value[i] ?? ''}
-            </Txt>
-          </View>
-        ))}
+        <Six label={label} value={value} refused={refused} focused={focused} />
       </View>
       <TextInput
         ref={field}
@@ -103,16 +77,6 @@ export function CodeBoxes({
 
 const styles = StyleSheet.create({
   busy: { opacity: 0.55 },
-  boxes: { flexDirection: 'row', gap: 8 },
-  box: {
-    flex: 1,
-    height: 58,
-    borderRadius: 16,
-    borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  digit: { fontSize: 26, lineHeight: 34 },
   // Pressed and pasted into as any field is; its own words are the boxes'.
   field: { ...StyleSheet.absoluteFill, color: 'transparent', fontSize: 1 },
 });

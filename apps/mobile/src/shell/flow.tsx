@@ -29,7 +29,7 @@ export interface FlowPage {
   title?: string;
   /** Its name is only ever in the bar. */
   small?: boolean;
-  /** Nothing more to do here: a word at the right that says so. */
+  /** Nothing more to do here: a wide button at the foot says so, or a cross where the foot has other things to do. */
   done?: () => void;
   /** What can be done, at the right of the bar, the last nearest the edge. */
   acts?: readonly BarAct[];
@@ -161,11 +161,25 @@ function Step({
   // Whether the step's name has scrolled away, and whether anything has.
   const [gone, away] = useState(false);
   const [under, over] = useState(false);
+  const [foots, setFoots] = useState(false);
   const { title, small, search, done, held, own } = page;
+  const ends = useRef(done);
+  useEffect(() => {
+    ends.current = done;
+  });
+  const last = Boolean(done);
   const said = useMemo(
-    () => ({ title: small ? undefined : title, away, over, open, search }),
+    () => ({
+      title: small ? undefined : title,
+      away,
+      over,
+      open,
+      search,
+      done: last ? () => ends.current?.() : undefined,
+      foots: setFoots,
+    }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new object each time, with the same words in it
-    [title, small, open, search?.placeholder],
+    [title, small, open, search?.placeholder, last],
   );
   const body = <InFlow value={said}>{page.body}</InFlow>;
   if (own) return body;
@@ -180,15 +194,19 @@ function Step({
         middle={page.middle}
         gutter={gutter}
         way={
-          held || done || !goes
-            ? null
-            : {
-                icon: cross ? 'x' : 'back',
-                label: cross ? 'Close' : 'Back',
-                onPress: goes,
-              }
+          done
+            ? foots
+              ? { icon: 'x', label: 'Close', onPress: done }
+              : null
+            : held || !goes
+              ? null
+              : {
+                  icon: cross ? 'x' : 'back',
+                  label: cross ? 'Close' : 'Back',
+                  onPress: goes,
+                }
         }
-        acts={done ? [{ label: 'Done', main: true, onPress: done }] : page.acts}
+        acts={page.acts}
       />
       <View style={styles.fill}>{body}</View>
     </View>

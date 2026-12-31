@@ -8,15 +8,14 @@ import { bankLabel } from '@/lib/withdrawal-bank';
 import { CodeBoxes } from '~/account/code-boxes';
 import { UnderCode, Wait } from '~/account/pieces';
 import type { FlowPage } from '~/shell/flow';
-import { Money } from '~/ui/money';
 import { Button, buzz } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
-import { moneyFace, Txt } from '~/ui/type';
+import { Txt } from '~/ui/type';
 import type { Sent } from './confirm';
 import { useFacePin } from './face-pin';
 import type { AmountModel } from './model';
-import { AWAY, Lead, One, Wrong } from './page';
+import { Arrives, AWAY, Lead, MIDDLE, One, Wrong } from './page';
 import { useNairaWords } from './parts';
 import { PinDots } from './pin-dots';
 import { useConfirm } from './use-confirm';
@@ -92,6 +91,7 @@ export function usePinPages(pin: WithdrawalPin) {
               if (!steps.pinChosen(digits)) steps.clearChosen();
             }}
             problem={on('choose')}
+            refused={false}
           />
         </Screen>
       ),
@@ -361,28 +361,13 @@ export function ConfirmPage({
         </View>
       }
     >
-      <View style={styles.what}>
-        <Txt
-          color={t.ink}
-          center
-          maxFontSizeMultiplier={1.2}
-          adjustsFontSizeToFit
-          numberOfLines={1}
-          style={[styles.figure, moneyFace(700)]}
-        >
-          <Money minor={figures.receiveMinor} weight={700} />
-        </Txt>
-        {ready && (
-          <Txt kind="small" color={t.cardQuiet} center>
-            {`to ${bankLabel(ready.destination)}`}
-          </Txt>
-        )}
-        {holder && (
-          <Txt kind="small" color={t.cardQuiet} center>
-            {holder}
-          </Txt>
-        )}
-      </View>
+      <Arrives
+        minor={figures.receiveMinor}
+        lines={[
+          ...(ready ? [`to ${bankLabel(ready.destination)}`] : []),
+          ...(holder ? [holder] : []),
+        ]}
+      />
       {needsPin ? (
         <PinDots
           label="Withdrawal PIN"
@@ -403,12 +388,12 @@ export function ConfirmPage({
       {/* Under the dots, which must be in sight over the number pad however large the words are. */}
       <View style={styles.notes}>
         {firstNote !== null && (
-          <Txt kind="small" color={t.cardQuiet} center>
+          <Txt kind="small" color={t.cardQuiet} center={MIDDLE}>
             {`${arrivesLine(true)}.`}
           </Txt>
         )}
         {parts > 1 && (
-          <Txt kind="small" color={t.cardQuiet} center>
+          <Txt kind="small" color={t.cardQuiet} center={MIDDLE}>
             {WITHDRAW_SPLIT_COPY.mayArrive(parts)}
           </Txt>
         )}
@@ -420,7 +405,5 @@ export function ConfirmPage({
 const styles = StyleSheet.create({
   foot: { gap: 8 },
   sending: { minHeight: 50 },
-  what: { alignItems: 'center', gap: 1, marginTop: 24, marginBottom: 12 },
   notes: { gap: 1, marginTop: 6 },
-  figure: { fontSize: 52, lineHeight: 62 },
 });

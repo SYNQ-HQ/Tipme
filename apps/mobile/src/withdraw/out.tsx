@@ -1,4 +1,3 @@
-import { StyleSheet, View } from 'react-native';
 import type { WithdrawalRow } from '@tipme/contracts';
 import type { WithdrawModel } from '@/app/dashboard/withdraw/use-withdraw';
 import {
@@ -15,10 +14,8 @@ import { ListRow, Section, ValueRow } from '~/ui/list';
 import { Money } from '~/ui/money';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
-import { useTheme } from '~/ui/theme';
-import { Txt } from '~/ui/type';
 import type { JustSent } from './history';
-import { Mark } from './page';
+import { Ended } from './page';
 
 const MARK: Record<OutKind, readonly [IconName, 'good' | 'bad' | 'wait']> = {
   leaving: ['check', 'good'],
@@ -45,7 +42,6 @@ export function Out({
   holder: string | null;
   onBank: () => void;
 }) {
-  const t = useTheme();
   const { rows, next } = model.history;
   const mine = sent?.row.payoutId === row.payoutId ? sent : null;
   const kind = outKind(row);
@@ -74,10 +70,11 @@ export function Out({
         )
       }
     >
-      <View style={styles.top} accessibilityLiveRegion="polite">
-        <Mark key={tone} icon={icon} tone={tone} />
-        <Txt kind="lead" color={t.ink} center accessibilityRole="header">
-          {failed ? (
+      <Ended
+        icon={icon}
+        tone={tone}
+        title={
+          failed ? (
             <>
               <Money minor={row.amountMinor} /> didn’t reach your bank
             </>
@@ -88,12 +85,10 @@ export function Out({
             </>
           ) : (
             title.text.replace(/\.$/, '')
-          )}
-        </Txt>
-        <Txt color={t.cardQuiet} center style={styles.body}>
-          {failed ? BACK : body}
-        </Txt>
-      </View>
+          )
+        }
+        body={failed ? BACK : body}
+      />
       <Section
         foot={
           failed
@@ -146,8 +141,3 @@ export function Out({
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  top: { alignItems: 'center', gap: 4, marginTop: 24, marginBottom: 20 },
-  body: { maxWidth: 320 },
-});

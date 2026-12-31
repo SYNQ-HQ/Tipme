@@ -22,12 +22,11 @@ import { Money, Sentence } from '~/ui/money';
 import { Alone, LoadFailed, Notice } from '~/ui/parts';
 import { Button, buzz } from '~/ui/press';
 import { Screen } from '~/ui/screen';
-import { OnSheet, useTheme } from '~/ui/theme';
-import { Txt } from '~/ui/type';
+import { OnSheet } from '~/ui/theme';
 import { Amount, AmountWait } from '~/withdraw/amount';
 import { Gone } from '~/withdraw/gone';
 import type { AmountModel, Out } from '~/withdraw/model';
-import { Lead, Mark, One } from '~/withdraw/page';
+import { Ended, Lead, One } from '~/withdraw/page';
 import { useGivingBankPages } from './bank-page';
 import { Nothing, useAskingRef, useGivingHere, type InGiving } from './place';
 import { codeWords, neverAnswered } from './withdraw-words';
@@ -368,24 +367,22 @@ function End({
   body: string;
   children?: React.ReactNode;
 }) {
-  const t = useTheme();
   return (
     <Screen testID="withdrawal">
-      <View style={styles.end} accessibilityLiveRegion="polite">
-        <Mark icon={icon} tone={icon === 'x' ? 'bad' : 'wait'} />
-        <Txt kind="lead" color={t.ink} center accessibilityRole="header">
-          {title}
-        </Txt>
-        <Txt color={t.cardQuiet} center style={styles.words}>
-          {body}
-        </Txt>
-        {children}
-      </View>
+      <Ended
+        style={styles.end}
+        icon={icon}
+        tone={icon === 'x' ? 'bad' : 'wait'}
+        title={title}
+        body={body}
+      >
+        {children && <View style={styles.after}>{children}</View>}
+      </Ended>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  end: { alignItems: 'center', gap: 6, marginTop: 24 },
-  words: { maxWidth: 320, marginBottom: 14 },
+  end: { gap: 6 },
+  after: { marginTop: 14 },
 });

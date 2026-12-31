@@ -4,6 +4,10 @@
     "moduleSuffixes": [".ios", ""]
   },
   "exclude": [
+    "src/account/code-six.tsx",
+    "src/withdraw/amount-look.tsx",
+    "src/withdraw/page.tsx",
+    "src/withdraw/pin-four.tsx",
     "src/home/get-ready.tsx",
     "src/home/moment.tsx",
     "src/home/note-card.tsx",

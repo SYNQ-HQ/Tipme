@@ -1,25 +1,26 @@
 import type { ReactNode } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, {
   cubicBezier,
   useReducedMotion,
 } from 'react-native-reanimated';
 import { Icon, type IconName } from '~/ui/icon';
-import { Alone } from '~/ui/parts';
+import { Money } from '~/ui/money';
 import { Screen } from '~/ui/screen';
 import { useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
 
-// What the pages of the iPhone's Withdraw are made of (the board, batches 20 and 23).
+// What the pages of Withdraw are made of on Android (the board, batches 32 and 33): words start at the left, under
+// the name in the bar.
 
 export const AWAY = 'Offline. You can withdraw when you’re back.';
+/** An iPhone's stand in the middle. */
+export const MIDDLE = false;
 
-/** A small sentence at the top, in the middle, over boxes or dots to fill in. */
+/** A sentence at the top, over what is to be filled in. */
 export const Lead = ({ children }: { children: ReactNode }) => (
   <Txt
-    kind="small"
     color={useTheme().cardQuiet}
-    center
     style={styles.lead}
     accessibilityLiveRegion="polite"
   >
@@ -27,7 +28,7 @@ export const Lead = ({ children }: { children: ReactNode }) => (
   </Txt>
 );
 
-/** What is wrong with what is above it, in the middle; `quiet` in its place when nothing is. */
+/** What is wrong with what is above it; `quiet` in its place when nothing is. */
 export function Wrong({
   children,
   quiet,
@@ -37,21 +38,27 @@ export function Wrong({
 }) {
   const t = useTheme();
   return children ? (
-    <Txt
-      kind="small"
-      color={t.bad}
-      center
-      accessibilityLiveRegion="assertive"
-      style={styles.wrong}
-    >
+    <Txt kind="small" color={t.bad} accessibilityLiveRegion="assertive">
       {children}
     </Txt>
   ) : quiet ? (
-    <Txt kind="small" color={t.cardQuiet} center style={styles.wrong}>
+    <Txt kind="small" color={t.cardQuiet}>
       {quiet}
     </Txt>
   ) : null;
 }
+
+const Words = ({ title, body }: { title: ReactNode; body?: ReactNode }) => {
+  const t = useTheme();
+  return (
+    <>
+      <Txt kind="title" color={t.ink} accessibilityRole="header">
+        {title}
+      </Txt>
+      {body ? <Txt color={t.cardQuiet}>{body}</Txt> : null}
+    </>
+  );
+};
 
 /** One thing to say at the top of a page, and what can be done about it at the foot. */
 export const One = ({
@@ -67,12 +74,47 @@ export const One = ({
   /** Under it, as wide as the page. */
   children?: ReactNode;
   foot?: ReactNode;
-}) => (
-  <Screen testID="withdraw" foot={foot} offline={AWAY}>
-    <Alone top icon={icon} title={title} body={body} />
-    {children}
-  </Screen>
-);
+}) => {
+  const t = useTheme();
+  return (
+    <Screen testID="withdraw" foot={foot} offline={AWAY}>
+      <View style={styles.one} accessibilityLiveRegion="polite">
+        <Icon name={icon} color={t.link} size={40} />
+        <Words title={title} body={body} />
+      </View>
+      {children}
+    </Screen>
+  );
+};
+
+/** What arrives, large, and under it where. */
+export function Arrives({
+  minor,
+  lines,
+}: {
+  minor: string | bigint;
+  lines: readonly string[];
+}) {
+  const t = useTheme();
+  return (
+    <View style={styles.arrives}>
+      <Txt
+        kind="big"
+        color={t.ink}
+        maxFontSizeMultiplier={1.2}
+        adjustsFontSizeToFit
+        numberOfLines={1}
+      >
+        <Money minor={minor} />
+      </Txt>
+      {lines.map((line) => (
+        <Txt key={line} color={t.cardQuiet}>
+          {line}
+        </Txt>
+      ))}
+    </View>
+  );
+}
 
 const COMES = {
   animationName: {
@@ -80,56 +122,58 @@ const COMES = {
     to: { opacity: 1, transform: [{ scale: 1 }] },
   },
   animationDuration: 300,
-  animationTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
+  animationTimingFunction: cubicBezier(0.05, 0.7, 0.1, 1),
   animationFillMode: 'both',
 } as const;
 
-/** How it went, in a circle: white on green or red, or on the page's own grey while nobody knows. */
-export function Mark({
+/** How it ended: a mark, green or red once it is known, and what happened. */
+export function Ended({
   icon,
   tone,
+  title,
+  body,
+  children,
 }: {
   icon: IconName;
   tone: 'good' | 'bad' | 'wait';
+  title: ReactNode;
+  body: ReactNode;
+  children?: ReactNode;
+  /** How an iPhone spaces it. */
+  style?: ViewStyle;
 }) {
   const t = useTheme();
   const still = useReducedMotion();
+  const [ground, ink] = {
+    good: [t.good, t.goodInk],
+    bad: [t.bad, t.badInk],
+    wait: [t.fill, t.fillInk],
+  }[tone] as [string, string];
   return (
-    <Animated.View
-      style={[
-        styles.mark,
-        {
-          backgroundColor:
-            tone === 'good'
-              ? '#1c7a37'
-              : tone === 'bad'
-                ? t.dark
-                  ? '#b3261e'
-                  : '#c8201a'
-                : t.tile,
-        },
-        still ? null : COMES,
-      ]}
-    >
-      <Icon
-        name={icon}
-        size={38}
-        width={2.6}
-        color={tone === 'wait' ? t.ink : '#ffffff'}
-      />
-    </Animated.View>
+    <View style={styles.one} accessibilityLiveRegion="polite">
+      <Animated.View
+        key={tone}
+        testID={`mark-${tone}`}
+        style={[styles.mark, { backgroundColor: ground }, still ? null : COMES]}
+      >
+        <Icon name={icon} size={36} width={2.4} color={ink} />
+      </Animated.View>
+      <Words title={title} body={body} />
+      {children}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  lead: { marginTop: 20, marginBottom: 14, marginHorizontal: 16 },
-  wrong: { marginHorizontal: 16 },
+  lead: { marginTop: 8, marginBottom: 20 },
+  one: { alignItems: 'flex-start', gap: 8, marginTop: 16, marginBottom: 28 },
+  arrives: { gap: 1, marginTop: 8, marginBottom: 20 },
   mark: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
+    width: 72,
+    height: 72,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
+    marginBottom: 12,
   },
 });

@@ -11,9 +11,7 @@ import { Group, ListSwitch, Section } from '~/ui/list';
 import { LoadFailed, Notice, Problem, RowBones } from '~/ui/parts';
 import { Button, TextButton } from '~/ui/press';
 import { Screen } from '~/ui/screen';
-import { useTheme } from '~/ui/theme';
-import { Txt } from '~/ui/type';
-import { Mark } from '~/withdraw/page';
+import { Ended } from '~/withdraw/page';
 import type { Once } from './once';
 import { CHECK, Code, Shut, useOverview } from './open';
 import { COPY_BY_HAND, useCopy } from './use-copy';
@@ -79,19 +77,16 @@ export function DevFlow({
 }
 
 function OncePage({ once, onCopied }: { once: Once; onCopied: () => void }) {
-  const t = useTheme();
   const { said, copy, send } = useCopy(once.value, onCopied);
   return (
     <Screen testID="developers-once">
-      <View style={styles.top}>
-        <Mark icon="key" tone="wait" />
-        <Txt kind="lead" color={t.ink} center accessibilityRole="header">
-          {once.what === 'key' ? 'Copy it now' : once.title}
-        </Txt>
-        <Txt color={t.cardQuiet} center style={styles.words}>
-          {`You won’t see it again.${once.after ? ` ${once.after}` : ''}`}
-        </Txt>
-      </View>
+      <Ended
+        style={styles.top}
+        icon="key"
+        tone="wait"
+        title={once.what === 'key' ? 'Copy it now' : once.title}
+        body={`You won’t see it again.${once.after ? ` ${once.after}` : ''}`}
+      />
       <Group>
         <View style={styles.value}>
           <Code testID="dev-once-value">{once.value}</Code>
@@ -242,7 +237,6 @@ export function Switches<T extends string>({
 }
 
 const styles = StyleSheet.create({
-  top: { alignItems: 'center', gap: 4, marginTop: 16, marginBottom: 14 },
-  words: { maxWidth: 320 },
+  top: { marginTop: 16, marginBottom: 14 },
   value: { paddingHorizontal: 16, paddingVertical: 14 },
 });

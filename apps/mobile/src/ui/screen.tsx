@@ -2,6 +2,7 @@ import { StatusBar } from 'expo-status-bar';
 import {
   useCallback,
   useContext,
+  useEffect,
   useState,
   type ReactNode,
   type ComponentRef,
@@ -39,6 +40,7 @@ import { useWhiteClock } from './clock';
 import { FAB, Fab } from './fab';
 import { Icon } from './icon';
 import type { BarMenu } from './menu';
+import { Button } from './press';
 import { useTheme } from './theme';
 import { Toasts } from './toast';
 import { Txt } from './type';
@@ -182,6 +184,14 @@ export function Screen({
   const heading = step ? step.title : alone || tall ? title : undefined;
   const asks = step ? step.search : search;
   const adds = act?.icon === 'plus' ? act : null;
+  const own = Boolean(foot);
+  const foots = step?.foots;
+  useEffect(() => foots?.(own), [foots, own]);
+  const buttons =
+    foot ||
+    (step?.done && (
+      <Button full kind="purple" label="Done" onPress={step.done} />
+    ));
   return (
     <View
       testID="page"
@@ -216,13 +226,13 @@ export function Screen({
         }}
         scrollEventThrottle={32}
         // Room for the buttons that ride above the keys, and two lines of what is wrong under the field.
-        bottomOffset={foot ? Math.max(128, under - insets.bottom + 44) : 60}
+        bottomOffset={buttons ? Math.max(128, under - insets.bottom + 44) : 60}
         refreshControl={reads ? refresh : undefined}
         contentContainerStyle={[
           styles.page,
           { paddingHorizontal: gutter },
           alone ? { paddingTop: insets.top + 16 } : null,
-          foot
+          buttons
             ? null
             : { paddingBottom: insets.bottom + (adds ? FAB : 0) + 32 },
           question ? styles.question : null,
@@ -249,7 +259,7 @@ export function Screen({
         {asks && !asks.whole && <SearchPill search={asks} />}
         {children}
       </KeyboardAwareScrollView>
-      {foot && (
+      {buttons && (
         // It rides up with the keyboard, and stands 12 above either.
         <KeyboardStickyView
           testID="page-foot"
@@ -264,7 +274,7 @@ export function Screen({
             },
           ]}
         >
-          {foot}
+          {buttons}
         </KeyboardStickyView>
       )}
       {adds && <Fab act={adds} bottom={insets.bottom} />}
