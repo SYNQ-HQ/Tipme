@@ -7873,3 +7873,27 @@ export const phoneAlerts = pgTable(
     index('phone_alerts_created').on(table.createdAt),
   ],
 );
+
+/**
+ * What the suggestions remember of a person (31 Dec 2026), and nothing else: a "Not now"
+ * (`refused:<kind>`, with when it ends), and a Pro style they looked at on their own page
+ * (`style:<id>`, counted once a day).
+ */
+export const suggestionMarks = pgTable(
+  'suggestion_marks',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    mark: text('mark').notNull(),
+    times: integer('times').notNull().default(1),
+    /** The Lagos day it last happened. */
+    lastOn: date('last_on').notNull(),
+    restsUntil: timestamp('rests_until', { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.mark] }),
+    check('suggestion_marks_times', sql`times > 0`),
+    check('suggestion_marks_mark', sql`mark ~ '^(refused|style):[a-z_]+$'`),
+  ],
+);

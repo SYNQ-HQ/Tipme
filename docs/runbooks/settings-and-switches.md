@@ -277,8 +277,8 @@ takes one. The website reads it from `/health/release` (`publicRedesign`) and ke
 - **Where `dashboard_redesign` is already on:** before 25 Dec 2026 that one switch covered public pages too. After the
   release that splits them, public pages go back to today's look until `public_redesign` is turned on.
 
-The two switches don't need each other and can go on or off in any order. `withdrawal_pin` and `business_free_limits`
-need `dashboard_redesign`, as before.
+The two switches don't need each other and can go on or off in any order. `withdrawal_pin`, `business_free_limits`
+and `pro_suggestions` need `dashboard_redesign`.
 
 The rebuilt screens are listed in `apps/web/src/lib/dashboard-redesign.ts` (`REBUILT`). A screen joins the list in the
 pull request that builds it, once the owner has approved it on the review board. **Keep it off in production until every
@@ -368,6 +368,17 @@ on takes a second person; turning it off takes one.
   15 minutes, deletes those of invites that ended, whatever this switch says, and clears the address, words and masked
   address of the sent email. Its log line `tip_invites.swept` holds counts only.
 - **"I don't know this person"** closes the invite and opens one `invite_reported` issue (issues-inbox.md).
+
+#### Pro suggestions (31 Dec 2026)
+
+`pro_suggestions` (not money, off by default, no variable) shows one small card at a time on the redesigned Home: a free
+code for a place first, and Pro only when what the person already does gives a reason (what Pro would have saved last month
+after its price, a code that brings tips when their plan has no room for another, or a Pro style they looked at on three
+days). It starts after three paid tips. "Not now" hides every suggestion on Home for 30 days. The Pro page then says
+whether Pro is worth it for that person, and a business owner whose three free staff spots are used sees what Business Pro
+has. It needs `dashboard_redesign`. One person can turn it on or off. Off, none of it shows and nothing is remembered.
+
+`suggestion_marks` holds only each "Not now" and, per Pro style, how many days it was tried and the last one.
 
 #### Withdrawal PIN (24 Dec 2026)
 

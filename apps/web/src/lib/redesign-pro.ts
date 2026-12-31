@@ -4,11 +4,14 @@
 // workspace packages) only: node --test reads this file.
 import {
   FREE_CAMPAIGN_LIMIT,
+  FREE_QR_STYLES,
   PRO_CAMPAIGN_LIMIT,
   PRO_LINK_LIMIT,
+  PRO_QR_STYLES,
   STUDIO_FREE_STYLES,
   STUDIO_STYLE_IDS,
   type MyPro,
+  type ProWorth,
   type StoreName,
 } from '@tipme/contracts';
 import { nextPeriodStart, PRO_GRACE_DAYS, proPeriodEnd } from '@tipme/domain';
@@ -43,6 +46,39 @@ export function paysForItselfMinor(
     BigInt(100)
   );
 }
+
+/** What the page says to "Is it worth it for you?" (board batch 42); null when it has nothing true to say. */
+export type Worth =
+  | {
+      kind: 'saved';
+      savedMinor: string;
+      tipsMinor: string;
+      priceMinor: string;
+    }
+  | { kind: 'enough'; tipsMinor: string; evenMinor: string };
+
+export function worthOf(
+  worth: ProWorth,
+  priceMinor: string,
+  rates: PlanRates | null,
+): Worth | null {
+  if (worth.lastMonth) return { kind: 'saved', ...worth.lastMonth, priceMinor };
+  const even = rates && paysForItselfMinor(priceMinor, rates);
+  // Past that amount already, "Free is enough" would be untrue.
+  if (!even || BigInt(worth.tips30Minor) >= even) return null;
+  return {
+    kind: 'enough',
+    tipsMinor: worth.tips30Minor,
+    evenMinor: even.toString(),
+  };
+}
+
+/** What Pro does, in three lines above the price's button (board batch 42). */
+export const PRO_TICKS: readonly string[] = [
+  `A code for each place, up to ${PRO_CAMPAIGN_LIMIT}`,
+  `${STUDIO_STYLE_IDS.length} page styles and ${FREE_QR_STYLES.length + PRO_QR_STYLES.length} QR designs`,
+  `Your own tip amounts, and ${PRO_LINK_LIMIT} links`,
+];
 
 /** The month a payment now would buy, as the server works it out (packages/domain/src/pro.ts). */
 export function monthBought(
@@ -113,6 +149,9 @@ export function onProWords(
 }
 
 export const IF_YOU_STOP = `You keep Pro to the end of the month you paid for, and ${PRO_GRACE_DAYS} days more. Then your page goes back to Free by itself. Nothing is deleted.`;
+
+export const IF_YOU_STOP_SHORT =
+  'Your page goes back to Free by itself. Nothing is deleted.';
 
 export interface ProItem {
   name: string;
