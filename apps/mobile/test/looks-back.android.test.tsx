@@ -6,14 +6,15 @@ import {
   waitFor,
   within,
 } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { CodeBoxes } from '~/account/code-boxes';
 import { CodeField } from '~/account/email-code';
 import { DRAWN } from '~/ui/icon-drawn';
-import { ListField, ListRow, Section } from '~/ui/list';
-import { Chips } from '~/ui/parts';
+import { ListField, ListPick, ListRow, Section } from '~/ui/list';
+import { Chips, Notice } from '~/ui/parts';
 import { Spaced } from '~/ui/spaced';
-import { LOOKS } from '~/ui/theme';
+import { StandsOn } from '~/ui/stands-on';
+import { LOOKS, OnSheet, useTheme } from '~/ui/theme';
 import { DigitsField } from '~/withdraw/digits-field';
 import { barButton } from './bar-menu';
 import { json, refused, stubServer } from './growing-server';
@@ -286,6 +287,19 @@ describe('the space between groups', () => {
     await render(<Two />);
     expect(under('group')).toBe(24);
   });
+  test('is 16 under a notice, and none of its own in a group', async () => {
+    const said = (id: string) => under(`notice ${id}`);
+    await render(
+      <Spaced value={10}>
+        <Notice title="On the page" />
+        <Section>
+          <Notice title="In a group" />
+        </Section>
+      </Spaced>,
+    );
+    expect(said('On the page')).toBe(6);
+    expect(said('In a group')).toBe(0);
+  });
   test('an ordinary page says how much it adds', async () => {
     await open('/dashboard/more');
     await screen.findByTestId('places');
@@ -314,5 +328,61 @@ describe('a code that comes by email', () => {
         'autoComplete',
         'email-otp',
       );
+  });
+});
+
+describe('choosing one of several', () => {
+  test('the round comes first, then its name', async () => {
+    await render(
+      <ListPick
+        options={[
+          { id: 'server', label: 'My own server', small: 'Keep it secret' },
+          { id: 'site', label: 'A website' },
+        ]}
+        value="server"
+        onChange={() => undefined}
+      />,
+    );
+    const row = screen.getByRole('radio', { name: /My own server/ });
+    const shown = JSON.stringify(row.toJSON());
+    expect(shown).toContain('"round"');
+    expect(shown.indexOf('"round"')).toBeLessThan(
+      shown.indexOf('My own server"]'),
+    );
+  });
+});
+
+describe('what a task stands on', () => {
+  const Ground = ({ id }: { id: string }) => {
+    const { ground, card } = useTheme();
+    return (
+      <View
+        testID={id}
+        style={{ backgroundColor: ground, borderColor: card }}
+      />
+    );
+  };
+  const colours = (id: string) => {
+    const { backgroundColor, borderColor } = StyleSheet.flatten(
+      screen.getByTestId(id).props.style,
+    );
+    return [backgroundColor, borderColor];
+  };
+  const { ground, card, high, sheet, raised } = LOOKS.light;
+  test('the ground of any page on a phone, its box on a tablet, and only a sheet its own', async () => {
+    await render(
+      <OnSheet value>
+        <Ground id="phone" />
+        <StandsOn value="box">
+          <Ground id="tablet" />
+        </StandsOn>
+        <StandsOn value="sheet">
+          <Ground id="sheet" />
+        </StandsOn>
+      </OnSheet>,
+    );
+    expect(colours('phone')).toEqual([ground, card]);
+    expect(colours('tablet')).toEqual([high, sheet]);
+    expect(colours('sheet')).toEqual([sheet, raised]);
   });
 });

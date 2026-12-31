@@ -5,7 +5,8 @@ import {
   SafeAreaProvider,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
-import { RADIUS, StandsOn, useTheme } from '~/ui/theme';
+import { StandsOn } from '~/ui/stands-on';
+import { RADIUS, useTheme } from '~/ui/theme';
 import { useRoom } from './room';
 import { WidthContext } from './width';
 

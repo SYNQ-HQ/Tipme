@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import { useColorScheme, useWindowDimensions } from 'react-native';
+import { StandsOn } from './stands-on';
 import type { Look } from '@/lib/dashboard-redesign';
 import { BRAND, type Colors as Shared } from './brand';
 
@@ -140,18 +141,15 @@ export interface Theme extends Colors {
   /** White words on the ground: what the phone draws at the top and bottom follows. */
   dark: boolean;
 }
-/** Inside a sheet: its lists are the raised colour. */
+/** In something opened over the tabs. How that looks is said by what it stands on. */
 export const OnSheet = createContext(false);
-/** Where there is room to spare: a page beside its list, or in a box over what was there. */
-export const StandsOn = createContext<'pane' | 'box' | null>(null);
 export function useTheme(): Theme {
   const look = useColorScheme() === 'dark' ? 'dark' : 'light';
-  const onSheet = useContext(OnSheet);
   const on = useContext(StandsOn);
   const c = LOOKS[look];
   return {
     ...c,
-    ...(onSheet
+    ...(on === 'sheet'
       ? { ground: c.sheet, card: c.raised }
       : on === 'pane'
         ? { ground: c.sheet, card: c.high, bar: c.high }

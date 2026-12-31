@@ -24,7 +24,7 @@ import { Icon, type IconName } from './icon';
 import { Sentence, useSpoken } from './money';
 import { buzz, IconButton, Press } from './press';
 import { Switched } from './switch';
-import { useSpaceTo } from './spaced';
+import { InGroup, useSpaceTo } from './spaced';
 import { RADIUS, TAP, useBigWords, useTheme } from './theme';
 import { FONT, moneyFace, Txt } from './type';
 
@@ -234,13 +234,15 @@ export function Section({
           )}
         </View>
       )}
-      {bare ? (
-        children
-      ) : (
-        <Blamed value={Boolean(bad && foot) && boxes(children) === 1}>
-          <Group inset={inset}>{children}</Group>
-        </Blamed>
-      )}
+      <InGroup value>
+        {bare ? (
+          children
+        ) : (
+          <Blamed value={Boolean(bad && foot) && boxes(children) === 1}>
+            <Group inset={inset}>{children}</Group>
+          </Blamed>
+        )}
+      </InGroup>
       {foot ? (
         <Txt
           kind="tiny"
@@ -474,7 +476,10 @@ export function ListSwitch({
 export function Round({ on }: { on: boolean }) {
   const t = useTheme();
   return (
-    <View style={[styles.round, { borderColor: on ? t.link : t.cardQuiet }]}>
+    <View
+      testID="round"
+      style={[styles.round, { borderColor: on ? t.link : t.cardQuiet }]}
+    >
       {on && <View style={[styles.roundIn, { backgroundColor: t.link }]} />}
     </View>
   );
@@ -492,7 +497,6 @@ export function ListPick<T extends string>({
     id: T;
     label: string;
     small?: string;
-    before?: ReactNode;
     disabled?: boolean;
   }[];
   value: T | null;
@@ -508,7 +512,7 @@ export function ListPick<T extends string>({
           key={option.id}
           title={option.label}
           small={option.small}
-          before={option.before}
+          before={<Round on={option.id === value} />}
           role="radio"
           selected={option.id === value}
           disabled={option.disabled}
@@ -519,7 +523,6 @@ export function ListPick<T extends string>({
             if (option.id !== value) buzz.step();
             onChange(option.id);
           }}
-          end={<Round on={option.id === value} />}
         />
       ))}
     </Section>

@@ -44,7 +44,8 @@ import {
 import { scheduleOnRN } from 'react-native-worklets';
 import { Icon } from './icon';
 import { buzz, Press } from './press';
-import { OnSheet, RADIUS, TAP, useTheme } from './theme';
+import { StandsOn } from './stands-on';
+import { RADIUS, TAP, useTheme } from './theme';
 import { ToastInside } from './toast';
 import { readFrom, Txt, type TextHandle } from './type';
 
@@ -123,7 +124,7 @@ export function Sheet({
         {/* Its own measure of the screen: a page of the bottom bar counts the bar in, and a sheet covers it. */}
         <SafeAreaProvider initialMetrics={initialWindowMetrics ?? undefined}>
           <KeyboardProvider>
-            <OnSheet value>
+            <StandsOn value="sheet">
               <Body
                 {...inside}
                 open={open}
@@ -134,7 +135,7 @@ export function Sheet({
                 ask={ask}
               />
               <ToastInside />
-            </OnSheet>
+            </StandsOn>
           </KeyboardProvider>
         </SafeAreaProvider>
       </GestureHandlerRootView>

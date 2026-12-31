@@ -25,6 +25,7 @@ import type { BarAct } from '~/ui/bar';
 import { Alone, Bone, Chips, LoadFailed, Notice } from '~/ui/parts';
 import { buzz } from '~/ui/press';
 import { Offline, Screen } from '~/ui/screen';
+import { StandsOn } from '~/ui/stands-on';
 import { OnSheet, useTheme } from '~/ui/theme';
 import { say, Toasts } from '~/ui/toast';
 import { useBlockPage } from './block-page';
@@ -352,7 +353,7 @@ function Main({
           { backgroundColor: ANDROID ? t.sheet : t.ground },
         ]}
       >
-        {children}
+        <StandsOn value="sheet">{children}</StandsOn>
       </View>
       <Toasts />
     </View>

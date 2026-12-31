@@ -9,7 +9,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SheetInside, type SheetProps } from '~/ui/sheet';
-import { OnSheet, RADIUS, useTheme } from '~/ui/theme';
+import { StandsOn } from '~/ui/stands-on';
+import { RADIUS, useTheme } from '~/ui/theme';
 import { GridSide } from '~/ui/tiles';
 import { readFrom, type TextHandle } from '~/ui/type';
 import { useRoom, useSidebar } from './room';
@@ -89,7 +90,7 @@ export function Inspector({
         },
       ]}
     >
-      <OnSheet value>
+      <StandsOn value="sheet">
         <GridSide value={pictureSide(width)}>
           <SheetInside
             {...inside}
@@ -100,7 +101,7 @@ export function Inspector({
             onLeave={busy ? null : onClose}
           />
         </GridSide>
-      </OnSheet>
+      </StandsOn>
     </Animated.View>
   );
 }

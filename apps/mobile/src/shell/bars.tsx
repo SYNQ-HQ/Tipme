@@ -17,7 +17,8 @@ import { usePad, useRoom } from '~/pad/room';
 import { Two, type Lasting } from '~/pad/two';
 import { usePageWidth, WidthContext } from '~/pad/width';
 import { GoesBack, Rises } from '~/ui/bar';
-import { RADIUS, StandsOn, useTheme } from '~/ui/theme';
+import { StandsOn } from '~/ui/stands-on';
+import { RADIUS, useTheme } from '~/ui/theme';
 
 type StackProps = ComponentProps<typeof Stack>;
 type Options = Exclude<

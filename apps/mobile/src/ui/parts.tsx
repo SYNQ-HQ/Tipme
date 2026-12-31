@@ -13,7 +13,7 @@ import { Icon, type IconName } from './icon';
 import { ListRow, ListSwitch, Round } from './list';
 import { Sentence, useSpoken } from './money';
 import { Button, buzz, Press } from './press';
-import { Spaced } from './spaced';
+import { InGroup, Spaced, useSpaceTo } from './spaced';
 import { GAP, RADIUS, TAP, useBigWords, useTheme } from './theme';
 import { Txt } from './type';
 
@@ -628,6 +628,8 @@ export function Notice({
   icon?: IconName;
 }) {
   const t = useTheme();
+  const inGroup = useContext(InGroup);
+  const space = useSpaceTo(16);
   if (quiet && !title && !action)
     return (
       <View style={styles.aside} accessibilityLiveRegion="polite">
@@ -640,7 +642,11 @@ export function Notice({
   return (
     <View
       accessibilityLiveRegion="polite"
-      style={[styles.notice, { backgroundColor: t.card }]}
+      testID={typeof title === 'string' ? `notice ${title}` : undefined}
+      style={[
+        styles.notice,
+        { backgroundColor: t.card, marginBottom: inGroup ? 0 : space },
+      ]}
     >
       <Icon name={icon ?? 'warn'} color={quiet ? t.link : t.bad} size={24} />
       <View style={styles.grow}>
@@ -924,7 +930,7 @@ export function Choices<T extends string>({
               if (option.id !== value) buzz.step();
               onChange(option.id);
             }}
-            end={<Round on={option.id === value} />}
+            before={<Round on={option.id === value} />}
           />
         </View>
       ))}

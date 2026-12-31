@@ -5,3 +5,5 @@ export const Spaced = createContext(0);
 /** What to leave under something for `whole` to stand between it and the next. */
 export const useSpaceTo = (whole: number) =>
   Math.max(0, whole - useContext(Spaced));
+/** In a group, which leaves the space under itself: what is in it adds none. */
+export const InGroup = createContext(false);
