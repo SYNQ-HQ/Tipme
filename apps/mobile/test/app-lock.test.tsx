@@ -44,6 +44,7 @@ jest.mock('~/native/app-pin', () => ({
     }),
     forget: jest.fn(async () => void (phone.key = false)),
     hide: jest.fn(async (on: boolean) => void (phone.hides = on)),
+    clock: jest.fn(),
   },
 }));
 jest.mock('~/native/face', () => {

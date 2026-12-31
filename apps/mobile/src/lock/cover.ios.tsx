@@ -13,6 +13,7 @@ export const Cover = ({
 }: {
   onBack: () => void;
   onShown?: () => void;
+  white?: boolean;
   children: ReactNode;
 }) => (
   <FullWindowOverlay unstable_accessibilityContainerViewIsModal>
