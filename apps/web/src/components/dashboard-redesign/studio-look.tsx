@@ -44,6 +44,7 @@ import type { StudioEditorModel } from '@/app/dashboard/studio/use-studio-editor
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { pageColourChoices } from '@/lib/poster-studio';
 import { styleLine } from '@/lib/redesign-studio';
+import { apiFetch } from '@/lib/session-client';
 import { Main, Quiet, SetSheet } from './settings-parts';
 
 type Say = (words: string) => void;
@@ -90,9 +91,16 @@ export function StudioLook({
         }))}
         value={draft.style}
         readOnly={readOnly}
-        onChange={(style) =>
-          studio.change(withStyle(draft, style, editor.coverChoice))
-        }
+        onChange={(style) => {
+          studio.change(withStyle(draft, style, editor.coverChoice));
+          // Remembered for Home's suggestion (pro_suggestions), at most once a day. Lost, it is only
+          // one try fewer.
+          if (free && STUDIO_STYLES[style].plan === 'pro')
+            void apiFetch('/v1/me/suggestions/style-tries', {
+              method: 'POST',
+              body: { style },
+            });
+        }}
         className="dr-stu__tiles"
         itemClassName="dr-stu__tile"
         render={(item) => (

@@ -295,6 +295,7 @@ function Open({
     team: () => (
       <BusinessTeam
         {...shared}
+        plan={plan}
         staff={staff}
         invitations={invitations}
         onChange={page.refresh}

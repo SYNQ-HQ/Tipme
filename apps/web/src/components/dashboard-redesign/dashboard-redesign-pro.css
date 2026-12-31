@@ -52,6 +52,27 @@
   font-size: clamp(22px, 6.4vw, 28px);
   letter-spacing: -0.04em;
 }
+/* What Pro does, above its button (board batch 42). */
+.dr .dr-ticks {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.dr .dr-ticks li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.dr .dr-ticks .dps-i {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--dr-sheet-link);
+}
 
 .dr .dr-pro__h {
   margin: 24px 4px 10px;
