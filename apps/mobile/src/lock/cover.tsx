@@ -8,6 +8,10 @@ import {
 } from 'react-native-safe-area-context';
 import { useTheme } from '~/ui/theme';
 
+// What colours the clock is loaded at its first use, and only knows the windows opened after that. As TipMe starts,
+// this one would come before it, and keep the white clock of the launch screen.
+void StatusBar.currentHeight;
+
 /** Over everything TipMe has open, its sheets too. `onBack`: the phone's own way back. */
 export const Cover = ({
   onBack,
@@ -28,7 +32,6 @@ export const Cover = ({
       animationType="none"
       onRequestClose={onBack}
       onShow={() => {
-        // It took the clock's colour from the launch screen, which is purple.
         StatusBar.setBarStyle(dark ? 'light-content' : 'dark-content');
         onShown?.();
       }}
