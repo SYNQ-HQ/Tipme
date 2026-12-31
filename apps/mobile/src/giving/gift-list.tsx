@@ -43,7 +43,7 @@ const keyOf = (line: Line) =>
   line.kind === 'gift' ? line.gift.id : `day ${line.title}`;
 
 const STANDS = [
-  ['pending', 'Not confirmed'],
+  ['pending', 'Being checked'],
   ['failed', 'Didn’t go through'],
   ['refunded', 'Refunded'],
 ] as const;

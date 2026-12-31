@@ -66,7 +66,7 @@ test('what this phone does when a tip arrives is kept on this phone', async () =
   expect(momentsOnNow()).toBe(false);
   expect(server.sent).toEqual([]);
 });
-test('the website’s own two are named as the website’s', async () => {
+test('hiding a tip’s details is for here and the website, the sound for the website', async () => {
   await page();
   await flip(await a('Hide the name, note and amount'));
   await waitFor(() =>
@@ -75,7 +75,13 @@ test('the website’s own two are named as the website’s', async () => {
     }),
   );
   await a('Play a sound');
-  expect(wordsOn(screen)).toContain('On the website');
+  const words = wordsOn(screen);
+  expect(words.indexOf('When a tip arrives')).toBeLessThan(
+    words.indexOf('Hide the name, note and amount'),
+  );
+  expect(words.indexOf('Hide the name, note and amount')).toBeLessThan(
+    words.indexOf('On the website'),
+  );
 });
 test('the website’s other names for it lead here', async () => {
   await page('emails');

@@ -15,10 +15,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import type { MyTipRow } from '@tipme/contracts';
 import { useAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { formatNaira } from '@/lib/demo-amount';
-import { useNewest } from '~/shell/arrivals';
+import { momentWords } from '@/lib/tip-arrival';
+import { useNewest, whoTipped, type Arrived } from '~/shell/arrivals';
 import { Heart } from '~/ui/heart';
 import { Money } from '~/ui/money';
 import { BRAND } from '~/ui/theme';
@@ -31,31 +31,54 @@ import { Txt } from '~/ui/type';
 export function Moment() {
   const arrived = useNewest();
   const focused = useIsFocused();
-  const live = arrived && !arrived.away ? arrived.tip : null;
+  const live = arrived && !arrived.away ? arrived : null;
   // Once it is up it stays, also when the tip is no longer new.
-  const [up, setUp] = useState<MyTipRow | null>(null);
+  const [up, setUp] = useState<Arrived | null>(null);
   const [last, setLast] = useState<string | null>(null);
   // One that came while another page was open isn't kept for the way back.
-  if (live && live.tipId !== last) {
-    setLast(live.tipId);
-    if (focused) setUp(live);
+  if (live && live.tip.tipId !== last) {
+    setLast(live.tip.tipId);
+    // More while one is still up: told together.
+    if (focused)
+      setUp(
+        up
+          ? {
+              ...live,
+              tips: [...live.tips, ...up.tips],
+              more: live.more || up.more,
+            }
+          : live,
+      );
   }
-  return up && <Shown key={up.tipId} tip={up} onDone={() => setUp(null)} />;
+  return (
+    up && <Shown key={up.tip.tipId} came={up} onDone={() => setUp(null)} />
+  );
 }
 
 const BURST =
   'M50 3c4 0 6 7 10 8s9-4 13-2 2 9 5 12 10 1 12 5-3 9-2 13 8 6 8 11-7 7-8 11 4 9 2 13-9 2-12 5-1 10-5 12-9-3-13-2-6 8-10 8-6-7-10-8-9 4-13 2-2-9-5-12-10-1-12-5 3-9 2-13-8-6-8-11 7-7 8-11-4-9-2-13 9-2 12-5 1-10 5-12 9 3 13 2 6-9 10-9z';
 
-function Shown({ tip, onDone }: { tip: MyTipRow; onDone: () => void }) {
+function Shown({ came, onDone }: { came: Arrived; onDone: () => void }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const still = useReducedMotion();
   const hidden = useAmountsHidden();
   const size = Math.min(260, height * 0.34, width * 0.7);
-  const who = `${tip.supporterLabel ?? 'Someone'} tipped you`;
-  const note = tip.note?.trim();
+  const who = whoTipped(came);
+  const words = momentWords(came.tips, {
+    ...came,
+    amountsHidden: hidden,
+    first: false,
+  });
+  const wrote = words.note?.trim();
+  const note = wrote && words.noteFrom ? `${words.noteFrom}: ${wrote}` : wrote;
+  // What they gave, as the sentence under it says: what is kept of it is in the note's card.
+  const given =
+    words.minor === null
+      ? null
+      : came.tips.reduce((sum, tip) => sum + BigInt(tip.grossMinor), 0n);
   const said = [
-    `${who}${hidden ? '' : ` ${formatNaira(tip.grossMinor)}`}.`,
+    `${who}${given === null ? '' : ` ${formatNaira(given)}`}.`,
     ...(note ? [note] : []),
   ].join(' ');
   const moves = <Motion extends object>(motion: Motion) =>
@@ -103,7 +126,7 @@ function Shown({ tip, onDone }: { tip: MyTipRow; onDone: () => void }) {
             <Heart mood="glad" size={size * 0.64} />
           </Animated.View>
           <Animated.View style={[styles.words, moves(MOVES.rises)]}>
-            {!hidden && (
+            {given !== null && (
               <Txt
                 kind="big"
                 color={BRAND.white}
@@ -113,7 +136,7 @@ function Shown({ tip, onDone }: { tip: MyTipRow; onDone: () => void }) {
                 minimumFontScale={0.5}
                 style={styles.sum}
               >
-                <Money minor={tip.grossMinor} />
+                <Money minor={given} />
               </Txt>
             )}
             <Txt kind="sheet" color={BRAND.white} center>

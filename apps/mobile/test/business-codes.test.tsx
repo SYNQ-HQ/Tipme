@@ -216,6 +216,10 @@ describe('its details', () => {
       expect(screen.queryByRole('link', { name })).toBeNull();
     expect(screen.queryByRole('button', { name: /logo/ })).toBeNull();
     await words(/Only an owner can change these\./);
+    // Only an owner can take someone off it, themselves included: the server refuses anyone else.
+    expect(
+      screen.queryByRole('button', { name: 'Stop running this business' }),
+    ).toBeNull();
   });
   test('who TipMe writes to', async () => {
     await open(`${DETAILS}/contact`);

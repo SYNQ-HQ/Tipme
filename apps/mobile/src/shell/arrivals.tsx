@@ -7,15 +7,18 @@ import {
   type ReactNode,
 } from 'react';
 import { AccessibilityInfo, AppState } from 'react-native';
-import type { MyTipRow } from '@tipme/contracts';
+import type { MyTipRow, NotificationPrefsView } from '@tipme/contracts';
 import { useIsFocused } from 'expo-router';
 import { useRecipient } from '@/components/account/recipient-context';
 import { momentsOnNow } from '@/components/dashboard-poster/device-prefs';
 import { useAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { formatNaira } from '@/lib/demo-amount';
+import { popupPrefsFrom } from '@/lib/popup-prefs';
+import { apiFetch } from '@/lib/session-client';
 import {
   ARRIVALS_LIMIT,
+  lineWords,
   newTips,
   parseSeen,
   SEEN_KEY,
@@ -23,11 +26,29 @@ import {
 } from '@/lib/tip-arrival';
 import { buzz } from '~/ui/press';
 
-/** The newest tip this phone had not shown before. `away`: it came while the app was closed. */
+/** The tips this phone had not shown before. */
 export interface Arrived {
+  /** The newest of them. */
   tip: MyTipRow;
+  tips: readonly MyTipRow[];
+  /** There are more than were read. */
+  more: boolean;
+  /** They came while the app was closed. */
   away: boolean;
+  /** "Hide the name, note and amount": that one came is all that is said. */
+  detailsHidden: boolean;
 }
+
+/** "Halima tipped you", "3 people tipped you"; with their details hidden, "You got a new tip". */
+export function whoTipped(
+  arrived: Pick<Arrived, 'tips' | 'more' | 'detailsHidden'>,
+): string {
+  const { who, rest } = lineWords(arrived.tips, arrived);
+  return who ? `${who} ${rest}` : rest;
+}
+
+const readPrefs = () =>
+  apiFetch<NotificationPrefsView>('/v1/me/notification-preferences');
 const ArrivedContext = createContext<{
   arrived: Arrived | null;
   forget: () => void;
@@ -54,23 +75,34 @@ export function Arrivals({ children }: { children: ReactNode }) {
     hiddenNow.current = hidden;
   });
   const opened = useRef(false);
+  // Asked for at once when the app opens, so what came meanwhile isn't kept waiting for it.
+  const [atOpen] = useState(readPrefs);
   useEffect(() => {
     if (!data) return;
     const seen = parseSeen(localStorage.getItem(SEEN_KEY), handle);
-    const [tip] = newTips(seen, data.items);
-    const away = !opened.current || AppState.currentState === 'background';
+    const tips = newTips(seen, data.items);
+    const [tip] = tips;
+    const first = !opened.current;
+    const away = first || AppState.currentState === 'background';
     opened.current = true;
     localStorage.setItem(
       SEEN_KEY,
       JSON.stringify(seenFrom(handle, data.items, data.nextCursor !== null)),
     );
     if (!tip || !momentsOnNow()) return;
-    setArrived({ tip, away });
-    if (!away)
+    const more = data.nextCursor !== null && tips.length === data.items.length;
+    void (first ? atOpen : readPrefs()).then((prefs) => {
+      // Not read is hidden: a phone on a counter never names someone because a read failed.
+      const detailsHidden = popupPrefsFrom(prefs).hideTipDetailsInPopups;
+      const news = { tip, tips, more, away, detailsHidden };
+      setArrived(news);
+      if (away) return;
+      const { minor } = lineWords(tips, news);
       AccessibilityInfo.announceForAccessibility(
-        `${tip.supporterLabel ?? 'Someone'} tipped you${hiddenNow.current ? '' : `. You keep ${formatNaira(tip.netMinor)}`}`,
+        `${whoTipped(news)}${hiddenNow.current || minor === null ? '' : `. You keep ${formatNaira(minor)}`}`,
       );
-  }, [data, handle]);
+    });
+  }, [data, handle, atOpen]);
   useEffect(() => {
     if (!arrived || arrived.away) return;
     const timer = setTimeout(() => setArrived(null), FRESH_MS);

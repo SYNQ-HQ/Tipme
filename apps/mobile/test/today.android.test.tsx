@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react-native';
+import { StyleSheet, type ViewStyle } from 'react-native';
 import { router } from 'expo-router';
 import { apiDownload } from '@/lib/session-client';
 import { Ask } from '~/ui/ask';
@@ -37,25 +38,22 @@ const home = async () => {
 };
 
 describe('Home', () => {
-  test('the first of its two buttons is the wider', async () => {
+  test('the first of its two buttons takes the room the other’s words leave', async () => {
     await home();
-    const wide = (name: string) => {
+    // The one round it that says how the two share the row.
+    const place = (name: string) => {
       for (
         let up = screen.getByRole('button', { name }).parent;
         up;
         up = up.parent
       ) {
-        const { flex } = ([up.props.style]
-          .flat(9)
-          .find((one) => (one as { flex?: number } | null)?.flex) ?? {}) as {
-          flex?: number;
-        };
-        if (flex) return flex;
+        const style = StyleSheet.flatten(up.props.style as ViewStyle) ?? {};
+        if (style.flex || style.flexShrink) return style;
       }
     };
     await screen.findByRole('button', { name: 'Withdraw' });
-    expect(wide('Withdraw')).toBe(1.6);
-    expect(wide('Share link')).toBe(1);
+    expect(place('Withdraw')).toMatchObject({ flex: 1 });
+    expect(place('Share link')).toEqual({ flexShrink: 1 });
   });
 
   test('the week leads to Earnings by its name', async () => {
@@ -126,6 +124,65 @@ describe('a tip arrives', () => {
     );
     await fireEvent.press(moment.getByRole('button'));
     await fireEvent.press(screen.getByRole('button', { name: 'Hide amounts' }));
+  }, 20_000);
+
+  test('with its details hidden it says only that one came', async () => {
+    server.answers['GET /v1/me/notification-preferences'] = () =>
+      json({ data: { hideTipDetailsInPopups: true } });
+    await home();
+    await act(async () => tipArrives());
+    const moment = within(
+      await screen.findByTestId('tip-moment', {}, { timeout: 5_000 }),
+    );
+    expect(moment.getByText('You got a new tip')).toBeOnTheScreen();
+    expect(moment.queryByText(/Halima|bridal|₦|\d/)).toBeNull();
+    expect(moment.getByRole('button').props.accessibilityLabel).toBe(
+      'You got a new tip.',
+    );
+  }, 20_000);
+
+  test('and when the choice can’t be read, the same', async () => {
+    server.answers['GET /v1/me/notification-preferences'] = () =>
+      refused('INTERNAL');
+    await home();
+    await act(async () => tipArrives());
+    const moment = within(
+      await screen.findByTestId('tip-moment', {}, { timeout: 5_000 }),
+    );
+    expect(moment.queryByText(/Halima|bridal|₦|\d/)).toBeNull();
+  }, 20_000);
+
+  test('several at once are told together', async () => {
+    await home();
+    const model = recorded.items[0]!;
+    const came = (n: number, supporterLabel: string, grossMinor: string) => ({
+      ...model,
+      tipId: `01a2afd1-0000-7000-8000-00000000010${n}`,
+      at: new Date().toISOString(),
+      supporterLabel,
+      note: n === 1 ? 'For the bridal look' : null,
+      grossMinor,
+      state: 'paid',
+    });
+    server.answers['GET /v1/me/tips?status=paid&limit=20'] = () =>
+      json({
+        data: {
+          items: [
+            came(2, 'Tunde', '200000'),
+            came(1, 'Halima', '500000'),
+            ...recorded.items.filter((tip) => tip.state === 'paid'),
+          ],
+          nextCursor: null,
+        },
+      });
+    await act(async () => tipArrives());
+    const moment = within(
+      await screen.findByTestId('tip-moment', {}, { timeout: 5_000 }),
+    );
+    expect(moment.getByText('2 people tipped you')).toBeOnTheScreen();
+    expect(moment.getByRole('button').props.accessibilityLabel).toBe(
+      '2 people tipped you ₦7,000. Halima: For the bridal look',
+    );
   }, 20_000);
 
   test('over another page it says nothing', async () => {

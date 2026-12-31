@@ -166,10 +166,29 @@ export function usePinPages(pin: WithdrawalPin) {
     />
   );
   const notMe = <Button full kind="plain" label="This wasn’t me" href={HELP} />;
+  /** From where the PIN is asked for: what a new one costs is said first. */
+  const forgot = () =>
+    held
+      ? Ask.alert('You can’t change your PIN yet', held)
+      : Ask.alert(
+          'Set a new PIN?',
+          `We’ll email you a code. After that, withdrawals wait ${WAIT_HOURS} hours.`,
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Email me a code',
+              isPreferred: true,
+              onPress: () => void steps.sendCode(),
+            },
+          ],
+        );
   const closed =
     gate === 'open'
       ? null
-      : (leave: () => void) =>
+      : (
+          leave: () => void,
+          /** In Security: a new one can be changed again. */ again = false,
+        ) =>
           gate === 'wait' ? (
             <One
               icon="clock"
@@ -178,10 +197,21 @@ export function usePinPages(pin: WithdrawalPin) {
               foot={
                 <View style={styles.foot}>
                   <Button full kind="purple" label="Done" onPress={leave} />
+                  {again && !held && (
+                    <Button
+                      full
+                      kind="plain"
+                      label="Change it again"
+                      busy={busy}
+                      onPress={forgot}
+                    />
+                  )}
                   {notMe}
                 </View>
               }
-            />
+            >
+              <Wrong quiet={held}>{at ? '' : problem}</Wrong>
+            </One>
           ) : (
             <One
               icon="lock"
@@ -221,22 +251,7 @@ export function usePinPages(pin: WithdrawalPin) {
       steps.clearChosen();
       steps.go(at === 'choose' ? 'code' : null);
     },
-    /** From where the PIN is asked for: what a new one costs is said first. */
-    forgot: () =>
-      held
-        ? Ask.alert('You can’t change your PIN yet', held)
-        : Ask.alert(
-            'Set a new PIN?',
-            `We’ll email you a code. After that, withdrawals wait ${WAIT_HOURS} hours.`,
-            [
-              { text: 'Cancel', style: 'cancel' },
-              {
-                text: 'Email me a code',
-                isPreferred: true,
-                onPress: () => void steps.sendCode(),
-              },
-            ],
-          ),
+    forgot,
   };
 }
 

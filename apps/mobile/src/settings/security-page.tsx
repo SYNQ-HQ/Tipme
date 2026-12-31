@@ -117,7 +117,7 @@ export function SecurityPage({ first }: { first?: 'email' | 'recovery' }) {
             key: 'pin',
             title: 'Withdrawal PIN',
             small: true,
-            body: pins.closed(close),
+            body: pins.closed(close, true),
           },
         ]
       : []),

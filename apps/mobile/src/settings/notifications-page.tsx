@@ -40,7 +40,12 @@ export function NotificationsPage({ hasPage }: { hasPage: boolean }) {
     >
       <Moves />
       <OnThisPhone />
-      {hasPage && <WhenATipComes />}
+      {hasPage && (
+        <WhenATipComes
+          hidden={prefs?.hideTipDetailsInPopups ?? null}
+          onHidden={(on) => void change('hideTipDetailsInPopups', on)}
+        />
+      )}
       <Section
         name="Emails"
         foot={
@@ -87,11 +92,6 @@ export function NotificationsPage({ hasPage }: { hasPage: boolean }) {
             label="Play a sound"
             value={prefs.tipSound}
             onChange={(on) => void change('tipSound', on)}
-          />
-          <ListSwitch
-            label="Hide the name, note and amount"
-            value={prefs.hideTipDetailsInPopups}
-            onChange={(on) => void change('hideTipDetailsInPopups', on)}
           />
         </Section>
       )}
@@ -148,16 +148,38 @@ function OnThisPhone() {
   );
 }
 
-/** Kept on this phone. The app makes no sound of its own: its notifications have the phone's. */
-function WhenATipComes() {
+/**
+ * The first is kept on this phone, the second with the account, so the website follows it too. The app makes no
+ * sound of its own: its notifications have the phone's.
+ */
+function WhenATipComes({
+  hidden,
+  onHidden,
+}: {
+  /** Null until it is read. */
+  hidden: boolean | null;
+  onHidden: (on: boolean) => void;
+}) {
   const [moments, setMoments] = useMomentsOn();
   return (
-    <Section name="When a tip arrives">
+    <Section
+      name="When a tip arrives"
+      foot={
+        hidden === null ? undefined : 'Hiding them works on the website too.'
+      }
+    >
       <ListSwitch
         label="Show it on Home and vibrate"
         value={moments}
         onChange={setMoments}
       />
+      {hidden !== null && (
+        <ListSwitch
+          label="Hide the name, note and amount"
+          value={hidden}
+          onChange={onHidden}
+        />
+      )}
     </Section>
   );
 }

@@ -127,7 +127,9 @@ function Balances() {
     if (shared) say(shared);
   }, [shared]);
   const [openedAt, setOpenedAt] = useState(() => new Date());
-  const arrived = useArrived();
+  const came = useArrived();
+  // With its details hidden it has no card of its own: it is among the others, as on the website.
+  const arrived = came?.detailsHidden ? null : came;
   const { footerNote } = paymentModeCopy(usePaymentMode());
 
   const withdrawals = (recent.data ?? []).filter(

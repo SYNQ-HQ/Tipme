@@ -1,5 +1,6 @@
 import '~/native/boot';
 import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 import { router } from 'expo-router';
 import { json, refused, stubServer } from './growing-server';
 import me from './made-up/data/me.json';
@@ -317,6 +318,24 @@ onIphone(
   },
   20_000,
 );
+test('with its details hidden, a tip that comes is announced without them', async () => {
+  const said = jest
+    .spyOn(AccessibilityInfo, 'announceForAccessibility')
+    .mockImplementation(() => undefined);
+  // It is a mock already, with what earlier tests announced.
+  said.mockClear();
+  server.answers['GET /v1/me/notification-preferences'] = () =>
+    json({ data: { hideTipDetailsInPopups: true } });
+  const screen = await home();
+  await act(async () => tipArrives());
+  await waitFor(() => expect(said).toHaveBeenCalledWith('You got a new tip'), {
+    timeout: 5_000,
+  });
+  expect(said.mock.calls.flat().join(' ')).not.toMatch(/Halima|bridal|₦/);
+  // Among the others, as any note is: nothing holds it up for the room to read.
+  expect(screen.queryByRole('button', { name: /^Just now/ })).toBeNull();
+  said.mockRestore();
+}, 20_000);
 test('a tip that comes while another page is open says nothing over it', async () => {
   const screen = await home();
   await act(async () => router.push('/dashboard/earnings'));

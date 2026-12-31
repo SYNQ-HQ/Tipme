@@ -46,7 +46,7 @@ describe('Gifts', () => {
         'Lekki',
         'Ajah',
         'Yaba',
-        'Not confirmed',
+        'Being checked',
         'Didn’t go through',
         'Refunded',
         'Dates',

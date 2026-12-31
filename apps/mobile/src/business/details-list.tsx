@@ -183,17 +183,16 @@ function Drawn(here: InBusiness) {
   );
 }
 
-/** Stepping down; null until it is known who else runs it. */
-function useStop({ business, managers }: InBusiness) {
+/** Stepping down, an owner's alone (the server's rule); null until it is known who else runs it. */
+function useStop({ business, managers, owner }: InBusiness) {
   const router = useRouter();
   const { busy, problem, go } = useRun();
   const you = managers.rows?.find((row) => row.you);
-  if (!you) return null;
+  if (!you || !owner) return null;
   return {
     busy,
     problem,
     onlyOwner:
-      you.role === 'owner' &&
       managers.rows!.filter((row) => row.role === 'owner').length === 1,
     go: () =>
       void go(async () => {

@@ -176,6 +176,28 @@ describe('the PIN', () => {
   });
 });
 
+test('a new PIN that is still waiting can be changed again, from Security', async () => {
+  startOver();
+  server.answers['GET /v1/me/withdrawal-pin'] = () =>
+    json({
+      data: {
+        required: true,
+        set: true,
+        locked: false,
+        triesLeft: 5,
+        withdrawalsFrom: new Date(Date.now() + 20 * 3_600_000).toISOString(),
+        resetFrom: null,
+      },
+    });
+  const ask = jest.spyOn(Ask, 'alert').mockImplementation(() => undefined);
+  await renderRouter(ROUTES, { initialUrl: '/dashboard/settings/security' });
+  await press(/^Withdrawal PIN/);
+  await screen.findByText(/^Withdrawals open /);
+  await press('Change it again');
+  expect(ask.mock.calls[0]?.[0]).toBe('Set a new PIN?');
+  ask.mockRestore();
+});
+
 test('from a first PIN to the money on its way, and the balance lower', async () => {
   startOver();
   await renderRouter(ROUTES, { initialUrl: '/dashboard/withdraw' });
