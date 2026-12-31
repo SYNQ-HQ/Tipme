@@ -47,6 +47,7 @@ import { useColumns, useRoom } from '~/pad/room';
 import { useArrived } from '~/shell/arrivals';
 import { Banners } from '~/shell/top';
 import { HeroScreen } from '~/ui/hero-screen';
+import { LockOffer } from '~/lock/offer';
 import { Group, ListRow, Section } from '~/ui/list';
 import { Money } from '~/ui/money';
 import { Bone, LoadFailed, Notice, RowBones } from '~/ui/parts';
@@ -99,6 +100,7 @@ export const Home = () => (
   <>
     <Balances />
     <Moment />
+    <LockOffer />
   </>
 );
 

@@ -13,6 +13,7 @@
     "src/withdraw/pin-four.tsx",
     "src/home/get-ready.tsx",
     "src/home/moment.tsx",
+    "src/lock/cover.tsx",
     "src/home/note-card.tsx",
     "src/pad/bell-button.tsx",
     "src/pad/framing.tsx",

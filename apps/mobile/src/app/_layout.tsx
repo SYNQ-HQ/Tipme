@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { opening } from '~/account/opening';
 import { PreviewPassword } from '~/account/preview-password';
+import { wakeLock } from '~/lock/lock';
 import { usePad } from '~/pad/room';
 import { wearLook } from '~/shell/look';
 import { Release } from '~/shell/release';
@@ -16,6 +17,7 @@ import { useTheme } from '~/ui/theme';
 
 void SplashScreen.preventAutoHideAsync();
 wearLook();
+wakeLock();
 
 /** The whole app. Light or dark is the phone's own, unless Account says otherwise (shell/look.ts). */
 export default function Root() {

@@ -17,6 +17,7 @@ import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.types.Enumerable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -33,7 +34,8 @@ import javax.crypto.spec.PSource
 import kotlin.coroutines.resume
 
 /**
- * The withdrawal PIN on this phone, locked with a key only the person's finger opens (ADR-0022).
+ * The withdrawal PIN on this phone, locked with a key only the person's finger opens (ADR-0022), and beside it, for
+ * opening TipMe, a word that is no PIN (ADR-0025).
  *
  * The key is made in the phone's secure hardware and can't leave it. Android opens it for one use after its own
  * box has recognised them, and destroys it once a finger or a face is added, or the phone's lock is taken off:
@@ -54,17 +56,18 @@ class FacePinModule : Module() {
       look(title, null, "Cancel", null) != null
     }
 
-    AsyncFunction("keep") { pin: String -> Kept.keep(context, pin) }
+    AsyncFunction("keep") { place: Place, pin: String -> Kept(context, place).keep(pin) }
 
     /** `title` says how much, `where` to which bank. */
-    AsyncFunction("read") Coroutine { title: String, where: String ->
-      val cipher = Kept.cipher(context)
+    AsyncFunction("read") Coroutine { place: Place, title: String, where: String ->
+      val kept = Kept(context, place)
+      val cipher = kept.cipher()
       if (cipher == null) {
         mapOf("gone" to "yes")
       } else {
         var types = false
         val seen = look(title, where, "Use PIN", BiometricPrompt.CryptoObject(cipher)) { types = it in TYPES }
-        val pin = seen?.cryptoObject?.cipher?.let { Kept.open(context, it) }
+        val pin = seen?.cryptoObject?.cipher?.let(kept::open)
         when {
           pin != null -> mapOf("pin" to pin)
           // Theirs, and it still won't open: there is nothing to try again.
@@ -75,7 +78,7 @@ class FacePinModule : Module() {
       }
     }
 
-    AsyncFunction("forget") { Kept.forget(context) }
+    AsyncFunction("forget") { place: Place -> Kept(context, place).forget() }
   }
 
   private fun kind(context: Context): String? {
@@ -135,23 +138,29 @@ private val TYPES = setOf(
   BiometricPrompt.ERROR_LOCKOUT_PERMANENT,
 )
 
-private object Kept {
-  private const val STORE = "AndroidKeyStore"
-  private const val KEY = "xyz.usetipme.withdrawal-pin"
-  private const val NOTE = "pin"
-  private const val WAY = "RSA/ECB/OAEPWithSHA-256AndMGF1Padding"
-  /** The one pair of these that every phone's keystore has. */
-  private val PADDING =
-    OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT)
+/** What it is kept for, and the name of its note: each has its own key, and forgetting one leaves the other. */
+internal enum class Place(val value: String, val note: String) : Enumerable {
+  WITHDRAWAL("withdrawal-pin", "pin"),
+  LOCK("app-lock", "lock"),
+}
 
-  private fun notes(context: Context) =
-    context.getSharedPreferences("face-pin", Context.MODE_PRIVATE)
+private class Kept(context: Context, private val place: Place) {
+  private companion object {
+    const val STORE = "AndroidKeyStore"
+    const val WAY = "RSA/ECB/OAEPWithSHA-256AndMGF1Padding"
+    /** The one pair of these that every phone's keystore has. */
+    val PADDING =
+      OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT)
+  }
+
+  private val key = "xyz.usetipme.${place.value}"
+  private val notes = context.getSharedPreferences("face-pin", Context.MODE_PRIVATE)
 
   private fun store() = KeyStore.getInstance(STORE).apply { load(null) }
 
-  fun keep(context: Context, pin: String) {
-    forget(context)
-    val rules = KeyGenParameterSpec.Builder(KEY, KeyProperties.PURPOSE_DECRYPT)
+  fun keep(pin: String) {
+    forget()
+    val rules = KeyGenParameterSpec.Builder(key, KeyProperties.PURPOSE_DECRYPT)
       .setKeySize(2048)
       .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA1)
       .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
@@ -173,29 +182,29 @@ private object Kept {
     val locked = Cipher.getInstance(WAY)
       .apply { init(Cipher.ENCRYPT_MODE, lock, PADDING) }
       .doFinal(pin.toByteArray())
-    notes(context).edit().putString(NOTE, Base64.encodeToString(locked, Base64.NO_WRAP)).commit()
+    notes.edit().putString(place.note, Base64.encodeToString(locked, Base64.NO_WRAP)).commit()
   }
 
   /** What Android's box is to open; null when there is nothing kept, or a new finger has ended it. */
-  fun cipher(context: Context): Cipher? = try {
-    val key = store().getKey(KEY, null) as? PrivateKey
-    if (key == null || notes(context).getString(NOTE, null) == null) null
-    else Cipher.getInstance(WAY).apply { init(Cipher.DECRYPT_MODE, key, PADDING) }
+  fun cipher(): Cipher? = try {
+    val opens = store().getKey(key, null) as? PrivateKey
+    if (opens == null || notes.getString(place.note, null) == null) null
+    else Cipher.getInstance(WAY).apply { init(Cipher.DECRYPT_MODE, opens, PADDING) }
   } catch (_: KeyPermanentlyInvalidatedException) {
     null
   } catch (_: GeneralSecurityException) {
     null
   }
 
-  fun open(context: Context, opened: Cipher): String? = try {
-    notes(context).getString(NOTE, null)
+  fun open(opened: Cipher): String? = try {
+    notes.getString(place.note, null)
       ?.let { String(opened.doFinal(Base64.decode(it, Base64.NO_WRAP))) }
   } catch (_: GeneralSecurityException) {
     null
   }
 
-  fun forget(context: Context) {
-    notes(context).edit().clear().commit()
-    store().apply { if (containsAlias(KEY)) deleteEntry(KEY) }
+  fun forget() {
+    notes.edit().remove(place.note).commit()
+    store().apply { if (containsAlias(key)) deleteEntry(key) }
   }
 }

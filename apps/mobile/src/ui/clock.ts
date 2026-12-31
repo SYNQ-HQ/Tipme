@@ -1,6 +1,7 @@
 import { useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useContext } from 'react';
 import { Platform } from 'react-native';
+import { useLock } from '~/lock/lock';
 import { OnSheet, useTheme } from './theme';
 
 type Navigation = {
@@ -37,10 +38,12 @@ export function useWhiteClock(white = true, brief = false): void {
   const own = useNavigation() as unknown as Navigation;
   const sheet = useContext(OnSheet);
   const { dark } = useTheme();
+  // The locked page stands over all of them, and is light: the page under it says so for it.
+  const covered = useLock().is !== 'open';
   useFocusEffect(
     useCallback(() => {
       const clock = (is: boolean) => ({
-        statusBarStyle: is || (ANDROID && dark) ? LIGHT : DARK,
+        statusBarStyle: (is && !covered) || (ANDROID && dark) ? LIGHT : DARK,
       });
       const page = holder(own);
       const around = (is: boolean) => {
@@ -53,6 +56,6 @@ export function useWhiteClock(white = true, brief = false): void {
       page.setOptions(clock(white));
       around(white);
       if (brief) return () => page.setOptions(clock(false));
-    }, [own, white, brief, sheet, dark]),
+    }, [own, white, brief, sheet, dark, covered]),
   );
 }

@@ -11,6 +11,9 @@ import { whenUsed } from '@/lib/developers/developer-words';
 import { SCOPE_WORDS, siteLabel } from '@/lib/oauth/scope-words';
 import { whenAt } from '@/lib/redesign-withdraw';
 import { ownDevice } from '~/pad/room';
+import { AppLock } from '~/lock/app-lock';
+import { canLock, useLock } from '~/lock/lock';
+import { useLockPages } from '~/lock/lock-pages';
 import type { FlowPage } from '~/shell/flow';
 import { SheetFlow } from '~/shell/sheet-flow';
 import { Icon } from '~/ui/icon';
@@ -25,10 +28,10 @@ import { useEmailChangePages } from './email-page';
 import { Moves } from './moves';
 import { useRecoveryPages } from './recovery-page';
 
-type At = 'email' | 'recovery' | 'pin' | 'device' | 'app';
+type At = 'email' | 'recovery' | 'lock' | 'pin' | 'device' | 'app';
 
 /**
- * Every way in, the withdrawal PIN, where the account is open, and the apps let in (the board, batch 22). A
+ * Every way in, the app's own lock, the withdrawal PIN, where the account is open, and the apps let in (the board, batch 22). A
  * login with no page has its ways in and its devices only: the rest is about a page. `first`: opened by a link
  * at one of its pages.
  */
@@ -45,6 +48,8 @@ export function SecurityPage({ first }: { first?: 'email' | 'recovery' }) {
   const pin = useWithdrawalPin();
   const pins = usePinPages(pin);
   const face = useFacePin();
+  const lock = useLock();
+  const locks = useLockPages();
   // A PIN that was just saved: withdrawals are open, and the list says so.
   if (at === 'pin' && pin.known && !pins.closed) setAt(null);
 
@@ -60,6 +65,21 @@ export function SecurityPage({ first }: { first?: 'email' | 'recovery' }) {
           recovery={recovery.status}
           onOpen={(to) => setAt(to)}
         />
+        {canLock() && (
+          <Section>
+            <ListRow
+              title="App lock"
+              value={lock.on ? 'On' : 'Off'}
+              chev
+              role="button"
+              label={`App lock, ${lock.on ? 'On' : 'Off'}`}
+              onPress={() => {
+                setAt('lock');
+                if (!lock.on) locks.start('set');
+              }}
+            />
+          </Section>
+        )}
         {hasPage && pin.state?.required && (
           <Section
             foot={
@@ -122,12 +142,24 @@ export function SecurityPage({ first }: { first?: 'email' | 'recovery' }) {
         ]
       : []),
     ...pins.pages,
+    ...(at === 'lock' && lock.on
+      ? [
+          {
+            key: 'lock',
+            title: 'App lock',
+            small: true,
+            body: <AppLock onStart={locks.start} />,
+          },
+        ]
+      : []),
+    ...locks.pages,
   ];
   return (
     <SheetFlow
       pages={pages}
       onBack={() => {
-        if (pins.pages.length > 0) pins.back();
+        if (locks.pages.length > 0) locks.back();
+        else if (pins.pages.length > 0) pins.back();
         else if (at === 'email') {
           if (!email.back()) close();
         } else if (at === 'recovery') {

@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
+import type { ReactNode } from 'react';
 import type { QrModel } from '~/swaps/app/dashboard/qr/use-qr';
 import { Press } from '~/ui/press';
 import { Icon } from '~/ui/icon';
@@ -15,6 +16,12 @@ import { FONT, Txt } from '~/ui/type';
 import { CodePicture } from './square';
 
 const ANDROID = Platform.OS === 'android';
+
+/** How large the code can be. */
+export function useCodeSide(): number {
+  const { width, height } = useWindowDimensions();
+  return Math.min(width - 48, height * 0.6);
+}
 
 /** The code alone on white, for someone to scan: white in the dark look too, so every phone reads it. */
 export function FullScreen({
@@ -27,10 +34,32 @@ export function FullScreen({
   open: boolean;
   onClose: () => void;
 }) {
-  const { width, height } = useWindowDimensions();
+  const side = useCodeSide();
   const still = useReducedMotion();
+  return (
+    <Modal
+      visible={open}
+      animationType={still ? 'none' : 'fade'}
+      onRequestClose={onClose}
+    >
+      <WhitePage handle={model.profile.handle} onClose={onClose}>
+        <CodePicture model={model} side={side} />
+      </WhitePage>
+    </Modal>
+  );
+}
+
+export function WhitePage({
+  handle,
+  onClose,
+  children,
+}: {
+  handle: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const { width } = useWindowDimensions();
   const top = initialWindowMetrics?.insets.top ?? 20;
-  const { handle } = model.profile;
   const words = (text: string, size: number) => (
     <Txt
       center
@@ -48,11 +77,7 @@ export function FullScreen({
     </Txt>
   );
   return (
-    <Modal
-      visible={open}
-      animationType={still ? 'none' : 'fade'}
-      onRequestClose={onClose}
-    >
+    <>
       <StatusBar style="dark" />
       <View
         accessibilityViewIsModal
@@ -60,7 +85,7 @@ export function FullScreen({
         style={styles.all}
       >
         {words('Scan to tip', 28)}
-        <CodePicture model={model} side={Math.min(width - 48, height * 0.6)} />
+        {children}
         {/* A long username is smaller, and never cut. */}
         {words(
           `@${handle}`,
@@ -82,7 +107,7 @@ export function FullScreen({
           </Press>
         </View>
       </View>
-    </Modal>
+    </>
   );
 }
 

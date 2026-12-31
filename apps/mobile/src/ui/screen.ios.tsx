@@ -107,8 +107,8 @@ export function Screen({
   centred?: boolean;
   /** It has two columns where there is room for them (pad/columns.tsx). */
   columns?: boolean;
-  /** What not being online means here, when it is more than old news. */
-  offline?: string;
+  /** What not being online means here, when it is more than old news. False: nothing. */
+  offline?: string | false;
 }) {
   useWhiteClock(false);
   const t = useTheme();
@@ -205,7 +205,7 @@ export function Screen({
             {lead}
           </Txt>
         ) : null}
-        <Offline words={offline} />
+        {offline !== false && <Offline words={offline} />}
         <KeysContext value={draws ? setKeys : null}>{children}</KeysContext>
       </KeyboardAwareScrollView>
       {(foot || keys) && (

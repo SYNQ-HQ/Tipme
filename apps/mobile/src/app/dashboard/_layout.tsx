@@ -2,6 +2,8 @@ import { Stack, useSegments } from 'expo-router';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { opening } from '~/account/opening';
+import { KeepCode } from '~/lock/code';
+import { Gate } from '~/lock/gate';
 import { standAt } from '~/native/go';
 import { usePad } from '~/pad/room';
 import { Arrivals } from '~/shell/arrivals';
@@ -15,11 +17,13 @@ export const unstable_settings = { anchor: '(tabs)' };
 
 export default function Dashboard() {
   return (
-    <Session>
-      <UnreadProvider>
-        <Screens />
-      </UnreadProvider>
-    </Session>
+    <Gate>
+      <Session>
+        <UnreadProvider>
+          <Screens />
+        </UnreadProvider>
+      </Session>
+    </Gate>
   );
 }
 
@@ -46,6 +50,7 @@ function Screens() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="(account)" options={pad ? BESIDE : comes} />
         <Stack.Screen name="withdraw" options={rises} />
+        <Stack.Screen name="lock" options={rises} />
         <Stack.Screen name="studio" options={pad ? WHOLE : rises} />
         <Stack.Screen name="report-note" options={rises} />
         <Stack.Screen name="dev/[what]" options={rises} />
@@ -60,6 +65,7 @@ function Screens() {
   return profile ? (
     <Arrivals>
       <Widgets />
+      <KeepCode />
       {stack}
     </Arrivals>
   ) : (

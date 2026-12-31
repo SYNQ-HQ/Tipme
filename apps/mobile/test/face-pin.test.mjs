@@ -16,13 +16,49 @@ test('the kept PIN is read only with a face the app itself has just asked for', 
   );
   const asks = read.indexOf('evaluatePolicy(');
   assert.ok(asks > 0);
-  assert.ok(asks < read.indexOf('find(with: context)'));
+  assert.ok(asks < read.indexOf('find(place, with: context)'));
   assert.ok(asks < read.indexOf('return .pin('));
   // The look before that says only whether there is one.
-  assert.match(read, /if find\(with: quiet\)\.status == errSecItemNotFound/);
+  assert.match(
+    read,
+    /if find\(place, with: quiet\)\.status == errSecItemNotFound/,
+  );
   assert.equal(swift.match(/SecItemCopyMatching\(/g)?.length, 1);
   assert.match(swift, /\.biometryCurrentSet/);
   assert.match(swift, /kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly/);
+});
+
+const source = (file) =>
+  readFileSync(new URL(`../modules/face-pin/${file}`, import.meta.url), 'utf8');
+
+// ADR-0025. The app's own PIN is kept as a mark, made with a key that can't leave the phone.
+test('the app PIN’s key stays on this phone, and is never made by a try', () => {
+  const swift = source('ios/AppPinModule.swift');
+  assert.match(swift, /kSecAttrAccessibleWhenUnlockedThisDeviceOnly/);
+  assert.match(swift, /HMAC<SHA256>/);
+  assert.match(swift, /guard make else \{ return nil \}/);
+  const kotlin = source(
+    'android/src/main/java/xyz/usetipme/facepin/AppPinModule.kt',
+  );
+  assert.match(kotlin, /KeyGenerator\.getInstance\([^)]*, STORE\)/);
+  assert.match(kotlin, /if \(!make\) return null/);
+  for (const words of [swift, kotlin])
+    assert.doesNotMatch(words, /\bLog\.|println|print\(|NSLog/);
+});
+test('the withdrawal PIN and the app’s lock are kept apart', () => {
+  for (const [file, places] of [
+    ['ios/FacePinModule.swift', /"withdrawal-pin"[\s\S]*"app-lock"/],
+    [
+      'android/src/main/java/xyz/usetipme/facepin/FacePinModule.kt',
+      /"withdrawal-pin"[\s\S]*"app-lock"/,
+    ],
+  ])
+    assert.match(source(file), places);
+  // Forgetting one must not take the other's note.
+  assert.doesNotMatch(
+    source('android/src/main/java/xyz/usetipme/facepin/FacePinModule.kt'),
+    /\.clear\(\)/,
+  );
 });
 
 // Android's keystore itself refuses to open the key without the finger; what must hold is that it is asked to.
