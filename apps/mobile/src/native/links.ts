@@ -1,7 +1,20 @@
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
 import { WEB_ORIGIN } from './config';
 import { go, type Goes } from '~/native/go';
+
+/**
+ * The link that opened the app. The router waits 150 milliseconds for it on Android and then opens Home, and a
+ * phone busy with starting the app is slower than that. Android's own note of the last link is there at once; it
+ * outlives the screens, so it is thrown away once followed.
+ */
+export function openedWith(path: string, initial: boolean): string {
+  if (Platform.OS !== 'android') return path;
+  const link = Linking.getLinkingURL();
+  Linking.clearInitialURL();
+  return (initial && link) || path;
+}
 
 /** Where a link leads: a screen of the app, the website in a sheet, or another app (mail, phone). */
 export function whereTo(

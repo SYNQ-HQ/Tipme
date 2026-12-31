@@ -1,6 +1,6 @@
 import { WEB_ORIGIN } from '~/native/config';
 import { openedHere, ownTab } from '~/native/go';
-import { whereTo } from '~/native/links';
+import { openedWith, whereTo } from '~/native/links';
 
 /**
  * A link that opened the app: a usetipme.xyz page the app has goes to its screen, in the tab that page belongs
@@ -15,9 +15,10 @@ export function redirectSystemPath({
   path: string;
   initial: boolean;
 }): string {
-  const own = path.startsWith('http')
-    ? path
-    : `/${path.replace(/^[a-z]+:\/\//i, '').replace(/^\/+/, '')}`;
+  const link = openedWith(path, initial);
+  const own = link.startsWith('http')
+    ? link
+    : `/${link.replace(/^[a-z]+:\/\//i, '').replace(/^\/+/, '')}`;
   const [address = own, hash] = own.split('#');
   if (hash && /^(join|claim)=/.test(hash)) {
     location.hash = `#${hash}`;
