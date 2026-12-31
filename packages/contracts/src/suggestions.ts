@@ -32,9 +32,12 @@ export interface MySuggestions {
   team: boolean;
 }
 
-/** `?pro=no`: Pro can't be bought where this is asked (the app before its stores), so none is offered. */
+/**
+ * Where Pro would be bought: on the website (the default), in the phone app, or nowhere (the app while
+ * its store doesn't sell it), and then none is suggested.
+ */
 export const suggestionsQuerySchema = z
-  .object({ pro: z.enum(['yes', 'no']).optional() })
+  .object({ pro: z.enum(['web', 'phone', 'no']).optional() })
   .strict();
 export type SuggestionsQuery = z.infer<typeof suggestionsQuerySchema>;
 
