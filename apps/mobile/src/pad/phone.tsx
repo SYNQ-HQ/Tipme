@@ -1,13 +1,19 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, useColorScheme, View } from 'react-native';
+import { Platform, StyleSheet, useColorScheme, View } from 'react-native';
 import { PagePicture } from '~/studio/page-picture';
 import type { Drawn } from '~/studio/preview-payload';
 
 /** What a phone lies on here: a step darker than a page. */
 const MAT = { light: '#e6e4ec', dark: '#0c0c0e' } as const;
+/** Android's is a pale one, on the page's own ground (batch 39). */
+const PALE = Platform.OS === 'android';
 /** The phone round it, still there to see in the dark. */
-const SHELL = { light: '#141416', dark: '#2e2e33' } as const;
-const EDGE = 9;
+const SHELL = PALE
+  ? { light: '#e7e0e8', dark: '#36343a' }
+  : { light: '#141416', dark: '#2e2e33' };
+const EDGE = PALE ? 8 : 9;
+const ROUND = PALE ? 36 : 46;
+const MOST = PALE ? { w: 340, h: 700 } : { w: 350, h: 710 };
 
 /**
  * What people see, on a phone, on an iPad (the board, batches 27 and 28): as wide as a phone is, so nothing on it
@@ -50,17 +56,19 @@ export function OnPhone({
   /** Room for a bar over it. */
   top?: number;
 }) {
-  const dark = useColorScheme() === 'dark';
+  const look = useColorScheme() === 'dark' ? 'dark' : 'light';
   const [room, setRoom] = useState({ width: 420, height: 780 });
   const size = {
-    w: Math.floor(Math.min(350, room.width * 0.84)),
-    h: Math.floor(Math.min(710, room.height - 2 * EDGE - 52)),
+    w: Math.floor(Math.min(MOST.w, room.width * 0.84)),
+    h: Math.floor(Math.min(MOST.h, room.height - 2 * EDGE - (PALE ? 24 : 52))),
   };
   return (
     <View
+      testID="phone-mat"
       style={[
         styles.mat,
-        { paddingTop: top, backgroundColor: MAT[dark ? 'dark' : 'light'] },
+        { paddingTop: top },
+        PALE ? null : { backgroundColor: MAT[look] },
       ]}
     >
       <View
@@ -68,9 +76,11 @@ export function OnPhone({
         onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout)}
       >
         <View
+          testID="phone-shell"
           style={[
             styles.shell,
-            { backgroundColor: SHELL[dark ? 'dark' : 'light'] },
+            PALE ? null : styles.lifted,
+            { backgroundColor: SHELL[look] },
           ]}
         >
           <View
@@ -90,12 +100,12 @@ const styles = StyleSheet.create({
   room: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   shell: {
     padding: EDGE,
-    borderRadius: 46 + EDGE,
+    borderRadius: ROUND + EDGE,
     borderCurve: 'continuous',
-    boxShadow: '0 24px 60px #0000003d',
   },
+  lifted: { boxShadow: '0 24px 60px #0000003d' },
   screen: {
-    borderRadius: 46,
+    borderRadius: ROUND,
     borderCurve: 'continuous',
     overflow: 'hidden',
     backgroundColor: '#ffffff',

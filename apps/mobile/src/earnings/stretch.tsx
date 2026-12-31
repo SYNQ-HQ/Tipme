@@ -8,7 +8,7 @@ import { Icon } from '~/ui/icon';
 import { Money, Sentence } from '~/ui/money';
 import { Bones, Card } from '~/ui/parts';
 import { Press, TextButton } from '~/ui/press';
-import { useSpaceTo } from '~/ui/spaced';
+import { useUnderCard } from '~/ui/spaced';
 import { TAP, useTheme, type Theme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
 import type { LookBar } from './look';
@@ -82,9 +82,6 @@ const ARROW =
     ? { ink: (t: Theme) => t.cardInk, look: { size: 24, width: 2 } }
     : { ink: (t: Theme) => t.link, look: { size: 17, width: 3 } };
 
-/** Google's groups stand 24 apart. On an iPhone the page's own space is enough. */
-const UNDER = Platform.OS === 'android' ? 24 : 0;
-
 /** The card one stretch of time is on: its name, and the arrows to those before and after it. */
 export function StretchCard({
   name,
@@ -96,7 +93,7 @@ export function StretchCard({
   children: ReactNode;
 }) {
   const t = useTheme();
-  const marginBottom = useSpaceTo(UNDER);
+  const marginBottom = useUnderCard();
   const arrow = (label: 'Earlier' | 'Later', go: (() => void) | null) => (
     <Press
       accessibilityLabel={label}

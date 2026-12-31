@@ -278,7 +278,7 @@ export function Screen({
           {buttons}
         </KeyboardStickyView>
       )}
-      {adds && <Fab act={adds} bottom={insets.bottom} />}
+      {adds && <Fab act={adds} bottom={insets.bottom} side={gutter} />}
       <Toasts above={adds ? FAB - 16 : 0} />
     </View>
   );

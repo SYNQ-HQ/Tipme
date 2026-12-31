@@ -235,7 +235,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.full,
   },
   opened: { flex: 1, paddingHorizontal: 12 },
-  mark: { paddingTop: 10, paddingBottom: 22, paddingHorizontal: 16 },
+  mark: { paddingTop: 10, paddingBottom: 32, paddingHorizontal: 16 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

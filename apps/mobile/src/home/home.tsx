@@ -202,6 +202,7 @@ function Balances() {
         testID="home"
         hero={<HeroBones />}
         acts={<ButtonBones />}
+        aside={null}
       >
         <View style={styles.waiting}>
           <Bone height={110} />

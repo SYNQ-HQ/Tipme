@@ -4,6 +4,7 @@ import type { DashboardSummary } from '@tipme/contracts';
 import { useAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
 import { formatNaira } from '@/lib/demo-amount';
 import { dayBars } from '@/lib/poster-home-lower';
+import { BAR_SHAPE } from '~/ui/bars-look';
 import { Money } from '~/ui/money';
 import { buzz } from '~/ui/press';
 import { BRAND, RADIUS, useTheme } from '~/ui/theme';
@@ -12,16 +13,8 @@ import { Txt } from '~/ui/type';
 /** The tallest bar; the shortest is still something to press. */
 const TALL = 76;
 const LEAST = 6;
-/** Android's stand flat on their day. */
-const FOOT =
-  Platform.OS === 'android'
-    ? {
-        borderTopLeftRadius: 99,
-        borderTopRightRadius: 99,
-        borderBottomLeftRadius: 4,
-        borderBottomRightRadius: 4,
-      }
-    : { borderRadius: 7 };
+/** Android's are as every chart's there. */
+const FOOT = Platform.OS === 'android' ? BAR_SHAPE : { borderRadius: 7 };
 
 /** What was kept since Monday, and each of the last seven days: pressing one shows it, again puts it back. */
 export function Week({

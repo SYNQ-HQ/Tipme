@@ -12,9 +12,12 @@ export const FAB = 88;
 export function Fab({
   act: { label, onPress, disabled },
   bottom,
+  side,
 }: {
   act: BarAct;
   bottom: number;
+  /** The room at each side of what is on the page: it ends in line with that. */
+  side: number;
 }) {
   const t = useTheme();
   const ink = disabled ? t.cardQuiet : t.lilacInk;
@@ -25,6 +28,7 @@ export function Fab({
         styles.fab,
         {
           bottom: bottom + 16,
+          right: side,
           backgroundColor: disabled ? t.top : t.lilac,
           elevation: disabled ? 0 : 6,
         },
@@ -48,7 +52,7 @@ export function Fab({
 }
 
 const styles = StyleSheet.create({
-  fab: { position: 'absolute', right: 16, borderRadius: 16 },
+  fab: { position: 'absolute', borderRadius: 16 },
   press: {
     minHeight: 56,
     borderRadius: 16,

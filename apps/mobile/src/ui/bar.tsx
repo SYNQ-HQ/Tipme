@@ -13,7 +13,7 @@ import {
 import { BackHandler, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useInList, useNoBack } from '~/pad/beside';
+import { useInList, useNoBack, useTwo } from '~/pad/beside';
 import { Icon, type IconName } from './icon';
 import { Leaves } from './leaves';
 import { MenuButton, type BarMenu } from './menu';
@@ -400,8 +400,11 @@ export const BarSoon = (_: { title: string; small?: boolean }) => null;
 export function useTall(title: string | undefined, small: boolean): boolean {
   const rises = useContext(Rises);
   const inList = useInList();
+  const two = useTwo();
   const { first } = useWay();
-  return Boolean(title) && !small && !inList && (!first || rises !== null);
+  // Beside its pages a list has its name as it does alone: tall, when the tab has a first page before it.
+  const inside = inList ? two?.lasting.part === true : !first || rises !== null;
+  return Boolean(title) && !small && inside;
 }
 
 const styles = StyleSheet.create({

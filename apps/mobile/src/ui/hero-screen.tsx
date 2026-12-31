@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Bell } from '~/pad/bell-button';
 import { Columns } from '~/pad/columns';
-import { useAllPlaces, useColumns, usePad } from '~/pad/room';
+import { useAllPlaces, usePad } from '~/pad/room';
 import { useShell } from '~/shell/session';
 import { Wordmark } from './avatar';
 import { Face, Photo } from './parts';
@@ -28,10 +28,10 @@ export function HeroScreen({
   /** What a screen reader calls the page. */
   title: string;
   hero: ReactNode;
-  /** The buttons on the purple: under the balance, or beside it where there is room. */
+  /** The buttons on the purple, under the balance. */
   acts?: ReactNode;
   children?: ReactNode;
-  /** What stands in a column of its own on a tablet; under the rest on a phone. */
+  /** What stands in a column of its own on a tablet; under the rest on a phone. Null while that is being read. */
   aside?: ReactNode;
   reads?: Reads;
   /** Whose place this is, when it isn't the person's own. */
@@ -40,7 +40,6 @@ export function HeroScreen({
 }) {
   const { profile } = useShell();
   const pad = usePad();
-  const wide = useColumns();
   // With every place named at the side, TipMe's mark is over them: here is the name of this one.
   const named = useAllPlaces();
   const face =
@@ -56,13 +55,21 @@ export function HeroScreen({
     ) : (
       <Face size={32} />
     ));
+  const two = aside !== undefined && aside !== false;
+  // It keeps to the first column, over what is under it.
+  const money = (
+    <View testID="hero" style={styles.hero}>
+      {hero}
+      {acts && <View style={styles.under}>{acts}</View>}
+    </View>
+  );
   return (
     <Screen
       // A person's own is "Home"; a business has its name.
       title={named && !mark ? 'Home' : title}
       testID={testID}
       reads={reads}
-      columns
+      columns={two}
       mark={named ? undefined : <Wordmark height={26} />}
       end={
         <>
@@ -81,19 +88,19 @@ export function HeroScreen({
         </>
       }
     >
-      <View testID="hero" style={[styles.hero, wide ? styles.across : null]}>
-        <View style={wide ? styles.fill : null}>{hero}</View>
-        {acts && <View style={wide ? styles.acts : styles.under}>{acts}</View>}
-      </View>
       {/* What is under it spaces itself. */}
       <Spaced value={0}>
         <View>
-          {aside ? (
+          {two ? (
             <Columns gap={0} aside={aside}>
+              {money}
               {children}
             </Columns>
           ) : (
-            children
+            <>
+              {money}
+              {children}
+            </>
           )}
         </View>
       </Spaced>
@@ -102,7 +109,6 @@ export function HeroScreen({
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
   me: {
     width: TAP,
     height: TAP,
@@ -117,7 +123,5 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     overflow: 'hidden',
   },
-  across: { flexDirection: 'row', alignItems: 'flex-end', gap: 32 },
-  acts: { width: 350 },
   under: { marginTop: 16 },
 });

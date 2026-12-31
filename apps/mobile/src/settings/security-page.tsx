@@ -225,8 +225,8 @@ function PinRow({
 
 const onPhone = (label: string) => /iphone|android|phone|tipme/i.test(label);
 /** Another phone or computer, as the list and its own page name it. */
-const deviceIcon = (label: string) =>
-  /ipad/i.test(label) ? 'pad' : onPhone(label) ? 'phone' : 'web';
+export const deviceIcon = (label: string) =>
+  /ipad|tablet/i.test(label) ? 'pad' : onPhone(label) ? 'phone' : 'web';
 
 function SignedIn({
   devices: { sessions, others },

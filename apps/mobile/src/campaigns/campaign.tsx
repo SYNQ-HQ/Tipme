@@ -19,6 +19,7 @@ import { Money } from '~/ui/money';
 import { Alone, Card, LoadFailed, RowBones } from '~/ui/parts';
 import { Button, buzz } from '~/ui/press';
 import { Screen } from '~/ui/screen';
+import { useUnderCard } from '~/ui/spaced';
 import { useTheme } from '~/ui/theme';
 import { copyLink } from '~/ui/toast';
 import { Txt } from '~/ui/type';
@@ -206,6 +207,7 @@ export function Campaign({ id }: { id: string }) {
 function Results({ detail }: { detail: CampaignDetail }) {
   const t = useTheme();
   const [week, setWeek] = useState<string | null>(null);
+  const marginBottom = useUnderCard();
   const { visits, tips } = cells(detail);
   const from = madeOn(detail.createdAt);
   const picked = detail.weeks.find((one) => one.from === week);
@@ -213,7 +215,7 @@ function Results({ detail }: { detail: CampaignDetail }) {
     detail.tips !== null && detail.weeks.some((w) => w.tips === null);
   return (
     <>
-      <Card>
+      <Card testID="campaign-card" style={{ marginBottom }}>
         <View accessible accessibilityLiveRegion="polite">
           {picked ? (
             <>

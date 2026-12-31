@@ -11,6 +11,8 @@ export interface Goes {
   replace: (href: never, how?: How) => void;
 }
 const UNDER: How = { withAnchor: true };
+/** The router's own way for a link: a page that is open already is gone back to, not opened again on top. */
+const BACK_TO = { ...UNDER, __internal__popToNavigator: true } as How;
 
 /** What rises over the tabs, or stands beside them: every other page of the dashboard is in a tab. */
 const OVER =
@@ -171,6 +173,6 @@ export function go(router: Goes, href: string, how: 'push' | 'replace'): void {
 export function openedHere(to: string): boolean {
   if (inPlaceOfAccount(to)) return true;
   if (!PLACE.test(to)) return false;
-  main.navigate(to as never, UNDER);
+  main.navigate(to as never, BACK_TO);
   return true;
 }

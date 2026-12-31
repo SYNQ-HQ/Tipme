@@ -74,6 +74,7 @@ export function GivingHome() {
         mark={<PlaceMark icon="tips" />}
         hero={<PlaceWaiting name={name} label={LOADING} />}
         acts={<ButtonBones />}
+        aside={null}
       >
         <Bones />
       </HeroScreen>

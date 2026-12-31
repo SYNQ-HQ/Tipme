@@ -50,6 +50,7 @@ export function BusinessHome() {
         mark={<PlaceMark icon="shop" />}
         hero={<PlaceWaiting name={name} label={LOADING} />}
         acts={<ButtonBones />}
+        aside={null}
       >
         <Bones />
       </HeroScreen>

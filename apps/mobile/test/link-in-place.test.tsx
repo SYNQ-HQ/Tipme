@@ -56,3 +56,26 @@ describe.each([
     await ends(screen);
   });
 });
+
+/** The first page of a tab, asked for from a page that stands on it: gone back to, not opened again on top. */
+describe.each([
+  ['/dashboard/business', '/dashboard/business/week', 'business'],
+  ['/dashboard/giving', '/dashboard/giving/people', 'giving'],
+])('a link to %s', (first, inner, id) => {
+  test('goes back to it from one of its own pages', async () => {
+    const screen = await open(first);
+    await screen.findAllByTestId(id);
+    await act(async () => followHref(router, inner));
+    await waitFor(() => expect(screen).toHavePathname(inner));
+    await act(async () => {
+      redirectSystemPath({
+        path: `https://www.usetipme.xyz${first}`,
+        initial: false,
+      });
+    });
+    await waitFor(() => expect(screen).toHavePathname(first));
+    expect(
+      screen.getAllByTestId(id, { includeHiddenElements: true }),
+    ).toHaveLength(1);
+  });
+});

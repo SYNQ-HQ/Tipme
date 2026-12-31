@@ -16,12 +16,13 @@ import { useAllPlaces, usePad } from './room';
 // two there is nothing to say, and everything here is as on an iPhone.
 
 export interface TwoSides {
-  /** The list's own address, the names of its pages, and of its rows' that need no list under them. */
+  /** The list’s own address, the names of its pages, and of its rows’ that need no list under them. `part`: the tab has pages before it. */
   lasting: {
     list: string;
     pages: readonly string[];
     opened?: readonly string[];
     inner?: readonly string[];
+    part?: boolean;
   };
   /** What is open at the right: the end of its address. Nothing chosen: the first of the list. */
   open: string | null;

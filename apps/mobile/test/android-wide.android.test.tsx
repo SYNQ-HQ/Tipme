@@ -9,6 +9,7 @@ import {
 import { router } from 'expo-router';
 import { DeviceEventEmitter, StyleSheet } from 'react-native';
 import { roomFor } from '~/pad/room';
+import { deviceIcon } from '~/settings/security-page';
 import { barButton } from './bar-menu';
 import { covered, type Drawn } from './menus-shown';
 import { open } from './open';
@@ -157,4 +158,94 @@ test('a phone that is folded has its bar again, on the page that was open', asyn
   await turn(412, 915);
   expect(screen.queryByTestId('strip')).toBeNull();
   expect(screen).toHavePathname('/dashboard/tips');
+});
+
+// What the tablets' drawings (batches 39 to 41) and the app did not agree on.
+const styleOf = (id: string, at = -1) =>
+  StyleSheet.flatten(screen.getAllByTestId(id).at(at)!.props.style as object);
+
+test.each(['/dashboard', '/dashboard/business', '/dashboard/giving'])(
+  'on %s the money keeps to the first of two columns, with its buttons under it',
+  async (path) => {
+    onPad(1280, 800);
+    await open(path);
+    await screen.findAllByTestId('aside');
+    const column = within(screen.getAllByTestId('column').at(-1)!);
+    const hero = await column.findByTestId('hero');
+    expect(StyleSheet.flatten(hero.props.style as object)).not.toHaveProperty(
+      'flexDirection',
+    );
+  },
+);
+
+test('the week’s bars are as round as every other chart’s', async () => {
+  await open('/dashboard');
+  await screen.findAllByTestId('home-bar');
+  expect(styleOf('home-bar')).toMatchObject({
+    borderTopLeftRadius: 8,
+    borderTopRightRadius: 8,
+    borderRadius: 4,
+  });
+});
+
+test('the page as people see it is on a pale phone, on the page’s own ground', async () => {
+  onPad(1280, 800);
+  await open('/dashboard/page');
+  await screen.findByTestId('page-phone');
+  expect(styleOf('phone-mat')).not.toHaveProperty('backgroundColor');
+  expect(styleOf('phone-shell')).toMatchObject({
+    padding: 8,
+    borderRadius: 44,
+    backgroundColor: '#e7e0e8',
+  });
+});
+
+test('what changes a design is a page of its own, clear of the edges and close to the bar', async () => {
+  onPad(1280, 800);
+  await open('/dashboard/studio');
+  await screen.findByTestId('design-pane');
+  expect(styleOf('design-pane')).toMatchObject({
+    width: 380,
+    marginRight: 24,
+    marginBottom: 24,
+    borderRadius: 28,
+    paddingTop: 8,
+  });
+});
+
+test('a list that isn’t a tab’s first page has its name tall over it', async () => {
+  onPad(1280, 800);
+  await open('/dashboard/campaigns');
+  const list = within(await screen.findByTestId('list-pane'));
+  await list.findAllByText('Instagram bio');
+  const names = list
+    .getAllByText('Campaigns', { includeHiddenElements: true })
+    .map((one) => StyleSheet.flatten(one.props.style as object) as object);
+  expect(names).toContainEqual(expect.objectContaining({ fontSize: 28 }));
+});
+
+test('what adds one more is in line with what is on a wide page', async () => {
+  onPad(800, 1280);
+  await open('/dashboard/campaigns');
+  await screen.findByTestId('fab');
+  // The page is 704 wide, and what is on it 640.
+  expect(styleOf('fab')).toMatchObject({ right: 32 });
+});
+
+test('a tablet is drawn as one in the list of what is signed in', () => {
+  expect(deviceIcon('tablet')).toBe('pad');
+  expect(deviceIcon('iPad')).toBe('pad');
+  expect(deviceIcon('phone')).toBe('phone');
+  expect(deviceIcon('Chrome on Windows')).toBe('web');
+});
+
+test('a campaign’s chart stands as far from its numbers as one group does from another', async () => {
+  await open('/dashboard/campaigns');
+  await fireEvent.press((await screen.findAllByText('Instagram bio'))[0]!);
+  const card = await screen.findByTestId('campaign-card');
+  // With the page's own 10 between its parts: 24.
+  const under = card
+    .queryAll((one) => Boolean(one.props.style))
+    .map((one) => StyleSheet.flatten(one.props.style as object));
+  expect(under).toContainEqual(expect.objectContaining({ marginBottom: 14 }));
 });
