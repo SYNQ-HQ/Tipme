@@ -15,6 +15,22 @@ import { open, wordsOn } from './open';
 // My QR, Page and what changes them on Android, as the board has them (batches 32 and 34).
 
 const mockKept: string[] = [];
+const mockPhone = { place: 'photos' as string | null, asked: [] as string[][] };
+jest.mock('expo', () => {
+  const real = jest.requireActual<typeof import('expo')>('expo');
+  return {
+    ...real,
+    requireOptionalNativeModule: (name: string) =>
+      name === 'PhoneFiles'
+        ? {
+            keep: async (...asked: string[]) => {
+              mockPhone.asked.push(asked);
+              return mockPhone.place;
+            },
+          }
+        : real.requireOptionalNativeModule(name),
+  };
+});
 jest.mock('react-native-view-shot', () => ({
   captureRef: async () => 'file:///tmp/taken.png',
 }));
@@ -45,6 +61,8 @@ const server = stubServer();
 beforeEach(() => {
   localStorage.clear();
   mockKept.length = 0;
+  mockPhone.place = 'photos';
+  mockPhone.asked = [];
 });
 const LINK = 'usetipme.xyz/@adaeze';
 const hidden = { includeHiddenElements: true };
@@ -75,10 +93,26 @@ describe('My QR', () => {
     await waitFor(() => expect(Sharing.shareAsync).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(button('Save your code')).toBeEnabled());
     await fireEvent.press(button('Save your code'));
-    await screen.findByText('Picture saved');
-    expect(mockKept).toEqual(['tipme-adaeze-qr.png']);
+    // With their photos, and nobody was asked for a folder.
+    await screen.findByText('Saved to your photos');
+    expect(mockPhone.asked).toEqual([
+      [
+        expect.stringMatching(/^file:.*tipme-adaeze-qr\.png$/),
+        'tipme-adaeze-qr.png',
+        'image/png',
+      ],
+    ]);
+    expect(mockKept).toEqual([]);
     await fireEvent.press(button(`Copy link, ${LINK}`));
     expect(copied).toHaveBeenCalledWith(expect.stringContaining('/@adaeze'));
+  });
+
+  test('an older phone, which can’t be given a file without asking, asks where', async () => {
+    mockPhone.place = null;
+    await qr();
+    await fireEvent.press(button('Save your code'));
+    await screen.findByText('Saved');
+    expect(mockKept).toEqual(['tipme-adaeze-qr.png']);
   });
 
   test('what the code opens is chosen on a sheet, and the code follows', async () => {
