@@ -1,7 +1,7 @@
 import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
-import { Share } from 'react-native';
+import { Share, StyleSheet } from 'react-native';
 import { open, ROUTES, sharedLink, wordsOn } from './open';
 import { goBack } from './steps';
 import {
@@ -460,6 +460,14 @@ describe('the welcome', () => {
       await screen.findByRole('link', { name: 'Add bank account' }),
     );
     await waitFor(() => expect(screen).toHavePathname('/dashboard/withdraw'));
+  });
+  test('the pen on the photo is whole: Android cuts what stands past a button’s edge', async () => {
+    await open('/dashboard/welcome');
+    const pen = StyleSheet.flatten(
+      (await screen.findByTestId('picture-pen')).props.style,
+    ) as { right: number; bottom: number };
+    expect(pen.right).toBeGreaterThanOrEqual(0);
+    expect(pen.bottom).toBeGreaterThanOrEqual(0);
   });
   test('with a bank account there is nothing more to ask for', async () => {
     await open('/dashboard/welcome');
