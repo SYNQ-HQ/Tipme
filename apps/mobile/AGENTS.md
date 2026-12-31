@@ -49,23 +49,28 @@ The website's redesigned dashboard, drawn by the phone. The board: `.claude/skil
 - Black cards (`Card`) are for reading, white panels and sheets (`Panel`, `Sheet`) for changing, the coloured
   ground is lilac and holds what people wrote. Colours only from `useTheme()`, sizes from `Txt` kinds, 10
   between cards (`GAP`). One thing said once. No exclamation marks.
-- Only controls are glass (`Glass`: tab bar, round buttons, the phone's own header), never a card with words or
+- On an iPhone only controls are glass (`Glass`: tab bar, round buttons, the phone's own header), never a card with words or
   money. The phone picks Liquid Glass, blur or a plain tile by itself.
 - A pushed page is `<Screen title=... reads={[...]}>` in a route file of a few lines. Anything that asks a question
   or changes something small is a `Sheet`. Pull to refresh reads again whatever is in `reads`.
 - Each screen has its loading (`Bones`), empty (`Empty`), failed (`LoadFailed`) and offline states.
-- Touch targets 44 or more. Words may be twice the size: nothing has a fixed height that holds words. Every
+- Touch targets 44 or more, 48 on Android. Words may be twice the size: nothing has a fixed height that holds words. Every
   control has a role and a name; what changes by itself is announced.
 - Long lists are `FlatList`s. Nothing sets state on every frame.
 - Motion: only what `~/ui` does, unless the board has more. Always less with reduced motion.
 
-## The iPhone's own look
+## One set of screens, two looks
 
-- The iPhone has its own drawings (the review board, batches 20 to 26); Android keeps the shared look. An
-  iPhone file stands beside the shared one and is found first: `x.ios.tsx` beside `x.tsx`, for screens and for
-  `~/ui`. Both offer the same names. What is worked out, asked or sent is never in it: that stays shared.
-- Its pages are listed in `src/app-ios` (tabs, sheets and what covers them), the shared ones in `src/app`. A new
-  page goes in both.
+- Both phones use the same pages (`src/app`) and the same screens (ADR-0024). Each phone's look is in the parts they are
+  made of: `x.ios.tsx` is the iPhone's, `x.tsx` beside it Android's. Both offer the same names. What is worked
+  out, asked or sent is in neither: that stays shared.
+- A new screen is one file. Give it a twin only where the two phones really differ, and first ask whether the
+  difference belongs in a part of `~/ui`.
+- Android's half of every pair goes in `exclude` of `tsconfig.ios.json`; a part only Android has goes in `ALONE` too
+  (`test/two-phones.test.mjs`, which fails when either is forgotten).
+
+## The iPhone's own look (the review board, batches 20 to 26)
+
 - Steps with no address each (signing up, getting back in) are a `Flow` (`~/shell/flow`): a list of pages the
   phone opens and closes itself. Withdraw is one too, in a sheet: `held` while money moves, `done` for a step
   with nothing behind it. A field is given the keyboard again when its step is come back to (`useComeBack`).
@@ -90,12 +95,12 @@ The website's redesigned dashboard, drawn by the phone. The board: `.claude/skil
 - Design's preview is the real page, drawn smaller and without its pinned bar (`LOW`, `studio/preview-bridge.ts`).
 - Account is one sheet: `~/shell/more` is its list, `places.ts` who it is for, `~/settings/lines.ts` what each row
   says. A page of it whose steps have no address is a `SheetFlow`; its route's name then goes in `OWN_BARS`
-  (`app-ios/dashboard/(account)/_layout.tsx`), and a part of Settings also in `PARTS` (`settings/[part].tsx`).
+  (`app/dashboard/(account)/_layout.tsx`), and a part of Settings also in `PARTS` (`settings/[part].tsx`).
 - A sheet never stands on another: `go` and the links from outside put a withdrawal or a design in the account
   sheet's place (`inPlaceOfAccount`), and close the sheet for a page of a tab.
 - `Section` and `Group` draw a line between children: a row that may draw nothing leaves a stray one, and rows in a
   Fragment count as one. Decide in the parent, or hand them rows with keys.
-- Another place you run has tabs of its own over the person's (`app-ios/dashboard/business/(tabs)`), and is left by
+- Another place you run has tabs of its own over the person's (`app/dashboard/business/(tabs)`), and is left by
   the account behind its Home's mark. Its pages are `inBusiness(...)` (`~/business/place`), which reads the
   business once for them all; `ownTab` (`~/native/go`) turns the website's address for one into its tab.
 - `~/withdraw`'s amount and PIN pages take an `AmountModel`: a person's balance, a business's share and an app's fees are the
@@ -109,13 +114,27 @@ The website's redesigned dashboard, drawn by the phone. The board: `.claude/skil
   a single phone is `x.ios.test.tsx` or `x.android.test.tsx`.
 - A `View` around a field whose style comes and goes (`busy ? styles.dim : null`) needs `collapsable={false}`: without it the phone takes the field out and puts it back, and the keyboard closes.
 
-## On an iPad
+## Android's own look (the review board, batches 31 to 41)
 
-The same pages with more room (the review board, batches 27 to 29): only where things stand changes, never the
-words or the rules. Everything for it is in `~/pad`, and only iPhone files (`x.ios.tsx`) may use it.
+- Material's shapes and movement in TipMe's colours. Our own parts, not Google's ready-made ones: on a slow phone
+  those took far longer to draw.
+- Every measure between rows, groups and buttons is in `~/ui`; a screen never adds its own.
+- A plain `View` whose colour comes later loses its round corners: give it `collapsable={false}`. Whatever hangs over the
+  edge of a `Press` is cut off.
+- A phone unfolds and a window is pulled wider, so `isPad` is always true here: ask `usePad` or `useRoom` about room, and
+  `ownDevice` for what to call the thing in their hands.
+- What is saved goes to Downloads with the phone's own notice (`modules/phone-files`), as any other app's does.
+- Before a withdrawal our own page says how much and where to, and offers the fingerprint and the PIN. Some phones' own box
+  leaves the PIN out, so it can't be the only way to it.
+- The phone's own notices, widgets, icon menu and fingerprint box are seen only after a native build.
+
+## On an iPad and an Android tablet
+
+The same pages with more room (the review board, batches 27 to 29 and 39 to 41): only where things stand changes, never
+the words or the rules. Everything for it is in `~/pad`.
 
 - The window's width decides, not the device: `useRoom` is `wide`, `upright` or `phone`, and changes while a page is
-  open. In a narrow window it is the iPhone's app. `isPad` is only for what is true of every iPad.
+  open. In a narrow window it is the phone's app. On an iPhone or iPad `isPad` is only for what is true of every iPad.
 - `Frame` draws the sidebar and the bar at the top; `places.ts` says what is in them. A new place goes there, and
   needs a tab it belongs to.
 - A list that stays beside what is open in it is a `Lasting`, given to `Pages` or `SheetPages`. A tab with two such

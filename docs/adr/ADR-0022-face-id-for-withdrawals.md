@@ -57,7 +57,7 @@ No server switch: the app offers it only while the server asks for a PIN (`withd
 ## Validation evidence
 
 - `apps/mobile/test/face-pin.ios.test.tsx`: 20 cases.
-- `apps/mobile/test/face-pin.android.test.tsx`: 11 cases. `test/face-pin.kt`: which one the phone is said to use.
+- `apps/mobile/test/face-pin.android.test.tsx`: 12 cases. `test/face-pin.kt`: which one the phone is said to use.
 - **Not done:** a real iPhone, with a real face, a second face added, and the passcode taken off.
 
 ## Linked PRD requirements

@@ -1,6 +1,17 @@
-# Current task: a business's week by day and its withdrawals, on the website (30 December 2026)
+# Current task: the Android app, drawn for Android, and what the apps still lacked (31 December 2026)
 
-- The owner approved both drawings (review board, batch 30) the same day. Branch `feat/business-money-web` from `dev` (after #692), one pull request into `dev`.
+- The owner approved every Android phone and tablet screen on the review board (batches 31 to 41) and the order to build them in. Branch `feat/android-look` from `dev` (after #693), one pull request into `dev`. The owner asked for it to be merged once the checks pass. Not a release.
+- **Android** has its own look on phones and tablets, with widgets, choices when the icon is held, and a fingerprint or a face for withdrawals. Both phones now share one set of screens (ADR-0024).
+- **Look** (light, dark or as the phone) in both apps; saved files go to Downloads on Android.
+- **Pictures** when a business or an organisation is added, and Campaigns in Settings, on the website and in both apps (batch 45).
+- **What the apps lacked** (batch 46): the end of sign-up, a campaign's own page, the tip button's QR code, "Is TipMe easy to use?", and on the website changing a link's address.
+- **Suggesting Pro** (batch 42), on the website and in both apps. Behind `pro_suggestions`, off.
+- Two migrations, both only adding: 0197 (what a person answered to a suggestion) and 0198 (when a person first opened the app).
+- What is left: the rest of the tries on a real Android phone, tablet, iPhone and iPad; photos of the Pro cards beside their drawings. Not in it: the "Update TipMe" pages (batch 43), which are drawn and not approved.
+
+# Earlier task: a business's week by day and its withdrawals, on the website (30 December 2026)
+
+- The owner approved both drawings (review board, batch 30) the same day. Branch `feat/business-money-web` from `dev` (after #692). Merged into `dev` as #693 on 30 December; not released.
 - **This week** has a bar for each day; pressing one shows its own amount. A business with several places sees them in "All places", one with a single place in that place's week.
 - **Money** lists the business's withdrawals, each opening its own sheet. Owners only, as the rest of Money.
 - Only the redesigned dashboard (`dashboard_redesign`). No new route, migration or switch: both reads came with #692.

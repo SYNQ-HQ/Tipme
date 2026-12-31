@@ -1,4 +1,14 @@
-# Handoff: a business's week by day and its withdrawals, on the website (30 December 2026)
+# Handoff: the Android app, and what the apps still lacked (31 December 2026)
+
+- `feat/android-look`. How it is put together: "One set of screens, two looks" and "Android's own look" in `apps/mobile/AGENTS.md`. Large in lines because the iPhone's screens became the shared ones and the old shared ones went.
+- Rebuild the native app for it: `modules/home-widgets`, `modules/face-pin` and the new `modules/phone-files` have Android sides.
+- The repository's own checks don't run the app's tests: `apps/mobile` is installed apart. Run `pnpm typecheck && pnpm lint && pnpm test` there.
+- Checks on 31 December: app types and lint clean; as Android 1,214 tests pass, 17 skipped; as iPhone and iPad all pass; 49 file checks pass. The iPhone run had three failures while the Mac slept; both files passed when run again.
+- Tried on a practice phone (Android 16) and, by the owner, on a real one. The fingerprint box of a Samsung on Android 17 has no "Use PIN", so our own page offers it.
+- A server older than this branch has no answer for a suggestion or for "Is TipMe easy to use?": the app then shows neither.
+- Before `pro_suggestions` goes on anywhere, look at the cards on both phones: they were tested, not yet compared with their drawings.
+
+# Earlier handoff: a business's week by day and its withdrawals, on the website (30 December 2026)
 
 - `feat/business-money-web`. `day-bars.tsx` draws the week, `withdraw-history.tsx` a person's withdrawals and a business's: `whose` picks the words, so a business is never told "your bank" (`test/redesign-withdraw.test.mjs`).
 - Shared with the phone app now: `lib/business/use-business-outs.ts` (the reader) and `dayWords`/`dayLine` in `lib/business/week-days.ts`.
