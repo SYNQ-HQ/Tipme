@@ -1,6 +1,6 @@
 import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
-import { Dimensions, Share } from 'react-native';
+import { Share } from 'react-native';
 import { paperCode, paperCodeSvg } from '@/lib/qr-paper';
 import { json, refused, stubServer } from './growing-server';
 import recorded from './made-up/data/me.json';
@@ -140,16 +140,19 @@ test('on the whole screen the code is alone on white, until it is closed', async
 });
 
 describe('Design', () => {
-  test('the page is never shorter while it is open: it would scroll back, and the code be under the sheet', async () => {
+  test('only the code is seen above it, and the rest keeps its place: made shorter, the page would scroll back', async () => {
+    server.answers['GET /v1/me/qr-art'] = jewel(true)['GET /v1/me/qr-art'];
     const screen = await qr();
-    const spare = () =>
-      screen.queryByTestId('stays-long', { includeHiddenElements: true });
-    expect(spare()).toBeNull();
+    const rest = () =>
+      ['Print', 'Campaigns', 'Show full screen'].map((words) =>
+        screen.getByText(words, { includeHiddenElements: true }),
+      );
+    for (const one of rest()) expect(one).toBeVisible();
     await design(screen);
-    const { height } = Dimensions.get('window');
-    expect(spare()).toHaveStyle({ height });
-    await press(screen, 'Done');
-    await waitFor(() => expect(spare()).toBeNull());
+    for (const one of rest()) expect(one).not.toBeVisible();
+    // A Pro design, on Free: there is no printing it, but the row stays till the sheet has gone.
+    await pick(screen, 'Jewel (Pro)');
+    expect(rest()).toHaveLength(3);
   });
   test('is tried on the code, and the tick keeps it all in one go', async () => {
     const screen = await qr();

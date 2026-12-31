@@ -54,6 +54,13 @@ function Whole({ start }: { start: string }) {
   const beside = useColumns();
   const raised = designing && !pad;
 
+  // While it is being designed only the code is seen. The rest keeps its place: a page that had been scrolled and
+  // grew shorter would scroll back by itself, and take the code down under the sheet.
+  const rest = {
+    style: raised ? styles.unseen : null,
+    pointerEvents: raised ? ('none' as const) : undefined,
+    'aria-hidden': raised,
+  };
   const looks = design?.name ?? model.style.name;
   const names = targets.map(({ id, name }) => ({
     id,
@@ -122,7 +129,7 @@ function Whole({ start }: { start: string }) {
       >
         <Columns
           aside={
-            <>
+            <View {...rest} style={[styles.aside, rest.style]}>
               {beside && !previewing && show}
               {model.notFound && (
                 <Slip>
@@ -149,7 +156,7 @@ function Whole({ start }: { start: string }) {
                 />
               </Section>
               <Section>
-                {!previewing && (
+                {(!previewing || raised) && (
                   <ListRow title="Print" href={printHref('a6', target)} />
                 )}
                 <ListRow
@@ -169,40 +176,40 @@ function Whole({ start }: { start: string }) {
                   <ListRow title="Developers" href={developerHref.home} />
                 )}
               </Section>
-            </>
+            </View>
           }
         >
           <View ref={spot} collapsable={false} style={styles.top}>
             <Raised up={raised} down={down}>
               {code}
             </Raised>
-            {raised ? (
-              <Named down={down}>{named}</Named>
-            ) : previewing && design ? (
-              <View style={styles.preview}>
-                <Txt
-                  kind="strong"
-                  color={t.ink}
-                  center
-                  accessibilityRole="header"
-                >
-                  {`${design.name} is a Pro design`}
-                </Txt>
-                <Txt kind="small" color={t.cardQuiet} center>
-                  This is a preview. It doesn’t open your page, so don’t print
-                  it.
-                </Txt>
-                <Button full kind="purple" label="Get Pro" href={PRO} />
-              </View>
-            ) : (
-              <>
-                <CodeLink {...hands} />
-                {!beside && show}
-              </>
-            )}
+            <View {...rest} style={[styles.under, rest.style]}>
+              {previewing && design && !raised ? (
+                <View style={styles.preview}>
+                  <Txt
+                    kind="strong"
+                    color={t.ink}
+                    center
+                    accessibilityRole="header"
+                  >
+                    {`${design.name} is a Pro design`}
+                  </Txt>
+                  <Txt kind="small" color={t.cardQuiet} center>
+                    This is a preview. It doesn’t open your page, so don’t print
+                    it.
+                  </Txt>
+                  <Button full kind="purple" label="Get Pro" href={PRO} />
+                </View>
+              ) : (
+                <>
+                  <CodeLink {...hands} />
+                  {!beside && show}
+                </>
+              )}
+            </View>
+            {raised && <Named down={down}>{named}</Named>}
           </View>
         </Columns>
-        {raised && <StaysLong />}
         {!pad && sheet}
       </Screen>
       {pad && designing && (
@@ -264,15 +271,6 @@ function Raised({
   );
 }
 
-/**
- * What stands under the code goes while it is being designed. Made shorter, a page that had been scrolled scrolls
- * back by itself, and the code would be that much too low, under the sheet.
- */
-function StaysLong() {
-  const { height } = useWindowDimensions();
-  return <View testID="stays-long" style={{ height }} />;
-}
-
 /** The design's name, under the small code. */
 function Named({ down, children }: { down: number; children: string }) {
   const t = useTheme();
@@ -301,6 +299,9 @@ const MOVING = {
 
 const styles = StyleSheet.create({
   top: { gap: 4 },
+  under: { gap: 4 },
+  aside: { gap: 10 },
+  unseen: { opacity: 0 },
   full: { marginBottom: ANDROID ? 8 : 6 },
   raised: { transformOrigin: 'top' },
   named: { position: 'absolute', left: 0, right: 0 },
