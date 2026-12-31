@@ -1,4 +1,4 @@
-import { usePreventRemove } from 'expo-router';
+import { useIsFocused, usePreventRemove } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { type AlertButton } from 'react-native';
 import { Ask } from '~/ui/ask';
@@ -31,7 +31,9 @@ export function useLeaving({
   drop: () => void;
 }): void {
   const { studio, canDiscard } = editor;
-  const unseen = canDiscard && !discardOff && !studio.previewing;
+  // Under another page nobody is closing Design: a link there moves on, and what was changed stays saved.
+  const inSight = useIsFocused();
+  const unseen = inSight && canDiscard && !discardOff && !studio.previewing;
   /** Where they were going, while a save is waited for. */
   const [going, setGoing] = useState<(() => void) | null>(null);
   const [pass, setPass] = useState<(() => void) | null>(null);

@@ -9,6 +9,7 @@ import { barButton } from './bar-menu';
 import { flip, open, wordsOn } from './open';
 import { goBack } from './steps';
 import { pullChoice } from './pull';
+import { followHref } from '~/native/links';
 import { say } from '~/ui/toast';
 import { putBack, refusal, serve, watch } from './studio-server';
 import { Ask } from '~/ui/ask';
@@ -222,6 +223,17 @@ test('closing with changes nobody sees yet asks, and keeping them just closes', 
   await asked('Keep these changes?');
   await answer('Keep');
   await gone();
+  expect(sent).toEqual([]);
+});
+
+test('under another page, a link that closes it keeps the changes and asks nothing', async () => {
+  const sent = watch();
+  await openedOver();
+  await act(async () => followHref(router, '/dashboard/giving'));
+  await waitFor(() => expect(screen).toHavePathname('/dashboard/giving'));
+  await act(async () => followHref(router, '/dashboard/developers'));
+  await waitFor(() => expect(screen).toHavePathname('/dashboard/developers'));
+  expect(alerts).not.toHaveBeenCalled();
   expect(sent).toEqual([]);
 });
 
