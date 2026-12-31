@@ -222,7 +222,7 @@ describe('Webhooks', () => {
   test('each with its address, and whether it is on', async () => {
     await open(`${AT}/webhooks`);
     await words(/Bookings server\s+bookings\.example\.com\/tipme\s+On/);
-    await words(/old\.example\.com\/hooks\s+Off/);
+    await words(/old\.example\.com\/hooks\s+Turned off by TipMe\s+Off/);
   });
   test('one: turned off and on, tested, and what was sent', async () => {
     const changed = watch('PATCH', `/webhook-endpoints/${HOOK}`);

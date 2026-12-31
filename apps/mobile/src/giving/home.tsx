@@ -281,6 +281,16 @@ function Drawn({ organisation, page, has, money }: InGiving) {
               />
             )
           )}
+          {worth &&
+            money?.mayWithdrawKnown &&
+            !money.mayWithdraw &&
+            !paused && (
+              <Txt kind="small" color={WHITE}>
+                {role === 'hq_admin'
+                  ? 'Only the owner can withdraw. They can let you do it too.'
+                  : 'Only the owner, and HQ admins they choose, can withdraw.'}
+              </Txt>
+            )}
           {waits && notice !== 'naming' && worth && (
             <Txt kind="small" color={WHITE}>
               {waits.title}

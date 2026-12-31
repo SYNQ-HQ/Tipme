@@ -10,6 +10,7 @@ import { formatNaira } from '@/lib/demo-amount';
 import { givingImageSource } from '@/lib/giving/image-source';
 import { dateTimeOf } from '@/lib/lagos-time';
 import { receiptMark, receiptStamped } from '@/lib/poster-giving-receipt';
+import { readPicture } from '~/swaps/lib/business/logo';
 import { Logo } from '~/ui/avatar';
 import { Bones, LoadFailed, Panel } from '~/ui/parts';
 import { Button } from '~/ui/press';
@@ -204,10 +205,14 @@ export function Paper({ receipt }: { receipt: GiftReceipt }) {
 const safe = (words: string) =>
   words.replace(/[&<>"']/g, (one) => `&#${one.charCodeAt(0)};`);
 /** The same receipt as one page. */
-export function receiptHtml(receipt: GiftReceipt): string {
+export function receiptHtml(
+  receipt: GiftReceipt,
+  /** The organisation's logo as data: paper can't wait for an address, nor send who is asking. */
+  logo: string | null,
+): string {
   const { title, lines } = told(receipt);
   const { ink, quiet } = PAPER;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>@page{margin:18mm}body{margin:0;color:${ink};font:15px/1.5 -apple-system,Roboto,Arial,sans-serif}h1{margin:18px 0 4px;font-size:26px;line-height:1.2}h2{margin:26px 0 6px;font-size:17px}p{margin:2px 0;color:${quiet}}.org{color:${ink};font-weight:700}.big{margin:22px 0 0;color:${ink};font-size:52px;font-weight:700;line-height:1.1}table{width:100%;border-collapse:collapse}td{padding:9px 0;border-top:1px solid #ddd}td:last-child{text-align:right;font-weight:700}</style></head><body><p class="org">${safe(receipt.organisation.name)}</p><h1>${safe(title)}</h1>${lines.map((line) => `<p>${safe(line)}</p>`).join('')}<p class="big">${safe(formatNaira(receipt.amountMinor))}</p><h2>${safe(COPY.detailsTitle)}</h2><table>${pairsOf(
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>@page{margin:18mm}body{margin:0;color:${ink};font:15px/1.5 -apple-system,Roboto,Arial,sans-serif}h1{margin:18px 0 4px;font-size:26px;line-height:1.2}h2{margin:26px 0 6px;font-size:17px}p{margin:2px 0;color:${quiet}}.org{color:${ink};font-weight:700}.org img{width:44px;height:44px;margin-right:12px;border-radius:12px;object-fit:cover;vertical-align:middle}.big{margin:22px 0 0;color:${ink};font-size:52px;font-weight:700;line-height:1.1}table{width:100%;border-collapse:collapse}td{padding:9px 0;border-top:1px solid #ddd}td:last-child{text-align:right;font-weight:700}</style></head><body><p class="org">${logo ? `<img src="${safe(logo)}" alt="">` : ''}${safe(receipt.organisation.name)}</p><h1>${safe(title)}</h1>${lines.map((line) => `<p>${safe(line)}</p>`).join('')}<p class="big">${safe(formatNaira(receipt.amountMinor))}</p><h2>${safe(COPY.detailsTitle)}</h2><table>${pairsOf(
     receipt,
   )
     .map(
@@ -220,7 +225,9 @@ export function receiptHtml(receipt: GiftReceipt): string {
 }
 export async function print(receipt: GiftReceipt) {
   try {
-    await printAsync({ html: receiptHtml(receipt) });
+    const at = givingImageSource(receipt.organisation.logoPath, API_ORIGIN);
+    const logo = at ? await readPicture(at) : null;
+    await printAsync({ html: receiptHtml(receipt, logo) });
   } catch (error) {
     if (!closedPrinting(error)) say('We couldn’t print it. Please try again.');
   }

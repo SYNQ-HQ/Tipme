@@ -96,6 +96,16 @@ describe('its Home', () => {
     await words(/Only the owner can send TipMe your details\./);
     expect(screen.queryByRole('link', { name: /^Send TipMe/ })).toBeNull();
   });
+  test('an HQ admin the owner hasn’t let withdraw is told who can', async () => {
+    await churchAs({ role: 'hq_admin' });
+    answer('GET', `${MONEY}/quote`, () => ({
+      status: 403,
+      error: { code: 'FORBIDDEN' },
+    }));
+    await open(AT);
+    await words(/Only the owner can withdraw\. They can let you do it too/);
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull();
+  });
   test('TipMe is checking it', async () => {
     await churchAs({ status: 'pending', verification: 'submitted' });
     await open(AT);

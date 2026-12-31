@@ -146,8 +146,12 @@ function Quieter({ now }: { now: Date }) {
   const recovery = attention?.find((item) => item.id === 'add_recovery_email');
   // Which card it is waits for the milestone's answer, so one is never swapped for another.
   if (!panel.data && !panel.error) return null;
-  if (newest && now.getTime() - Date.parse(newest.createdAt) < NEWS_MS) {
-    const { id, shared } = momentCopy(panel.data, now.getTime(), false);
+  const { id, shared } = momentCopy(panel.data, now.getTime(), false);
+  if (
+    newest &&
+    // One still on their page stays here, where it can be taken off it.
+    (shared || now.getTime() - Date.parse(newest.createdAt) < NEWS_MS)
+  ) {
     const [, title = newest.title, more = ''] =
       /^(.+?)[.!]\s+(.+)$/.exec(newest.title) ?? [];
     const toggle = async (on: boolean) => {
@@ -170,6 +174,7 @@ function Quieter({ now }: { now: Date }) {
           />
           <ListSwitch
             label="Show this on my page"
+            small="For 14 days. It never shows what you were given"
             value={shared}
             busy={busy}
             onChange={(on) => void toggle(on)}

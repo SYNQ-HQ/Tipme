@@ -105,7 +105,14 @@ function Hooks({
             <ListRow
               key={hook.id}
               title={hook.description || hostPath(hook.url)}
-              small={hook.description ? hostPath(hook.url) : undefined}
+              small={
+                [
+                  hook.description && hostPath(hook.url),
+                  !hook.enabled && hook.disabledReason && 'Turned off by TipMe',
+                ]
+                  .filter(Boolean)
+                  .join('. ') || undefined
+              }
               end={
                 hook.enabled ? (
                   <Tag tone="wait">On</Tag>

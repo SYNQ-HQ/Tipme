@@ -2,6 +2,7 @@ import '~/native/boot';
 import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 import { router } from 'expo-router';
+import { offerNoMore } from '~/alerts/alerts';
 import { json, refused, stubServer } from './growing-server';
 import me from './made-up/data/me.json';
 import { tipArrives } from './made-up/arriving';
@@ -248,6 +249,40 @@ describe('one thing to know at a time', () => {
     const later = await home();
     await later.findByText('Add a recovery email');
     expect(wordsOn(later)).not.toContain('10 tips');
+  });
+  test('a milestone still on their page keeps its switch after its week, so it can be taken off', async () => {
+    const ago = (by: number) => days(new Date().toISOString(), -by);
+    server.answers['GET /v1/me/moments'] = () =>
+      json({
+        data: [
+          {
+            id: 'moment-1',
+            key: 'milestone.10',
+            kind: 'milestone',
+            title: '10 tips! People keep coming back to tip you.',
+            sharedAt: ago(7),
+            createdAt: ago(8),
+          },
+        ],
+      });
+    server.answers['DELETE /v1/me/moments/moment-1/share'] = () =>
+      json({ data: {} });
+    offerNoMore('adaeze');
+    const screen = await home();
+    await screen.findByText('10 tips');
+    const card = within(screen.getByTestId('home-now'));
+    expect(
+      // Said with the switch, not twice.
+      card.getByText('For 14 days. It never shows what you were given', {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
+    await flip(card.getByRole('switch'));
+    await waitFor(() =>
+      expect(server.sent.map(({ url }) => url)).toContain(
+        '/v1/me/moments/moment-1/share',
+      ),
+    );
   });
 });
 

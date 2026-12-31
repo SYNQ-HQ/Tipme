@@ -1,6 +1,8 @@
 import '~/native/boot';
 import { waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
+import type { GiftReceipt } from '@tipme/contracts';
+import { receiptHtml } from '~/giving/receipt';
 import { barButton, barMenu } from './bar-menu';
 import { answer, churchAs, forgetAnswers, MINE, MONEY } from './giving-help';
 import { onIphone, open, wordsOn } from './open';
@@ -149,6 +151,22 @@ describe('one gift', () => {
     await open(`${AT}/gifts/${gift(2)}/receipt`);
     await words(/₦5,000/);
     await waitFor(() => expect(barButton('Print or save')).not.toBeNull());
+  });
+  test('the printed one carries the organisation’s logo, as the one on the screen does', () => {
+    const receipt = {
+      organisation: { name: 'Grace Chapel', logoPath: '/v1/x' },
+      branch: null,
+      category: 'Tithes',
+      amountMinor: '500000',
+      createdAt: '2026-12-26T00:48:13.315Z',
+      reference: 'TMG-1',
+      status: 'successful',
+      paidVia: 'Paid through TipMe',
+    } as unknown as GiftReceipt;
+    expect(receiptHtml(receipt, 'data:image/webp;base64,AA==')).toContain(
+      '<img src="data:image/webp;base64,AA==" alt="">',
+    );
+    expect(receiptHtml(receipt, null)).not.toContain('<img');
   });
 });
 

@@ -71,7 +71,7 @@ const STANDS: Record<Step, string> = {
 /** In the list, only one that people can connect says how many have. */
 const lineOf = (app: OAuthAppView) => {
   const step = reviewStep(app);
-  return step === 'reviewed' || step === 'changed'
+  return step === 'reviewed'
     ? connectedWords(app.connections.live)
     : STANDS[step];
 };
