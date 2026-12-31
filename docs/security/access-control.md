@@ -318,6 +318,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | PUT | `/v1/me/dashboard-preview` | yes | – | – |
 | PUT | `/v1/me/dashboard-trial` | yes | – | – |
 | POST | `/v1/me/dashboard-trial/answers` | yes | – | – |
+| GET | `/v1/me/dashboard-trial/app` | n/a (read) | – | – |
 | POST | `/v1/me/dashboard-trial/not-now` | yes | – | – |
 | POST | `/v1/me/dashboard-trial/shown` | yes | – | – |
 | GET | `/v1/me/developer/apps` | n/a (read) | – | – |
