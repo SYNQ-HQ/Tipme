@@ -112,7 +112,7 @@ test('no prompt asks for a key in the chat, and none builds what is not open', (
     assert.deepEqual(forbiddenIn(text), [], name);
   }
   assert.match(page, /never paste (a|your) (secret )?key into a chat/i);
-  assert.match(page, /Connect with TipMe[^\n]*not open yet/i);
+  assert.match(page, /Connect with TipMe[^\n]*no prompt/i);
 });
 
 test('the skill is a valid skill: a name, a description that says when, and a short body', () => {

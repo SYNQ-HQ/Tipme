@@ -52,14 +52,10 @@ for (const slug of PAGES) {
 
 // Open in production (owner, 22 Dec 2026: "remove 'Not open yet'"): the developer API, test mode,
 // keys, checkouts, reads, webhooks, the button and tip links. These pages carry no not-open wording.
-// Connect with TipMe (oauth_apps is off) and app fees (step 9, not released) keep their callouts; What's new is generated and says it with
-// its own line. Build with AI is open too, and says in one line why it has no prompt for Connect.
+// Connect with TipMe is open there too (its token address answered 400, not 404, on 31 Dec 2026). App fees keep
+// their callout; What's new is generated and says it with its own line.
 export const OPEN_PAGES = PAGES.filter(
-  (s) =>
-    s !== 'build-with-ai' &&
-    s !== 'guides/connect-with-tipme' &&
-    s !== 'guides/app-fees' &&
-    s !== 'whats-new',
+  (s) => s !== 'guides/app-fees' && s !== 'whats-new',
 );
 
 for (const slug of OPEN_PAGES) {
@@ -68,11 +64,17 @@ for (const slug of OPEN_PAGES) {
   });
 }
 
-test('connect with TipMe still says it is not open yet', () => {
-  assert.match(
-    page('guides/connect-with-tipme'),
-    /<Callout title="Not open yet">/,
-  );
+test('only app fees say they are not open yet', () => {
+  assert.match(page('guides/app-fees'), /<Callout title="Not open yet">/);
+  for (const slug of ['errors', 'guides/rate-limits', 'index'])
+    assert.doesNotMatch(
+      page(slug),
+      /Connect with TipMe isn['’]t open|When it opens/,
+      slug,
+    );
+  const [today, coming] = page('index').split('## What is coming');
+  assert.match(today, /\*\*Connect with TipMe\*\*/);
+  assert.doesNotMatch(coming, /\*\*Connect with TipMe\*\*/);
 });
 
 // Step 7: ?amount= and ?src= are read by the tip page on main (packages/contracts/src/tip-link.ts,
@@ -100,10 +102,8 @@ test('the button guide checks the origin and is not proof of payment', () => {
   assert.match(text, /GET \/v1\/tips\/\{id\}/);
 });
 
-// Step 8: Connect with TipMe is built, behind a "Not open yet" callout until oauth_apps opens.
-test('connect with TipMe is not open yet and describes PKCE, refresh rotation and revoking', () => {
+test('connect with TipMe describes PKCE, refresh rotation and revoking', () => {
   const text = page('guides/connect-with-tipme');
-  assert.match(text, /<Callout title="Not open yet">/);
   assert.match(text, /code_challenge_method=S256/);
   assert.match(text, /grant_type=refresh_token/);
   assert.match(text, /\/oauth\/revoke/);
