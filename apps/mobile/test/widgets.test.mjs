@@ -1,14 +1,23 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { noKotlin, runKotlin } from './kotlin.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
 const SHARED = path.join(app, 'modules/home-widgets/ios/Kept.swift');
+const ANDROID =
+  'modules/home-widgets/android/src/main/java/xyz/usetipme/widgets';
 
 // The Swift both the app and its widgets have, run on a Mac. CI's Linux has no Swift; it reads the rest.
 test(
@@ -32,6 +41,18 @@ test(
     } finally {
       rmSync(folder, { recursive: true });
     }
+  },
+);
+
+test(
+  'what Android’s widgets say, and when they stop saying it',
+  { skip: noKotlin },
+  () => {
+    const said = runKotlin(
+      [path.join(app, ANDROID, 'Kept.kt'), path.join(app, 'test/widgets.kt')],
+      'WidgetsKt',
+    );
+    assert.equal(said, 'tried\n');
   },
 );
 
@@ -84,4 +105,43 @@ test('nothing the widgets are given is the sign-in, and they ask no server', () 
   // Not on a screen anyone passing can read.
   assert.equal(widget.match(/\n    \.away\(\)/g)?.length, 3);
   assert.match(widget, /disfavoredLocations\(\[\.lockScreen, \.standBy\]/);
+});
+
+test('Android’s widgets are for the first screen only, empty until TipMe has read, and never show made-up money', () => {
+  const res = 'modules/home-widgets/android/src/main/res';
+  const kinds = readdirSync(path.join(app, res, 'xml'));
+  assert.deepEqual(kinds, [
+    'balance_widget.xml',
+    'code_widget.xml',
+    'today_widget.xml',
+  ]);
+  for (const kind of kinds) {
+    const about = read(`${res}/xml/${kind}`);
+    // Not on a screen anyone passing can read.
+    assert.match(about, /widgetCategory="home_screen"/);
+    assert.match(
+      read(`${res}/xml-v36/${kind}`),
+      /widgetCategory="home_screen\|not_keyguard"/,
+    );
+    assert.match(about, /initialLayout="@layout\/widget_closed"/);
+  }
+  for (const file of readdirSync(path.join(app, res, 'layout')))
+    if (!file.endsWith('_preview.xml'))
+      assert.doesNotMatch(
+        read(`${res}/layout/${file}`),
+        /android:text="₦|\d tips/,
+        file,
+      );
+});
+
+test('the money and the sign-in stay out of Android’s logs and its shared places', () => {
+  for (const file of readdirSync(path.join(app, ANDROID))) {
+    const words = read(`${ANDROID}/${file}`);
+    assert.doesNotMatch(words, /\bLog\.|println|MODE_WORLD|getExternal/, file);
+  }
+  const manifest = read(
+    'modules/home-widgets/android/src/main/AndroidManifest.xml',
+  );
+  // Android asks for the widgets; nobody else may open the page that shares the link.
+  assert.match(manifest, /ShareLink"[^>]*exported="false"/s);
 });

@@ -53,6 +53,8 @@ const config: ExpoConfig = {
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
   backgroundColor: '#7a32f9',
+  // What Android gives its own parts: the bar over other apps, a box of the phone's.
+  primaryColor: '#7a32f9',
   ios: {
     // The iPhone's pages, laid out for a big screen (src/pad; the board, batches 27 to 29). In a narrow window
     // an iPad has the iPhone's own layout.
@@ -127,7 +129,7 @@ const config: ExpoConfig = {
     [
       'expo-notifications',
       {
-        icon: './assets/icon-mono.png',
+        icon: './assets/icon-notice.png',
         color: '#7a32f9',
         // Builds from a developer's Mac hear Apple's test service, the store's the real one.
         mode:
@@ -138,7 +140,8 @@ const config: ExpoConfig = {
       'expo-splash-screen',
       {
         image: './assets/splash.png',
-        imageWidth: 180,
+        // As src/shell/waiting.tsx draws it again.
+        imageWidth: 132,
         backgroundColor: '#7a32f9',
       },
     ],

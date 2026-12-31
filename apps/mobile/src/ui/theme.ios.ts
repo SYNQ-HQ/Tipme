@@ -16,8 +16,10 @@ export interface Colors extends Shared {
   /** Behind a letter or an icon that stands for someone. */
   face: string;
   faceInk: string;
-  /** What people wrote. */
+  /** What people wrote: what it stands on, its words, and the quieter ones. */
   lilac: string;
+  lilacInk: string;
+  lilacQuiet: string;
   /** On an iPad: the place or the row that is open, and the quiet words on it. */
   chosen: string;
   chosenQuiet: string;
@@ -52,6 +54,8 @@ const light: Colors = {
   face: '#e3e3ea',
   faceInk: '#55555e',
   lilac: '#e7dbff',
+  lilacInk: BRAND.black,
+  lilacQuiet: '#4a4456',
   chosen: '#e7dbff',
   chosenQuiet: '#4f4960',
   side: '#fbfbfdeb',

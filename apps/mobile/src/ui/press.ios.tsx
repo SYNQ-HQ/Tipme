@@ -110,7 +110,7 @@ export function useButtonColors(
     case 'onPurple':
       return { bg: BRAND.white, ink: '#000000' };
     case 'onPurpleQuiet':
-      return { bg: '#ffffff2b', ink: BRAND.white };
+      return { bg: '#ffffff22', ink: BRAND.white };
   }
 }
 
@@ -185,6 +185,8 @@ export function Pair({
   style,
 }: {
   children: ReactNode;
+  /** Android: the first is the one that matters, and the wider. */
+  lead?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const big = useBigWords();

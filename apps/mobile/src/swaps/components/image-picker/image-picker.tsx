@@ -11,12 +11,12 @@ import {
 } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Linking,
   StyleSheet,
   View,
 } from 'react-native';
+import { Ask } from '~/ui/ask';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -140,7 +140,7 @@ async function mayUseCamera(): Promise<boolean> {
   const { granted, canAskAgain } =
     await ImagePickerModule.requestCameraPermissionsAsync();
   if (!granted && !canAskAgain)
-    Alert.alert(
+    Ask.alert(
       'TipMe can’t use your camera',
       'You can allow it in Settings, or choose a photo you already have.',
       [
@@ -349,7 +349,10 @@ export function ImagePicker({
           style={styles.badged}
         >
           <View style={saving ? styles.sending : null}>{tile}</View>
-          <View style={[styles.pen, { backgroundColor: t.card }]}>
+          <View
+            testID="picture-pen"
+            style={[styles.pen, { backgroundColor: t.card }]}
+          >
             {saving ? (
               <ActivityIndicator size="small" color={t.link} />
             ) : (
@@ -538,12 +541,19 @@ function Framed({
 
 const styles = StyleSheet.create({
   picker: { gap: 8, marginTop: 12 },
-  badged: { alignSelf: 'center', marginBottom: 12 },
+  // The pen hangs past the picture, and Android cuts whatever hangs past a button: so the button is that much bigger.
+  badged: {
+    alignSelf: 'center',
+    padding: 6,
+    marginTop: -6,
+    marginBottom: 6,
+    borderRadius: 21,
+  },
   sending: { opacity: 0.5 },
   pen: {
     position: 'absolute',
-    right: -2,
-    bottom: -2,
+    right: 4,
+    bottom: 4,
     width: 34,
     height: 34,
     borderRadius: 17,

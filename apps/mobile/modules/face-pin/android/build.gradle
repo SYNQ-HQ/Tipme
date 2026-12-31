@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'xyz.usetipme'
+version = '1.0.0'
+
+android {
+  namespace "xyz.usetipme.facepin"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // Android's own box, on phones from Android 7 to now.
+  implementation 'androidx.biometric:biometric:1.1.0'
+}

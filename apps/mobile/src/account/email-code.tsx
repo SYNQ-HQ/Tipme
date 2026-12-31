@@ -182,7 +182,7 @@ export function CodeField({
       digits
       keyboardType="number-pad"
       textContentType="oneTimeCode"
-      autoComplete="one-time-code"
+      autoComplete="email-otp"
       value={value}
       onChangeText={(typed) => onChange(sixDigits(typed))}
       onSubmitEditing={onDone}

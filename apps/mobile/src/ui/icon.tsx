@@ -1,9 +1,10 @@
+import { PixelRatio } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { PATHS } from './icon-paths';
+import { DRAWN } from './icon-drawn';
 
-export type IconName = keyof typeof PATHS;
+export type IconName = keyof typeof DRAWN;
 
-/** Decoration always: the words beside it, or the button's label, say what it is. */
+/** Decoration always: the words beside it, or the button's label, say what it is. It grows with the words. */
 export function Icon({
   name,
   size = 20,
@@ -15,13 +16,17 @@ export function Icon({
   size?: number;
   color: string;
   width?: number;
-  /** Turned round: the "back" arrow is the chevron the other way. */
+  /** Turned round: the arrow the other way. */
   flip?: boolean;
 }) {
+  const [how, d] = DRAWN[name];
+  const grown = Math.round(
+    size * Math.min(Math.max(PixelRatio.getFontScale(), 1), 1.5),
+  );
   return (
     <Svg
-      width={size}
-      height={size}
+      width={grown}
+      height={grown}
       viewBox="0 0 24 24"
       fill="none"
       style={flip ? { transform: [{ rotate: '180deg' }] } : undefined}
@@ -29,11 +34,15 @@ export function Icon({
       importantForAccessibility="no-hide-descendants"
     >
       <Path
-        d={PATHS[name]}
-        stroke={color}
-        strokeWidth={width}
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        d={d}
+        {...(how === 'fill'
+          ? { fill: color, fillRule: 'evenodd' as const }
+          : {
+              stroke: color,
+              strokeWidth: Math.min(width, 2.4),
+              strokeLinecap: 'round' as const,
+              strokeLinejoin: 'round' as const,
+            })}
       />
     </Svg>
   );

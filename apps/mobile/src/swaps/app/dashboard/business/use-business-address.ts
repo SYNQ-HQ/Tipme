@@ -1,25 +1,27 @@
-import { useCallback } from 'react';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { partOf } from '@/lib/redesign-business';
+import { useCallback, useState } from 'react';
+import { useGlobalSearchParams, useSegments } from 'expo-router';
 
 /**
- * What the Business page's address asks for (use-business-address.ts on the website): a business
- * (`?business=`), and its plan, which is a screen of its own here (`part=plan`). Each open screen keeps
- * its own address, so going back never moves the one behind to another business.
+ * Which business is open (use-business-address.ts on the website). On an iPhone its pages stand in tabs and
+ * sheets, and only the one that was opened by a link names it: what was last named stays until another is.
  */
 export function useBusinessAddress() {
-  const { business, part } = useLocalSearchParams<{
-    business?: string;
-    part?: string;
-  }>();
-  const { setParams } = useRouter();
-  const choose = useCallback(
-    (businessId: string) => setParams({ business: businessId }),
-    [setParams],
-  );
+  const params = useGlobalSearchParams<{ business?: string }>();
+  const segments = useSegments() as string[];
+  // Another part of the app may name one too, for a reason of its own.
+  const named =
+    segments[1] === 'business' && typeof params.business === 'string'
+      ? params.business
+      : null;
+  const [last, setLast] = useState(named);
+  const [asked, choose] = useState(named);
+  if (named && named !== last) {
+    setLast(named);
+    choose(named);
+  }
   return {
-    asked: business || null,
-    plan: partOf(part ?? '') === 'plan',
-    choose,
+    asked,
+    plan: segments.at(-1) === 'plan',
+    choose: useCallback((businessId: string) => choose(businessId), []),
   };
 }

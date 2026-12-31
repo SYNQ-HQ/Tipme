@@ -23,7 +23,7 @@ import { COLLECT_BANK_CHANGED } from '@/lib/owner-attention';
 import { apiFetch } from '@/lib/session-client';
 
 // Adding a bank account, without its drawing: what is asked, in what order, and what each refusal says. Both
-// phones draw the same steps (bank-form.tsx, bank-pages.ios.tsx). The rules are the website's.
+// phones draw the same steps (bank-form.tsx, bank-pages.tsx). The rules are the website's.
 
 export const NEW_CODE = 'We’ve sent a new code.';
 export const CODE_SHORT = 'Enter the 6-digit code from your email.';

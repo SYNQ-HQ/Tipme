@@ -40,7 +40,7 @@ export function Heart({
 }: {
   mood: HeartMood;
   size?: number;
-  /** Moves the eyes (ui/live-heart.ios.tsx). */
+  /** Moves the eyes (ui/live-heart.tsx). */
   look?: ComponentProps<typeof Animated.View>['style'];
   /** Its picture is on the screen. */
   onShown?: () => void;

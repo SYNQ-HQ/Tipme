@@ -12,7 +12,7 @@ const CODE_REFUSED = ['CODE_INVALID', 'CODE_EXPIRED', 'SIGN_IN_LOCKED'];
 
 /**
  * Setting the withdrawal PIN, without its drawing: the emailed code, the PIN, the PIN again, and what each
- * refusal says. Both phones draw the same steps (pin-panel.tsx, pin-pages.ios.tsx).
+ * refusal says. Both phones draw the same steps (pin-panel.tsx, pin-pages.tsx).
  */
 export function usePinSteps({
   pin,

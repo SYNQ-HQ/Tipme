@@ -13,6 +13,7 @@ import {
   setDashboardTrialChoice,
   skipTrialCard,
   trialCardDue,
+  trialAppAsks,
   trialCardFor,
   trialFeedback,
 } from '../../dist/index.js';
@@ -322,6 +323,51 @@ test('moved after answering: counted once, in the group they were asked in', asy
   assert.equal(forOld.answered, 1);
   assert.equal(read.easier.notAnswered, 1, '"Not now" is asked');
   assert.equal(read.easier.people, 1);
+});
+
+test('the app asks the same three questions, from the day after it was first opened', async (t) => {
+  const { db, rows, join, card, save, answers } = await fresh(t);
+  const app = (now) => trialAppAsks(db, { userId: PERSON, now });
+  assert.equal(await app(DAY1), false, 'not in the trial');
+  assert.equal(await app(DAY2), false);
+  await join('new');
+  assert.equal(await app(DAY1), false, 'their first day with it');
+  assert.equal(await app(DAY1), false);
+  assert.equal(await app(DAY2), true);
+  // The app is neither dashboard: opening it starts nothing on the website.
+  const [entry] = await rows(
+    `SELECT first_used_at, user_id FROM dashboard_trial_people`,
+  );
+  assert.deepEqual(entry, { first_used_at: null, user_id: PERSON });
+  assert.equal(await card(DAY2), null, 'the website’s own first day');
+  // Answered in the app, it is answered everywhere.
+  assert.equal(await save(three({ dashboard: 'app' })), true);
+  assert.equal(await app(DAY2), false);
+  assert.equal(await card(at('2026-12-30T08:00:00Z')), null);
+  assert.equal((await answers())[0].dashboard, 'app');
+});
+
+test('what the old group says in the app is about the app; put away on the website is put away in it', async (t) => {
+  const { db, join, save, answers } = await fresh(t);
+  await join('old');
+  const app = (now) => trialAppAsks(db, { userId: PERSON, now });
+  await app(DAY1);
+  await skipTrialCard(db, { userId: PERSON, card: 'three' });
+  assert.equal(await app(DAY2), false);
+  await save(three({ dashboard: 'app', ease: 'hard' }));
+  assert.equal((await answers())[0].dashboard, 'app');
+  const read = await trialFeedback(db);
+  assert.deepEqual(read.app.ease, { easy: 0, okay: 0, hard: 1 });
+  assert.equal(read.app.hard.add_bank, 1);
+  const [forNew, forOld] = read.dashboards;
+  assert.deepEqual(read.dashboards.length, 2);
+  assert.equal(
+    forOld.ease.hard + forNew.ease.hard,
+    0,
+    'not either dashboard’s',
+  );
+  assert.equal(forOld.group.answered, 1, 'they have answered all the same');
+  assert.equal(read.comments[0].dashboard, 'app');
 });
 
 test('closing the account takes the answers and the listed address with it', async (t) => {

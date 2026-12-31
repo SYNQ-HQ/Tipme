@@ -12,8 +12,8 @@ import {
 } from '@/lib/business/logo';
 import { updateBusiness } from '@/lib/business/setup-api';
 import { setupFieldErrors, type SetupField } from '@/lib/business/setup-form';
-import { PHOTO_LIMIT_BYTES, photoErrors } from '@/lib/photo-errors';
-import { shrinkPhoto } from '@/lib/shrink-photo';
+import { logoToSend } from '@/lib/logo-to-send';
+import { photoErrors } from '@/lib/photo-errors';
 
 // A business's logo and details: the fields, checks and requests, shared by today's Details section
 // and the redesigned Business (moved out of details.tsx unchanged).
@@ -34,17 +34,12 @@ export function useBusinessLogo(business: BusinessDetail, onChange?: OnChange) {
     setBusy(true);
     setError('');
     setDone('');
-    // A PNG or WebP that already fits is sent as it is, so a transparent logo stays transparent;
-    // anything else is shrunk first, like a page photo (a phone photo uploads in seconds).
-    const keepsAlpha =
-      (picture.type === 'image/png' || picture.type === 'image/webp') &&
-      picture.size <= PHOTO_LIMIT_BYTES;
-    const logoFile = keepsAlpha ? picture : await shrinkPhoto(picture);
-    if (logoFile.size > PHOTO_LIMIT_BYTES) {
+    const ready = await logoToSend(picture);
+    if (!ready.ok) {
       setBusy(false);
-      return { ok: false, message: photoErrors['PAYLOAD_TOO_LARGE']! };
+      return ready;
     }
-    const result = await uploadBusinessLogo(business.id, logoFile);
+    const result = await uploadBusinessLogo(business.id, ready.file);
     setBusy(false);
     if (!result.ok) return pickerFailure(result.code);
     onChange?.(result.data);

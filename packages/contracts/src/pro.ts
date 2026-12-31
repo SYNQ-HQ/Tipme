@@ -1,3 +1,4 @@
+import type { ProWorth } from './suggestions.js';
 import { z } from 'zod';
 import { withdrawalPinSchema } from './withdrawal-pin.js';
 import { opsReasonSchema } from './ops.js';
@@ -233,6 +234,8 @@ export interface MyPro {
   autoRenew: { available: boolean; on: boolean; refused: boolean };
   /** Null when no tip could be counted: nothing to say, never a made-up number. */
   savings: ProSavings | null;
+  /** On Free, with `pro_suggestions` on: whether Pro is worth it. Older APIs send nothing. */
+  worth?: ProWorth | null;
 }
 
 /** `POST /v1/me/pro/auto-renew/off`: always allowed. */

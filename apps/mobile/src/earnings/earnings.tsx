@@ -1,562 +1,460 @@
-import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
-import type { DashboardSummary, EarningsFigures } from '@tipme/contracts';
+import { useEffect, useState, type ReactNode } from 'react';
+import type {
+  EarningsFigures,
+  EarningsPeriod,
+  EarningsSummary,
+  EarningsTrend,
+  MonthlyRecapListItem,
+  WeeklyReportData,
+} from '@tipme/contracts';
 import {
   useEarnings,
   useEarningsFigures,
   useEarningsPeriod,
-  useEarningsTrend,
-  useProPriceMinor,
 } from '@/app/dashboard/earnings/use-earnings';
-import { useAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
+import { usePaidTipsIn } from '@/components/dashboard/range-tips';
+import { usePanel } from '@/components/dashboard/use-panel';
 import { useShareLink } from '@/components/dashboard-poster/use-share-link';
 import { useOnline } from '@/components/use-online';
 import { PRO } from '@/lib/dashboard-nav';
-import { updatedLabel } from '@/lib/live-merge';
+import { isoWeekRange } from '@/lib/iso-week';
+import { monthNameOf } from '@/lib/month-share';
+import { monthYear, sourceShares } from '@/lib/poster-earnings';
 import {
-  averageMinor,
-  monthYear,
-  sourceShares,
-  trendBars,
-  trendTotal,
-  type TrendUnit,
-} from '@/lib/poster-earnings';
-import {
-  bestTile,
-  chartWords,
-  earnedFrom,
   feeLabel,
-  freeProLine,
   heldNotices,
-  proKeptLine,
-  tipCount,
+  periodFacts,
+  periodShown,
 } from '@/lib/redesign-earnings';
-import { LookBackRows } from '~/home/look-back-rows';
+import { Columns } from '~/pad/columns';
+import { useColumns } from '~/pad/room';
+import { Stale } from '~/reports/parts';
+import { DOWNLOAD } from '~/ui/bar';
+import { ListRow, Section, ValueRow } from '~/ui/list';
 import { Money } from '~/ui/money';
-import {
-  Bones,
-  Card,
-  Chips,
-  Columns,
-  Empty,
-  LoadFailed,
-  Notice,
-  Stack,
-} from '~/ui/parts';
+import { Alone, Bone, Chips, LoadFailed, Notice, RowBones } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Screen, type Reads } from '~/ui/screen';
-import { BRAND, GAP, RADIUS, useTheme } from '~/ui/theme';
-import { Txt } from '~/ui/type';
-import { Said } from '~/withdraw/parts';
-import { Chart } from './chart';
-import { CardQuiet, PartFailed, Total } from './parts';
-import { PeriodCard } from './period-card';
+import { say } from '~/ui/toast';
+import { useReadOut } from '~/withdraw/parts';
+import {
+  barsOf,
+  bestOf,
+  changeLine,
+  nameOf,
+  PERIODS,
+  rangeOf,
+  spanName,
+  weekCode,
+} from './look';
+import { ShareOf } from './share-of';
+import { Kept, StretchBones, StretchCard, StretchFailed } from './stretch';
 
+const TIPS = ['tips.changed'] as const;
+const NAME = 'Earnings';
 type Model = ReturnType<typeof useEarnings>;
 
-/** What was kept, from whom and when. Drawing only: every read is use-earnings.ts, the website's. */
+/**
+ * The iPhone's Earnings (the board, batch 24): one week, month or year at a time. Every read is
+ * use-earnings.ts, the website's; what people gave, the fee and where tips came from are counted by the server
+ * over a longer stretch only, so they stand under its name.
+ */
 export function Earnings() {
   const model = useEarnings();
   const { share } = useShareLink();
   const { data, error, reload } = model.summary;
   if (!data)
     return (
-      <Frame model={model}>
-        {error ? <LoadFailed onRetry={reload} /> : <Waiting />}
-      </Frame>
+      <Screen
+        title={NAME}
+        testID="earnings"
+        reads={[model.summary]}
+        middle={error !== null}
+      >
+        {error ? (
+          <LoadFailed onRetry={reload} />
+        ) : (
+          <>
+            <Bone height={36} />
+            <RowBones rows={6} label="Loading your earnings" />
+          </>
+        )}
+      </Screen>
     );
   if (data.allTime.tips === 0)
     return (
-      <Frame model={model}>
-        <Empty
-          title="Your earnings start with your first tip"
-          body="Share your link or put your QR where people can see it."
-          action={{ label: 'Share my link', onPress: () => void share() }}
-        />
-      </Frame>
+      <Screen title={NAME} testID="earnings" reads={[model.summary]} middle>
+        <Alone
+          icon="news"
+          title="Nothing to add up yet"
+          body="What you keep each week will show here."
+        >
+          <Button
+            kind="purple"
+            label="Share link"
+            onPress={() => void share()}
+          />
+        </Alone>
+      </Screen>
     );
   return model.pro ? (
     <ProEarnings model={model} />
   ) : (
-    <FreeEarnings model={model} {...data.allTime} />
+    <FreeEarnings model={model} summary={data} />
   );
 }
 
 function Frame({
   model,
-  reads = [],
-  children,
+  reads,
+  period,
+  onPeriod,
+  stretch,
+  facts,
+  back,
+  counted,
 }: {
   model: Model;
-  reads?: Reads;
-  children: ReactNode;
+  reads: Reads;
+  period: EarningsPeriod;
+  onPeriod: (next: EarningsPeriod) => void;
+  /** The week, month or year on screen, and what there is to say about it. */
+  stretch: ReactNode;
+  facts: ReactNode;
+  /** The way to its picture. */
+  back: ReactNode;
+  counted: ReactNode;
 }) {
   const online = useOnline();
-  const { summary } = model;
-  const any = summary.data !== null && summary.data.allTime.tips > 0;
+  const beside = useColumns();
+  const { summary, held, download, downloadCsv } = model;
+  useEffect(() => {
+    if (download) say(download);
+  }, [download]);
+  const chips = (
+    <Chips
+      fill
+      label="How long"
+      options={PERIODS}
+      value={period}
+      onChange={onPeriod}
+    />
+  );
   return (
     <Screen
-      title="Earnings"
+      title={NAME}
+      columns
       testID="earnings"
       reads={[summary, ...reads]}
-      lead={
-        summary.error === 'refresh' && summary.updatedAt
-          ? updatedLabel(summary.updatedAt)
-          : undefined
-      }
-      end={
-        any && (
-          <Button
-            small
-            kind="ground"
-            label={online ? 'Download' : 'Download when online'}
-            disabled={!online}
-            onPress={() => void model.downloadCsv()}
-          />
-        )
-      }
+      act={{
+        label: 'Download',
+        icon: DOWNLOAD,
+        disabled: !online,
+        onPress: () => void downloadCsv(),
+      }}
     >
-      <Said text={model.download} />
-      {any && model.held && <Held summary={model.held} />}
-      {children}
+      {summary.error === 'refresh' && <Stale read={summary} />}
+      {!beside && chips}
+      {/* Counted here, and not to be withdrawn yet (You collect); nothing for everyone else. */}
+      {held &&
+        heldNotices(held).map((notice) => (
+          <Notice
+            key={notice.id}
+            title={
+              <>
+                <Money minor={notice.minor} /> {notice.title}
+              </>
+            }
+            body={notice.body}
+          />
+        ))}
+      {/* The bars at the left on an iPad, with the way to their picture; every figure at the right. */}
+      <Columns
+        aside={
+          <>
+            {facts}
+            {!beside && back}
+            {counted}
+          </>
+        }
+      >
+        {beside && chips}
+        {stretch}
+        {beside && back}
+      </Columns>
     </Screen>
   );
 }
 
-const Waiting = () => (
-  <>
-    <Card>
-      <Bones label="Loading your earnings" heights={[44, 32, 110]} />
-    </Card>
-    <TilesWaiting />
-  </>
-);
-
-/** Money counted here that can't be withdrawn yet (You collect); nothing for everyone else. */
-const Held = ({ summary }: { summary: DashboardSummary }) =>
-  heldNotices(summary).map((notice) => (
-    <Notice
-      key={notice.id}
-      title={
-        <>
-          <Money minor={notice.minor} /> {notice.title}
-        </>
-      }
-      body={notice.body}
-    />
-  ));
-
-function Tile({
-  label,
-  small,
-  children,
-}: {
-  label: string;
-  small?: ReactNode;
-  children: ReactNode;
-}) {
-  const t = useTheme();
-  return (
-    <View accessible style={[styles.tile, { backgroundColor: t.card }]}>
-      <Txt kind="tiny" color={t.cardQuiet}>
-        {label}
-      </Txt>
-      <Txt
-        kind="lead"
-        color={t.cardInk}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.5}
-        style={styles.tileValue}
-      >
-        {children}
-      </Txt>
-      {small && (
-        <Txt kind="tiny" color={t.cardQuiet}>
-          {small}
-        </Txt>
-      )}
-    </View>
-  );
-}
-const TilesWaiting = () => (
-  <View style={styles.tiles}>
-    {[1, 2, 3, 4].map((n) => (
-      <TileBone key={n} />
-    ))}
-  </View>
-);
-function TileBone() {
-  const t = useTheme();
-  return (
-    <View style={[styles.tile, { backgroundColor: t.card }]}>
-      <Bones label="Loading" heights={[18, 26]} />
-    </View>
-  );
-}
-
-type Best = { label: string; value: string; minor: string | null };
-const BestTile = ({ best }: { best: Best }) => (
-  <Tile label={best.label} small={best.minor && <Money minor={best.minor} />}>
-    {best.value}
-  </Tile>
-);
-
-/** What supporters gave, the average, the fee, and the best one: Free's and Pro's. */
-const FigureTiles = ({
-  figures,
-  best,
-}: {
-  figures: EarningsFigures;
-  best: Best;
-}) => (
-  <View testID="earnings-tiles" style={styles.tiles}>
-    <Tile label="Supporters gave">
-      <Money minor={figures.grossMinor} />
-    </Tile>
-    <Tile label="Average tip">
-      {figures.averageGrossMinor ? (
-        <Money minor={figures.averageGrossMinor} />
-      ) : (
-        'None yet'
-      )}
-    </Tile>
-    <Tile label={feeLabel(figures.grossMinor, figures.feesMinor)}>
-      <Money minor={figures.feesMinor} />
-    </Tile>
-    <BestTile best={best} />
-  </View>
-);
-
-/** Each source TipMe can tell apart, as a share of what was kept. */
-function Sources({
-  figures,
-  failed,
-}: {
-  figures: EarningsFigures | null;
-  failed: boolean;
-}) {
-  const t = useTheme();
-  const rows = figures ? sourceShares(figures.sources) : [];
-  return (
-    <Card
-      title="Where tips came from"
-      link={{ label: 'Campaigns', href: '/dashboard/campaigns' }}
-    >
-      {figures ? (
-        rows.length > 0 ? (
-          <View style={styles.shares}>
-            {rows.map((row) => (
-              <View
-                key={row.key}
-                accessible
-                accessibilityLabel={`${row.label}, ${row.percent}%`}
-              >
-                <View style={styles.share}>
-                  <Txt
-                    kind="small"
-                    weight={600}
-                    color={t.cardInk}
-                    style={styles.grow}
-                  >
-                    {row.label}
-                  </Txt>
-                  <Txt kind="small" weight={700} color={t.cardInk}>
-                    {`${row.percent}%`}
-                  </Txt>
-                </View>
-                <View style={styles.track}>
-                  <View
-                    style={[
-                      styles.filled,
-                      { width: row.width as `${number}%` },
-                    ]}
-                  />
-                </View>
-              </View>
-            ))}
-          </View>
-        ) : (
-          <CardQuiet>Nothing in this range yet.</CardQuiet>
-        )
-      ) : failed ? (
-        <CardQuiet>
-          We couldn’t load this part. The rest is up to date.
-        </CardQuiet>
-      ) : (
-        <Bones label="Loading where tips came from" heights={[34, 34]} />
-      )}
-    </Card>
-  );
-}
-
-const SeePro = () => (
-  <View style={styles.act}>
-    <Button small kind="white" label="See Pro" href={PRO} />
-  </View>
-);
-
-/** What Pro kept, or would have kept, from each tip's own recorded fee. */
-function PlanCard({
-  figures,
-  unit,
-}: {
-  figures: EarningsFigures;
-  unit: TrendUnit;
-}) {
-  const t = useTheme();
-  const priceMinor = useProPriceMinor();
-  const kept = figures.proKept;
-  if (!kept) return null;
-  const free = kept.basis === 'free';
-  return (
-    <Card testID="earnings-plan">
-      <Txt kind="lead" color={t.cardInk} accessibilityRole="header">
-        {free ? 'On Pro you’d have kept ' : 'Pro kept '}
-        <Money minor={kept.amountMinor} />
-        {free ? ' more' : ' more for you'}
-      </Txt>
-      <CardQuiet>
-        {free
-          ? freeProLine(kept, priceMinor)
-          : proKeptLine(kept, unit, priceMinor)}
-      </CardQuiet>
-      {free && <SeePro />}
-    </Card>
-  );
-}
-
-const RANGES: { id: TrendUnit; label: string }[] = [
-  { id: 'week', label: 'Weeks' },
-  { id: 'month', label: 'Months' },
-  { id: 'year', label: 'Years' },
-];
-
 function ProEarnings({ model }: { model: Model }) {
-  const { unit, setUnit, trend } = useEarningsTrend();
-  const read = useEarningsFigures(unit);
-  const period = useEarningsPeriod('week');
-  const hidden = useAmountsHidden();
-  // An answer for another range is not this range's.
-  const points = trend.data?.unit === unit ? trend.data.points : null;
-  const figures = read.data?.unit === unit ? read.data : null;
-  const chartFailed = !points && trend.error !== null;
-  const figuresFailed = !figures && read.error !== null;
-  const total = points
-    ? trendTotal(points)
-    : figures && { netMinor: figures.netMinor, tips: figures.tips };
-  const best = points && bestTile(unit, points);
-  const average = total && averageMinor(total.netMinor, total.tips);
+  const {
+    period,
+    at,
+    choose,
+    panel,
+    view: read,
+    step,
+  } = useEarningsPeriod('week');
+  const figures = useEarningsFigures(period);
+  const months = usePanel<EarningsTrend>('/v1/me/earnings/trend?unit=month', {
+    live: TIPS,
+  });
+  // While the next one is read, or can't be, the last one never stands under its name.
+  const view = read && periodShown(read, period, at) ? read : null;
+  const tips = usePaidTipsIn(
+    view ? `${view.period} ${view.from} ${view.tips} ${view.netMinor}` : '',
+    view && rangeOf(view),
+  );
+  const bars = view && barsOf(view, tips, months.data?.points ?? null);
+  const best = view && bestOf(view, bars);
+  const { facts, optIn } = view
+    ? periodFacts(view)
+    : { facts: [], optIn: false };
+  const name = view ? nameOf(view) : '';
+  const week = useWeekBack(view?.complete ? weekCode(view.from) : null);
+  const month = useMonthBack(view?.complete ? view.from.slice(0, 7) : null);
+  useReadOut(at !== null ? name : '');
   return (
-    <Frame model={model} reads={[trend, read, period.panel]}>
-      <Card>
-        <Chips
-          fill
-          label="Range"
-          options={RANGES}
-          value={unit}
-          onChange={setUnit}
-        />
-        {total ? (
-          <View style={styles.total}>
-            <Total testID="earnings-total">
-              <Money minor={total.netMinor} />
-            </Total>
-            <CardQuiet>
-              {points
-                ? earnedFrom(unit, points, total.tips)
-                : `You kept this from ${tipCount(total.tips)}, after TipMe’s fee`}
-            </CardQuiet>
-          </View>
-        ) : (
-          !(chartFailed && figuresFailed) && (
-            <Bones label="Loading your earnings" heights={[44, 24]} />
-          )
-        )}
-        {points ? (
-          total !== null &&
-          total.tips > 0 && (
-            <Chart
-              every={3}
-              flat={hidden}
-              words={chartWords(unit, points, hidden)}
-              bars={trendBars(points, unit)}
+    <Frame
+      model={model}
+      reads={[panel, figures, months]}
+      period={period}
+      onPeriod={choose}
+      stretch={
+        <StretchCard
+          name={name}
+          steps={{
+            earlier: view?.hasEarlier ? () => step(-1) : null,
+            later: view?.complete ? () => step(1) : null,
+          }}
+        >
+          {view ? (
+            <Kept
+              key={`${view.period} ${view.from}`}
+              period={view.period}
+              name={name}
+              minor={view.netMinor}
+              line={changeLine(view)}
+              bars={bars}
             />
-          )
-        ) : chartFailed ? (
-          <PartFailed
-            words={
-              total
-                ? 'We couldn’t load the chart.'
-                : 'We couldn’t load this range.'
+          ) : panel.error ? (
+            <StretchFailed
+              period={period}
+              onRetry={() => void panel.reload()}
+            />
+          ) : (
+            <StretchBones />
+          )}
+        </StretchCard>
+      }
+      facts={
+        view && (
+          <Section
+            foot={
+              facts.length > 0
+                ? [
+                    ...facts,
+                    optIn &&
+                      'Only supporters who chose to be recognised are counted.',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')
+                : undefined
             }
-            onRetry={() =>
-              Promise.all([
-                trend.reload(),
-                figuresFailed ? read.reload() : undefined,
-              ])
-            }
-          />
-        ) : (
-          <View style={styles.total}>
-            <Bones label="Loading the chart" heights={[110]} />
-          </View>
-        )}
-      </Card>
-      {figures ? (
-        <FigureTiles
-          figures={figures}
-          best={
-            best ?? { label: `Best ${unit}`, value: 'Not loaded', minor: null }
-          }
-        />
-      ) : figuresFailed ? (
-        total &&
-        best && (
-          // The figures can't be read: what the chart's own points say.
-          <View testID="earnings-tiles" style={styles.tiles}>
-            <Tile label="Tips">{total.tips.toLocaleString('en-NG')}</Tile>
-            <Tile label="Average you kept">
-              {average ? <Money minor={average} /> : 'None yet'}
-            </Tile>
-            <BestTile best={best} />
-          </View>
+          >
+            <ValueRow label="Tips">
+              {view.tips.toLocaleString('en-NG')}
+            </ValueRow>
+            {view.averageMinor && (
+              <ValueRow label="Average you kept">
+                <Money minor={view.averageMinor} />
+              </ValueRow>
+            )}
+            {best && <ValueRow label={best.label}>{best.value}</ValueRow>}
+          </Section>
         )
-      ) : (
-        <TilesWaiting />
-      )}
-      <Columns>
-        <PeriodCard {...period} />
-        <Stack>
-          <Sources figures={figures} failed={figuresFailed} />
-          <LookBack pro />
-          {figures && <PlanCard figures={figures} unit={unit} />}
-        </Stack>
-      </Columns>
-    </Frame>
+      }
+      back={
+        view &&
+        period !== 'year' && <BackRow back={period === 'week' ? week : month} />
+      }
+      counted={<Counted figures={figures} unit={period} />}
+    />
   );
 }
 
-const LookBack = ({ pro }: { pro: boolean }) => (
-  <Card label="Look back" style={styles.lookBack}>
-    <LookBackRows pro={pro} />
-  </Card>
-);
-
-/** The Free view's example bars: never the person's own numbers. */
-const EXAMPLE = [2, 3, 3, 4, 3, 5, 4, 6, 5, 7, 6, 8].map(
-  (value, index, all) => ({
-    key: String(index),
-    label: '',
-    scale: value / 8,
-    best: index === all.length - 1,
-  }),
-);
-
+/** The totals everyone has, against the same days before; the bars and the weeks before are Pro's. */
 function FreeEarnings({
   model,
-  netMinor,
-  tips,
+  summary,
 }: {
   model: Model;
-  netMinor: string;
-  tips: number;
+  summary: EarningsSummary;
 }) {
-  const t = useTheme();
-  const read = useEarningsFigures('all');
-  const figures = read.data?.unit === 'all' ? read.data : null;
-  const failed = !figures && read.error !== null;
+  const [period, setPeriod] = useState<EarningsPeriod>('week');
+  const figures = useEarningsFigures('all');
+  const week = useWeekBack(null);
+  const own = {
+    week: { ...summary.thisWeek, from: summary.today },
+    month: summary.thisMonth,
+    year: summary.thisYear,
+  }[period];
+  const previous =
+    'previous' in own ? own.previous : { netMinor: '0', tips: 0 };
+  const view = {
+    period,
+    from: own.from,
+    complete: false,
+    netMinor: own.netMinor,
+    previous: { ...previous, from: '' },
+  };
   return (
-    <Frame model={model} reads={[read]}>
-      <Card>
-        <Total testID="earnings-total">
-          <Money minor={netMinor} />
-        </Total>
-        <CardQuiet>
-          {`You kept this from ${tipCount(tips)}, all time, after TipMe’s fee`}
-        </CardQuiet>
-      </Card>
-      {figures ? (
-        <FigureTiles
-          figures={figures}
-          best={{
-            label: 'Best month',
-            value: figures.best ? monthYear(figures.best.from) : 'None yet',
-            minor: figures.best?.netMinor ?? null,
-          }}
-        />
-      ) : (
-        !failed && <TilesWaiting />
-      )}
-      <Columns>
-        <Stack>
-          <Card>
-            <View style={styles.exampleTop}>
-              <Txt
-                kind="card"
-                color={t.cardInk}
-                accessibilityRole="header"
-                style={styles.grow}
-              >
-                See how your tips grow
-              </Txt>
-              <View style={styles.exampleTag}>
-                <Txt kind="label" weight={700} color={t.cardInk}>
-                  Example
-                </Txt>
-              </View>
-            </View>
-            <View style={styles.example}>
-              <Chart words="An example chart, not your tips" bars={EXAMPLE} />
-            </View>
-            <CardQuiet>
-              With Pro you see 12 weeks or 12 months at a glance, and what
-              changed.
-            </CardQuiet>
-            {!figures?.proKept && <SeePro />}
-          </Card>
-          <Sources figures={figures} failed={failed} />
-        </Stack>
-        <Stack>
-          {figures && <PlanCard figures={figures} unit="year" />}
-          <LookBack pro={false} />
-        </Stack>
-      </Columns>
-    </Frame>
+    <Frame
+      model={model}
+      reads={[figures]}
+      period={period}
+      onPeriod={setPeriod}
+      stretch={
+        <StretchCard name={nameOf(view)}>
+          <Kept
+            period={period}
+            name={nameOf(view)}
+            minor={own.netMinor}
+            line={changeLine(view)}
+            bars={null}
+          />
+        </StretchCard>
+      }
+      facts={
+        <Section>
+          <ValueRow label="Tips">{own.tips.toLocaleString('en-NG')}</ValueRow>
+        </Section>
+      }
+      back={period === 'week' && <BackRow back={week} />}
+      counted={<Counted figures={figures} unit="all" />}
+    />
   );
 }
 
-const styles = StyleSheet.create({
-  grow: { flex: 1 },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
-  tile: {
-    flexGrow: 1,
-    flexBasis: '45%',
-    paddingVertical: 16,
-    paddingHorizontal: 18,
-    borderRadius: RADIUS.card,
-    borderCurve: 'continuous',
-  },
-  tileValue: { lineHeight: 29 },
-  total: { marginTop: 12 },
-  act: { marginTop: 14 },
-  shares: { gap: 12, marginTop: 8 },
-  share: { flexDirection: 'row', gap: 10 },
-  track: {
-    height: 8,
-    marginTop: 6,
-    borderRadius: 4,
-    overflow: 'hidden',
-    backgroundColor: '#ffffff1c',
-  },
-  filled: { height: 8, borderRadius: 4, backgroundColor: BRAND.pale },
-  lookBack: { paddingVertical: 10 },
-  exampleTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  exampleTag: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: RADIUS.full,
-    backgroundColor: '#ffffff1c',
-  },
-  example: { opacity: 0.55 },
-});
+type Back = { title: string; value?: string; href: string } | null;
+/** The way to a finished week's or month's picture: the one on screen (`of`), or the newest there is. */
+const BackRow = ({ back }: { back: Back }) =>
+  back && (
+    <Section>
+      <ListRow {...back} />
+    </Section>
+  );
+
+function useWeekBack(of: string | null): Back {
+  const reports = usePanel<{ week: string; data: WeeklyReportData }[]>(
+    '/v1/me/reports',
+    { live: ['reports.changed'] },
+  );
+  const week = reports.data?.find((one) => !of || one.week === of)?.week;
+  return week
+    ? {
+        title: 'Share your week',
+        value: isoWeekRange(week)?.label,
+        href: `/dashboard/reports/${week}`,
+      }
+    : null;
+}
+
+/** Pro's: the server gives a Free account none. */
+function useMonthBack(of: string | null): Back {
+  const recaps = usePanel<MonthlyRecapListItem[]>('/v1/me/recaps');
+  const month = recaps.data?.find((one) => !of || one.month === of)?.month;
+  return month
+    ? {
+        title: 'Share your month',
+        value: monthNameOf(month),
+        href: `/dashboard/reports/month/${month}`,
+      }
+    : null;
+}
+
+/** What is counted over the longer stretch: what people gave, TipMe's part of it, and where it came from. */
+function Counted({
+  figures: read,
+  unit,
+}: {
+  figures: ReturnType<typeof useEarningsFigures>;
+  unit: EarningsFigures['unit'];
+}) {
+  // An answer for another stretch is not this one's.
+  const figures = read.data?.unit === unit ? read.data : null;
+  if (!figures)
+    return read.error ? (
+      <Notice
+        quiet
+        body="We couldn’t load the rest."
+        action={{ label: 'Try again', onPress: () => void read.reload() }}
+      />
+    ) : (
+      <RowBones rows={4} label="Loading the rest" />
+    );
+  const { proKept, best } = figures;
+  const free = proKept?.basis === 'free';
+  const shares = sourceShares(figures.sources);
+  return (
+    <>
+      <Section name={spanName(unit, figures.from)}>
+        {unit === 'all' && (
+          <ValueRow label="Tips">
+            {figures.tips.toLocaleString('en-NG')}
+          </ValueRow>
+        )}
+        <ValueRow label="People gave">
+          <Money minor={figures.grossMinor} />
+        </ValueRow>
+        <ValueRow label={feeLabel(figures.grossMinor, figures.feesMinor)}>
+          <Money minor={figures.feesMinor} />
+        </ValueRow>
+        <ValueRow label="You kept">
+          <Money minor={figures.netMinor} />
+        </ValueRow>
+        {figures.averageGrossMinor && (
+          <ValueRow label="Average tip">
+            <Money minor={figures.averageGrossMinor} />
+          </ValueRow>
+        )}
+        {best && <ValueRow label="Best month">{monthYear(best.from)}</ValueRow>}
+        {proKept && !free && (
+          <ValueRow label="Saved with Pro">
+            <Money minor={proKept.amountMinor} />
+          </ValueRow>
+        )}
+      </Section>
+      {shares.length > 0 && (
+        <Section heading="Where tips came from">
+          {shares.map((share) => (
+            <ShareOf
+              key={share.key}
+              label={share.label}
+              percent={share.percent}
+              width={share.width}
+            />
+          ))}
+        </Section>
+      )}
+      {unit === 'all' && (
+        <Section>
+          <ListRow
+            title={
+              proKept && free ? (
+                <>
+                  On Pro you’d have kept <Money minor={proKept.amountMinor} />{' '}
+                  more
+                </>
+              ) : (
+                'See more with Pro'
+              )
+            }
+            small="And you’d see every week, month and year in bars."
+            href={PRO}
+          />
+        </Section>
+      )}
+    </>
+  );
+}

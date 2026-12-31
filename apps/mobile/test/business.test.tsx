@@ -1,355 +1,356 @@
 import '~/native/boot';
-import { fireEvent, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { screen } from 'expo-router/testing-library';
-import { Platform } from 'react-native';
-import type { BusinessDetail } from '@tipme/contracts';
+import { Share } from 'react-native';
+import type { BusinessBalance, BusinessShareRow } from '@tipme/contracts';
 import { writeAmountsHidden } from '@/components/dashboard-poster/hidden-amount';
-import { answerFrom } from './made-up/answer';
-import { PARTS } from './made-up/parts';
-import { BUSINESS } from './made-up/parts/business';
-import { flip, open, wordsOn } from './open';
+import { ownTab } from '~/native/go';
+import { whereTo } from '~/native/links';
+import { API, AT, changed, ID, manager, seenAs } from './business-help';
+import { json, refused, stubServer } from './growing-server';
+import me from './made-up/data/me.json';
+import { onIphone, open, sharedLink, wordsOn } from './open';
+import { button, link, press, words } from './seen';
 
-// The iPhone has its own pages for these, and their own tests (business*.ios.test.tsx).
-const onAndroid = Platform.OS === 'ios' ? test.skip : test;
+// A business on the iPhone (the board, batch 24): four places of its own over the person's tabs, its money on
+// purple, and the account behind its mark to go to another place.
+const server = stubServer();
+afterEach(() => writeAmountsHidden(false));
 
-const ID = BUSINESS.id;
-const AT = `/dashboard/business?business=${ID}`;
-const answerMadeUp = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = answerMadeUp;
-  writeAmountsHidden(false);
-});
-
-type Sent = { method: string; path: string; body: Record<string, unknown> };
-/** Every change asked for; `answer` speaks for the server where it answers something. */
-function watch(answer?: (sent: Sent) => Promise<Response> | Response | null) {
-  const asked: Sent[] = [];
-  globalThis.fetch = (async (input: string, init?: RequestInit) => {
-    const method = init?.method ?? 'GET';
-    const sent: Sent = {
-      method,
-      path: new URL(input).pathname,
-      body:
-        typeof init?.body === 'string'
-          ? (JSON.parse(init.body) as Record<string, unknown>)
-          : {},
-    };
-    if (method !== 'GET') asked.push(sent);
-    return (await answer?.(sent)) ?? answerMadeUp(input, init);
-  }) as typeof fetch;
-  return asked;
-}
-const say = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
+describe('its Home', () => {
+  test('what can go, the week, who is on shift and what customers said', async () => {
+    await open(AT);
+    await words(/Mama Put Lekki\s+Ready to withdraw\s+₦38,650/);
+    await words(/Given to your team, 45 tips/);
+    await button('Withdraw');
+    await button('Share link');
+    await link(/^Zuri, Admiralty Way/);
+    await words(/About \w+/);
+    await words(
+      /Shares on the way in\s+From tips that haven’t cleared yet\s+₦4,200/,
+    );
   });
-/** Her own business, as somebody else sees it. */
-async function seenAs(change: (detail: BusinessDetail) => BusinessDetail) {
-  const response = await answerFrom(PARTS, `/v1/me/businesses/${ID}`);
-  const { data } = (await response.json()) as { data: BusinessDetail };
-  return watch(({ method, path }) =>
-    method === 'GET' && path === `/v1/me/businesses/${ID}`
-      ? say(200, { data: change(data) })
-      : null,
-  );
-}
-const manager = (detail: BusinessDetail): BusinessDetail => ({
-  ...detail,
-  you: { role: 'location_manager', locationId: detail.locations[1]?.id },
-  locations: detail.locations.slice(1),
-});
-const press = async (name: string | RegExp) =>
-  fireEvent.press(screen.getByRole('button', { name }));
-/** For a word the page behind the sheet has on a button too: the sheet's is last. */
-const pressInSheet = async (name: string) =>
-  fireEvent.press(screen.getAllByRole('button', { name }).at(-1)!);
-
-onAndroid(
-  'the business opens on its week and where each part stands',
-  async () => {
-    await open('/dashboard/business');
-    await screen.findByText('Mama Put Lekki');
-    await waitFor(() => expect(wordsOn(screen)).toMatch(/45\s+tips/));
-    const words = wordsOn(screen);
-    for (const part of ['Team', 'Places and codes', 'Share of tips', 'Money'])
-      expect(words).toContain(part);
-  },
-);
-
-test('the week names what each person made only where they share it', async () => {
-  await open(`${AT}&part=week`);
-  await screen.findAllByText(/Zuri/);
-  await waitFor(() => expect(wordsOn(screen)).toContain('₦34,800'));
-  const words = wordsOn(screen);
-  // Adaeze made 25,650 and hasn't shown the business.
-  expect(words).not.toContain('25,650');
-  expect(words).toMatch(/Private|Not shared/);
-});
-
-onAndroid(
-  'someone starts a shift for a person, and a refusal puts the switch back',
-  async () => {
-    await open(`${AT}&part=today`);
-    const halima = () => screen.getByRole('switch', { name: 'Halima' });
-    await screen.findByRole('switch', { name: 'Halima' });
-    expect(halima()).not.toBeChecked();
-    watch(({ path }) =>
-      path.endsWith('/shift/start')
-        ? say(409, { error: { code: 'TIPS_PAUSED_HERE' } })
-        : null,
-    );
-    await flip(halima());
-    await screen.findByText(/a shift can’t start/);
-    expect(halima()).not.toBeChecked();
-    globalThis.fetch = answerMadeUp;
-    await flip(halima());
-    await waitFor(() => expect(halima()).toBeChecked());
-  },
-);
-
-onAndroid(
-  'each place shows its code, and a new place joins the list',
-  async () => {
-    await open(`${AT}&part=places`);
-    await screen.findByLabelText('QR code for Yaba');
-    expect(wordsOn(screen)).toContain('usetipme.xyz/b/mama-put/yaba');
-    await press('Add a place');
-    await fireEvent.changeText(await screen.findByLabelText('Name'), 'Ikeja');
-    expect(screen.getByLabelText('Address on TipMe')).toHaveProp(
-      'value',
-      'ikeja',
-    );
-    await press('Add it');
-    await screen.findByText('Enter the address, up to 200 characters.');
-    await fireEvent.changeText(
-      screen.getByLabelText('Street address'),
-      '4 Allen Avenue, Lagos',
-    );
-    await press('Add it');
-    await screen.findByLabelText('QR code for Ikeja');
-  },
-);
-
-test('a business TipMe paused says why, and that its money waits', async () => {
-  await seenAs((detail) => ({
-    ...detail,
-    status: 'suspended',
-    suspendedReason: 'We’re checking its papers.',
-  }));
-  await open(AT);
-  await waitFor(() =>
-    expect(wordsOn(screen)).toContain(
+  test('its link is shared as the phone shares one', async () => {
+    const shared = jest
+      .spyOn(Share, 'share')
+      .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+    await open(AT);
+    await press('Share link');
+    expect(sharedLink(shared)).toBe('https://www.usetipme.xyz/b/mama-put');
+    shared.mockRestore();
+  });
+  test('amounts hidden, none shows', async () => {
+    writeAmountsHidden(true);
+    await open(AT);
+    await words(/45 tips/);
+    expect(wordsOn(screen)).not.toMatch(/₦\s?\d/);
+  });
+  test('nothing in it yet: what gets it ready', async () => {
+    await changed<BusinessBalance>(server, `${API}/balance`, (was) => ({
+      ...was,
+      balanceMinor: '0',
+      onTheWayMinor: '0',
+    }));
+    server.answers[`GET ${API}/withdrawal-quote`] = () =>
+      json({ data: { state: 'no_destination' } });
+    server.answers[`GET ${API}/members`] = () => json({ data: [] });
+    server.answers[`GET ${API}/invitations`] = () => json({ data: [] });
+    await open(AT);
+    await words(/Get ready/);
+    await link('Add your bank');
+    await link('Print your codes');
+    // The big button, and its place in the list.
+    expect(
+      screen.getAllByRole('link', { name: 'Invite your team' }),
+    ).toHaveLength(2);
+  });
+  test('TipMe is still checking it', async () => {
+    await seenAs(server, (was) => ({ ...was, status: 'pending' }));
+    await changed<unknown[]>(server, `${API}/members`, () => []);
+    await changed<unknown[]>(server, `${API}/invitations`, () => []);
+    await open(AT);
+    await words(/TipMe is checking your details/);
+    await words(/While you wait/);
+    expect(screen.queryByText('Print your codes')).toBeNull();
+    expect(wordsOn(screen)).not.toMatch(/This week/);
+  });
+  test('paused by TipMe: why, that the money waits, and who to ask', async () => {
+    await seenAs(server, (was) => ({
+      ...was,
+      status: 'suspended',
+      suspendedReason: 'We’re checking its papers.',
+    }));
+    await open(AT);
+    await words(
       'We’re checking its papers. Your pages don’t take tips, and withdrawals and bank changes wait for now.',
-    ),
-  );
-});
-
-test('the week’s naira says when it was last added up', async () => {
-  await open(`${AT}&part=week`);
-  await waitFor(() =>
-    expect(wordsOn(screen)).toMatch(/Amounts last updated .*once a day\./),
-  );
-});
-
-onAndroid('a manager gets no owner’s button, and never the money', async () => {
-  await seenAs(manager);
-  await open(`${AT}&part=places`);
-  await screen.findByLabelText('QR code for Yaba');
-  expect(screen.queryByRole('button', { name: 'Add a place' })).toBeNull();
-  await fireEvent.press(screen.getAllByRole('button', { name: 'Edit' })[0]!);
-  await screen.findByLabelText('Street address');
-  expect(screen.queryByRole('button', { name: 'Close this place' })).toBeNull();
-});
-onAndroid(
-  'a manager who follows a link to the money gets the business instead',
-  async () => {
-    await seenAs(manager);
-    await open(`${AT}&part=money`);
-    await screen.findByText('Mama Put Lekki');
-    await screen.findByText('Team');
-    expect(screen.queryByText('Ready to withdraw')).toBeNull();
-    expect(screen.queryByText('Money')).toBeNull();
-  },
-);
-
-onAndroid(
-  'an invitation joins the list; an owner’s needs the code from the email first',
-  async () => {
-    await open(`${AT}&part=team`);
-    await screen.findByText('Waiting to join');
-    const asked = watch();
-    await press('Invite someone');
-    await fireEvent.changeText(
-      await screen.findByLabelText('Their email'),
-      'not an email',
     );
-    await press('Send invitation');
-    await screen.findByText('Enter an email address.');
-    expect(asked).toHaveLength(0);
-    await fireEvent.press(screen.getByRole('radio', { name: 'Owner' }));
-    await fireEvent.changeText(
-      screen.getByLabelText('Their email'),
-      'ngozi@example.com',
-    );
-    await press('Email me a code');
-    await screen.findByLabelText('6-digit code');
-    await press('Invite as an owner');
-    await screen.findByText('Enter the 6 digits from the email.');
-    await fireEvent.changeText(screen.getByLabelText('6-digit code'), '123456');
-    await press('Invite as an owner');
-    await screen.findByText(/ngozi@example.com has 7 days to answer/);
-    expect(asked.at(-1)?.body).toMatchObject({
-      role: 'owner',
-      emailCode: '123456',
-    });
-  },
-);
-
-onAndroid('removing someone asks first, and a refusal keeps them', async () => {
-  await open(`${AT}&part=team`);
-  await fireEvent.press(await screen.findByText('Halima'));
-  await screen.findByLabelText(/Halima’s badge: QR code/);
-  watch(({ path }) =>
-    path.endsWith('/remove')
-      ? say(500, { error: { code: 'INTERNAL_ERROR' } })
-      : null,
-  );
-  await press('Remove from the team');
-  await screen.findByText(
-    'They stop showing straight away. Their tips stay theirs.',
-  );
-  await pressInSheet('Remove');
-  await screen.findByText('That didn’t go through. Please try again.');
-  globalThis.fetch = answerMadeUp;
-  await pressInSheet('Remove');
-  await waitFor(() =>
-    expect(screen.queryByText('@halima, Admiralty Way')).toBeNull(),
-  );
-});
-
-onAndroid(
-  'a split someone suggested waits for the owner’s answer',
-  async () => {
-    await open(`${AT}&part=share`);
-    await fireEvent.press(await screen.findByText('They suggest keeping 90%'));
-    await screen.findByText('Femi suggests a split');
-    const asked = watch();
-    await press('Accept');
-    await waitFor(() => expect(asked).toHaveLength(1));
-    expect(asked[0]?.path).toMatch(/\/accept$/);
+    await link('Contact TipMe');
+  });
+  test('Business Pro ended: what that means, and choosing who takes tips', async () => {
+    await seenAs(server, (was) => ({
+      ...was,
+      plan: 'free',
+      proLapsedAt: '2026-12-20T09:00:00.000Z',
+      freeLimits: {
+        applies: true,
+        overLimit: true,
+        staffLimit: 3,
+        locationLimit: 1,
+        locationId: was.locations[0]!.id,
+        memberIds: [],
+        pausedLocationIds: [was.locations[1]!.id],
+        pausedMemberIds: [],
+        canChange: true,
+      } as never,
+    }));
+    await open(AT);
+    await words(/Business Pro ended on 20 December 2026\./);
+    await fireEvent.press(await link('Choose who takes tips'));
+    await words(/Who takes tips on Free/);
+    expect(wordsOn(screen)).not.toMatch(/website|Pay by/);
+  });
+  test('someone suggested a split: it is said here, and leads to it', async () => {
+    await open(AT);
+    await fireEvent.press(await link(/^Femi suggests keeping 90%/));
     await waitFor(() =>
-      expect(screen.queryByText('They suggest keeping 90%')).toBeNull(),
+      expect(screen).toHavePathname('/dashboard/business/team/share'),
     );
-  },
-);
-
-test('the plan says what is paid for and what it covers', async () => {
-  await open(`${AT}&part=plan`);
-  await screen.findAllByText(/Business Pro/);
-  await waitFor(() => expect(wordsOn(screen)).toMatch(/7\s+of 25/));
+  });
+  test('a manager sees their place and no money of the business’s', async () => {
+    await seenAs(server, manager);
+    await open(AT);
+    await words(/This week/);
+    await button('Share link');
+    expect(screen.queryByText('Ready to withdraw')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull();
+    expect(wordsOn(screen)).not.toContain('38,650');
+  });
+  test('its money didn’t load: a dash, never ₦0, and trying again', async () => {
+    server.answers[`GET ${API}/balance`] = () => refused('INTERNAL_ERROR');
+    await open(AT);
+    await words(/—/);
+    expect(wordsOn(screen)).not.toMatch(/₦0/);
+    server.answers = {};
+    await press('Try again');
+    await words(/₦38,650/);
+  });
+  test('the business didn’t load', async () => {
+    server.answers[`GET ${API}`] = () => refused('INTERNAL_ERROR');
+    await open(AT);
+    await words(/didn’t load/);
+    server.answers = {};
+    await press('Try again');
+    await words(/₦38,650/);
+  });
+  test('which businesses they run didn’t load: trying again reads it afresh', async () => {
+    server.answers['GET /v1/me/business-roles'] = () =>
+      refused('INTERNAL_ERROR');
+    await open(AT);
+    await words(/didn’t load/);
+    server.answers = {};
+    await press('Try again');
+    await words(/₦38,650/);
+  });
+  test('they run none: how to start one', async () => {
+    server.answers['GET /v1/me/business-roles'] = () =>
+      json({ data: { manages: [], works: [], invitations: 0 } });
+    await open(AT);
+    await words(/You don’t run a business on TipMe/);
+    await link('Create your business');
+  });
 });
 
-onAndroid(
-  'when its month has ended, Business Pro says until when, and asks for no payment',
-  async () => {
-    const day = 86_400_000;
-    const ended = (body: { data: object }) => ({
-      data: {
-        ...body.data,
-        plan: 'pro',
-        next: null,
-        openPurchase: null,
-        paymentUnderReview: false,
-        current: {
-          startsAt: new Date(Date.now() - 31 * day).toISOString(),
-          endsAt: new Date(Date.now() - day).toISOString(),
-          graceEndsAt: new Date(Date.now() + 2 * day).toISOString(),
+describe('getting about', () => {
+  test.each([
+    ['team', '/dashboard/business/team'],
+    ['places', '/dashboard/business/codes'],
+    ['share', '/dashboard/business/team/share'],
+    ['plan', '/dashboard/business/details/plan'],
+    ['business-bank', '/dashboard/business/details/bank'],
+    ['week', '/dashboard/business/week'],
+  ])('a link to its #%s opens that page', async (part, path) => {
+    await open(
+      ownTab(
+        whereTo(`https://www.usetipme.xyz${AT}?business=${ID}#${part}`).to,
+      ),
+    );
+    await waitFor(() => expect(screen).toHavePathname(path), { timeout: 4000 });
+  });
+  test('its mark opens the account, which says where they are', async () => {
+    await open(AT);
+    await fireEvent.press(await link('Your account'));
+    await link('Mama Put Lekki, Business, open now');
+    await link('Adaeze Okon, @adaeze');
+  });
+  test('from the account to their own page, and the business is gone from over it', async () => {
+    await open(AT);
+    await fireEvent.press(await link('Your account'));
+    await fireEvent.press(await link('Adaeze Okon, @adaeze'));
+    await waitFor(() => expect(screen).toHavePathname('/dashboard'));
+    expect(screen).toHaveSegments(['dashboard', '(tabs)', '(home)']);
+  });
+  test('from the account to a business: it takes the sheet’s place', async () => {
+    await open('/dashboard/more');
+    await fireEvent.press(await link('Mama Put Lekki, Business'));
+    await waitFor(() => expect(screen).toHavePathname(AT));
+    await words(/₦38,650/);
+  });
+  test('from one business to another, and its pages are the other’s', async () => {
+    const [one] = me['/v1/me/business-roles'].data.manages;
+    server.answers['GET /v1/me/business-roles'] = () =>
+      json({
+        data: {
+          ...me['/v1/me/business-roles'].data,
+          manages: [one, { ...one, businessId: 'two', name: 'Second Shop' }],
         },
-      },
-    });
+      });
+    await seenAs(server, (was) => was);
+    const first = await server.answers[`GET ${API}`]!();
+    const { data } = (await first.json()) as { data: object };
+    server.answers['GET /v1/me/businesses/two'] = () =>
+      json({ data: { ...data, id: 'two', name: 'Second Shop' } });
+    await open(`${AT}?business=${ID}`);
+    await words(/Mama Put Lekki/);
+    await fireEvent.press(await link('Your account'));
+    await fireEvent.press(await link('Second Shop, Business'));
+    await waitFor(() => expect(screen).toHavePathname(AT));
+    await words(/Second Shop/);
+    expect(wordsOn(screen)).not.toContain('Mama Put Lekki');
+    await fireEvent.press(await link('Your account'));
+    await link('Second Shop, Business, open now');
+  });
+});
+
+type Drawn = {
+  type: string;
+  props?: Record<string, unknown>;
+  children?: unknown[];
+};
+const screens = (node: unknown): Drawn[] => {
+  if (Array.isArray(node)) return node.flatMap(screens);
+  const one = node as Drawn;
+  if (!one || typeof one !== 'object') return [];
+  return [
+    ...(one.type === 'RNSScreen' ? [one] : []),
+    ...(one.children ?? []).flatMap(screens),
+  ];
+};
+onIphone(
+  'the clock is dark again on its pages with no purple behind it',
+  async () => {
+    await open('/dashboard');
+    await waitFor(() =>
+      expect(screens(screen.toJSON())[0]?.props?.statusBarStyle).toBe('light'),
+    );
+    await act(async () => router.push(`${AT}/team` as never));
+    await words(/Admiralty Way/);
+    // The phone asks the outermost one while a sheet is open, and for a while after.
+    await waitFor(() =>
+      expect(
+        screens(screen.toJSON())[0]?.props?.statusBarStyle,
+      ).toBeUndefined(),
+    );
+  },
+);
+
+const week = async () => {
+  await open(`${AT}/week`);
+  await words(/Admiralty Way/);
+};
+describe('its week', () => {
+  test('each place, each person, and what stood out', async () => {
+    await week();
+    await words(/Given/);
+    await words(/This week/);
+    await words(/₦34,800/);
+    // Adaeze made 25,650 and hasn't shown the business.
+    expect(wordsOn(screen)).not.toContain('25,650');
+    await words(/Not shared/);
+    await words(/People choose whether you see their amounts\./);
+    await words(/Busiest/);
+    await words(/Said most/);
+    await words(/Amounts last updated .*once a day\./);
+  });
+  test('an earlier week, and back', async () => {
+    await week();
+    expect(screen.getByRole('button', { name: 'Later' })).toBeDisabled();
+    await press('Earlier');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Later' })).toBeEnabled(),
+    );
+    await press('Later');
+    await words(/This week/);
+  });
+  test('a week that didn’t load', async () => {
+    const at = Object.keys(server.answers);
+    expect(at).toEqual([]);
+    await seenAs(server, (was) => was);
     const plain = globalThis.fetch;
-    globalThis.fetch = (async (input: string, init?: RequestInit) => {
-      const response = await plain(input, init);
-      return /businesses\/[\w-]+\/pro$/.test(input)
-        ? new Response(JSON.stringify(ended(await response.json())), {
-            status: 200,
-          })
-        : response;
-    }) as typeof fetch;
-    try {
-      for (const at of [AT, `${AT}&part=plan`]) {
-        const shown = await open(at);
-        await waitFor(() =>
-          expect(wordsOn(shown)).toMatch(/You keep it until \d+ \w+/),
-        );
-        expect(wordsOn(shown)).not.toMatch(/Pay (by|now|for)|website/);
-        expect(
-          shown.queryByRole('button', { name: /Pay|Renew|Get/ }),
-        ).toBeNull();
-        await shown.unmount();
-      }
-    } finally {
-      globalThis.fetch = plain;
-    }
-  },
-);
+    globalThis.fetch = ((url: string, init?: RequestInit) =>
+      /insights/.test(url)
+        ? Promise.resolve(refused('INTERNAL_ERROR'))
+        : plain(url, init)) as typeof fetch;
+    await open(`${AT}/week`);
+    await words(/didn’t load/);
+    globalThis.fetch = plain;
+    await press('Try again');
+    await words(/₦34,800/);
+  });
+});
 
-onAndroid(
-  'details are saved, and a locked name says who can change it',
-  async () => {
-    await open(`${AT}&part=details`);
-    const name = await screen.findByLabelText('Business name');
-    expect(name).toHaveProp('editable', false);
-    await screen.findByRole('link', { name: /Ask TipMe to change/ });
-    const asked = watch();
-    await fireEvent.changeText(
-      screen.getByLabelText('Phone, if you like'),
-      '0801 234 5678',
-    );
-    await press('Save');
-    await screen.findByText('Saved.');
-    expect(asked[0]?.body).toEqual({
-      contactName: 'Adaeze Okon',
-      contactEmail: 'adaeze@example.com',
-      contactPhone: '0801 234 5678',
+describe('what customers said', () => {
+  test('each note, who it is about, and reporting one', async () => {
+    await open(`${AT}/customers`);
+    await words(/About /);
+    // The newest was written today.
+    expect(wordsOn(screen)).toContain('Today');
+    await words(/Touch and hold a note to report it\./);
+    const [note] = await screen.findAllByTestId('customer-note');
+    await fireEvent(note!, 'accessibilityAction', {
+      nativeEvent: { actionName: 'report' },
     });
-  },
-);
+    await words(/Report note/);
+    await press('Send report');
+    await waitFor(() =>
+      expect(server.sent.some(({ url }) => /report/.test(url))).toBe(true),
+    );
+    await words(/Reported\. TipMe is looking at it\./);
+  });
+  test('earlier weeks are there too, and one with none says so', async () => {
+    await open(`${AT}/customers`);
+    await words(/Best service we have had in Lekki\./);
+    expect(await button('Later')).toBeDisabled();
+    await press('Earlier');
+    await words(/She sang for my mother’s birthday\./);
+    expect(wordsOn(screen)).not.toMatch(/Best service/);
+    await press('Earlier');
+    await words('No notes that week');
+    await press('Later');
+    await words(/She sang for my mother’s birthday\./);
+    await press('Later');
+    await words(/This week/);
+    await words(/Best service we have had in Lekki\./);
+  });
+  test('one from an earlier week, reported, says so when its sheet closes', async () => {
+    await open(`${AT}/customers`);
+    await press('Earlier');
+    await words(/She sang for my mother’s birthday\./);
+    const [note] = await screen.findAllByTestId('customer-note');
+    await fireEvent(note!, 'accessibilityAction', {
+      nativeEvent: { actionName: 'report' },
+    });
+    await words(/Report note/);
+    await press('Send report');
+    await words(/Reported\. TipMe is looking at it\./);
+  });
+});
 
-onAndroid(
-  'applying marks what is wrong and keeps what was typed; then it says TipMe is checking',
-  async () => {
-    await open('/dashboard/business/apply');
-    await fireEvent.changeText(
-      await screen.findByLabelText('Business name'),
-      'Bukka & Co',
-    );
-    expect(screen.getByLabelText('Address on TipMe')).toHaveProp(
-      'value',
-      'bukka-and-co',
-    );
-    let made = false;
-    watch(({ method, path }) =>
-      method === 'POST' && path === '/v1/me/businesses'
-        ? made
-          ? say(201, { data: { ...BUSINESS, name: 'Bukka & Co' } })
-          : say(400, {
-              error: {
-                code: 'VALIDATION_FAILED',
-                fields: ['location.name', 'location.address'],
-              },
-            })
-        : null,
-    );
-    await press('Send to TipMe');
-    await screen.findByText('A few things are missing');
-    expect(screen.getByLabelText('Business name')).toHaveProp(
-      'value',
-      'Bukka & Co',
-    );
-    made = true;
-    await press('Send to TipMe');
-    await screen.findByText('Thanks. We’re checking Bukka & Co.');
-  },
-);
+test('the split somebody suggested is not said twice once it is answered', async () => {
+  await changed<BusinessShareRow[]>(server, `${API}/shares`, (rows) =>
+    rows.filter((row) => row.proposedBy !== 'member'),
+  );
+  await open(AT);
+  await words(/₦38,650/);
+  expect(wordsOn(screen)).not.toMatch(/suggests keeping/);
+});

@@ -294,6 +294,15 @@ export const docs = {
   button: `${DOCS}/guides/button-and-widget`,
   connect: `${DOCS}/guides/connect-with-tipme`,
 } as const;
+/** The six to start with, on the website and in the apps. */
+export const GUIDES: readonly (readonly [name: string, href: string])[] = [
+  ['Quick start', docs.quickStart],
+  ['Keys and scopes', docs.keys],
+  ['Test mode', docs.testMode],
+  ['Webhooks', docs.webhooks],
+  ['Errors', docs.errors],
+  ['API reference', docs.reference],
+];
 
 export type SlipTone = 'waiting' | 'unsure' | 'error' | 'done';
 const SLIP_ICON: Record<SlipTone, IconName> = {

@@ -42,7 +42,7 @@ export function useBar(): Options {
 }
 
 /** What covers a place from below: on an iPad it stands in the middle, over the page it came from. */
-export const useRises = () => (usePad() ? CENTRED : RISES);
+export const useRises = (_page = false) => (usePad() ? CENTRED : RISES);
 const RISES = { presentation: 'modal', headerShown: false } as const;
 const CENTRED = { presentation: 'formSheet', headerShown: false } as const;
 
@@ -86,6 +86,9 @@ const isThere = (
   const before = routes[at - 1]?.name;
   return at < 2 || (before !== undefined && lasting?.pages.includes(before));
 };
+
+/** One page or flow that covers a place: the phone's own sheet has all there is to it. */
+export const Raised = ({ children }: { children: ReactNode }) => children;
 
 /**
  * The pages of a sheet that covers the screen: the first is closed by its cross (ui/bar.ios.tsx). `lasting`: on

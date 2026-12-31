@@ -12,14 +12,15 @@ import {
   type TextProps,
   type TextStyle,
 } from 'react-native';
+import { useTheme } from './theme';
 
+/** On Android every word is in TipMe's own letters: Google leaves an app its own. */
 export const FONT = {
   500: 'Manrope_500Medium',
   600: 'Manrope_600SemiBold',
   700: 'Manrope_700Bold',
   800: 'Manrope_800ExtraBold',
 } as const;
-/** Money: Inter, which draws ₦ and has figures of one width (owner, 17 Nov 2026). */
 export const MONEY_FONT = {
   500: 'Inter_500Medium',
   600: 'Inter_600SemiBold',
@@ -27,51 +28,51 @@ export const MONEY_FONT = {
   800: 'Inter_700Bold',
 } as const;
 export type Weight = keyof typeof FONT;
-/** The letters money is written in on this phone. */
+/** The letters money is written in: Inter, with figures of one width. */
 export const moneyFace = (weight: Weight): TextStyle => ({
   fontFamily: MONEY_FONT[weight],
+  fontVariant: ['tabular-nums'],
 });
 
-/** size, line height (a multiple), letter spacing (in ems) and weight, from the approved board. */
+/** Google's sizes: size, line height, weight. The names are the iPhone's (type.ios.tsx). */
 const KINDS = {
-  body: [16, 1.5, 0, 500],
-  small: [14.5, 1.4, 0, 500],
-  tiny: [14, 1.35, 0, 500],
-  label: [13, 1.3, 0, 600],
-  strong: [15.5, 1.35, 0, 700],
-  button: [16, 1.2, 0, 700],
-  card: [17, 1.35, -0.02, 700],
-  panel: [21, 1.2, -0.03, 700],
-  sheet: [23, 1.15, -0.035, 700],
-  lead: [22, 1.15, -0.04, 700],
-  title: [28, 1.2, -0.045, 700],
-  figure: [27, 1.15, -0.04, 700],
-  big: [36, 1.08, -0.045, 700],
-  balance: [54, 1.1, -0.055, 700],
-  note: [25, 1.18, -0.035, 700],
-} as const satisfies Record<string, readonly [number, number, number, Weight]>;
+  body: [16, 23, 500],
+  small: [14, 20, 500],
+  tiny: [14, 20, 500],
+  label: [14, 20, 600],
+  strong: [16, 24, 700],
+  button: [16, 22, 700],
+  // Above a part of a page, small and quiet.
+  card: [14, 20, 700],
+  panel: [20, 28, 600],
+  sheet: [22, 28, 600],
+  lead: [24, 32, 600],
+  title: [28, 36, 600],
+  figure: [28, 36, 700],
+  big: [45, 52, 700],
+  balance: [45, 54, 700],
+  note: [18, 26, 600],
+} as const satisfies Record<string, readonly [number, number, Weight]>;
 export type Kind = keyof typeof KINDS;
+/** Kinds that are nearly always an amount, so the words beside it stand on its line. */
+const MONEY: ReadonlySet<Kind> = new Set(['figure', 'big', 'balance']);
 
 /** The weight and size a piece of money inside a sentence takes on. */
-const Around = createContext<{ kind: Kind; weight: Weight }>({
-  kind: 'body',
-  weight: 500,
-});
+const ALONE: { kind: Kind; weight: Weight } = { kind: 'body', weight: 500 };
+const Around = createContext(ALONE);
 export const useAround = () => useContext(Around);
 
 export function typeStyle(kind: Kind, weight?: Weight): TextStyle {
-  const [size, line, spacing, own] = KINDS[kind];
+  const [size, line, own] = KINDS[kind];
   return {
-    fontFamily: FONT[weight ?? own],
+    fontFamily: (MONEY.has(kind) ? MONEY_FONT : FONT)[weight ?? own],
     fontSize: size,
-    lineHeight: Math.round(size * line),
-    letterSpacing: size * spacing,
-    // Lines this close are shorter than their letters: Android would cut the tails off at the box.
-    overflow: 'visible',
+    lineHeight: line,
+    letterSpacing: MONEY.has(kind) ? size * -0.02 : 0,
   };
 }
 
-/** Every word in the app. Text grows with the phone's own text size; the largest figures stop at 1.3. */
+/** Every word in the app. It grows with the phone's own text size: what is read to twice, a title less. */
 export function Txt({
   kind = 'body',
   weight,
@@ -89,15 +90,20 @@ export function Txt({
   children?: ReactNode;
   ref?: Ref<ComponentRef<typeof Text>>;
 }) {
-  const set = typeStyle(kind, weight);
+  const t = useTheme();
+  // Unsaid, words are as dark as the page's own; inside other words they are what those are.
+  const alone = useAround() === ALONE;
+  const ink = color ?? (alone ? t.ink : undefined);
+  const [size, , own] = KINDS[kind];
   return (
-    <Around value={{ kind, weight: weight ?? KINDS[kind][3] }}>
+    <Around value={{ kind, weight: weight ?? own }}>
       <Text
-        maxFontSizeMultiplier={(set.fontSize ?? 16) >= 34 ? 1.3 : 2}
+        maxFontSizeMultiplier={size >= 20 ? 1.45 : 2}
         {...rest}
         style={[
-          set,
-          color ? { color } : null,
+          // Inside other words, what isn't said is theirs.
+          alone || kind !== 'body' || weight ? typeStyle(kind, weight) : null,
+          ink ? { color: ink } : null,
           center ? { textAlign: 'center' } : null,
           style,
         ]}

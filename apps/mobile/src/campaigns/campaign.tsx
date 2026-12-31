@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { Ask } from '~/ui/ask';
 import {
   CAMPAIGN_NAME_MAX,
   type CampaignDetail,
@@ -7,369 +8,284 @@ import {
 } from '@tipme/contracts';
 import { useCampaign } from '@/app/dashboard/campaigns/[id]/use-campaign';
 import { useOnline } from '@/components/use-online';
+import { PRO } from '@/lib/dashboard-nav';
 import { madeOn } from '@/lib/poster-campaigns';
-import { weekBars, weekWords } from '@/lib/redesign-campaigns';
-import { Chart } from '~/earnings/chart';
-import { CardQuiet, ChartTitle } from '~/earnings/parts';
+import { cells, weekBars } from '@/lib/redesign-campaigns';
+import { changed } from '~/pad/beside';
 import { shareLink } from '~/qr/share-link';
-import { Fresh } from '~/settings/parts';
-import { Field, type InputHandle } from '~/ui/field';
-import {
-  Bone,
-  Bones,
-  Card,
-  Chips,
-  Columns,
-  Empty,
-  LoadFailed,
-  Notice,
-  Problem,
-  Row,
-  Stack,
-} from '~/ui/parts';
-import { Button } from '~/ui/press';
+import { Bars } from '~/ui/bars';
+import { ListRow, Section, ValueRow } from '~/ui/list';
+import { Money } from '~/ui/money';
+import { Alone, Card, LoadFailed, RowBones } from '~/ui/parts';
+import { Button, buzz } from '~/ui/press';
 import { Screen } from '~/ui/screen';
-import { Sheet } from '~/ui/sheet';
+import { useUnderCard } from '~/ui/spaced';
 import { useTheme } from '~/ui/theme';
-import { copyLink, say } from '~/ui/toast';
-import { readFrom, Txt, type TextHandle } from '~/ui/type';
-import { CampaignCode } from './code';
-import { CampaignOwnPage } from './own-page';
-import { Figures, LIST, Stale } from './parts';
+import { copyLink } from '~/ui/toast';
+import { Txt } from '~/ui/type';
+import { useReturn } from '~/withdraw/parts';
+import { LIST, Stale } from './parts';
 
-type Tab = 'results' | 'page' | 'code';
-const TAB_NAME: Record<Tab, string> = {
-  results: 'Results',
-  page: 'Its page',
-  code: 'QR code',
-};
+/** A campaign that can't be shown, or not yet: the same on each of its pages. */
+export function NoCampaign({
+  title = '',
+  panel,
+}: {
+  title?: string;
+  panel: ReturnType<typeof useCampaign>['panel'];
+}) {
+  const gone = panel.failedStatus === 404 || panel.failedStatus === 400;
+  return (
+    <Screen title={title} small reads={[panel]} middle={panel.error !== null}>
+      {!panel.error ? (
+        <RowBones rows={4} label="Loading this campaign" />
+      ) : gone ? (
+        <Alone
+          icon="flag"
+          title="We couldn’t find that campaign"
+          body="The link may be old, or it belongs to another account."
+        >
+          <Button kind="purple" label="See your campaigns" href={LIST} />
+        </Alone>
+      ) : (
+        <LoadFailed onRetry={panel.reload} />
+      )}
+    </Screen>
+  );
+}
 
-/** One campaign: its results, its own page and its QR code. */
+/** One campaign: what it brought, and the pages for its code and its own page. */
 export function Campaign({ id }: { id: string }) {
   const t = useTheme();
-  const { panel, detail, link, rename, stop } = useCampaign(id);
-  const [tab, setTab] = useState<Tab>('results');
-  const [sheet, setSheet] = useState<'rename' | 'stop' | null>(null);
-  const manage = useRef<TextHandle>(null);
-  if (!detail)
-    return panel.error ? (
-      <Screen title="Campaign" reads={[panel]}>
-        {panel.failedStatus === 404 || panel.failedStatus === 400 ? (
-          <Empty
-            title="We couldn’t find that campaign"
-            body="The link may be old, or it belongs to another account."
-            action={{ label: 'See your campaigns', href: LIST }}
-          />
-        ) : (
-          <LoadFailed onRetry={panel.reload} />
-        )}
-      </Screen>
-    ) : (
-      <Screen>
-        <Stack>
-          <Bone on="ground" height={34} width={240} />
-          <Card>
-            <Bones label="Loading this campaign" heights={[220]} />
-          </Card>
-        </Stack>
-      </Screen>
-    );
-  const tabs: Tab[] = detail.page
-    ? ['results', 'page', 'code']
-    : ['results', 'code'];
-  return (
-    <>
-      <Screen title={detail.name} reads={[panel]}>
-        <Stack>
-          {detail.stoppedAt && (
-            <Notice
-              quiet
-              body={`Stopped ${madeOn(detail.stoppedAt)}. Its link still opens your page, but new tips aren’t counted here.`}
-            />
-          )}
-          {panel.error && <Stale onRetry={panel.reload} />}
-          <Txt weight={600} color={t.ink}>
-            {link?.label ?? `/@${detail.handle}/${detail.slug}`}
-          </Txt>
-          <View style={styles.acts}>
-            <Button
-              small
-              kind="white"
-              icon="share"
-              label="Share"
-              onPress={() => link && void shareLink(link.url)}
-            />
-            <Button
-              small
-              kind="ground"
-              icon="copy"
-              label="Copy link"
-              onPress={() => link && void copyLink(link.url)}
-            />
-          </View>
-          <Chips
-            on="ground"
-            label="Show"
-            options={tabs.map((key) => ({ id: key, label: TAB_NAME[key] }))}
-            value={tab}
-            onChange={setTab}
-          />
-          {tab === 'results' && (
-            <Columns>
-              <Results detail={detail} />
-              <Manage
-                heading={manage}
-                stopped={detail.stoppedAt !== null}
-                onOpen={setSheet}
-              />
-            </Columns>
-          )}
-          {/* Kept while another part shows, so words typed and not saved yet aren't lost. */}
-          {detail.page && (
-            <View style={tab === 'page' ? undefined : styles.away}>
-              <CampaignOwnPage
-                detail={detail}
-                url={link?.url ?? null}
-                onSaved={panel.reload}
-              />
-            </View>
-          )}
-          {tab === 'code' && <CampaignCode slug={detail.slug} />}
-        </Stack>
-      </Screen>
-      <Fresh open={sheet === 'rename'}>
-        <RenameSheet
-          open={sheet === 'rename'}
-          name={detail.name}
-          onClose={() => setSheet(null)}
-          onSave={async (name) => {
-            if (!(await rename(name))) return false;
-            setSheet(null);
-            say('Name saved');
-            void panel.reload();
-            return true;
-          }}
-        />
-      </Fresh>
-      <Fresh open={sheet === 'stop'}>
-        <StopSheet
-          open={sheet === 'stop'}
-          onClose={() => setSheet(null)}
-          onStop={async () => {
-            if (!(await stop())) return false;
-            await panel.reload();
-            setSheet(null);
-            say('Stopped');
-            // The row that opened the sheet is gone: a screen reader goes on from here.
-            setTimeout(() => readFrom(manage.current), 400);
-            return true;
-          }}
-        />
-      </Fresh>
-    </>
-  );
-}
-
-function Results({ detail }: { detail: CampaignDetail }) {
-  return (
-    <Card title={`Since ${madeOn(detail.createdAt)}`}>
-      <Figures large of={detail} />
-      {detail.tips === null ? (
-        <CardQuiet small>
-          Tips and money show from 3 tips, so no single supporter can be picked
-          out.
-        </CardQuiet>
-      ) : detail.tips ? (
-        <Weeks weeks={detail.weeks} />
-      ) : (
-        <CardQuiet small>
-          {detail.stoppedAt
-            ? 'No tips came from this link.'
-            : 'No tips from this link yet. Put it where people can see it.'}
-        </CardQuiet>
-      )}
-    </Card>
-  );
-}
-
-function Weeks({ weeks }: { weeks: readonly CampaignWeek[] }) {
-  const bars = weekBars(weeks);
-  return (
-    <>
-      <ChartTitle>Tips each week</ChartTitle>
-      <Chart bars={bars} words={weekWords(weeks)} every={2} />
-      {weeks.slice(-bars.length).some((week) => week.tips === null) && (
-        <CardQuiet small>
-          A week with 1 or 2 tips is left flat, so no single supporter can be
-          picked out.
-        </CardQuiet>
-      )}
-    </>
-  );
-}
-
-function Manage({
-  heading,
-  stopped,
-  onOpen,
-}: {
-  heading: RefObject<TextHandle | null>;
-  stopped: boolean;
-  onOpen: (sheet: 'rename' | 'stop') => void;
-}) {
-  const t = useTheme();
   const online = useOnline();
-  return (
-    <Card>
-      <Txt
-        ref={heading}
-        kind="card"
-        color={t.cardInk}
-        accessibilityRole="header"
-      >
-        Manage
-      </Txt>
-      {stopped ? (
-        <CardQuiet>
-          You can’t start a stopped campaign again. Make a new one instead.
-        </CardQuiet>
-      ) : (
-        <>
-          <Row
-            first
-            title="Rename"
-            small="The link stays the same"
-            disabled={!online}
-            onPress={() => onOpen('rename')}
-          />
-          <Row
-            title="Stop this campaign"
-            small="Its results are kept"
-            disabled={!online}
-            onPress={() => onOpen('stop')}
-          />
-        </>
-      )}
-    </Card>
-  );
-}
-
-function RenameSheet({
-  open,
-  name: was,
-  onClose,
-  onSave,
-}: {
-  open: boolean;
-  name: string;
-  onClose: () => void;
-  onSave: (name: string) => Promise<boolean>;
-}) {
-  const [name, setName] = useState(was);
-  const [problem, setProblem] = useState('');
+  const { panel, detail, link, rename, stop } = useCampaign(id);
   const [busy, setBusy] = useState(false);
-  const field = useRef<InputHandle>(null);
-  useEffect(() => {
-    if (problem) field.current?.focus();
-  }, [problem]);
-  const save = async () => {
-    if (busy || !open) return;
-    if (!name.trim()) return setProblem('Give the campaign a name.');
-    setProblem('');
-    setBusy(true);
-    const done = await onSave(name);
-    setBusy(false);
-    if (!done) setProblem('We couldn’t rename it. Please try again.');
-  };
-  return (
-    <Sheet open={open} onClose={onClose} title="Rename" busy={busy}>
-      <Field
-        ref={field}
-        label="New name"
-        maxLength={CAMPAIGN_NAME_MAX}
-        autoComplete="off"
-        autoFocus
-        value={name}
-        problem={problem}
-        onChangeText={(next) => {
-          setName(next);
-          setProblem('');
-        }}
-        returnKeyType="done"
-        onSubmitEditing={() => void save()}
-      />
-      <View style={styles.sheetActs}>
-        <Button
-          full
-          label={busy ? 'Saving…' : 'Save name'}
-          busy={busy}
-          onPress={() => void save()}
-        />
-        <Button
-          full
-          kind="quiet"
-          label="Cancel"
-          disabled={busy}
-          onPress={onClose}
-        />
-      </View>
-    </Sheet>
-  );
-}
+  useReturn(() => void panel.reload());
+  if (!detail) return <NoCampaign panel={panel} />;
+  const stopped = detail.stoppedAt !== null;
 
-function StopSheet({
-  open,
-  onClose,
-  onStop,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onStop: () => Promise<boolean>;
-}) {
-  const t = useTheme();
-  const [problem, setProblem] = useState('');
-  const [busy, setBusy] = useState(false);
-  const stop = async () => {
-    if (busy || !open) return;
-    setProblem('');
+  /** The phone's own box to type in. What was typed is still there when it couldn't be kept. */
+  const askName = (typed: string, words: string) =>
+    Ask.prompt(
+      'Rename campaign',
+      words,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Save',
+          isPreferred: true,
+          onPress: (next?: string) => void saveName((next ?? '').trim()),
+        },
+      ],
+      'plain-text',
+      typed,
+    );
+  const saveName = async (name: string) => {
+    if (!name) return askName('', 'Give the campaign a name.');
+    if (name === detail.name) return;
+    if ([...name].length > CAMPAIGN_NAME_MAX)
+      return askName(name, `Use up to ${CAMPAIGN_NAME_MAX} characters.`);
     setBusy(true);
-    const done = await onStop();
+    const saved = await rename(name);
+    if (saved) {
+      changed(LIST);
+      await panel.reload();
+    }
     setBusy(false);
-    if (!done) setProblem('We couldn’t stop it. Please try again.');
+    if (!saved) askName(name, 'We couldn’t rename it. Please try again.');
   };
+  const halt = async () => {
+    setBusy(true);
+    const done = await stop();
+    if (done) {
+      changed(LIST);
+      await panel.reload();
+    }
+    setBusy(false);
+    if (done) buzz.done();
+    else {
+      buzz.refused();
+      Ask.alert('We couldn’t stop it', 'Please try again.');
+    }
+  };
+  const own = detail.page;
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title="Stop this campaign?"
-      busy={busy}
+    <Screen
+      title={detail.name}
+      small
+      testID="campaign"
+      reads={[panel]}
+      act={
+        stopped || !link
+          ? null
+          : {
+              label: 'Share link',
+              icon: 'share',
+              onPress: () => void shareLink(link.url),
+            }
+      }
+      menu={
+        stopped || !link
+          ? null
+          : {
+              label: 'More',
+              icon: 'more',
+              groups: [
+                [
+                  {
+                    label: 'Rename',
+                    icon: 'pen',
+                    off: !online || busy,
+                    onPress: () =>
+                      askName(detail.name, 'The link stays the same.'),
+                  },
+                  {
+                    label: 'Copy link',
+                    icon: 'copy',
+                    onPress: () => void copyLink(link.url),
+                  },
+                ],
+                [
+                  {
+                    label: 'Stop campaign',
+                    icon: 'x',
+                    bad: true,
+                    off: !online || busy,
+                    onPress: () =>
+                      Ask.alert(
+                        'Stop this campaign?',
+                        'You can’t start it again. Its link opens your page and its results are kept.',
+                        [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Stop',
+                            style: 'destructive',
+                            onPress: () => void halt(),
+                          },
+                        ],
+                      ),
+                  },
+                ],
+              ],
+            }
+      }
     >
-      <Txt color={t.sheetQuiet}>
-        Its results are kept, and its link opens your page like your usual link.
-        You can’t start it again.
+      {panel.error && <Stale onRetry={panel.reload} />}
+      <Txt kind="small" color={t.cardQuiet} center selectable>
+        {(link?.label ?? `/@${detail.handle}/${detail.slug}`).replace(
+          /^www\./,
+          '',
+        )}
       </Txt>
-      <Problem>{problem}</Problem>
-      <View style={styles.sheetActs}>
-        <Button
-          full
-          label={busy ? 'Stopping…' : 'Stop it'}
-          busy={busy}
-          onPress={() => void stop()}
-        />
-        <Button
-          full
-          kind="quiet"
-          label="Keep it"
-          disabled={busy}
-          onPress={onClose}
-        />
-      </View>
-    </Sheet>
+      <Results detail={detail} />
+      {!stopped && (
+        <Section>
+          <ListRow title="QR code" href={`${LIST}/${detail.id}/code`} />
+          {own &&
+            (detail.pagesAvailable === false ? (
+              <ListRow
+                title="Its own page"
+                value="Pro"
+                label="Its own page, Comes with Pro"
+                href={PRO}
+              />
+            ) : (
+              <ListRow
+                title="Its own page"
+                value={own.on ? 'On' : 'Off'}
+                label={`Its own page, ${own.on ? 'On' : 'Off'}`}
+                href={`${LIST}/${detail.id}/own`}
+              />
+            ))}
+        </Section>
+      )}
+    </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  acts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  away: { display: 'none' },
-  sheetActs: { gap: 8, marginTop: 18 },
-});
+/** The money first, all of it or one week's, and how many came. */
+function Results({ detail }: { detail: CampaignDetail }) {
+  const t = useTheme();
+  const [week, setWeek] = useState<string | null>(null);
+  const marginBottom = useUnderCard();
+  const { visits, tips } = cells(detail);
+  const from = madeOn(detail.createdAt);
+  const picked = detail.weeks.find((one) => one.from === week);
+  const flat =
+    detail.tips !== null && detail.weeks.some((w) => w.tips === null);
+  return (
+    <>
+      <Card testID="campaign-card" style={{ marginBottom }}>
+        <View accessible accessibilityLiveRegion="polite">
+          {picked ? (
+            <>
+              <Txt kind="title" color={t.cardInk}>
+                {picked.receivedNetMinor === null ? (
+                  FEW
+                ) : (
+                  <Money minor={picked.receivedNetMinor} />
+                )}
+              </Txt>
+              <Txt kind="small" color={t.cardQuiet}>
+                {`${picked.receivedNetMinor === null ? 'In' : 'Kept in'} the week of ${nameOf(picked)}`}
+              </Txt>
+            </>
+          ) : detail.receivedNetMinor === null ? (
+            <>
+              <Txt kind="title" color={t.cardInk}>
+                Fewer than 3 tips
+              </Txt>
+              <Txt kind="small" color={t.cardQuiet}>
+                Money shows from 3 tips, so nobody can be picked out.
+              </Txt>
+            </>
+          ) : (
+            <>
+              <Txt kind="title" color={t.cardInk}>
+                <Money minor={detail.receivedNetMinor} />
+              </Txt>
+              <Txt kind="small" color={t.cardQuiet}>
+                {detail.stoppedAt
+                  ? `Kept from ${from} to ${madeOn(detail.stoppedAt)}`
+                  : `Kept since ${from}`}
+              </Txt>
+            </>
+          )}
+        </View>
+        {detail.tips ? (
+          <Bars
+            bars={weekBars(detail.weeks).map((bar) => {
+              const of = detail.weeks.find((one) => one.from === bar.key);
+              return { ...bar, words: `Week of ${bar.label}, ${countOf(of)}` };
+            })}
+            picked={week}
+            onPick={setWeek}
+          />
+        ) : null}
+      </Card>
+      <Section
+        foot={
+          detail.tips === 0
+            ? detail.stoppedAt
+              ? 'No tips came from this link.'
+              : 'No tips from this link yet. Put it where people can see it.'
+            : flat
+              ? 'A week with 1 or 2 tips is left flat, so nobody can be picked out.'
+              : undefined
+        }
+      >
+        <ValueRow label="Visits">{visits ?? 'Not counted yet'}</ValueRow>
+        <ValueRow label="Tips">{tips ?? 'Fewer than 3'}</ValueRow>
+      </Section>
+    </>
+  );
+}
+
+const FEW = '1 or 2 tips';
+const nameOf = (week: CampaignWeek) => madeOn(`${week.from}T12:00:00Z`);
+const countOf = (week: CampaignWeek | undefined) =>
+  week?.tips === 0
+    ? 'no tips'
+    : week?.tips
+      ? `${week.tips} ${week.tips === 1 ? 'tip' : 'tips'}`
+      : FEW;

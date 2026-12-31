@@ -12,7 +12,10 @@ import { TAP, useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import type { Job } from './about-sheet';
 import { Acts, Line, Soft, Under } from './parts';
-import { siteOf as label, useLinks } from './use-links';
+import {
+  siteOf as label,
+  useLinks,
+} from '@/components/dashboard-redesign/use-links';
 
 /** The page's links. */
 export function Links({ open, onClose }: Job) {

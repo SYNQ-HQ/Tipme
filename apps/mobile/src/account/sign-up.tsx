@@ -3,137 +3,141 @@ import { useState } from 'react';
 import type { ForkChoice } from '@/app/sign-up/fork';
 import { useSignUpFlow } from '@/app/sign-up/use-sign-up-flow';
 import { useReleaseFlags } from '@/components/release-flags-context';
-import { Choices, Problem } from '~/ui/parts';
+import { Flow, type FlowPage } from '~/shell/flow';
+import { ListRow, Section } from '~/ui/list';
+import { Slip } from '~/ui/parts';
 import { Button } from '~/ui/press';
-import { BusinessSteps } from './business-steps';
-import { EmailCode } from './email-code';
-import {
-  JoinActs,
-  JoinCard,
-  JoinHint,
-  JoinNote,
-  JoinSteps,
-  JoinSwitch,
-  JoinTitle,
-  JoinWait,
-} from './join';
-import { leaveTo } from './leave';
-import { Username } from './username';
-
-const HaveAPage = () => (
-  <JoinSwitch before="Have a page?" label="Sign in" href="/sign-in" />
-);
+import { Screen } from '~/ui/screen';
+import { BusinessPages } from './business-pages';
+import { useEmailPages } from './email-pages';
+import { leaveTo, wayOut } from './leave';
+import { StepBars, Wait } from './pieces';
+import { UsernamePage } from './username-page';
 
 /**
- * Sign up. The steps are the website's (useSignUpFlow): the session check, the choice, the email and
- * code, then a username, or the two business steps. The welcome is a person's last step.
+ * Sign up, a page for each step. The steps are the website's (useSignUpFlow): the session check, the choice, the
+ * email and its code, then a username, or the business and its first place. The welcome is a person's last.
  */
 export function SignUp() {
   const router = useRouter();
   const businessSignup = useReleaseFlags()?.businessSignup === true;
-  const {
-    step,
-    setStep,
-    hint,
-    business,
-    steps,
-    current,
-    businessClosed,
-    choose,
-    onCodeStep,
-    onSignedIn,
-  } = useSignUpFlow({ todayLede: null, businessSignup });
+  const flow = useSignUpFlow({ todayLede: null, businessSignup });
+  const { step, hint, business } = flow;
+  // The choice stays under what follows it, to go back to.
+  const [chose, setChose] = useState(false);
+  if (step === 'fork' && !chose) setChose(true);
 
-  const progress = (
-    <JoinSteps
-      label={business ? 'Signing up your business' : 'Creating your page'}
-      steps={business ? steps : [...steps, 'About you']}
-      current={current}
-    />
-  );
+  const bars = (at: number) => <StepBars at={at} of={business ? 4 : 3} />;
+  const email = useEmailPages({
+    title: hint ? `Get @${hint}` : 'What’s your email?',
+    bars: bars(business && flow.current > 0 ? 2 : 1),
+    above: flow.businessClosed ? (
+      <Slip title="Business accounts aren’t open yet">
+        You can make a personal page now.
+      </Slip>
+    ) : null,
+    referralField: true,
+    onSignedIn: flow.onSignedIn,
+    onStepChange: flow.onCodeStep,
+  });
+  const leave = wayOut(router);
   if (step === 'checking')
-    return <JoinWait label="Checking whether you’re signed in" />;
-  if (step === 'fork') return <Fork onChoose={choose} />;
-  if (step === 'handle')
     return (
-      <Username
-        initial={hint}
-        onClaimed={() => leaveTo(router, '/dashboard/welcome')}
-        top={progress}
+      <Flow
+        key="checking"
+        leave={leave}
+        onBack={leave.onPress}
+        pages={[
+          {
+            key: 'checking',
+            body: <Wait label="Checking whether you’re signed in" />,
+          },
+        ]}
       />
     );
-  if (step === 'business' || step === 'location')
-    return <BusinessSteps onStepChange={setStep} top={progress} />;
+
+  // As a browser's own Back would: the choice is asked again.
+  const toChoice = () =>
+    window.dispatchEvent({ type: 'popstate', state: null } as never);
+  const pages: FlowPage[] = chose
+    ? [
+        {
+          key: 'choose',
+          title: 'What brings you to TipMe?',
+          body: <Choose onChoose={flow.choose} />,
+        },
+      ]
+    : [];
+  if (step === 'email') pages.push(...email.pages);
+  else if (step === 'handle')
+    pages.push({
+      key: 'username',
+      title: 'Choose your username',
+      middle: bars(2),
+      body: (
+        <UsernamePage
+          initial={hint}
+          onClaimed={() => leaveTo(router, '/dashboard/welcome')}
+        />
+      ),
+    });
+  else if (step !== 'fork')
+    pages.push({
+      key: 'business-pages',
+      own: true,
+      body: (
+        <BusinessPages
+          onStepChange={flow.setStep}
+          leave={chose ? { ...leave, onPress: toChoice } : leave}
+        />
+      ),
+    });
   return (
-    <EmailCode
-      title={
-        business
-          ? 'Your business on TipMe'
-          : hint
-            ? `Get @${hint}`
-            : 'Start with your email'
+    <Flow
+      key="steps"
+      pages={pages}
+      leave={leave}
+      onBack={() =>
+        step === 'email' && email.onCode ? email.back() : toChoice()
       }
-      lede="There’s no password to remember."
-      top={
-        <>
-          {progress}
-          {businessClosed && (
-            <JoinNote tone="info" title="Business accounts aren’t open yet">
-              You can make a personal page now.
-            </JoinNote>
-          )}
-        </>
-      }
-      referralField
-      onStepChange={onCodeStep}
-      onSignedIn={onSignedIn}
-      foot={<HaveAPage />}
     />
   );
 }
 
-/** "What brings you to TipMe?" */
-function Fork({ onChoose }: { onChoose: (choice: ForkChoice) => void }) {
-  const [choice, setChoice] = useState<ForkChoice | null>(null);
-  const [missed, setMissed] = useState(false);
+/** "What brings you to TipMe?": one press, and it goes on. */
+function Choose({ onChoose }: { onChoose: (choice: ForkChoice) => void }) {
+  const router = useRouter();
   return (
-    <JoinCard peek={missed ? 'wonder' : 'glad'}>
-      <JoinTitle>What brings you to TipMe?</JoinTitle>
-      <Choices
-        label="What brings you to TipMe?"
-        value={choice}
-        onChange={(next) => {
-          setChoice(next);
-          setMissed(false);
-        }}
-        options={[
-          {
-            id: 'tipped',
-            label: 'Get tipped',
-            small: 'Your own page and QR code.',
-          },
-          {
-            id: 'business',
-            label: 'For my business',
-            small: 'Codes for your places. Tips reach your staff.',
-          },
-        ]}
-      />
-      <Problem>
-        {missed ? 'Choose one. You can add the other later.' : null}
-      </Problem>
-      <JoinActs>
+    <Screen
+      testID="choose"
+      centred
+      foot={
         <Button
-          label="Continue"
-          kind="purple"
+          label="I already have a page"
+          kind="plain"
           full
-          onPress={() => (choice ? onChoose(choice) : setMissed(true))}
+          onPress={() => router.replace('/sign-in' as never)}
         />
-      </JoinActs>
-      <HaveAPage />
-      <JoinHint>
-        Invited to work somewhere? Open the link in your invitation.
-      </JoinHint>
-    </JoinCard>
+      }
+    >
+      <Section inset="icon" foot="You can add the other one later.">
+        <ListRow
+          title="Get tipped"
+          small="Your own page and QR code"
+          icon="tips"
+          roomy
+          chev
+          onPress={() => onChoose('tipped')}
+        />
+        <ListRow
+          title="For my business"
+          small="Codes for your places. Tips reach your staff"
+          icon="shop"
+          roomy
+          chev
+          onPress={() => onChoose('business')}
+        />
+      </Section>
+    </Screen>
   );
 }

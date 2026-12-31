@@ -1,7 +1,6 @@
 // The app's icons and logo, made from the website's own art, so there is one source for both.
 // Run by hand when that art changes: `node scripts/make-art.mjs`. The results are committed.
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const here = path.resolve(import.meta.dirname, '..');
@@ -40,35 +39,42 @@ await (
   .flatten({ background: '#7a32f9' })
   .removeAlpha()
   .toFile(out('icon.png'));
-// Android crops the outer third into its own shape.
+// Android crops the outer third into its own shape. Of its 108 the mark is 53 across: Google asks for 48 to 66.
 await (
-  await onSquare(1024, CLEAR, await mark(white, 430))
+  await onSquare(1024, CLEAR, await mark(white, 500))
 ).toFile(out('icon-foreground.png'));
 await (
-  await onSquare(1024, CLEAR, await mark(white, 430))
+  await onSquare(1024, CLEAR, await mark(white, 500))
 ).toFile(out('icon-mono.png'));
+// Beside a notification it is 24 wide, with one to spare at each side.
 await (
-  await onSquare(600, CLEAR, await mark(white, 380))
-).toFile(out('splash.png'));
+  await onSquare(192, CLEAR, await mark(white, 176))
+).toFile(out('icon-notice.png'));
+// Android's launch screen: the heart, glad (src/ui/heart.tsx), four pixels to each it is wide.
+const eye = await sharp(out('heart/eye.webp'))
+  .resize(59, 70, { fit: 'contain', background: CLEAR })
+  .toBuffer();
+const mouth = (color, width, down) =>
+  `<path d="M250 334Q320 384 393 334" transform="translate(0 ${down})" stroke="${color}" stroke-width="${width}" stroke-linecap="round" fill="none"/>`;
+const heart = await sharp(out('heart/blank.webp'))
+  .resize(640, 640)
+  .composite([
+    ...[249, 389].map((x) => ({
+      input: eye,
+      left: Math.round(x - 29.5),
+      top: 237,
+    })),
+    {
+      input: Buffer.from(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640">${mouth('#a26bff', 13, 8)}${mouth('#0d0713', 15, 0)}</svg>`,
+      ),
+    },
+  ])
+  .png()
+  .toBuffer();
+await sharp(heart).resize(528, 528).png().toFile(out('splash.png'));
 
 for (const part of ['ink', 'accent'])
   await sharp(brand(`tipme-wordmark-${part}.png`)).toFile(
     out(`brand/wordmark-${part}.png`),
   );
-
-// The bottom bar's icons: the same lines as everywhere else, as pictures the phone tints itself.
-const icons = readFileSync(path.join(here, 'src/ui/icon.tsx'), 'utf8');
-for (const name of ['home', 'tips', 'qr', 'withdraw', 'more']) {
-  const d = new RegExp(`\\b${name}:\\s*'([^']+)'`).exec(icons)?.[1];
-  if (!d) throw new Error(`no icon ${name}`);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96"><path d="${d}" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  for (const [scale, suffix] of [
-    [1, ''],
-    [2, '@2x'],
-    [3, '@3x'],
-  ])
-    await sharp(Buffer.from(svg), { density: 288 })
-      .resize(25 * scale, 25 * scale)
-      .png()
-      .toFile(out(`tabs/${name}${suffix}.png`));
-}

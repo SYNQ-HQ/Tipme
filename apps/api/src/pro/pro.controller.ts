@@ -36,6 +36,7 @@ import {
   myProPurchase,
   myProState,
   proSavings,
+  proWorth,
   ownerProviderSet,
   providerRoleIn,
   pageHandleLower,
@@ -45,11 +46,7 @@ import {
   guarded,
 } from '@tipme/database';
 import type { Logger } from '@tipme/observability';
-import {
-  liveCheckoutOpenFor,
-  StoreUnavailableError,
-  type StoreReaders,
-} from '@tipme/payments';
+import { StoreUnavailableError, type StoreReaders } from '@tipme/payments';
 import { z } from 'zod';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import {
@@ -69,8 +66,13 @@ import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
 import { ProfileRevalidator } from '../profiles/revalidate.js';
 import { oldPriceOf } from '../profiles/pro-price.controller.js';
 import { LOGGER } from '../tokens.js';
+import {
+  proBillingOpen,
+  proBillingOpenBesidesHold,
+  proStoreSalesOpen,
+} from './pro-open.js';
 import { PRO_CHECKOUT_TOKEN, type ProCheckout } from './pro-provider.js';
-import { savingsOrNull } from './pro-savings-wire.js';
+import { savingsOrNull, worthOrNull } from './pro-savings-wire.js';
 import { STORE_READERS_TOKEN, testPurchasesCountFor } from './store-readers.js';
 
 const idempotencyKeyPipe = new ZodValidationPipe(z.uuid());
@@ -119,20 +121,21 @@ export class ProController {
    * Whether this copy lets this page buy: the switch, and live money's own gates. The live payments
    * hold (spec 2026-12-14) closes it for every copy and every way to pay, card and balance alike.
    */
-  private async billingOpenFor(handle: string | null): Promise<boolean> {
-    return (
-      (await this.switchOn('live_payments')) &&
-      (await this.billingOpenBesidesHold(handle))
-    );
+  private billingOpenFor(handle: string | null): Promise<boolean> {
+    return proBillingOpen(this.billing(), handle);
   }
 
   /** The same without the hold: buying checks the hold after its replay, so a retry still answers. */
-  private async billingOpenBesidesHold(
-    handle: string | null,
-  ): Promise<boolean> {
-    if (!(await this.switchOn('pro_billing'))) return false;
-    if (!this.checkout.live) return true;
-    return handle !== null && liveCheckoutOpenFor(this.config, handle);
+  private billingOpenBesidesHold(handle: string | null): Promise<boolean> {
+    return proBillingOpenBesidesHold(this.billing(), handle);
+  }
+
+  private billing() {
+    return {
+      db: this.database.db,
+      config: this.config,
+      live: this.checkout.live,
+    };
   }
 
   private switchOn(key: FeatureSwitch): Promise<boolean> {
@@ -154,7 +157,7 @@ export class ProController {
     const profileId = await myProfileId(this.database.db, auth.userId);
     const state = await myProState(this.database.db, profileId);
     const handle = await this.handleOf(profileId);
-    const [fromBalance, autoRenew, billingOn, savings, storesOn] =
+    const [fromBalance, autoRenew, billingOn, savings, storesOn, worth] =
       await Promise.all([
         this.switchOn('pro_pay_from_balance'),
         this.switchOn('pro_auto_renew'),
@@ -169,7 +172,10 @@ export class ProController {
           }),
           this.logger,
         ),
-        this.storeSalesOpen(),
+        proStoreSalesOpen(this.database.db, this.stores),
+        state.plan === 'free' && state.price
+          ? this.worthOf(profileId, state.price.amountMinor)
+          : null,
       ]);
     return {
       data: {
@@ -227,18 +233,18 @@ export class ProController {
         },
         // Nothing counted, or the read failed: nothing said, never a made-up number.
         savings,
+        worth,
       },
     };
   }
 
-  /** The phone app may sell Pro: its switch, money not held, and at least one store to ask. */
-  private async storeSalesOpen(): Promise<boolean> {
-    if (!this.stores.apple && !this.stores.google) return false;
-    const [on, live] = await Promise.all([
-      this.switchOn('pro_store_sales'),
-      this.switchOn('live_payments'),
-    ]);
-    return on && live;
+  /** Whether Pro is worth it for them, while suggestions are on. */
+  private async worthOf(profileId: string, priceMinor: bigint) {
+    if (!(await this.switchOn('pro_suggestions'))) return null;
+    return worthOrNull(
+      proWorth(this.database.db, { profileId, priceMinor, now: new Date() }),
+      this.logger,
+    );
   }
 
   /**

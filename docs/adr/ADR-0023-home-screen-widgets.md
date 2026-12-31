@@ -1,4 +1,4 @@
-# ADR-0023 — TipMe's widgets on the iPhone's Home Screen
+# ADR-0023 — TipMe's widgets on the Home Screen
 
 Date: 2026-12-30
 Status: PROPOSED. The owner asked for them to be built on 30 December 2026.
@@ -28,6 +28,16 @@ The approved board (batch 20) has three widgets: what today's tips brought, the 
 8. **iOS 17 and later.** The app still runs on iOS 16.4, without widgets.
 9. **The Xcode part is added by our own build step** (`plugins/widgets.js`), because the `ios` folder is made again at every build.
 
+## Android (added 31 December 2026, asked for by the owner)
+
+An Android widget runs inside its own app, so three things differ:
+
+- **It may ask the server itself,** when the phone wakes it, about every half hour, and never with no widget placed. It uses the app's own sign-in where the app already keeps it; nothing copies it anywhere. It reads `/v1/me/tip-totals` and, for the balance, `/v1/me/withdrawal-quote`. Both were already there.
+- **No note and no supporter's name** is kept for a widget: only today's tips, what can be withdrawn, and the picture of the code.
+- **No new package, app ID or shared group.** The widgets are a small native part of our own (`modules/home-widgets/android`).
+
+Rules 4, 5 and 7 are the same. Holding TipMe's icon offers My QR, Withdraw, Tips and Share link, only while someone is signed in. Each opens the page a person would open by hand; none moves money.
+
 ## Financial, security, privacy and accessibility impacts
 
 - **Money.** Shown, never moved. The figure is the server's own for today, after fees.
@@ -48,6 +58,7 @@ No server switch: a widget is there when the person places one. To take it back,
 
 - `apps/mobile/test/widgets.swift`: the words, midnight, hidden amounts and what is left after signing out, run on a Mac by `test/widgets.test.mjs`.
 - `apps/mobile/test/widgets.ios.test.tsx`: when the app reads, and the code.
+- `apps/mobile/test/widgets.kt`: the same for Android's words.
 - **Not done:** a real iPhone, and the phone waking TipMe by itself.
 
 ## Linked PRD requirements

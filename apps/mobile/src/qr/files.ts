@@ -4,9 +4,13 @@ import * as Sharing from 'expo-sharing';
 import type { ComponentRef, RefObject } from 'react';
 import { PixelRatio, Platform, Share, type View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
+import { KEPT, keepOnPhone, type Place } from '~/native/keep';
 
 export type ViewHandle = ComponentRef<typeof View>;
-export type Sent = 'shared' | 'closed' | 'saved' | 'failed';
+export type Sent = 'shared' | 'closed' | 'saved' | Place | 'failed';
+/** What to say once it is kept; nothing where the phone's own sheet has said it. */
+export const keptWords = (how: Sent): string | null =>
+  how === 'downloads' ? KEPT : how === 'saved' ? 'Saved' : null;
 export const PICTURE_FAILED = 'We couldn’t make the picture. Please try again.';
 
 /** The website's saved picture is 1,600 pixels a side, large enough to print. */
@@ -34,7 +38,7 @@ async function iosSheet(file: File, link?: string): Promise<Sent> {
 
 /**
  * Hands a file to another app, or keeps it: iOS keeps files through the same sheet (Save to Files), Android
- * asks for a folder. Says "saved" only when this app wrote the file itself.
+ * puts it in Downloads. Says where only when this app wrote the file itself.
  */
 async function send(
   file: File,
@@ -46,6 +50,9 @@ async function send(
     await Sharing.shareAsync(file.uri, { mimeType: type });
     return 'shared';
   }
+  const place = await keepOnPhone(file, type);
+  if (place) return place;
+  // Android 9 and before would have to let TipMe into all its files, so it asks for one folder.
   let folder: Directory;
   try {
     folder = await Directory.pickDirectoryAsync();

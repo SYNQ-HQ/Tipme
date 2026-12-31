@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { OpsTrialFeedback } from '@tipme/contracts';
 import { LoadFailed } from '@/components/dashboard/load-failed';
-import { TRIAL_GROUP_NAME } from '@/lib/dashboard-trial';
+import { TRIAL_ABOUT_NAME, TRIAL_GROUP_NAME } from '@/lib/dashboard-trial';
 import { when } from '@/lib/ops-client';
 import { opsFetch } from '@/lib/ops-staff-api';
 import {
@@ -57,9 +57,9 @@ export function DashboardTrialFeedback({
       {read && (
         <>
           <p className="tm-hint">
-            Each answer counts under the dashboard that was on screen when it
-            was sent. “Asked, no answer” includes “Not now”. The old group is
-            never asked which one is easier.
+            Each answer counts under what was on screen when it was sent: a
+            dashboard, or the phone app. “Asked, no answer” includes “Not now”.
+            The old group is never asked which one is easier.
           </p>
           {read.dashboards.map((one) => (
             <div
@@ -74,6 +74,11 @@ export function DashboardTrialFeedback({
               </p>
             </div>
           ))}
+          <div data-testid="trial-said-app">
+            <h4>{TRIAL_ABOUT_NAME.app}</h4>
+            <p>How easy: {countLine(EASE_CHOICES, read.app.ease)}</p>
+            <p>What was hard: {countLine(HARD_CHOICES, read.app.hard)}</p>
+          </div>
           <div data-testid="trial-said-easier">
             <h4>Which one is easier to use?</h4>
             <p>{countLine(EASIER_CHOICES, read.easier)}</p>
@@ -87,7 +92,7 @@ export function DashboardTrialFeedback({
                   <strong>{item.email}</strong> · {when(item.answeredAt)}
                   <br />
                   <span className="tm-hint">
-                    {TRIAL_GROUP_NAME[item.dashboard]} on screen,{' '}
+                    {TRIAL_ABOUT_NAME[item.dashboard]} on screen,{' '}
                     {item.group === 'new' ? 'new' : 'old'} group,{' '}
                     {item.card === 'three'
                       ? 'what should we change'

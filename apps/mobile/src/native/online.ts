@@ -3,10 +3,9 @@ import * as Network from 'expo-network';
 let online = true;
 const listeners = new Set<() => void>();
 const hear = (state?: Network.NetworkState) => {
-  // Unknown is not offline: only a phone that says it has no way out is.
-  const next = !(
-    state?.isConnected === false || state?.isInternetReachable === false
-  );
+  // Only a phone with no network at all is offline. Android's "no internet" means an address of Google's didn't
+  // answer it, and TipMe may still: a call that fails says so itself.
+  const next = state?.isConnected !== false;
   if (next === online) return;
   online = next;
   listeners.forEach((listener) => listener());

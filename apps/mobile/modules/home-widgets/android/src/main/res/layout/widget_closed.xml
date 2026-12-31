@@ -1,0 +1,16 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_face"
+    android:clipToOutline="true"
+    android:padding="16dp">
+  <TextView
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:fontFamily="sans-serif-medium"
+      android:maxLines="3"
+      android:text="@string/widget_closed"
+      android:textColor="@color/widget_ink"
+      android:textSize="16sp" />
+</FrameLayout>

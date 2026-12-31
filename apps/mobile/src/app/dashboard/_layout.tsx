@@ -1,13 +1,16 @@
-import { Stack } from 'expo-router';
-import { Platform } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import { Stack, useSegments } from 'expo-router';
+import { useEffect } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import { opening } from '~/account/opening';
+import { standAt } from '~/native/go';
+import { usePad } from '~/pad/room';
 import { Arrivals } from '~/shell/arrivals';
+import { Widgets } from '~/shell/widgets';
+import { useBar, useRises } from '~/shell/bars';
 import { Session, useShell } from '~/shell/session';
 import { UnreadProvider } from '~/shell/unread';
-import { useTheme } from '~/ui/theme';
-import { FONT } from '~/ui/type';
 
-/** Opened by a link, a screen still has Home under it: without it there is no back button and no way out. */
+/** Opened by a link, a page still has the tabs under it: without them there is no way out. */
 export const unstable_settings = { anchor: '(tabs)' };
 
 export default function Dashboard() {
@@ -20,31 +23,63 @@ export default function Dashboard() {
   );
 }
 
+/** The tabs; what covers them from below (your account, a withdrawal); and the other places you run. */
 function Screens() {
-  const t = useTheme();
-  const still = useReducedMotion();
   const { profile } = useShell();
+  const pad = usePad();
+  const rises = useRises();
+  const comes = useRises(true);
+  const segments = useSegments() as string[];
+  // The person's own: a business has tabs too.
+  const tabs = segments[1] === '(tabs)';
+  // Its own sheets, or the one that adds a place: what they open takes their place.
+  const account = segments.includes('(account)') || segments.includes('(new)');
+  useEffect(() => standAt(tabs, account), [tabs, account]);
+  // Straight to Home: the first screen, after signing out, has nothing left to open out of.
+  useEffect(() => {
+    opening.first = false;
+  }, []);
   const stack = (
-    <Stack
-      screenOptions={{
-        // The phone's own bar and back gesture. On iOS 26 its buttons are Liquid Glass over the page; before
-        // that, and on Android, a plain bar in the ground's colour.
-        headerTransparent: Platform.OS === 'ios',
-        headerStyle:
-          Platform.OS === 'ios' ? undefined : { backgroundColor: t.ground },
-        headerShadowVisible: false,
-        headerTintColor: t.ink,
-        headerTitleStyle: { fontFamily: FONT[700], color: t.ink },
-        headerTitle: '',
-        headerBackButtonDisplayMode: 'minimal',
-        contentStyle: { backgroundColor: t.ground },
-        statusBarStyle: t.dark ? 'light' : 'dark',
-        ...(still ? { animation: 'fade' } : {}),
-      }}
-    >
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-    </Stack>
+    <>
+      <StatusBar style="auto" />
+      <Stack screenOptions={useBar()}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(account)" options={pad ? BESIDE : comes} />
+        <Stack.Screen name="withdraw" options={rises} />
+        <Stack.Screen name="studio" options={pad ? WHOLE : rises} />
+        <Stack.Screen name="report-note" options={rises} />
+        <Stack.Screen name="dev/[what]" options={rises} />
+        <Stack.Screen name="business" options={PLACE} />
+        <Stack.Screen name="giving" options={PLACE} />
+        <Stack.Screen name="(new)" options={rises} />
+        <Stack.Screen name="welcome" options={ALONE} />
+      </Stack>
+    </>
   );
   // A login with no page has no tips to tell of.
-  return profile ? <Arrivals>{stack}</Arrivals> : stack;
+  return profile ? (
+    <Arrivals>
+      <Widgets />
+      {stack}
+    </Arrivals>
+  ) : (
+    stack
+  );
 }
+/** On an iPad, a page being designed has all of it. */
+const WHOLE = { presentation: 'fullScreenModal', headerShown: false } as const;
+/** On an iPad the account is a place in the sidebar, not a sheet. */
+const BESIDE = {
+  presentation: 'card',
+  animation: 'none',
+  headerShown: false,
+  gestureEnabled: false,
+} as const;
+/** Another place, not a page further in: it is changed for this one, and left the same way, by the account. */
+const PLACE = {
+  animation: 'fade',
+  headerShown: false,
+  gestureEnabled: false,
+} as const;
+/** Its pages have their own bars, and it is left by its own buttons. */
+const ALONE = { headerShown: false, gestureEnabled: false } as const;

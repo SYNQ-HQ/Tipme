@@ -156,8 +156,15 @@ test('Settings turns it on, changes each kind, and turns it off', async () => {
   const details = await screen.findByRole('switch', {
     name: /^Show names and amounts/,
   });
-  // The lock screen gives nothing away until they say so.
+  // The lock screen gives nothing away until they say so. Only Apple writes it with capitals.
   expect(details).not.toBeChecked();
+  expect(
+    screen.getByText(
+      Platform.OS === 'ios'
+        ? 'Names and amounts stay off the Lock Screen.'
+        : 'Names and amounts stay off the lock screen.',
+    ),
+  ).toBeOnTheScreen();
   expect(screen.getByRole('switch', { name: /^Withdrawals/ })).toBeChecked();
   await toggle(/^Withdrawals/);
   await waitFor(() =>

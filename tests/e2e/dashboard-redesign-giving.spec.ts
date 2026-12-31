@@ -14,6 +14,7 @@ import {
   readClipboard,
   signUpRecipient,
 } from './helpers';
+import { jpegOf } from './image-picker-helpers';
 import { sql } from './ops-helpers';
 import { redesignOn } from './redesign-preview';
 
@@ -194,9 +195,25 @@ test('a paused organisation says so, and a Viewer sees no money part and is told
      VALUES (gen_random_uuid(), $1, $2, 'viewer')`,
     [other.organisationId, userId],
   );
+  // Its logo stands beside its name; one with none keeps its first letter.
+  const logo = `/v1/giving-images/${other.organisationId}/logo/1.webp`;
+  await sql(`UPDATE giving_organisations SET logo_path = $2 WHERE id = $1`, [
+    other.organisationId,
+    logo,
+  ]);
+  const picture = await jpegOf(88, 88);
+  await page.route(`**${logo}`, (route) =>
+    route.fulfill({ contentType: 'image/jpeg', body: picture }),
+  );
   await page.goto('/dashboard/giving');
   await at.getByRole('button', { name: 'Switch organisation' }).click();
   const sheet = page.getByRole('dialog', { name: 'Your organisations' });
+  await expect(
+    sheet.getByRole('button', { name: /^Hope House/ }).locator('img'),
+  ).toHaveCount(1);
+  await expect(
+    sheet.getByRole('button', { name: /^Bright Steps/ }).locator('img'),
+  ).toHaveCount(0);
   await expect(
     sheet.getByRole('button', { name: /^Bright Steps You own it/ }),
   ).toHaveAttribute('aria-current', 'true');

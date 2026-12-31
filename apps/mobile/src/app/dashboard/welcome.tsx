@@ -1,10 +1,10 @@
-import { JoinScreen } from '~/account/join';
 import { Welcome } from '~/account/welcome';
+import { PurpleSide } from '~/pad/purple-side';
 
 export default function WelcomeScreen() {
   return (
-    <JoinScreen testID="welcome" root={false}>
+    <PurpleSide>
       <Welcome />
-    </JoinScreen>
+    </PurpleSide>
   );
 }

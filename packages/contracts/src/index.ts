@@ -81,3 +81,4 @@ export * from './public-api/index.js';
 export * from './developer-ops.js';
 export * from './developer-ops-copy.js';
 export * from './app-fees-copy.js';
+export * from './suggestions.js';

@@ -1,7 +1,7 @@
 import { MenuView } from '@expo/ui/community/menu';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Icon, symbol } from './icon';
+import { Icon, symbol, type IconName } from './icon';
 import { ListRow } from './list';
 import type { MenuItem } from './menu';
 import { useTheme } from './theme';
@@ -14,6 +14,8 @@ export function Pull({
   children,
 }: {
   groups: readonly (readonly MenuItem[])[];
+  /** For Android: here what is in it says it. */
+  label?: string;
   children: ReactNode;
 }) {
   // The menu's own frame is only as wide as what is in it, so that is told how wide the row is.
@@ -49,18 +51,28 @@ export function Pull({
   );
 }
 
+export function UpDown() {
+  const t = useTheme();
+  return (
+    <View testID="updown" style={styles.updown}>
+      <Icon name="updown" color={t.cardQuiet} size={12} width={3} />
+    </View>
+  );
+}
+
 /** One of a few words, in the phone's own menu. */
 export function PullRow({
+  icon,
   title,
   value,
   options,
 }: {
+  icon?: IconName;
   title: string;
   /** What it says; the words of the one that is on, unless said. */
   value?: string;
   options: readonly { label: string; on: boolean; onPress: () => void }[];
 }) {
-  const t = useTheme();
   return (
     <Pull
       groups={[
@@ -73,14 +85,11 @@ export function PullRow({
       ]}
     >
       <ListRow
+        icon={icon}
         title={title}
         value={value ?? options.find((one) => one.on)?.label}
         role="button"
-        end={
-          <View style={styles.updown}>
-            <Icon name="updown" color={t.cardQuiet} size={12} width={3} />
-          </View>
-        }
+        end={<UpDown />}
       />
     </Pull>
   );

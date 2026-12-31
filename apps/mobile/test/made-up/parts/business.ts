@@ -168,7 +168,8 @@ const fresh = () => ({
   notes: (
     [
       [ADAEZE, 0, 1, ['extra_mile'], 'She kept our table when we ran late.'],
-      [ZURI, 0, 2, ['friendly', 'fast'], 'Best service we have had in Lekki.'],
+      // The end of the week is always still to come, so this one is today's.
+      [ZURI, 0, 6, ['friendly', 'fast'], 'Best service we have had in Lekki.'],
       [FEMI, 0, 0, ['friendly'], undefined],
       [CHINEDU, 1, 4, ['fast'], 'Drinks came before we finished sitting down.'],
       [

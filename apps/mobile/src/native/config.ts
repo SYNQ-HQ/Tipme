@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { isTestCopy } from './test-copy';
 
 const extra = (Constants.expoConfig?.extra ?? {}) as {
   api?: string;
@@ -20,5 +21,4 @@ process.env.NEXT_PUBLIC_API_ORIGIN = API_ORIGIN;
  * as the website's build for it does. Read from the address, so no build can forget to say it. Anywhere
  * else a call that needs no sign-in never says who is asking.
  */
-const TEST_COPY = /^https:\/\/([\w-]+\.)*staging\./.test(API_ORIGIN);
-process.env.NEXT_PUBLIC_PREVIEW_GATE = TEST_COPY ? 'on' : '';
+process.env.NEXT_PUBLIC_PREVIEW_GATE = isTestCopy(API_ORIGIN) ? 'on' : '';

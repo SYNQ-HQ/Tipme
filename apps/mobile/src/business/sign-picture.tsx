@@ -14,7 +14,12 @@ import { codeUrl, printedLink } from '@/lib/business-sign';
 import { roundedQr } from '@/lib/poster-business-qr';
 import { SIGN_INKS } from '@/lib/redesign-sign';
 import { API_ORIGIN, WEB_ORIGIN } from '~/native/config';
-import { PICTURE_FAILED, sendPicture, type ViewHandle } from '~/qr/files';
+import {
+  keptWords,
+  PICTURE_FAILED,
+  sendPicture,
+  type ViewHandle,
+} from '~/qr/files';
 import { OutOfSight } from '~/qr/use-card';
 import { readPicture } from '~/swaps/lib/business/logo';
 import type { On } from '~/ui/parts';
@@ -139,7 +144,8 @@ export function useSaveSign() {
       setJob(null);
       setDrawn(null);
       if (how === 'failed') say(PICTURE_FAILED);
-      if (how === 'saved') say('Code saved');
+      const kept = keptWords(how);
+      if (kept) say(kept);
     });
   }, [drawn]);
   return {

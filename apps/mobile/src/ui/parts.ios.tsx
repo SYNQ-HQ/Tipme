@@ -164,6 +164,11 @@ export function Face({
   );
 }
 
+/** The large icon a page about one thing opens with. */
+export const Mark = ({ icon }: { icon: IconName; good?: boolean }) => (
+  <Face icon={icon} size={84} />
+);
+
 /** Someone's own photo, or their letter in grey until they add one. */
 export const Photo = ({
   who,
@@ -474,6 +479,7 @@ export function Alone({
   title,
   body,
   top = false,
+  start = false,
   children,
 }: {
   icon?: IconName;
@@ -482,12 +488,14 @@ export function Alone({
   body?: ReactNode;
   /** At the top of a page with more under it, not in the middle of an empty one. */
   top?: boolean;
+  /** At the top too, and all the page is about: Android's words begin at the left. */
+  start?: boolean;
   children?: ReactNode;
 }) {
   const t = useTheme();
   return (
     <View
-      style={[styles.alone, top && styles.aloneTop]}
+      style={[styles.alone, (top || start) && styles.aloneTop]}
       accessibilityLiveRegion="polite"
     >
       {art ?? (icon && <Icon name={icon} color={t.cardQuiet} size={48} />)}

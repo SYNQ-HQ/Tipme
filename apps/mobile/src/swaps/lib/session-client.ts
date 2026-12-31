@@ -2,6 +2,8 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 import { apiUrl } from '@web/lib/session-client';
+import { KEPT, keepOnPhone } from '~/native/keep';
+import { say } from '~/ui/toast';
 
 // The website's own signed-in client, but for the two things a phone does differently.
 export * from '@web/lib/session-client';
@@ -10,7 +12,16 @@ export * from '@web/lib/session-client';
 export const deviceLabel = (): string =>
   `TipMe app on ${Platform.OS === 'ios' ? (Platform.isPad ? 'iPad' : 'iPhone') : 'Android'}`;
 
-/** A file the person owns: fetched as them, then handed to the phone's share sheet to keep or send. */
+const TYPES: Record<string, string> = {
+  csv: 'text/csv',
+  pdf: 'application/pdf',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  json: 'application/json',
+};
+/**
+ * A file the person owns, fetched as them. Android puts it in Downloads, as any app does; an iPhone hands it to
+ * its share sheet, to keep or send.
+ */
 export async function apiDownload(
   path: string,
   filename: string,
@@ -35,6 +46,14 @@ export async function apiDownload(
     const file = new File(Paths.cache, filename);
     file.create({ overwrite: true });
     file.write(new Uint8Array(await response.arrayBuffer()));
+    const type =
+      TYPES[filename.split('.').at(-1)!] ?? 'application/octet-stream';
+    const place = await keepOnPhone({ uri: file.uri, name: filename }, type);
+    if (place) {
+      file.delete();
+      say(KEPT);
+      return { ok: true };
+    }
     try {
       await Sharing.shareAsync(file.uri, { dialogTitle: filename });
     } finally {

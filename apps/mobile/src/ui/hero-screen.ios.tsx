@@ -23,7 +23,7 @@ const BAR = 44;
 const PAD_BAR = 50;
 const CLOCK = 30;
 
-/** The purple this far down it: what is above the page on an iPad has the first part (pad/frame.ios.tsx). */
+/** The purple this far down it: what is above the page on an iPad has the first part (pad/framing.ios.tsx). */
 const purpleAt = (part: number): string =>
   `#${[
     [0x82, 0x6a],

@@ -1,7 +1,7 @@
 import '~/native/boot';
 import { act, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { redirectSystemPath } from '../src/app-ios/+native-intent';
+import { redirectSystemPath } from '../src/app/+native-intent';
 import { followHref } from '~/native/links';
 import { open } from './open';
 

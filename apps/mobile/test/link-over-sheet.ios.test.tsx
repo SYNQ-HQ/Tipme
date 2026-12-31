@@ -2,7 +2,7 @@ import '~/native/boot';
 import { router } from 'expo-router';
 import { act, waitFor } from '@testing-library/react-native';
 import { followHref } from '~/native/links';
-import { redirectSystemPath } from '../src/app-ios/+native-intent';
+import { redirectSystemPath } from '../src/app/+native-intent';
 import { open } from './open';
 
 /** A link tapped in another app while a sheet is up: a sheet never stands on another. */

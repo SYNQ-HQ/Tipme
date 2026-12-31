@@ -105,7 +105,7 @@ export function Screen({
   middle?: boolean;
   /** Nothing on it to type in: beside an iPad's purple, where there is room, it stands in the middle too. */
   centred?: boolean;
-  /** It has two columns where there is room for them (pad/columns.ios.tsx). */
+  /** It has two columns where there is room for them (pad/columns.tsx). */
   columns?: boolean;
   /** What not being online means here, when it is more than old news. */
   offline?: string;

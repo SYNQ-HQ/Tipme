@@ -12,6 +12,7 @@ import {
   PICTURE_SIDE,
   sendPicture,
   type ViewHandle,
+  keptWords,
 } from './files';
 
 /** What My QR and a campaign's own QR code share: the card's colour, saving, sharing and copying. */
@@ -35,7 +36,8 @@ export function useQrCard(model: QrModel) {
     });
     setSending(false);
     if (how === 'failed') say(PICTURE_FAILED);
-    if (how === 'saved') say('Picture saved');
+    const kept = keptWords(how);
+    if (kept) say(kept);
   };
   return {
     look,

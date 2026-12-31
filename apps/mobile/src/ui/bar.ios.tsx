@@ -17,9 +17,14 @@ import { BRAND, useTheme } from './theme';
 export interface SearchField {
   placeholder: string;
   onChange: (words: string) => void;
+  /** Android: the bar itself is the field. */
+  whole?: boolean;
 }
 
 /** One button at the right of the bar. `main`: the tick that keeps what was changed, purple once it can. */
+/** What fetches a file. */
+export const DOWNLOAD: IconName = 'box';
+
 export interface BarAct {
   label: string;
   icon?: IconName;
@@ -158,3 +163,6 @@ export function Bar({
     />
   );
 }
+
+/** Said before its page is drawn: given later, the phone would draw the name small. */
+export const BarSoon = Bar;

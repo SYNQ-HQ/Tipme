@@ -2,6 +2,7 @@ import {
   DASHBOARD_TRIAL_COOKIE,
   type DashboardTrialGroup,
   type MyDashboardPreview,
+  type TrialAbout,
   type TrialCard,
 } from '@tipme/contracts';
 import {
@@ -75,6 +76,12 @@ export const trialSwitchWords = (useNew: boolean) => ({
 export const TRIAL_GROUP_NAME: Record<DashboardTrialGroup, string> = {
   new: 'New dashboard',
   old: 'Old dashboard',
+};
+
+/** Ops: what an answer was about. */
+export const TRIAL_ABOUT_NAME: Record<TrialAbout, string> = {
+  ...TRIAL_GROUP_NAME,
+  app: 'Phone app',
 };
 
 /** Ops: one person, told apart from another whose masked address looks the same. */

@@ -36,7 +36,7 @@ export function DigitsField({
       inputMode="numeric"
       // iOS takes every hidden field for a password unless it is told it is a code.
       textContentType="oneTimeCode"
-      autoComplete={secret ? 'off' : 'one-time-code'}
+      autoComplete={secret ? 'off' : 'email-otp'}
       importantForAutofill={secret ? 'no' : 'yes'}
       autoCorrect={false}
       value={value}

@@ -70,6 +70,45 @@ export function Group({
   );
 }
 
+/** One row of a group that is drawn a row at a time, for a long list. */
+export function LongRow({
+  first,
+  last,
+  inset = 'words',
+  plain = false,
+  children,
+}: {
+  first: boolean;
+  last: boolean;
+  inset?: Inset;
+  /** No line over it: it is the one open beside the list. */
+  plain?: boolean;
+  children: ReactNode;
+}) {
+  const t = useTheme();
+  return (
+    <View
+      style={[
+        styles.long,
+        { backgroundColor: t.card },
+        first ? styles.first : null,
+        last ? styles.last : null,
+      ]}
+    >
+      {children}
+      {!first && !plain && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.line,
+            { left: INSET[inset], backgroundColor: t.cardLine },
+          ]}
+        />
+      )}
+    </View>
+  );
+}
+
 /**
  * A list with what it is above it: `heading` large, for a part of a page (pressing it shows them all), or
  * `name` quiet, for one of several alike; `end` stands at the right of either.
@@ -91,6 +130,8 @@ export function Section({
   name?: string;
   end?: ReactNode;
   onHeading?: () => void;
+  /** Android: what `onHeading` opens, when it isn't all of the same. */
+  more?: string;
   /** A sentence under it. */
   foot?: ReactNode;
   /** The sentence says what went wrong. */
@@ -432,6 +473,7 @@ export function ListField({
   says,
   lead,
   hideLabel = false,
+  wrong: _,
   digits = false,
   right = false,
   ref,
@@ -448,6 +490,8 @@ export function ListField({
   /** Fixed words in front of what is typed: "usetipme.xyz/@". */
   lead?: string;
   hideLabel?: boolean;
+  /** Android's box is red while what is in it can't be used. */
+  wrong?: boolean;
   digits?: boolean;
   /** What is typed stands at the right, as an amount does. */
   right?: boolean;
@@ -517,6 +561,15 @@ export function ListField({
 }
 
 const styles = StyleSheet.create({
+  long: { overflow: 'hidden', borderCurve: 'continuous' },
+  first: {
+    borderTopLeftRadius: RADIUS.card,
+    borderTopRightRadius: RADIUS.card,
+  },
+  last: {
+    borderBottomLeftRadius: RADIUS.card,
+    borderBottomRightRadius: RADIUS.card,
+  },
   open: { borderRadius: 22, borderCurve: 'continuous' },
   group: {
     borderRadius: RADIUS.card,

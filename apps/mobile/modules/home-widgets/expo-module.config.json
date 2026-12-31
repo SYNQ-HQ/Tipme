@@ -1,7 +1,13 @@
 {
-  "platforms": ["apple"],
+  "platforms": ["apple", "android"],
   "apple": {
     "modules": ["HomeWidgetsModule"],
     "appDelegateSubscribers": ["HomeWidgetsStart"]
+  },
+  "android": {
+    "modules": [
+      "xyz.usetipme.widgets.HomeWidgetsModule",
+      "xyz.usetipme.widgets.HomeShortcutsModule"
+    ]
   }
 }

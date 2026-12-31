@@ -1,7 +1,14 @@
 'use client';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import type { ActivityRow, DashboardSummary, MyTipRow } from '@tipme/contracts';
 import { useRecipient } from '@/components/account/recipient-context';
+import { TrialCardContext } from '@/components/dashboard/trial-card-context';
 import { TrialQuestion } from '@/components/dashboard/trial-question';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { UsernameTakeBackBanner } from '@/components/dashboard/username-take-back-banner';
@@ -38,6 +45,7 @@ import {
   setupRows,
   type BankState,
 } from '@/lib/redesign-home';
+import { suggestionMayShow } from '@/lib/redesign-suggestions';
 import { homeSetup } from '@/lib/reset-setup';
 import { trialCardWaits } from '@/lib/trial-feedback';
 import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
@@ -53,6 +61,7 @@ import {
 import { HomeNoticeBox, HomeSub } from './home-words';
 import { Bone, LoadFailedCard } from './parts';
 import { RisingMoney } from './rising-money';
+import { SuggestionCard, useSuggestions } from './suggestion';
 import { useMomentOnHome } from './tip-arrivals';
 import { TipSheet } from './tip-sheet';
 import { RedesignWithdraw } from './withdraw';
@@ -101,6 +110,8 @@ export function RedesignHome() {
     '/v1/me/tips?status=paid&note=with&limit=10',
     { live: ['tips.changed'] },
   );
+  const suggestions = useSuggestions();
+  const trial = useContext(TrialCardContext);
   const hidden = useAmountsHidden();
   const online = useOnline();
   const studioOn = useStudioOn(profile.plan);
@@ -400,6 +411,17 @@ export function RedesignHome() {
 
   const note = newestNote(noted.data?.items);
   const others = tips.data?.items.filter((tip) => tip.tipId !== note?.tipId);
+  const roomToSuggest =
+    settled &&
+    collectKnown &&
+    suggestionMayShow({
+      notices: notices.length,
+      setup: list !== null,
+      needsCheck,
+      asked: trial !== null,
+      suspended: Boolean(profile.suspended),
+      pageOffline,
+    });
   return (
     <>
       <UsernameTakeBackBanner />
@@ -454,6 +476,7 @@ export function RedesignHome() {
           />
         </div>
         <div className="dr-col dr-col--right">
+          {roomToSuggest && <SuggestionCard suggestions={suggestions.data} />}
           <WeekCard summary={summary} now={openedAt} />
           <LiveCard profile={profile} />
         </div>
