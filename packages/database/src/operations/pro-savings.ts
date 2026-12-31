@@ -46,7 +46,14 @@ export function proSavings(
   const window = lastTwelveWeeks(lagosDay(input.now));
   if (!window) throw new RangeError('bad date');
   return proSavingsBetween(db, { ...input, window }).then(
-    ({ grossMinor: _gross, ...savings }) => savings,
+    ({ basis, savedMinor, counted, leftOut, from, to }) => ({
+      basis,
+      savedMinor,
+      counted,
+      leftOut,
+      from,
+      to,
+    }),
   );
 }
 
