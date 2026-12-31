@@ -15,16 +15,14 @@ import {
   type Alert,
   type AlertButton,
 } from 'react-native';
-import {
-  KeyboardAvoidingView,
-  KeyboardProvider,
-} from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Animated, {
   Easing,
   FadeIn,
   Keyframe,
   useReducedMotion,
 } from 'react-native-reanimated';
+import { afterPad } from './pad-gone';
 import { Press } from './press';
 import { RADIUS, TAP, useTheme } from './theme';
 import { FONT, Txt } from './type';
@@ -122,11 +120,16 @@ function Asked({ question }: { question: Question }) {
   const { width, height } = useWindowDimensions();
   const [typed, setTyped] = useState(question.typed ?? '');
   const field = useRef<ComponentRef<typeof TextInput>>(null);
+  const answered = useRef(false);
   const answer = (button?: AlertButton) => {
-    // Away first: the answer may ask the next one.
-    tell(asked.filter((one) => one.key !== key));
-    const said = button?.onPress as ((typed?: string) => void) | undefined;
-    said?.(question.typed === undefined ? undefined : typed);
+    if (answered.current) return;
+    answered.current = true;
+    afterPad(() => {
+      // Away first: the answer may ask the next one.
+      tell(asked.filter((one) => one.key !== key));
+      const said = button?.onPress as ((typed?: string) => void) | undefined;
+      said?.(question.typed === undefined ? undefined : typed);
+    });
   };
   const no = buttons.find((one) => one.style === 'cancel');
   const leave = () => {
@@ -147,94 +150,92 @@ function Asked({ question }: { question: Question }) {
       }}
       onRequestClose={leave}
     >
-      <KeyboardProvider>
-        <KeyboardAvoidingView behavior="padding" style={styles.all}>
-          <Animated.View
-            entering={FadeIn.duration(150)}
-            style={[StyleSheet.absoluteFill, styles.dim]}
+      <KeyboardAvoidingView behavior="padding" style={styles.all}>
+        <Animated.View
+          entering={FadeIn.duration(150)}
+          style={[StyleSheet.absoluteFill, styles.dim]}
+        >
+          <Pressable
+            style={styles.fill}
+            onPress={leave}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          />
+        </Animated.View>
+        <Animated.View
+          testID="question"
+          accessibilityViewIsModal
+          entering={still ? FadeIn.duration(150) : ARRIVES}
+          style={[
+            styles.box,
+            {
+              backgroundColor: t.high,
+              width: Math.min(312, width - 48),
+              maxHeight: height * 0.8,
+            },
+          ]}
+        >
+          <ScrollView
+            bounces={false}
+            keyboardShouldPersistTaps="handled"
+            style={styles.scroll}
           >
-            <Pressable
-              style={styles.fill}
-              onPress={leave}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            />
-          </Animated.View>
-          <Animated.View
-            testID="question"
-            accessibilityViewIsModal
-            entering={still ? FadeIn.duration(150) : ARRIVES}
-            style={[
-              styles.box,
-              {
-                backgroundColor: t.high,
-                width: Math.min(312, width - 48),
-                maxHeight: height * 0.8,
-              },
-            ]}
-          >
-            <ScrollView
-              bounces={false}
-              keyboardShouldPersistTaps="handled"
-              style={styles.scroll}
+            <Txt
+              kind="lead"
+              accessibilityRole="header"
+              maxFontSizeMultiplier={1.25}
             >
+              {title}
+            </Txt>
+            {words ? (
               <Txt
-                kind="lead"
-                accessibilityRole="header"
-                maxFontSizeMultiplier={1.25}
+                kind="small"
+                color={t.cardQuiet}
+                maxFontSizeMultiplier={1.5}
+                style={styles.words}
               >
-                {title}
+                {words}
               </Txt>
-              {words ? (
-                <Txt
-                  kind="small"
-                  color={t.cardQuiet}
-                  maxFontSizeMultiplier={1.5}
-                  style={styles.words}
+            ) : null}
+            {question.typed !== undefined && (
+              <TextInput
+                ref={field}
+                accessibilityLabel={title}
+                value={typed}
+                onChangeText={setTyped}
+                selectionColor={`${t.link}66`}
+                cursorColor={t.link}
+                maxFontSizeMultiplier={1.5}
+                autoCorrect={false}
+                style={[styles.typed, { color: t.ink, borderColor: t.link }]}
+              />
+            )}
+          </ScrollView>
+          <View style={styles.acts}>
+            {order.map((button) => {
+              const ink = button.style === 'destructive' ? t.bad : t.link;
+              return (
+                <Press
+                  key={button.text}
+                  accessibilityLabel={button.text}
+                  ripple={ink}
+                  onPress={() => answer(button)}
+                  style={styles.act}
                 >
-                  {words}
-                </Txt>
-              ) : null}
-              {question.typed !== undefined && (
-                <TextInput
-                  ref={field}
-                  accessibilityLabel={title}
-                  value={typed}
-                  onChangeText={setTyped}
-                  selectionColor={`${t.link}66`}
-                  cursorColor={t.link}
-                  maxFontSizeMultiplier={1.5}
-                  autoCorrect={false}
-                  style={[styles.typed, { color: t.ink, borderColor: t.link }]}
-                />
-              )}
-            </ScrollView>
-            <View style={styles.acts}>
-              {order.map((button) => {
-                const ink = button.style === 'destructive' ? t.bad : t.link;
-                return (
-                  <Press
-                    key={button.text}
-                    accessibilityLabel={button.text}
-                    ripple={ink}
-                    onPress={() => answer(button)}
-                    style={styles.act}
+                  <Txt
+                    kind="card"
+                    color={ink}
+                    maxFontSizeMultiplier={1.4}
+                    center
                   >
-                    <Txt
-                      kind="card"
-                      color={ink}
-                      maxFontSizeMultiplier={1.4}
-                      center
-                    >
-                      {button.text}
-                    </Txt>
-                  </Press>
-                );
-              })}
-            </View>
-          </Animated.View>
-        </KeyboardAvoidingView>
-      </KeyboardProvider>
+                    {button.text}
+                  </Txt>
+                </Press>
+              );
+            })}
+          </View>
+        </Animated.View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

@@ -21,10 +21,7 @@ import {
   GestureDetector,
   GestureHandlerRootView,
 } from 'react-native-gesture-handler';
-import {
-  KeyboardAwareScrollView,
-  KeyboardProvider,
-} from 'react-native-keyboard-controller';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -43,6 +40,7 @@ import {
 } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Icon } from './icon';
+import { afterPad, padGone } from './pad-gone';
 import { buzz, Press } from './press';
 import { StandsOn } from './stands-on';
 import { RADIUS, TAP, useTheme } from './theme';
@@ -123,20 +121,18 @@ export function Sheet({
       <GestureHandlerRootView style={styles.fill}>
         {/* Its own measure of the screen: a page of the bottom bar counts the bar in, and a sheet covers it. */}
         <SafeAreaProvider initialMetrics={initialWindowMetrics ?? undefined}>
-          <KeyboardProvider>
-            <StandsOn value="sheet">
-              <Body
-                {...inside}
-                open={open}
-                onGone={() => setMounted(false)}
-                half={half}
-                busy={busy}
-                held={held}
-                ask={ask}
-              />
-              <ToastInside />
-            </StandsOn>
-          </KeyboardProvider>
+          <StandsOn value="sheet">
+            <Body
+              {...inside}
+              open={open}
+              onGone={() => setMounted(false)}
+              half={half}
+              busy={busy}
+              held={held}
+              ask={ask}
+            />
+            <ToastInside />
+          </StandsOn>
         </SafeAreaProvider>
       </GestureHandlerRootView>
     </Modal>
@@ -171,7 +167,7 @@ function Body({
   useEffect(() => {
     gone.current = onGone;
   });
-  const left = useCallback(() => gone.current(), []);
+  const left = useCallback(() => afterPad(() => gone.current()), []);
 
   useEffect(() => {
     if (open) {
@@ -184,6 +180,7 @@ function Body({
       const timer = setTimeout(() => readFrom(heading.current), 350);
       return () => clearTimeout(timer);
     }
+    void padGone();
     y.set(
       withTiming(
         height,
@@ -313,7 +310,6 @@ export function SheetInside({
   const insets = useSafeAreaInsets();
   const act = way ?? done;
   const off = Boolean(done && !way && (busy || done.disabled));
-  const Scroll = pane ? ScrollView : KeyboardAwareScrollView;
   return (
     <View
       testID={testID}
@@ -377,8 +373,7 @@ export function SheetInside({
           </View>
         </View>,
       )}
-      <Scroll
-        bottomOffset={100}
+      <ScrollView
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={[
@@ -388,14 +383,25 @@ export function SheetInside({
         style={styles.scroll}
       >
         {children}
-      </Scroll>
+      </ScrollView>
       {footer && (
         <View style={[styles.footer, { paddingBottom: 16 + insets.bottom }]}>
           {footer}
         </View>
       )}
+      {!pane && <PadUnder />}
     </View>
   );
+}
+
+/** What the number pad covers of a sheet, under all that is in it: the sheet stands on the pad, its button too. */
+function PadUnder() {
+  const insets = useSafeAreaInsets();
+  const { height } = useReanimatedKeyboardAnimation();
+  const room = useAnimatedStyle(() => ({
+    height: Math.max(0, -height.get() - insets.bottom),
+  }));
+  return <Animated.View testID="sheet-pad" style={room} />;
 }
 
 const styles = StyleSheet.create({

@@ -76,7 +76,7 @@ const config: ExpoConfig = {
       NSPhotoLibraryAddUsageDescription:
         'TipMe saves the picture you choose to your photos.',
       NSFaceIDUsageDescription:
-        'Face ID can stand in for your PIN when you withdraw.',
+        'Face ID can stand in for your PIN when you withdraw or open TipMe.',
       ITSAppUsesNonExemptEncryption: false,
       // Simulator and local servers only; every other address must be https.
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true },

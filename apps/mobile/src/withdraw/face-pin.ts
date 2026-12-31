@@ -10,7 +10,7 @@ import { face, type FaceRead } from '~/native/face';
  */
 const KEY = 'tipme.face-pin';
 /** Inside a sentence. */
-const NAMES =
+export const FACE_NAMES =
   Platform.OS === 'ios'
     ? ({
         face: 'Face ID',
@@ -25,6 +25,13 @@ const NAMES =
         either: 'your fingerprint or face',
         eyes: 'your eyes',
       } as const);
+
+export const startOf = (name: string): string =>
+  `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+export const faceIcon = (kind: ReturnType<typeof face.kind>) =>
+  kind === 'touch' || kind === 'either'
+    ? ('touch' as const)
+    : ('face' as const);
 
 /** Whose it is, and whether the phone has their PIN now. No note: it isn't used. */
 interface Note {
@@ -56,7 +63,7 @@ export function useFacePin() {
   const text = useSyncExternalStore(listen, written);
   const note = text ? (JSON.parse(text) as Note) : null;
   const on = Boolean(kind && note && note.who === who);
-  const name = kind && NAMES[kind];
+  const name = kind && FACE_NAMES[kind];
   const keep = async (pin: string) => {
     const kept = await face.keep(pin).then(
       () => true,
@@ -73,11 +80,8 @@ export function useFacePin() {
     /** What the phone calls it; null where there is none to use. */
     name,
     /** The same, where a sentence begins with it. */
-    Name: name && `${name.charAt(0).toUpperCase()}${name.slice(1)}`,
-    icon:
-      kind === 'touch' || kind === 'either'
-        ? ('touch' as const)
-        : ('face' as const),
+    Name: name && startOf(name),
+    icon: faceIcon(kind),
     on,
     /** It can stand in for the PIN now. */
     ready: on && note?.kept === true,

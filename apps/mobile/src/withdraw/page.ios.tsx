@@ -37,6 +37,8 @@ export function Wrong({
 }: {
   children: string;
   quiet?: ReactNode;
+  /** Always, on an iPhone. */
+  middle?: boolean;
 }) {
   const t = useTheme();
   return children ? (
@@ -63,6 +65,7 @@ export const One = ({
   body,
   children,
   foot,
+  offline = AWAY,
 }: {
   icon: IconName;
   title: string;
@@ -70,8 +73,10 @@ export const One = ({
   /** Under it, as wide as the page. */
   children?: ReactNode;
   foot?: ReactNode;
+  /** False: it does the same without a connection. */
+  offline?: string | false;
 }) => (
-  <Screen testID="withdraw" foot={foot} offline={AWAY}>
+  <Screen testID="withdraw" foot={foot} offline={offline}>
     <Alone top icon={icon} title={title} body={body} />
     {children}
   </Screen>
