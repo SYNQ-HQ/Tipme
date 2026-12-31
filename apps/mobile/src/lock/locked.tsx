@@ -25,7 +25,7 @@ import { Alone } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
-import { padGone } from '~/withdraw/pad-gone';
+import { afterPad, padGone } from '~/ui/pad-gone';
 import { Wrong } from '~/withdraw/page';
 import { PinDots } from '~/withdraw/pin-dots';
 import { useKeysAsked } from './ask-keys';
@@ -264,7 +264,7 @@ function Type({
             onFull={(digits) => {
               setBusy(true);
               void tryPin(digits).then((said) => {
-                if (said === 'right') return openUp();
+                if (said === 'right') return afterPad(openUp);
                 setBusy(false);
                 setValue('');
                 if (said === 'gone') onLost();

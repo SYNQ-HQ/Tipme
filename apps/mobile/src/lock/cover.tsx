@@ -1,14 +1,16 @@
 import { useState, type ReactNode } from 'react';
 import { Modal, StatusBar } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { KeyboardProvider } from 'react-native-keyboard-controller';
 import {
   initialWindowMetrics,
   SafeAreaProvider,
 } from 'react-native-safe-area-context';
 import { useTheme } from '~/ui/theme';
 
-/** Over everything TipMe has open, its sheets too. `onBack`: the phone's own way back. */
+/**
+ * Over everything TipMe has open, its sheets too. `onBack`: the phone's own way back. The app's KeyboardProvider
+ * follows the pad in here as well: one of its own would silence that one for good, once this closes.
+ */
 export const Cover = ({
   onBack,
   onShown,
@@ -36,7 +38,7 @@ export const Cover = ({
     >
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaProvider initialMetrics={initialWindowMetrics ?? undefined}>
-          <KeyboardProvider>{children}</KeyboardProvider>
+          {children}
         </SafeAreaProvider>
       </GestureHandlerRootView>
     </Modal>

@@ -16,7 +16,7 @@ import type { Sent } from './confirm';
 import { useFacePin } from './face-pin';
 import type { AmountModel } from './model';
 import { Arrives, AWAY, Lead, MIDDLE, One, Wrong } from './page';
-import { padGone } from './pad-gone';
+import { padGone } from '~/ui/pad-gone';
 import { useNairaWords } from './parts';
 import { PinDots } from './pin-dots';
 import { useConfirm } from './use-confirm';

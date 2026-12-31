@@ -3,7 +3,10 @@ import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { AppState, Platform, StatusBar, TextInput } from 'react-native';
-import { KeyboardEvents } from 'react-native-keyboard-controller';
+import {
+  KeyboardController,
+  KeyboardEvents,
+} from 'react-native-keyboard-controller';
 import { SEEN_KEY } from '@/lib/tip-arrival';
 import { opening } from '~/account/opening';
 import { wakeLock } from '~/lock/lock';
@@ -372,6 +375,21 @@ describe('a wrong PIN', () => {
     await isOpen();
     expect(kept().wrong).toBe(0);
   });
+  if (ANDROID)
+    test('its number pad goes before it does: the page under it would keep the pad’s room', async () => {
+      await opened();
+      const pad = KeyboardController as jest.Mocked<typeof KeyboardController>;
+      let away = () => undefined as void;
+      pad.isVisible.mockReturnValue(true);
+      pad.dismiss.mockImplementationOnce(
+        () => new Promise<void>((done) => (away = done)),
+      );
+      await type('App PIN', PIN);
+      expect(screen.getByTestId('app-locked')).toBeTruthy();
+      await act(async () => away());
+      pad.isVisible.mockReturnValue(false);
+      await isOpen();
+    });
   test('closing TipMe gives no more tries', async () => {
     await opened({ wrong: 3 });
     await type('App PIN', '000000');

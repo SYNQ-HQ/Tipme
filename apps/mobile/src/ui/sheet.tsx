@@ -21,10 +21,7 @@ import {
   GestureDetector,
   GestureHandlerRootView,
 } from 'react-native-gesture-handler';
-import {
-  KeyboardAwareScrollView,
-  KeyboardProvider,
-} from 'react-native-keyboard-controller';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -43,6 +40,7 @@ import {
 } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Icon } from './icon';
+import { afterPad, padGone } from './pad-gone';
 import { buzz, Press } from './press';
 import { StandsOn } from './stands-on';
 import { RADIUS, TAP, useTheme } from './theme';
@@ -123,20 +121,18 @@ export function Sheet({
       <GestureHandlerRootView style={styles.fill}>
         {/* Its own measure of the screen: a page of the bottom bar counts the bar in, and a sheet covers it. */}
         <SafeAreaProvider initialMetrics={initialWindowMetrics ?? undefined}>
-          <KeyboardProvider>
-            <StandsOn value="sheet">
-              <Body
-                {...inside}
-                open={open}
-                onGone={() => setMounted(false)}
-                half={half}
-                busy={busy}
-                held={held}
-                ask={ask}
-              />
-              <ToastInside />
-            </StandsOn>
-          </KeyboardProvider>
+          <StandsOn value="sheet">
+            <Body
+              {...inside}
+              open={open}
+              onGone={() => setMounted(false)}
+              half={half}
+              busy={busy}
+              held={held}
+              ask={ask}
+            />
+            <ToastInside />
+          </StandsOn>
         </SafeAreaProvider>
       </GestureHandlerRootView>
     </Modal>
@@ -171,7 +167,7 @@ function Body({
   useEffect(() => {
     gone.current = onGone;
   });
-  const left = useCallback(() => gone.current(), []);
+  const left = useCallback(() => afterPad(() => gone.current()), []);
 
   useEffect(() => {
     if (open) {
@@ -184,6 +180,7 @@ function Body({
       const timer = setTimeout(() => readFrom(heading.current), 350);
       return () => clearTimeout(timer);
     }
+    void padGone();
     y.set(
       withTiming(
         height,
