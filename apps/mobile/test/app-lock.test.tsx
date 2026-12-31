@@ -389,7 +389,9 @@ describe('a wrong PIN', () => {
     if (ANDROID) expect(told).toHaveBeenLastCalledWith('dark-content');
     await type('App PIN', PIN);
     await isOpen();
-    await waitFor(() => expect(clock()).toBe('light'));
+    await screen.findByTestId('home', undefined, { timeout: 4000 });
+    // Home is purple at the top on an iPhone, and a quiet page on Android.
+    await waitFor(() => expect(clock()).toBe(ANDROID ? 'dark' : 'light'));
   });
   (ANDROID ? test : test.skip)(
     'the number pad is asked for again until it comes: a window that has just come in front lets that pass',
