@@ -37,10 +37,12 @@ import {
   type BankState,
   type HomeAction,
 } from '@/lib/redesign-home';
+import { suggestionMayShow } from '@/lib/redesign-suggestions';
 import { whenAt } from '@/lib/redesign-withdraw';
 import { homeSetup } from '@/lib/reset-setup';
 import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
 import { withdrawableNow, withdrawState } from '@/lib/withdraw-state';
+import { useOffer } from '~/alerts/use-offer';
 import { useColumns, useRoom } from '~/pad/room';
 import { useArrived } from '~/shell/arrivals';
 import { Banners } from '~/shell/top';
@@ -60,6 +62,7 @@ import { GetReady } from './get-ready';
 import { Moment } from './moment';
 import { NoteCard } from './note-card';
 import { activityWords, followPath, isMoving, NowCard } from './now-card';
+import { Suggestion, useSuggested } from './suggestion';
 import { TakeBackNotice } from './take-back';
 import { Week } from './week';
 
@@ -113,6 +116,8 @@ function Balances() {
     '/v1/me/tips?status=paid&note=with&limit=10',
     { live: ['tips.changed'] },
   );
+  const suggested = useSuggested();
+  const offer = useOffer();
   const hidden = useAmountsHidden();
   const online = useOnline();
   const room = useRoom();
@@ -140,6 +145,7 @@ function Balances() {
   useReturn(() => {
     setOpenedAt(new Date());
     reads.forEach((read) => void read.reload());
+    void suggested.read.reload();
   });
   const go = (href: string) => router.push(href as never);
   const openTip = (tipId: string) => go(`/dashboard/tips/${tipId}`);
@@ -188,7 +194,12 @@ function Balances() {
       >
         {above}
         {notices.length > 0 && (
-          <NowCard notices={notices} moving={null} now={openedAt} />
+          <NowCard
+            notices={notices}
+            moving={null}
+            offer={offer}
+            now={openedAt}
+          />
         )}
         <LoadFailed
           onRetry={() => Promise.all([balance.reload(), recent.reload()])}
@@ -381,7 +392,12 @@ function Balances() {
         {last}
         {above}
         {(notices.length > 0 || moving) && (
-          <NowCard notices={notices} moving={moving} now={openedAt} />
+          <NowCard
+            notices={notices}
+            moving={moving}
+            offer={offer}
+            now={openedAt}
+          />
         )}
         {setup}
         {mode}
@@ -398,6 +414,18 @@ function Balances() {
     BigInt(money.readyMinor) > 0n &&
     BigInt(money.readyMinor) >= BigInt(money.totalMinor);
   const newestOut = withdrawals[0];
+  const roomToSuggest =
+    settled &&
+    collectKnown &&
+    moving === null &&
+    suggestionMayShow({
+      notices: notices.length,
+      setup: list.length > 0,
+      needsCheck,
+      asked: offer.show,
+      suspended: Boolean(profile.suspended),
+      pageOffline,
+    });
   const aside = (
     <>
       <Section
@@ -446,7 +474,7 @@ function Balances() {
     >
       {last}
       {above}
-      <NowCard notices={notices} moving={moving} now={openedAt} />
+      <NowCard notices={notices} moving={moving} offer={offer} now={openedAt} />
       {setup}
       {note && (
         <NoteCard
@@ -485,6 +513,7 @@ function Balances() {
           <RowBones rows={4} faces label="Loading your tips" />
         )}
       </Section>
+      {roomToSuggest && <Suggestion suggested={suggested} />}
     </HeroScreen>
   );
 }

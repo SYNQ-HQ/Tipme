@@ -43,7 +43,13 @@ import { useOpenedStudio, type Opened } from './use-opened';
  * Design on the iPhone (the board, batch 24): one sheet, the page itself above and what changes it below. The
  * draft, the check, Publish and undo are the website's own editor; only the drawing is here.
  */
-export function Studio({ template }: { template: string | null }) {
+export function Studio({
+  template,
+  style = null,
+}: {
+  template: string | null;
+  style?: string | null;
+}) {
   const hasPage = useContext(RecipientContext) !== null;
   // Coming back to it opens it afresh, as the website does: Pro may have been bought in between.
   const [visit, setVisit] = useState(0);
@@ -53,6 +59,7 @@ export function Studio({ template }: { template: string | null }) {
         <Reading
           key={visit}
           template={template}
+          style={style}
           again={() => setVisit((n) => n + 1)}
         />
       ) : (

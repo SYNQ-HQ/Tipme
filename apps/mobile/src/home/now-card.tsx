@@ -14,14 +14,13 @@ import type { HomeNotice } from '@/lib/redesign-home';
 import { outKind, outWords } from '@/lib/redesign-withdraw';
 import { apiFetch } from '@/lib/session-client';
 import { LOCK_SCREEN } from '~/alerts/lock-screen';
-import { useOffer } from '~/alerts/use-offer';
+import type { useOffer } from '~/alerts/use-offer';
 import { Icon } from '~/ui/icon';
 import { Group, ListRow, ListSwitch } from '~/ui/list';
 import { Money } from '~/ui/money';
-import { Button, Pair } from '~/ui/press';
-import { RADIUS, useTheme } from '~/ui/theme';
+import { useTheme } from '~/ui/theme';
 import { say } from '~/ui/toast';
-import { Txt } from '~/ui/type';
+import { AskCard } from './ask-card';
 import { noticeWords } from './home-words';
 
 /** A milestone is news for its first week. */
@@ -88,14 +87,15 @@ function Moving({ row }: { row: ActivityRow }) {
 export function NowCard({
   notices,
   moving,
+  offer,
   now,
 }: {
   notices: readonly HomeNotice[];
   moving: ActivityRow | null;
+  offer: ReturnType<typeof useOffer>;
   now: Date;
 }) {
   const t = useTheme();
-  const offer = useOffer();
   if (notices.length > 0 || moving)
     return (
       <View style={styles.card} testID="home-now">
@@ -123,29 +123,14 @@ export function NowCard({
     );
   if (offer.show)
     return (
-      <View
+      <AskCard
         testID="home-now"
-        style={[styles.card, styles.ask, { backgroundColor: t.card }]}
-      >
-        <Icon name="bell" color={t.link} size={22} />
-        <View style={styles.grow}>
-          <Txt kind="strong" color={t.cardInk}>
-            Know when a tip arrives
-          </Txt>
-          <Txt kind="small" color={t.cardQuiet}>
-            {`Names and amounts stay off your ${LOCK_SCREEN}.`}
-          </Txt>
-          <Pair style={styles.two}>
-            <Button full label="Not now" kind="quiet" onPress={offer.notNow} />
-            <Button
-              full
-              label="Turn on"
-              busy={offer.busy}
-              onPress={offer.accept}
-            />
-          </Pair>
-        </View>
-      </View>
+        icon="bell"
+        title="Know when a tip arrives"
+        body={`Names and amounts stay off your ${LOCK_SCREEN}.`}
+        yes={{ label: 'Turn on', busy: offer.busy, onPress: offer.accept }}
+        onNotNow={offer.notNow}
+      />
     );
   return <Quieter now={now} />;
 }
@@ -210,14 +195,4 @@ function Quieter({ now }: { now: Date }) {
 
 const styles = StyleSheet.create({
   card: { marginBottom: 26 },
-  ask: {
-    flexDirection: 'row',
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: RADIUS.notice,
-    borderCurve: 'continuous',
-  },
-  grow: { flex: 1, minWidth: 0 },
-  two: { marginTop: 12 },
 });
