@@ -104,6 +104,7 @@ export function Thanks() {
           ref={field as unknown as Ref<InputHandle>}
           label="Message"
           hideLabel
+          wrong={Boolean(error)}
           multiline
           placeholder="Thank you for backing my work."
           room={THANKS_LINE_LIMIT - lengthOf(cleaned)}

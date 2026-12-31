@@ -481,7 +481,7 @@ export function ListField({
   label,
   says,
   lead,
-  hideLabel = false,
+  hideLabel: _hidden,
   digits = false,
   right: _,
   ref,
@@ -498,6 +498,7 @@ export function ListField({
   says?: string;
   /** Fixed words in front of what is typed: "usetipme.xyz/@". */
   lead?: string;
+  /** An iPhone leaves it out where the page has said it. A box here always has its name. */
   hideLabel?: boolean;
   digits?: boolean;
   /** An iPhone writes it at the right. */
@@ -522,6 +523,7 @@ export function ListField({
     rest.onChangeText;
   return (
     <View
+      testID={`box ${label}`}
       style={[
         styles.box,
         { borderColor: look },
@@ -530,17 +532,15 @@ export function ListField({
       ]}
     >
       <View style={styles.boxWords}>
-        {!hideLabel && (
-          <Txt
-            weight={600}
-            color={wrong ? t.bad : focused ? t.link : t.cardQuiet}
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-            style={styles.boxName}
-          >
-            {label}
-          </Txt>
-        )}
+        <Txt
+          weight={600}
+          color={wrong ? t.bad : focused ? t.link : t.cardQuiet}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+          style={styles.boxName}
+        >
+          {label}
+        </Txt>
         <View style={styles.typed}>
           {lead && (
             <Txt weight={600} color={t.cardQuiet} style={styles.lead}>
@@ -556,6 +556,10 @@ export function ListField({
             maxFontSizeMultiplier={2}
             multiline={multiline}
             {...rest}
+            // Where it only says the name again.
+            placeholder={
+              rest.placeholder === label ? undefined : rest.placeholder
+            }
             onFocus={(event) => {
               setFocused(true);
               onFocus?.(event);

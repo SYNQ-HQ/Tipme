@@ -1,6 +1,6 @@
 import { useNavigation, useRouter, type Href } from 'expo-router';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Ask } from '~/ui/ask';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TEMPLATE_COPY, type MyStudio } from '@tipme/contracts';
@@ -332,6 +332,8 @@ function Editor({ initial, ...opened }: Opened & { initial: MyStudio }) {
   );
 }
 
+const ANDROID = Platform.OS === 'android';
+
 /** The page above, always in sight, and what changes it below. */
 function Main({
   editor,
@@ -344,7 +346,12 @@ function Main({
   return (
     <View style={[styles.fill, { backgroundColor: t.ground }]}>
       <LivePreview editor={editor} />
-      <View style={[styles.panel, { backgroundColor: t.ground }]}>
+      <View
+        style={[
+          styles.panel,
+          { backgroundColor: ANDROID ? t.sheet : t.ground },
+        ]}
+      >
         {children}
       </View>
       <Toasts />
@@ -472,9 +479,9 @@ const styles = StyleSheet.create({
   // It rises over the foot of the page above it.
   panel: {
     flex: 1,
-    marginTop: -26,
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
+    marginTop: ANDROID ? -28 : -26,
+    borderTopLeftRadius: ANDROID ? 28 : 26,
+    borderTopRightRadius: ANDROID ? 28 : 26,
     borderCurve: 'continuous',
     boxShadow: '0 -1px 12px #0000001f',
   },

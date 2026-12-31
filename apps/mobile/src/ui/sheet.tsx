@@ -42,6 +42,7 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
+import { Icon } from './icon';
 import { buzz, Press } from './press';
 import { OnSheet, RADIUS, TAP, useTheme } from './theme';
 import { ToastInside } from './toast';
@@ -61,7 +62,7 @@ export interface SheetProps {
   onHeldDismiss?: () => void;
   /** Stays in sight under what scrolls: the one thing to press. */
   footer?: ReactNode;
-  /** What keeps what was changed, in words at the right. */
+  /** What keeps what was changed, at the right: a tick for "Done", and words for anything else. */
   done?: { label: string; onPress: () => void; disabled?: boolean };
   /** In its place: another way on. */
   way?: { label: string; href: string; onPress?: () => void };
@@ -355,13 +356,21 @@ export function SheetInside({
                 ripple={t.link}
                 style={styles.done}
               >
-                <Txt
-                  kind="card"
-                  color={off ? t.cardQuiet : t.link}
-                  maxFontSizeMultiplier={1.3}
-                >
-                  {act.label}
-                </Txt>
+                {act.label === 'Done' ? (
+                  <Icon
+                    name="check"
+                    size={24}
+                    color={off ? t.cardQuiet : t.link}
+                  />
+                ) : (
+                  <Txt
+                    kind="card"
+                    color={off ? t.cardQuiet : t.link}
+                    maxFontSizeMultiplier={1.3}
+                  >
+                    {act.label}
+                  </Txt>
+                )}
               </Press>
             )}
           </View>

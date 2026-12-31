@@ -1,4 +1,4 @@
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
@@ -15,11 +15,9 @@ import { Columns } from '~/pad/columns';
 import { Changing } from '~/pad/inspector';
 import { QR } from '~/pad/places';
 import { useColumns, usePad } from '~/pad/room';
-import { Icon } from '~/ui/icon';
 import { ListRow, Section } from '~/ui/list';
 import { Slip } from '~/ui/parts';
-import { Button, IconButton, TextButton } from '~/ui/press';
-import { Pull } from '~/ui/pull';
+import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
 import { HALF } from '~/ui/sheet';
 import { useTheme } from '~/ui/theme';
@@ -27,7 +25,11 @@ import { Txt } from '~/ui/type';
 import { CodePicture, CORNER, SquareCard, Stage } from './card';
 import { DesignSheet } from './design-sheet';
 import { FullScreen } from './full-screen';
+import { CodeLink, FULL_ICON, HandOver, shareInBar } from './hand-over';
+import { Opens } from './opens';
 import { useQrCard } from './use-card';
+
+const ANDROID = Platform.OS === 'android';
 
 /** QR: the code first, then what it opens and how it looks. `start`: the campaign whose code it opens on. */
 export const MyQr = ({ start }: { start: string }) => (
@@ -37,7 +39,6 @@ export const MyQr = ({ start }: { start: string }) => (
 
 function Whole({ start }: { start: string }) {
   const t = useTheme();
-  const router = useRouter();
   const model = useQr({ start });
   const { profile, design, previewing, target, targets, trying } = model;
   const developers = useDeveloperOpen();
@@ -58,8 +59,12 @@ function Whole({ start }: { start: string }) {
     id,
     name: id === PAGE_LINK ? 'Your page' : name,
   }));
-  const opens = names.find((one) => one.id === target)?.name ?? '';
-  const link = model.label.replace(/^www\./, '');
+  const hands = {
+    link: model.label.replace(/^www\./, ''),
+    off: wait !== null || sending,
+    send,
+    copy,
+  };
   const openDesign = () => {
     spot.current?.measureInWindow((_x, y) =>
       setDown(Math.max(0, top + HEAD - y)),
@@ -82,14 +87,18 @@ function Whole({ start }: { start: string }) {
     </Stage>
   );
   const show = (
-    <Button
-      full
-      kind="purple"
-      style={styles.full}
-      label="Show full screen"
-      disabled={wait !== null}
-      onPress={() => setFull(true)}
-    />
+    <>
+      <Button
+        full
+        kind="purple"
+        icon={FULL_ICON}
+        style={styles.full}
+        label="Show full screen"
+        disabled={wait !== null}
+        onPress={() => setFull(true)}
+      />
+      <HandOver {...hands} />
+    </>
   );
   const named = trying.needsPro ? `${looks}, a Pro design` : looks;
   const sheet = (
@@ -103,24 +112,13 @@ function Whole({ start }: { start: string }) {
   return (
     <>
       {/* Android's pages draw their own. */}
-      {Platform.OS === 'ios' && (
+      {!ANDROID && (
         <Stack.Screen options={{ headerShown: !(designing && pad) }} />
       )}
       <Screen
         columns
         title={QR}
-        end={
-          designing || previewing ? undefined : (
-            <IconButton
-              plain
-              icon="share"
-              label="Share your code"
-              onPress={
-                wait !== null || sending ? undefined : () => void send(false)
-              }
-            />
-          )
-        }
+        end={designing || previewing ? undefined : shareInBar(hands)}
       >
         <Columns
           aside={
@@ -138,40 +136,14 @@ function Whole({ start }: { start: string }) {
                     : undefined
                 }
               >
-                <Pull
-                  groups={[
-                    names.map((one) => ({
-                      label: one.name,
-                      on: one.id === target,
-                      onPress: () => model.setTarget(one.id),
-                    })),
-                    [
-                      {
-                        label: 'New campaign',
-                        icon: 'plus',
-                        onPress: () =>
-                          router.push('/dashboard/campaigns/new' as never),
-                      },
-                    ],
-                  ]}
-                >
-                  <ListRow
-                    title="Opens"
-                    value={opens}
-                    label={`Opens: ${opens}`}
-                    end={
-                      <Icon
-                        name="updown"
-                        color={t.cardQuiet}
-                        size={13}
-                        width={3}
-                      />
-                    }
-                  />
-                </Pull>
+                <Opens
+                  names={names}
+                  target={target}
+                  onChoose={model.setTarget}
+                />
                 <ListRow
                   title="Design"
-                  value={looks}
+                  {...(ANDROID ? { small: looks } : { value: looks })}
                   chev
                   onPress={openDesign}
                 />
@@ -224,17 +196,7 @@ function Whole({ start }: { start: string }) {
               </View>
             ) : (
               <>
-                <View style={styles.link}>
-                  <TextButton
-                    label={
-                      <Txt kind="small" color={t.cardQuiet}>
-                        {link}
-                      </Txt>
-                    }
-                    accessibilityLabel={`Copy link, ${link}`}
-                    onPress={() => void copy()}
-                  />
-                </View>
+                <CodeLink {...hands} />
                 {!beside && show}
               </>
             )}
@@ -266,7 +228,7 @@ function Whole({ start }: { start: string }) {
 }
 
 /** The bar and the page's large name. */
-const HEAD = Platform.OS === 'android' ? 72 : 96;
+const HEAD = ANDROID ? 72 : 96;
 /** What stands under the small code: its design's name, with room around it. */
 const NAME = 44;
 
@@ -329,8 +291,7 @@ const MOVING = {
 
 const styles = StyleSheet.create({
   top: { gap: 4 },
-  link: { alignSelf: 'center' },
-  full: { marginBottom: 6 },
+  full: { marginBottom: ANDROID ? 8 : 6 },
   raised: { transformOrigin: 'top' },
   named: { position: 'absolute', left: 0, right: 0 },
   preview: { gap: 10, marginTop: 14 },

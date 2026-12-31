@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import {
   STUDIO_STYLES,
   type MyProfile,
@@ -109,15 +109,17 @@ export function Page() {
         <Txt kind="lead" center>
           {profile.displayName}
         </Txt>
-        <TextButton
-          label={
-            <Txt kind="small" color={t.cardQuiet}>
-              {link}
-            </Txt>
-          }
-          accessibilityLabel={`Copy link, ${link}`}
-          onPress={() => void copyLink(`${WEB_ORIGIN}/@${profile.handle}`)}
-        />
+        <View>
+          <TextButton
+            label={
+              <Txt kind="small" color={t.cardQuiet}>
+                {link}
+              </Txt>
+            }
+            accessibilityLabel={`Copy link, ${link}`}
+            onPress={() => void copyLink(`${WEB_ORIGIN}/@${profile.handle}`)}
+          />
+        </View>
       </View>
       <Section>
         <ListRow title="Name and bio" href="/dashboard/page/about" />
@@ -190,6 +192,8 @@ export function Page() {
   );
 }
 
+const FACE = Platform.OS === 'android' ? 104 : 96;
+
 /** The photo, with a pen on its edge: pressed, what can be done with it. */
 function Photo() {
   const { profile } = useRecipient();
@@ -201,7 +205,7 @@ function Photo() {
         name: profile.displayName,
         avatarPath: profile.avatarPath ?? null,
       }}
-      size={96}
+      size={FACE}
     />
   );
   // An API from before photos doesn't send it.
@@ -238,6 +242,6 @@ function Photo() {
 }
 
 const styles = StyleSheet.create({
-  photo: { alignSelf: 'center', width: 96 },
+  photo: { alignSelf: 'center', width: FACE },
   who: { alignItems: 'center', marginBottom: 4 },
 });

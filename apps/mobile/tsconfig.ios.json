@@ -4,6 +4,9 @@
     "moduleSuffixes": [".ios", ""]
   },
   "exclude": [
+    "src/ui/pen.tsx",
+    "src/qr/opens.tsx",
+    "src/qr/hand-over.tsx",
     "src/account/code-six.tsx",
     "src/withdraw/amount-look.tsx",
     "src/withdraw/page.tsx",

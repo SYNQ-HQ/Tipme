@@ -13,16 +13,19 @@ function Address({
   onType,
   onDone,
   focus = false,
+  wrong,
 }: {
   typed: string;
   onType: (typed: string) => void;
   onDone: () => void;
   focus?: boolean;
+  wrong: boolean;
 }) {
   return (
     <ListField
       label="Link"
       hideLabel
+      wrong={wrong}
       autoFocus={focus}
       placeholder="instagram.com/yourname"
       keyboardType="url"
@@ -75,6 +78,7 @@ export function AddLink() {
       >
         <Address
           focus
+          wrong={Boolean(problem)}
           typed={typed}
           onType={(next) => {
             setTyped(next);
@@ -127,6 +131,7 @@ export function OneLink() {
           <ListRow title={bareLink(url)} />
         ) : (
           <Address
+            wrong={Boolean(problem)}
             typed={typed}
             onType={(next) => {
               setTyped(next);

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { useTipAmounts } from '@/app/dashboard/settings/sections/use-my-page';
 import { PRO } from '@/lib/dashboard-nav';
 import { formatNaira } from '@/lib/demo-amount';
@@ -13,7 +13,25 @@ import { useTheme } from '~/ui/theme';
 import { EditPage } from './edit';
 
 const PLACE = ['First', 'Second', 'Third', 'Fourth'] as const;
+const NAIRA = Platform.OS === 'android' ? '₦' : undefined;
 const TYPED = 'People can always type their own.';
+
+const wholeOf = (typed: string) => Number(typed.replace(/[₦,\s]/g, ''));
+/** Which of the amounts the sentence under them is about. */
+function isWrong(
+  value: string,
+  at: number,
+  all: readonly string[],
+  least: string,
+): boolean {
+  if (!value.trim()) return false;
+  const whole = wholeOf(value);
+  return (
+    !Number.isSafeInteger(whole) ||
+    whole < wholeOf(least) ||
+    all.some((one, i) => i < at && one.trim() && wholeOf(one) === whole)
+  );
+}
 
 export function Amounts() {
   const t = useTheme();
@@ -63,6 +81,10 @@ export function Amounts() {
           <ListField
             key={PLACE[i]}
             label={PLACE[i]!}
+            lead={NAIRA}
+            wrong={
+              Boolean(wrong('presets')) && isWrong(value, i, presets, minimum)
+            }
             right
             keyboardType="number-pad"
             autoComplete="off"
@@ -83,6 +105,8 @@ export function Amounts() {
       <Section foot={below ? <Words of={below} /> : null} bad={Boolean(below)}>
         <ListField
           label="Smallest tip"
+          lead={NAIRA}
+          wrong={Boolean(wrong('minimum'))}
           right
           keyboardType="number-pad"
           autoComplete="off"

@@ -473,6 +473,7 @@ export function ListField({
   says,
   lead,
   hideLabel = false,
+  wrong: _,
   digits = false,
   right = false,
   ref,
@@ -489,6 +490,8 @@ export function ListField({
   /** Fixed words in front of what is typed: "usetipme.xyz/@". */
   lead?: string;
   hideLabel?: boolean;
+  /** Android's box is red while what is in it can't be used. */
+  wrong?: boolean;
   digits?: boolean;
   /** What is typed stands at the right, as an amount does. */
   right?: boolean;

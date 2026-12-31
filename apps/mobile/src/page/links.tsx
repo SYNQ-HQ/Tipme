@@ -1,6 +1,6 @@
 import { PRO_LINK_LIMIT, type SocialLink } from '@tipme/contracts';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { PRO } from '@/lib/dashboard-nav';
 import type { LinkRow } from '@/lib/link-editor';
@@ -14,6 +14,13 @@ import { BRAND, useTheme } from '~/ui/theme';
 import { Order } from './order';
 
 const ADD = '/dashboard/page/links/add';
+const HOW =
+  Platform.OS === 'android'
+    ? {
+        many: 'Drag to reorder. Tap one to change or remove it.',
+        one: 'Tap one to change or remove it.',
+      }
+    : { many: 'Drag to reorder, swipe to remove.', one: 'Swipe to remove.' };
 
 /** The page's links: pressed, one has its own page; dragged, they change places; swiped, one goes. */
 export function Links() {
@@ -81,7 +88,7 @@ export function Links() {
         <Slip>{`Your page shows up to ${limit}. Remove ${rows.length - limit} to change the others.`}</Slip>
       )}
       <Section
-        foot={`${rows.length} of ${limit}. ${drags ? 'Drag to reorder, swipe to remove.' : rows.length > 0 ? 'Swipe to remove.' : ''}`.trim()}
+        foot={`${rows.length} of ${limit}. ${drags ? HOW.many : rows.length > 0 ? HOW.one : ''}`.trim()}
       >
         {drags ? (
           <Order

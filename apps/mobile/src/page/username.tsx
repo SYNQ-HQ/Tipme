@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useEffectEvent } from 'react';
+import { Platform } from 'react-native';
 import { Ask } from '~/ui/ask';
 import {
   changesLeft,
@@ -94,7 +95,8 @@ export function Username() {
       held={busy}
       testID="edit-username"
       act={{
-        label: 'Change',
+        // Android asks "Change to …?" next, with that as its button.
+        label: Platform.OS === 'android' ? 'Save' : 'Change',
         main: true,
         disabled: same || busy,
         onPress: review,
@@ -114,6 +116,7 @@ export function Username() {
         <ListField
           label="Username"
           hideLabel
+          wrong={Boolean(error)}
           lead={`${host}/@`}
           autoFocus
           maxLength={31}

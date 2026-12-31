@@ -4,7 +4,7 @@ import { Share } from 'react-native';
 import { paperCode, paperCodeSvg } from '@/lib/qr-paper';
 import { json, refused, stubServer } from './growing-server';
 import recorded from './made-up/data/me.json';
-import { open, wordsOn } from './open';
+import { onIphone, open, wordsOn } from './open';
 import { linkOf, sharedPictures } from './shared-picture';
 import { pullChoice } from './pull';
 
@@ -89,20 +89,23 @@ test('the drawn code is the website’s own drawing of the tagged link', async (
   ).toBeGreaterThan(0);
 });
 
-test('Opens is a menu of the page and each campaign, and the code follows it', async () => {
-  const screen = await qr();
-  await waitFor(() => expect(pullChoice('Salon mirror')).not.toBeNull());
-  expect(pullChoice('Your page')?.on).toBe(true);
-  expect(pullChoice('New campaign')?.all.at(-1)).toBe('New campaign');
-  await pullChoice('Salon mirror')?.press();
-  await screen.findByText(`${LINK}/mirror`);
-  screen.getByLabelText(/QR code for www.usetipme.xyz\/@adaeze\/mirror/);
-  await screen.findByText('Tips from this code count under this campaign.');
-  await pullChoice('New campaign')?.press();
-  await waitFor(() =>
-    expect(screen).toHavePathname('/dashboard/campaigns/new'),
-  );
-});
+onIphone(
+  'Opens is a menu of the page and each campaign, and the code follows it',
+  async () => {
+    const screen = await qr();
+    await waitFor(() => expect(pullChoice('Salon mirror')).not.toBeNull());
+    expect(pullChoice('Your page')?.on).toBe(true);
+    expect(pullChoice('New campaign')?.all.at(-1)).toBe('New campaign');
+    await pullChoice('Salon mirror')?.press();
+    await screen.findByText(`${LINK}/mirror`);
+    screen.getByLabelText(/QR code for www.usetipme.xyz\/@adaeze\/mirror/);
+    await screen.findByText('Tips from this code count under this campaign.');
+    await pullChoice('New campaign')?.press();
+    await waitFor(() =>
+      expect(screen).toHavePathname('/dashboard/campaigns/new'),
+    );
+  },
+);
 
 test('a campaign that is gone says so and shows the page’s code, never a dead link', async () => {
   const screen = await qr('/dashboard/qr?c=nowhere');

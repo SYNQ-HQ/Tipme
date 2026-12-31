@@ -2,7 +2,7 @@ import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { type AlertButton } from 'react-native';
+import { Platform, type AlertButton } from 'react-native';
 import { barButton } from './bar-menu';
 import { json, refused, stubServer } from './growing-server';
 import recorded from './made-up/data/me.json';
@@ -27,6 +27,15 @@ beforeEach(() => localStorage.clear());
 afterEach(() => jest.restoreAllMocks());
 type Screen = Awaited<ReturnType<typeof open>>;
 const ADA = recorded['/v1/me/profile'].data;
+// Android's words where they differ, as its own board has them.
+const ANDROID = Platform.OS === 'android';
+const CHANGE = ANDROID ? 'Save' : 'Change';
+const HOW = ANDROID
+  ? {
+      many: 'Drag to reorder. Tap one to change or remove it.',
+      one: 'Tap one to change or remove it.',
+    }
+  : { many: 'Drag to reorder, swipe to remove.', one: 'Swipe to remove.' };
 const LINKS = [
   { platform: 'instagram', url: 'https://instagram.com/adaezehair' },
   { platform: 'tiktok', url: 'https://tiktok.com/@adaezehair' },
@@ -234,7 +243,7 @@ describe('name and bio', () => {
 describe('username', () => {
   const type = async (screen: Screen, name: string) => {
     await fireEvent.changeText(await screen.findByLabelText('Username'), name);
-    await save('Change');
+    await save(CHANGE);
   };
   test('is asked about before it is changed', async () => {
     const { spy, answer } = asks();
@@ -243,7 +252,7 @@ describe('username', () => {
     page({}, { 'PUT /v1/me/handle': { handle: 'adaeze_hair' } });
     const screen = await open('/dashboard/page/username');
     await said(screen, '3 changes left. Going back to an old one counts too.');
-    expect(barButton('Change')?.off).toBe(true);
+    expect(barButton(CHANGE)?.off).toBe(true);
     await type(screen, 'adaeze_hair');
     await waitFor(() => expect(spy).toHaveBeenCalled());
     expect(spy.mock.lastCall?.slice(0, 2)).toEqual([
@@ -268,7 +277,7 @@ describe('username', () => {
     const screen = await open('/dashboard/page/username');
     await screen.findByRole('link', { name: 'Change it with Pro' });
     expect(screen.queryByLabelText('Username')).toBeNull();
-    expect(barButton('Change')).toBeNull();
+    expect(barButton(CHANGE)).toBeNull();
   });
   test('with none left, TipMe can change it', async () => {
     page({ handleChanges: { used: 3, allowed: 3 } });
@@ -361,7 +370,7 @@ describe('links', () => {
     );
     const screen = await open('/dashboard/page/links');
     const row = await screen.findByRole('link', { name: /^TikTok/ });
-    await said(screen, '2 of 8. Drag to reorder, swipe to remove.');
+    await said(screen, `2 of 8. ${HOW.many}`);
     await fireEvent(row, 'accessibilityAction', {
       nativeEvent: { actionName: 'up' },
     });
@@ -382,7 +391,7 @@ describe('links', () => {
       { 'PUT /v1/me/links': { links: all.slice(0, 3) } },
     );
     const screen = await open('/dashboard/page/links');
-    await said(screen, '3 of 3. Swipe to remove.');
+    await said(screen, `3 of 3. ${HOW.one}`);
     expect(screen.queryByText('Add link')).toBeNull();
     screen.getByRole('link', { name: 'Add up to 8 with Pro' });
     await said(screen, 'Kept from Pro');

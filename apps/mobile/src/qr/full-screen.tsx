@@ -1,5 +1,11 @@
 import { StatusBar } from 'expo-status-bar';
-import { Modal, StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  Modal,
+  Platform,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
 import type { QrModel } from '~/swaps/app/dashboard/qr/use-qr';
@@ -7,6 +13,8 @@ import { Press } from '~/ui/press';
 import { Icon } from '~/ui/icon';
 import { FONT, Txt } from '~/ui/type';
 import { CodePicture } from './square';
+
+const ANDROID = Platform.OS === 'android';
 
 /** The code alone on white, for someone to scan: white in the dark look too, so every phone reads it. */
 export function FullScreen({
@@ -29,11 +37,11 @@ export function FullScreen({
       color="#0b0b0b"
       maxFontSizeMultiplier={1.2}
       style={{
-        fontFamily: FONT[700],
+        fontFamily: FONT[ANDROID ? 600 : 700],
         fontWeight: undefined,
         fontSize: size,
         lineHeight: size * 1.25,
-        letterSpacing: size * -0.03,
+        letterSpacing: ANDROID ? 0 : size * -0.03,
       }}
     >
       {text}
@@ -65,7 +73,12 @@ export function FullScreen({
             hitSlop={8}
             style={styles.close}
           >
-            <Icon name="x" color="#000000" size={18} width={2.5} />
+            <Icon
+              name="x"
+              color="#000000"
+              size={ANDROID ? 24 : 18}
+              width={ANDROID ? 2 : 2.5}
+            />
           </Press>
         </View>
       </View>
@@ -81,13 +94,13 @@ const styles = StyleSheet.create({
     gap: 18,
     backgroundColor: '#ffffff',
   },
-  corner: { position: 'absolute', right: 16 },
+  corner: { position: 'absolute', ...(ANDROID ? { left: 4 } : { right: 16 }) },
   close: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: ANDROID ? 48 : 44,
+    height: ANDROID ? 48 : 44,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#7878801f',
+    backgroundColor: ANDROID ? 'transparent' : '#7878801f',
   },
 });

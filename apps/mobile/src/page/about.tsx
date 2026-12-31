@@ -31,6 +31,7 @@ export function About() {
       <Section foot={wrong} bad>
         <ListField
           label="Name"
+          wrong={Boolean(errors.displayName)}
           maxLength={60}
           autoComplete="name"
           textContentType="name"
@@ -39,6 +40,7 @@ export function About() {
         />
         <ListField
           label="What you do"
+          wrong={Boolean(errors.role)}
           maxLength={60}
           placeholder="Barista at Bean There"
           value={form.role}
@@ -49,6 +51,7 @@ export function About() {
         <ListField
           label="Bio"
           hideLabel
+          wrong={Boolean(errors.bio)}
           multiline
           placeholder="Bio"
           maxLength={BIO}
