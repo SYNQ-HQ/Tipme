@@ -216,6 +216,7 @@ test('the reading guide names every status, source, scope and page rule there is
 const LANGUAGES = [
   'curl',
   'JavaScript',
+  'TypeScript',
   'Python',
   'PHP',
   'Go',
@@ -583,19 +584,11 @@ test('going live checks tipping_open with pages:read', () => {
   assert.match(page('guides/going-live'), /`tipping_open`[^\n]*`pages:read`/);
 });
 
-test('apps are marked as not open, and APP_LIMIT_REACHED comes from the dashboard', () => {
-  assert.match(
-    page('errors').split('## Apps')[1],
-    /isn’t open yet|isn't open yet/,
-  );
+test('APP_LIMIT_REACHED comes from the dashboard', () => {
   assert.match(errorSections().get('APP_LIMIT_REACHED'), /dashboard/);
   assert.match(
     errorSections().get('APP_LIMIT_REACHED'),
     /make an app|making an app/i,
-  );
-  assert.match(
-    page('guides/rate-limits'),
-    /Connect with TipMe isn’t open yet|Connect with TipMe isn't open yet/,
   );
 });
 

@@ -34,6 +34,7 @@ const visible = (markup) =>
 const PAGES = [
   '',
   'quick-start',
+  'build-with-ai',
   'errors',
   'reference',
   'guides/button-and-widget',
@@ -213,7 +214,12 @@ test('every page has a Markdown copy, listed in llms.txt', { skip }, () => {
       `${file} in llms.txt`,
     );
     assert.deepEqual(forbiddenIn(text), [], file);
-    assert.doesNotMatch(text, /undefined|\[object Object\]/, file);
+    // Outside the samples: TypeScript has its own use for the word.
+    assert.doesNotMatch(
+      text.replace(/^```[\s\S]*?^```/gm, ''),
+      /undefined|\[object Object\]/,
+      file,
+    );
     // The page itself says where its Markdown is.
     assert.match(
       html(page),
@@ -232,7 +238,7 @@ test(
   { skip },
   () => {
     const checkouts = readFileSync(join(out, 'guides/checkouts.md'), 'utf8');
-    for (const tab of ['curl', 'Rust', 'PHP'])
+    for (const tab of ['curl', 'TypeScript', 'Rust', 'PHP'])
       assert.ok(checkouts.includes(`tab="${tab}"`), tab);
     const create = readFileSync(
       join(out, 'reference/post-checkouts.md'),
@@ -261,3 +267,13 @@ test(
     assert.deepEqual(forbiddenIn(JSON.stringify(doc)), []);
   },
 );
+
+test('the skill file is served where the page says it is', { skip }, () => {
+  const file = readFileSync(join(out, 'skills/tipme/SKILL.md'), 'utf8');
+  assert.match(file, /^---\nname: tipme\n/);
+  assert.ok(
+    readFileSync(join(out, 'build-with-ai.md'), 'utf8').includes(
+      'https://docs.usetipme.xyz/skills/tipme/SKILL.md',
+    ),
+  );
+});

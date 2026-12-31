@@ -56,6 +56,18 @@ For sites that block scripts:
 
 The card's amounts sit 3 to a row: with 4 amounts make the frame `390` high. The frame shows the button, badge or card and nothing else. It can't take payment: tipping opens TipMe in a new window. `allow-same-origin` keeps the frame on TipMe's own address, so it can check where a message came from; it can't reach your page.
 
+## If your site has a Content-Security-Policy
+
+Some sites send a security rule that lists what may load. If yours does, the script snippet stays a plain link, or looks wrong, until you add these to it:
+
+```txt
+script-src https://www.usetipme.xyz; style-src 'sha256-xlEqStNzCwKGuu/uDAK3uX0uUly2N+J5r2ZFztZku/c='; frame-src https://www.usetipme.xyz
+```
+
+- Add each value to the rule of that name you already have. Don't replace what is there.
+- `script-src` loads the button. The `style-src` value allows the button's and the badge's own styles and nothing else; it never changes for `/embed/v1.js`.
+- `frame-src` is needed only for the inline card and the iframe snippet.
+
 ## What happens on a tap
 
 On a computer the normal TipMe tip page opens in a popup; on a phone, or if the popup is blocked, in a new tab. The amount, message and checkout happen there, never inside your page.

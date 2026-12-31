@@ -334,6 +334,71 @@ say('verify', H.map((h, i) => (verifyTipMeSignature(${str(BODY)}, h, S[i], ${NOW
       return `${me.includes("object: 'account'") ? 'me=account' : me}\n${await run('node', [join(dir, 'main.mjs')], { env })}`;
     },
   },
+  // Type-checked as strictly as TypeScript goes, then run by Node, which strips the types.
+  TypeScript: {
+    here: () => Number(process.versions.node.split('.')[0]) >= 24,
+    async run(s, { put, dir, env }) {
+      const checkout = /^type Checkout = \{[\s\S]*?^\};$/m.exec(s.create)[0];
+      const imports = (code) => code.replace(/^import .*$/gm, '');
+      put('package.json', '{"type":"module"}');
+      put(
+        'tsconfig.json',
+        JSON.stringify({
+          compilerOptions: {
+            strict: true,
+            noUncheckedIndexedAccess: true,
+            exactOptionalPropertyTypes: true,
+            erasableSyntaxOnly: true,
+            noEmit: true,
+            target: 'es2023',
+            module: 'nodenext',
+            types: ['node'],
+            typeRoots: [join(docs, '..', '..', 'node_modules', '@types')],
+          },
+        }),
+      );
+      put('me.ts', `${s.me}\nexport {};\n`);
+      put(
+        'main.ts',
+        `import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+${imports(s.verify)}
+${s.limit}
+${s.tips}
+${checkout}
+const saveOrder = async (_: unknown) => {}, saveCheckoutId = async (_id: number, _checkout: string) => {};
+${imports(s.retry)}
+type Paid = { id: number; idempotencyKey: string; checkoutId: string; amountKobo: string };
+const key = (name: string) => (process.env.TIPME_SECRET_KEY = 'key_' + name + '_ts');
+const say = (name: string, value: unknown) => console.log(name + '=' + value);
+const create = async (order: Paid) => { ${s.create}\nreturn checkout; };
+const read = async (order: Paid) => { ${s.read}\nreturn paid; };
+const fails = async (run: () => Promise<unknown>) => { try { await run(); return 'none'; } catch (e) { return (e as Error).message.split(':')[0]; } };
+const order: Paid = { id: 1042, idempotencyKey: 'order-1042-1', checkoutId: 'chk_1', amountKobo: '500000' };
+key('create'); say('create', (await create(order)).id);
+key('refused'); say('refused', await fails(() => create(order)));
+key('paid'); say('paid', await read(order));
+say('otheramount', await read({ ...order, amountKobo: '1' }));
+key('pending'); say('pending', await read(order));
+key('missing'); say('missing', await read(order));
+key('retry'); say('retry', (await makeCheckout({ id: 1 }, { amount: '500000' })).status);
+key('tips'); say('tips', (await allTips()).length);
+key('refused'); say('tipsrefused', await fails(allTips));
+for (const name of ['limited', 'open', 'long'])
+  say(name, (await callTipMe('https://open.usetipme.xyz/v1/tips', { headers: { Authorization: 'Bearer key_' + name + '_ts' } })).status);
+const H = [${list(headers)}], S = [${list(secrets)}];
+say('verify', H.map((h, i) => (verifyTipMeSignature(${str(BODY)}, h, S[i] ?? '', ${NOW}000) ? 1 : 0)).join(''));
+if (verifyTipMeSignature('', undefined, 's')) say('verify', 'undefined passed');
+`,
+      );
+      const tsc = join(docs, '..', '..', 'node_modules/typescript/bin/tsc');
+      const [, me, main] = await Promise.all([
+        run('node', [tsc, '-p', dir]),
+        run('node', [join(dir, 'me.ts')], { env }),
+        run('node', [join(dir, 'main.ts')], { env }),
+      ]);
+      return `${me.includes("object: 'account'") ? 'me=account' : me}\n${main}`;
+    },
+  },
   Python: {
     here: () => has('python3', ['-c', 'import requests']),
     async run(s, { put, dir, env }) {

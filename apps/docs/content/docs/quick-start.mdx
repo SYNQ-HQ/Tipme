@@ -64,6 +64,18 @@ const response = await fetch('https://open.usetipme.xyz/v1/me', {
 console.log(await response.json());
 ```
 
+```ts tab="TypeScript" tab-group="language"
+// Node 18 or later.
+type Me = { data: { object: string; id: string; mode: 'test' | 'live' } };
+
+const response = await fetch('https://open.usetipme.xyz/v1/me', {
+  headers: { Authorization: `Bearer ${process.env.TIPME_SECRET_KEY}` },
+});
+if (!response.ok) throw new Error(`TipMe answered ${response.status}`);
+const me = (await response.json()) as Me;
+console.log(me);
+```
+
 ```python tab="Python" tab-group="language"
 import os
 
