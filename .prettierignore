@@ -55,5 +55,6 @@ scripts/timings/
 # The phone app's generated native projects (apps/mobile/.gitignore).
 apps/mobile/ios
 apps/mobile/android
+apps/mobile/modules/*/android/build
 apps/mobile/.expo
 apps/mobile/expo-env.d.ts

@@ -15,7 +15,10 @@ import { open, wordsOn } from './open';
 // My QR, Page and what changes them on Android, as the board has them (batches 32 and 34).
 
 const mockKept: string[] = [];
-const mockPhone = { place: 'downloads' as string | null, asked: [] as string[][] };
+const mockPhone = {
+  place: 'downloads' as string | null,
+  asked: [] as string[][],
+};
 jest.mock('expo', () => {
   const real = jest.requireActual<typeof import('expo')>('expo');
   return {
