@@ -333,15 +333,17 @@ test('the New Year email has the approved pieces in the approved order', () => {
   const order = [
     '/email/new-year-heart.png',
     '/email/new-year-heart.gif',
-    'Happy New Year, Ada.<br>Someone wants to meet you.',
-    'This is TipMe’s new heart.',
-    'You are TipMe member',
-    'No. 47',
-    'What we did with your trust in 2026',
-    '203',
-    '/email/home-soon.png',
-    'What’s coming this year',
-    'One small favour',
+    'Happy New Year, Ada.<br>What should we build for you?',
+    'You’re member No. 47',
+    'What should we build for you in January?',
+    'Press reply',
+    '/email/dashboard-new.png',
+    'Ready now: your new dashboard',
+    'Still waiting for your first tip?',
+    '/email/apps-next.png',
+    'Next: TipMe for iPhone and Android',
+    'Neither is out yet.',
+    'Let’s talk more this year',
     'tipped well.',
     'With love,<br>',
     'Email settings',
@@ -355,7 +357,7 @@ test('the New Year email has the approved pieces in the approved order', () => {
   // Someone with no page has no name to show.
   assert.equal(
     h1(send({ ...NEW_YEAR, name: null }).html),
-    'Happy New Year.<br>Someone wants to meet you.',
+    'Happy New Year.<br>What should we build for you?',
   );
   assert.doesNotMatch(out.html + out.text, /Christmas/);
 });

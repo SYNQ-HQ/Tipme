@@ -223,6 +223,8 @@ test('a card, number or picture line has all its pieces', () => {
     '[picture] home-present',
     '[picture] new-year',
     '[picture] home-soon',
+    '[picture] dashboard-new',
+    '[picture] apps-next',
     'See [this] page',
     'We are #1',
     '[number] ₦1,000,000 | tipped',
