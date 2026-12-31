@@ -24,6 +24,8 @@ const ANDROID = Platform.OS === 'android';
 const LIGHT = 'light' as const;
 /** An iPhone left to itself follows the look. Android's clock is white wherever nobody says, so it is told. */
 const DARK = ANDROID ? ('dark' as const) : undefined;
+/** Where no purple is behind it. */
+export const plainClock = (dark: boolean) => (ANDROID && dark ? LIGHT : DARK);
 
 /** Whether purple is behind the clock on the page any sheet stands over. Home is under one opened by a link. */
 let under = true;

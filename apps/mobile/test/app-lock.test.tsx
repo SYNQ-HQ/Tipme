@@ -5,6 +5,7 @@ import { renderRouter, screen } from 'expo-router/testing-library';
 import { AppState, Platform, StatusBar, TextInput } from 'react-native';
 import { KeyboardEvents } from 'react-native-keyboard-controller';
 import { SEEN_KEY } from '@/lib/tip-arrival';
+import { opening } from '~/account/opening';
 import { wakeLock } from '~/lock/lock';
 import type { FaceRead } from '~/native/face';
 import { json, refused, stubServer } from './growing-server';
@@ -131,6 +132,7 @@ async function opened({
       wrong,
     }),
   );
+  opening.first = true;
   wakeLock();
   await renderRouter(ROUTES, { initialUrl: path });
 }
@@ -379,20 +381,16 @@ describe('a wrong PIN', () => {
     expect(screen.queryByLabelText('App PIN')).toBeNull();
     expect(kept().wrong).toBe(5);
   });
-  (ANDROID ? test : test.skip)(
-    'its own window starts with the white clock of the launch screen: it is told',
-    async () => {
-      const clock = jest.spyOn(StatusBar, 'setBarStyle');
-      await opened();
-      await isLocked();
-      // Before its window is made: what colours the clock is loaded at its first use, and never hears of a window
-      // that was there already.
-      expect(clock).toHaveBeenLastCalledWith('dark-content');
-      clock.mockClear();
-      await fireEvent(screen.getByTestId('app-locked'), 'show');
-      expect(clock).toHaveBeenLastCalledWith('dark-content');
-    },
-  );
+  test('the clock can be read on it from the first moment: Android’s copies the page under it as it opens', async () => {
+    const told = jest.spyOn(StatusBar, 'setBarStyle');
+    await opened();
+    await isLocked();
+    expect(clock()).toBe(ANDROID ? 'dark' : undefined);
+    if (ANDROID) expect(told).toHaveBeenLastCalledWith('dark-content');
+    await type('App PIN', PIN);
+    await isOpen();
+    await waitFor(() => expect(clock()).toBe('light'));
+  });
   (ANDROID ? test : test.skip)(
     'the number pad is asked for again until it comes: a window that has just come in front lets that pass',
     async () => {

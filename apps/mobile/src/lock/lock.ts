@@ -67,6 +67,7 @@ const write = (next: Note | null, also?: Parameters<typeof put>[0]) => {
 /** A phone whose app has the part that makes the mark. */
 export const canLock = (): boolean => appPin.there();
 export const useLock = (): Lock => useSyncExternalStore(listen, () => now);
+export const isLocked = (): boolean => now.is === 'locked';
 /** What a try that didn't open it says. */
 export const wrongWords = (said: 'again' | number): string =>
   said === 'again'

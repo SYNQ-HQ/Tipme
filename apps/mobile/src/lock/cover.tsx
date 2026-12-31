@@ -8,9 +8,6 @@ import {
 } from 'react-native-safe-area-context';
 import { useTheme } from '~/ui/theme';
 
-const clockOn = (dark: boolean) =>
-  StatusBar.setBarStyle(dark ? 'light-content' : 'dark-content');
-
 /** Over everything TipMe has open, its sheets too. `onBack`: the phone's own way back. */
 export const Cover = ({
   onBack,
@@ -23,9 +20,11 @@ export const Cover = ({
   children: ReactNode;
 }) => {
   const { dark } = useTheme();
-  // Told before its window is made, too. What colours the clock is loaded at its first use, and only knows the windows
-  // opened after that: as TipMe starts this one would come before it, and keep the launch screen's white clock.
-  useState(() => clockOn(dark));
+  // Its window copies the clock of the one under it as it opens, and nothing can change it after: the keyboard library
+  // took the phone's own way over, and only ever colours that one.
+  useState(() =>
+    StatusBar.setBarStyle(dark ? 'light-content' : 'dark-content'),
+  );
   return (
     <Modal
       visible
@@ -33,10 +32,7 @@ export const Cover = ({
       navigationBarTranslucent
       animationType="none"
       onRequestClose={onBack}
-      onShow={() => {
-        clockOn(dark);
-        onShown?.();
-      }}
+      onShow={onShown}
     >
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaProvider initialMetrics={initialWindowMetrics ?? undefined}>

@@ -6,12 +6,13 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { opening } from '~/account/opening';
 import { PreviewPassword } from '~/account/preview-password';
-import { wakeLock } from '~/lock/lock';
+import { isLocked, wakeLock } from '~/lock/lock';
 import { usePad } from '~/pad/room';
 import { wearLook } from '~/shell/look';
 import { Release } from '~/shell/release';
 import { lettersReady } from '~/shell/splash';
 import { Asks } from '~/ui/ask';
+import { plainClock } from '~/ui/clock';
 import { useLetters } from '~/ui/fonts';
 import { useTheme } from '~/ui/theme';
 
@@ -80,7 +81,11 @@ export default function Root() {
                 options={() => ({
                   gestureEnabled: false,
                   animation: opening.first ? 'none' : 'fade',
-                  ...(opening.first ? WHITE_CLOCK : {}),
+                  ...(!opening.first
+                    ? {}
+                    : isLocked()
+                      ? { statusBarStyle: plainClock(t.dark) }
+                      : WHITE_CLOCK),
                 })}
               />
             </Stack>
@@ -94,5 +99,8 @@ export default function Root() {
 }
 const QUESTIONS = ['sign-in', 'sign-up/index', 'sign-up/claim', 'recover'];
 const FADES = { animation: 'fade' } as const;
-/** From the launch screen's first moment: `Waiting` (shell/waiting.tsx) gives it back. */
+/**
+ * From the launch screen's first moment: `Waiting` (shell/waiting.tsx) gives it back. Not when TipMe opens locked:
+ * that page is light, and on Android its own window copies the clock of the one under it as it opens (lock/cover.tsx).
+ */
 const WHITE_CLOCK = { statusBarStyle: 'light' } as const;

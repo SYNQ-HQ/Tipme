@@ -1,9 +1,7 @@
-import { useNavigation } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AppState,
   Keyboard,
-  Platform,
   TextInput,
   View,
   type HostInstance,
@@ -12,8 +10,6 @@ import { appPin } from '~/native/app-pin';
 import { useTheme } from '~/ui/theme';
 import { cameBack, leftApp, useLock } from './lock';
 import { Locked } from './locked';
-
-const ANDROID = Platform.OS === 'android';
 
 /**
  * Before the dashboard (ADR-0025). As TipMe opens, nothing in it is read or drawn until they are in; left for a
@@ -48,14 +44,6 @@ export function Gate({ children }: { children: ReactNode }) {
       typing.current = null;
     }
   }, [covered, inside]);
-  // With no page under it yet, nothing else says what colour the clock is.
-  const navigation = useNavigation();
-  const bare = covered && !inside;
-  useEffect(() => {
-    if (!bare) return;
-    const clock = t.dark ? 'light' : 'dark';
-    navigation.setOptions({ statusBarStyle: ANDROID ? clock : undefined });
-  }, [navigation, bare, t.dark]);
   return (
     <>
       {inside && !out ? (
