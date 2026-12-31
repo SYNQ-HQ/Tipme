@@ -1,7 +1,7 @@
 import { MenuView } from '@expo/ui/community/menu';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Icon, symbol } from './icon';
+import { Icon, symbol, type IconName } from './icon';
 import { ListRow } from './list';
 import type { MenuItem } from './menu';
 import { useTheme } from './theme';
@@ -62,10 +62,12 @@ export function UpDown() {
 
 /** One of a few words, in the phone's own menu. */
 export function PullRow({
+  icon,
   title,
   value,
   options,
 }: {
+  icon?: IconName;
   title: string;
   /** What it says; the words of the one that is on, unless said. */
   value?: string;
@@ -83,6 +85,7 @@ export function PullRow({
       ]}
     >
       <ListRow
+        icon={icon}
         title={title}
         value={value ?? options.find((one) => one.on)?.label}
         role="button"

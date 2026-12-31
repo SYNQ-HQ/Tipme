@@ -37,6 +37,7 @@ import { keyOf, logoOf } from './places';
 import { useShell } from './session';
 import { rowOf } from './more-rows';
 import { standing } from './standing';
+import { LookRow } from './look-row';
 
 const FACE = 36;
 const MORE = '/dashboard/more';
@@ -190,6 +191,7 @@ function Listed({
         </Section>
         <Section inset="icon">
           <Item icon="bell" title="Notifications" />
+          <LookRow />
           {profile && <Item icon="box" title="Your data" />}
           {has(REFERRALS) && (
             <Item icon="tips" title="Referrals" href={REFERRALS} />

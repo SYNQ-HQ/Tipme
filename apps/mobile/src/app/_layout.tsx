@@ -7,6 +7,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { opening } from '~/account/opening';
 import { PreviewPassword } from '~/account/preview-password';
 import { usePad } from '~/pad/room';
+import { wearLook } from '~/shell/look';
 import { Release } from '~/shell/release';
 import { lettersReady } from '~/shell/splash';
 import { Asks } from '~/ui/ask';
@@ -14,8 +15,9 @@ import { useLetters } from '~/ui/fonts';
 import { useTheme } from '~/ui/theme';
 
 void SplashScreen.preventAutoHideAsync();
+wearLook();
 
-/** The whole app. Light or dark is the phone's own choice, so nothing here sets it. */
+/** The whole app. Light or dark is the phone's own, unless Account says otherwise (shell/look.ts). */
 export default function Root() {
   const t = useTheme();
   const ready = useLetters();

@@ -201,5 +201,9 @@ export const DRAWN = {
   soundOff: ['line', 'M4 9v6h4l5 4V5L8 9zM16 9l5 6M21 9l-5 6'],
   info: ['line', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 7.5v.1'],
   pause: ['line', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM10 9v6M14 9v6'],
+  look: [
+    'fill',
+    'M12 2.500a9.500 9.500 0 1 0 0 19 9.500 9.500 0 0 0 0-19zM12 4.500a7.500 7.500 0 0 0 0 15z',
+  ],
   undo: ['line', 'M9 6L4 11l5 5M4 11h9a5 5 0 0 1 0 10h-2'],
 } as const satisfies Record<string, readonly ['fill' | 'line', string]>;

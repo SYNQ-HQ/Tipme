@@ -78,6 +78,7 @@ const SYMBOLS = {
   delete: 'delete.left',
   face: 'faceid',
   touch: 'touchid',
+  look: 'circle.righthalf.filled',
 } as const satisfies Record<keyof typeof PATHS, Symbol> &
   Record<string, Symbol>;
 

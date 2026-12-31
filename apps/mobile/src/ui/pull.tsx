@@ -1,7 +1,7 @@
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { PulledContext } from './held';
-import { Icon } from './icon';
+import { Icon, type IconName } from './icon';
 import { ListRow } from './list';
 import type { MenuItem } from './menu';
 import { MenuBox, spotOf, type Spot } from './menu-box';
@@ -53,10 +53,12 @@ export function UpDown() {
 
 /** One of a few words, in a menu. */
 export function PullRow({
+  icon,
   title,
   value,
   options,
 }: {
+  icon?: IconName;
   title: string;
   /** What it says; the words of the one that is on, unless said. */
   value?: string;
@@ -74,6 +76,7 @@ export function PullRow({
       ]}
     >
       <ListRow
+        icon={icon}
         title={title}
         value={value ?? options.find((one) => one.on)?.label}
         end={<UpDown />}
