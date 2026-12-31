@@ -7,6 +7,7 @@ import { businessHref } from '@/lib/business/pro-api';
 import type { SetupField } from '@/lib/business/setup-form';
 import { PRESSED } from '~/account/form';
 import { ListField, Section } from '~/ui/list';
+import { NewLogoField } from '~/ui/new-logo';
 import { Alone, Notice } from '~/ui/parts';
 import { Button, buzz } from '~/ui/press';
 import { Screen } from '~/ui/screen';
@@ -28,9 +29,14 @@ export function NewBusiness() {
   const apply = useApplyForm();
   const { form, set, setSlugTyped, errors, formError, busy, made, host } =
     apply;
+  const { logo, logoLost } = apply;
   const arrived = useEffectEvent((id: string, name: string) => {
     buzz.done();
-    say(`Thanks. We’re checking ${name}.`);
+    say(
+      logoLost
+        ? `We’re checking ${name}. Its logo didn’t save. Add it in Details.`
+        : `Thanks. We’re checking ${name}.`,
+    );
     // Its own place takes the sheet's.
     navigation.getParent()?.goBack();
     router.navigate(businessHref(id) as never);
@@ -113,6 +119,7 @@ export function NewBusiness() {
           body={`${formError} Everything you typed is still here.`}
         />
       )}
+      <NewLogoField name={form.name} icon="shop" logo={logo} disabled={busy} />
       <Section
         {...under(
           ['name', 'slug'],

@@ -15,7 +15,11 @@ export function stubServer() {
       if (method !== 'GET')
         server.sent.push({
           url: path,
-          body: JSON.parse(String(init?.body ?? 'null')),
+          // A picture is sent as it is.
+          body:
+            typeof init?.body === 'string'
+              ? JSON.parse(init.body)
+              : (init?.body ?? null),
         });
       const own = server.answers[`${method} ${path}`];
       return own ? Promise.resolve(own()) : plain(url, init);

@@ -17,6 +17,8 @@ import {
 } from '@/lib/redesign-giving-start';
 import { AddressField } from './business-parts';
 import { LinesField } from './dev-parts';
+import { HeartButton } from './heart-button';
+import { NewLogoField } from './new-logo';
 import { Field } from './settings-parts';
 
 /**
@@ -50,6 +52,8 @@ function Register() {
     errors,
     formError,
     busy,
+    logo,
+    logoLost,
     fields,
     submit,
   } = useGivingRegister();
@@ -61,7 +65,35 @@ function Register() {
   useEffect(() => {
     if (failed) said.current?.focus();
   }, [failed]);
+  const onward = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (logoLost) onward.current?.focus();
+  }, [logoLost]);
 
+  // Made, all but its logo: said before it opens.
+  if (logoLost)
+    return (
+      <section
+        className="dr-card dr-applied"
+        aria-labelledby={`${id}-made`}
+        data-testid="giving-registered"
+      >
+        <HeartButton mood="busy" small />
+        <h1 id={`${id}-made`} className="dr-lead">
+          Thanks. We’re checking {logoLost.name}.
+        </h1>
+        <p>Its logo didn’t save. You can add it in Details.</p>
+        <div className="dr-acts">
+          <Link
+            ref={onward}
+            className="dr-btn dr-btn--white dr-btn--small"
+            href={`/dashboard/giving?org=${encodeURIComponent(logoLost.id)}`}
+          >
+            Go to your organisation
+          </Link>
+        </div>
+      </section>
+    );
   if (!emailVerified)
     return (
       <>
@@ -111,6 +143,7 @@ function Register() {
         <div className="dr-two">
           <fieldset className="dr-panel">
             <legend>Your organisation</legend>
+            <NewLogoField name={form.name} logo={logo} disabled={busy} />
             <Field
               label="Name"
               maxLength={80}

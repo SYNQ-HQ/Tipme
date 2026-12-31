@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useEffect, useEffectEvent } from 'react';
 import type { TextInputProps } from 'react-native';
 import { GIVING_ORG_TYPES } from '@tipme/contracts';
@@ -9,11 +10,14 @@ import {
 import { useOnline } from '@/components/use-online';
 import { registerWords, whyNot } from '@/lib/redesign-giving-start';
 import { PRESSED } from '~/account/form';
+import { go } from '~/native/go';
 import { ListField, Section } from '~/ui/list';
+import { NewLogoField } from '~/ui/new-logo';
 import { Alone, Notice } from '~/ui/parts';
 import { Button, buzz } from '~/ui/press';
 import { PullRow } from '~/ui/pull';
 import { Screen } from '~/ui/screen';
+import { say } from '~/ui/toast';
 import { LINK } from './purposes';
 
 const { types: TYPES, checkFields: CHECK_FIELDS } = GIVING_COPY.setup;
@@ -25,7 +29,15 @@ type Typed = Exclude<keyof RegisterFields, 'type'>;
 export function NewOrganisation() {
   const online = useOnline();
   const register = useGivingRegister();
-  const { form, set, errors, formError, busy, host } = register;
+  const { form, set, errors, formError, busy, host, logo, logoLost } = register;
+  const router = useRouter();
+  const without = useEffectEvent((id: string, name: string) => {
+    say(`We’re checking ${name}. Its logo didn’t save. Add it in Page.`);
+    go(router, `/dashboard/giving?org=${encodeURIComponent(id)}`, 'push');
+  });
+  useEffect(() => {
+    if (logoLost) without(logoLost.id, logoLost.name);
+  }, [logoLost]);
   const sorry = useEffectEvent(() => buzz.refused());
   const refused = formError !== '' || Object.keys(errors).length > 0;
   useEffect(() => {
@@ -97,6 +109,7 @@ export function NewOrganisation() {
           body={`${whyNot(formError)} Everything you typed is still here.`}
         />
       )}
+      <NewLogoField name={form.name} icon="tips" logo={logo} disabled={busy} />
       <Section
         {...under(
           ['name', 'slug'],

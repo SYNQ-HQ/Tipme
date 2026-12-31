@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { PulledContext } from './held';
 import { Pen } from './pen';
 import { Pull } from './pull';
+import { useTheme } from './theme';
+import { Txt } from './type';
 
 /** A photo or a logo with a pencil: touching it asks where a new one comes from, or takes it away. */
 export function PicturePull({
@@ -12,6 +14,7 @@ export function PicturePull({
   choose,
   take,
   remove,
+  under,
   children,
 }: {
   what: 'photo' | 'logo';
@@ -22,10 +25,20 @@ export function PicturePull({
   take: () => void;
   /** None: it can only be changed. */
   remove?: () => void;
+  /** Words below the picture that open it too: it is then a place for one that may be empty. */
+  under?: string;
   children: ReactNode;
 }) {
+  const t = useTheme();
+  const adds = under !== undefined && !has;
   const label =
-    what === 'logo' ? 'Change your logo' : has ? 'Change photo' : 'Add a photo';
+    what === 'logo'
+      ? adds
+        ? 'Add a logo'
+        : 'Change your logo'
+      : has
+        ? 'Change photo'
+        : 'Add a photo';
   return (
     <Pull
       label={label}
@@ -47,8 +60,15 @@ export function PicturePull({
       ]}
     >
       <Touched label={label} busy={busy}>
-        <View style={busy ? styles.sending : null}>{children}</View>
-        <Pen busy={busy} />
+        <View style={styles.picture}>
+          <View style={busy ? styles.sending : null}>{children}</View>
+          <Pen busy={busy} adds={adds} />
+        </View>
+        {under && (
+          <Txt kind="small" weight={600} color={t.link} style={styles.under}>
+            {under}
+          </Txt>
+        )}
       </Touched>
     </Pull>
   );
@@ -77,5 +97,7 @@ function Touched({
 }
 
 const styles = StyleSheet.create({
+  picture: { alignSelf: 'center' },
   sending: { opacity: 0.5 },
+  under: { marginTop: 8, textAlign: 'center' },
 });

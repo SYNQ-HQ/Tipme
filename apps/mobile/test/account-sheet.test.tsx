@@ -3,7 +3,9 @@ import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
 import { ActionSheetIOS, Platform } from 'react-native';
 import { json, refused, stubServer } from './growing-server';
+import { answerFrom } from './made-up/answer';
 import me from './made-up/data/me.json';
+import { PARTS } from './made-up/parts';
 import { outOfAccount } from './steps';
 import { onIphone, open, wordsOn } from './open';
 
@@ -79,8 +81,37 @@ test('the list says what is set: the bank, the plan, the way in', async () => {
     await row(name);
   await row(/^What’s new/);
   // Each has its own place in the bar or on Home.
-  for (const gone of ['Earnings', 'Campaigns', 'Settings', 'See my page'])
+  for (const gone of ['Earnings', 'Settings', 'See my page'])
     expect(screen.queryByRole('link', { name: gone })).toBeNull();
+});
+describe('campaigns', () => {
+  const running = async (...stopped: (string | null)[]) => {
+    const list = (await (
+      await answerFrom(PARTS, '/v1/me/campaigns')
+    ).json()) as { data: { campaigns: object[] } };
+    server.answers['GET /v1/me/campaigns'] = () =>
+      json({
+        data: {
+          ...list.data,
+          campaigns: stopped.map((stoppedAt, at) => ({
+            ...list.data.campaigns[0],
+            id: `campaign-${at}`,
+            stoppedAt,
+          })),
+        },
+      });
+  };
+  test('looked for here too: how many are running, and the one list they have', async () => {
+    await running(null, '2026-12-01T09:00:00Z', null);
+    await account();
+    await fireEvent.press(await row('Campaigns, 2 running'));
+    await waitFor(() => expect(screen).toHavePathname('/dashboard/campaigns'));
+  });
+  test('none made yet', async () => {
+    await running();
+    await account();
+    await row('Campaigns, None yet');
+  });
 });
 test('no second way in: the row asks for one', async () => {
   await account();

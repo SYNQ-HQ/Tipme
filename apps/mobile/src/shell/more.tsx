@@ -9,14 +9,17 @@ import {
   type ReactNode,
 } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import type { RecoveryEmailStatus } from '@tipme/contracts';
+import type { CampaignList, RecoveryEmailStatus } from '@tipme/contracts';
 import { GIVING_COPY } from '@tipme/contracts/copy';
 import { useAccount } from '@/components/account/account-context';
 import { maskEmail } from '@/components/account/use-email-code';
 import { usePanel } from '@/components/dashboard/use-panel';
 import { REFERRALS, WHATS_NEW } from '@/lib/dashboard-nav';
 import { currentHat, hatHref, type Hat } from '@/lib/hats';
+import { campaignsLine } from '@/lib/redesign-campaigns';
+import { LIST } from '~/campaigns/parts';
 import { useChanged, useOpenRow } from '~/pad/beside';
+import { usePad } from '~/pad/room';
 import {
   planLine,
   planNeeds,
@@ -55,10 +58,26 @@ export function More() {
 function WithPage() {
   const plan = usePlanLive();
   const bank = useBankLine();
+  // A tablet has them at its side, always in sight.
+  const beside = usePad();
+  const camps = usePanel<CampaignList>('/v1/me/campaigns');
   return (
     <Listed
-      reads={[{ reload: plan.load }, bank]}
+      reads={[{ reload: plan.load }, bank, camps]}
       page={[
+        ...(beside
+          ? []
+          : [
+              <Item
+                key="camps"
+                icon="flag"
+                title="Campaigns"
+                small={
+                  camps.data ? campaignsLine(camps.data.campaigns) : undefined
+                }
+                href={LIST}
+              />,
+            ]),
         <Item key="paid" icon="bank" title="Bank account" small={bank.line} />,
         <Item
           key="plan"
