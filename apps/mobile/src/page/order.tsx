@@ -48,9 +48,13 @@ export function Order<T>({
   const [talls, setTalls] = useState<Readonly<Record<string, number>>>({});
   const known = keys.flatMap((key) => talls[key] ?? []);
   const height = known.length > 0 ? Math.max(...known) : 64;
+  // Its new place rounds to the screen's pixels again, which makes the same row a pixel taller or shorter: followed,
+  // that would never end.
   const tell = (key: string, tall: number) => {
     if (tall > 0)
-      setTalls((was) => (was[key] === tall ? was : { ...was, [key]: tall }));
+      setTalls((was) =>
+        Math.abs((was[key] ?? 0) - tall) < 1 ? was : { ...was, [key]: tall },
+      );
   };
   const places = useSharedValue<Places>(placesOf(keys));
   const held = useSharedValue<string | null>(null);
