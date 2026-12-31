@@ -12,3 +12,5 @@ export const sampleInk = (t: Theme) => t.cardInk;
 export const THANKS_ROUND: number = RADIUS.card;
 /** How many people got as far as a stage. */
 export const COUNT_KIND: Kind = 'sheet';
+/** Under the sheet, under the button being made, and above what is done with it. */
+export const STAGE_SPACE = { sheet: 6, sample: 6, acts: 0 };

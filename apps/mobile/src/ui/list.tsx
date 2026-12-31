@@ -24,6 +24,7 @@ import { Icon, type IconName } from './icon';
 import { Sentence, useSpoken } from './money';
 import { buzz, IconButton, Press } from './press';
 import { Switched } from './switch';
+import { useSpaceTo } from './spaced';
 import { RADIUS, TAP, useBigWords, useTheme } from './theme';
 import { FONT, moneyFace, Txt } from './type';
 
@@ -200,8 +201,9 @@ export function Section({
 }) {
   const t = useTheme();
   const over = heading ?? name;
+  const marginBottom = useSpaceTo(24);
   return (
-    <View style={styles.section} testID={testID}>
+    <View style={{ marginBottom }} testID={testID}>
       {over && (
         <View style={styles.name}>
           <Txt
@@ -660,7 +662,6 @@ const styles = StyleSheet.create({
   },
   gap: { marginBottom: 2 },
   apart: { marginBottom: 12 },
-  section: { marginBottom: 24 },
   shrink: { flexShrink: 1 },
   name: {
     flexDirection: 'row',

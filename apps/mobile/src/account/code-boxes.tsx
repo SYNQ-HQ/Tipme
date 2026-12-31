@@ -61,7 +61,7 @@ export function CodeBoxes({
         autoFocus
         keyboardType="number-pad"
         textContentType="oneTimeCode"
-        autoComplete="one-time-code"
+        autoComplete="email-otp"
         keyboardAppearance={t.dark ? 'dark' : 'light'}
         caretHidden
         selectionColor="transparent"

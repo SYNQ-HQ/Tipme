@@ -7,9 +7,14 @@ import {
   within,
 } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
+import { CodeBoxes } from '~/account/code-boxes';
+import { CodeField } from '~/account/email-code';
 import { DRAWN } from '~/ui/icon-drawn';
 import { ListField, ListRow, Section } from '~/ui/list';
+import { Chips } from '~/ui/parts';
+import { Spaced } from '~/ui/spaced';
 import { LOOKS } from '~/ui/theme';
+import { DigitsField } from '~/withdraw/digits-field';
 import { barButton } from './bar-menu';
 import { json, refused, stubServer } from './growing-server';
 import recorded from './made-up/data/me.json';
@@ -222,5 +227,70 @@ describe('grounds and corners', () => {
     await open('/dashboard/referrals');
     const [first] = await screen.findAllByTestId('count');
     expect(StyleSheet.flatten(first!.props.style).fontSize).toBe(22);
+  });
+});
+
+describe('the space between groups', () => {
+  const under = (id: string) =>
+    Number(
+      StyleSheet.flatten(screen.getByTestId(id).props.style).marginBottom ?? 0,
+    );
+  const Two = () => (
+    <>
+      <Chips
+        fill
+        label="Pick"
+        options={[
+          { id: 'a', label: 'A' },
+          { id: 'b', label: 'B' },
+        ]}
+        value="a"
+        onChange={() => undefined}
+      />
+      <Section testID="group">
+        <ListRow title="One" />
+      </Section>
+    </>
+  );
+  test('is 24 everywhere: a page that spaces its parts itself counts in it', async () => {
+    const PAGE_GAP = 10;
+    await render(
+      <Spaced value={PAGE_GAP}>
+        <Two />
+      </Spaced>,
+    );
+    expect(under('group') + PAGE_GAP).toBe(24);
+    expect(under('choose Pick') + PAGE_GAP).toBe(20);
+    await render(<Two />);
+    expect(under('group')).toBe(24);
+  });
+  test('an ordinary page says how much it adds', async () => {
+    await open('/dashboard/more');
+    await screen.findByTestId('places');
+    expect(under('places')).toBe(14);
+  });
+});
+
+describe('a code that comes by email', () => {
+  test('is asked of the phone as one, not as a text message', async () => {
+    await render(
+      <>
+        <CodeField label="6-digit code" value="" onChange={() => undefined} />
+        <CodeBoxes label="Six" value="" onChange={() => undefined} />
+        <DigitsField
+          label="Emailed"
+          length={6}
+          value=""
+          onChange={() => undefined}
+          onSubmit={() => undefined}
+          problem=""
+        />
+      </>,
+    );
+    for (const name of ['6-digit code', 'Six', 'Emailed'])
+      expect(screen.getByLabelText(name)).toHaveProp(
+        'autoComplete',
+        'email-otp',
+      );
   });
 });

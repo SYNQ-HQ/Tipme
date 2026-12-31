@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -13,6 +13,7 @@ import { Icon, type IconName } from './icon';
 import { ListRow, ListSwitch, Round } from './list';
 import { Sentence, useSpoken } from './money';
 import { Button, buzz, Press } from './press';
+import { Spaced } from './spaced';
 import { GAP, RADIUS, TAP, useBigWords, useTheme } from './theme';
 import { Txt } from './type';
 
@@ -776,6 +777,9 @@ export function Chips<T extends string>({
   const t = useTheme();
   const big = useBigWords();
   const spoken = useSpoken();
+  // On a page, 20 above what they choose; where nothing spaces them, that is said there.
+  const page = useContext(Spaced);
+  const marginBottom = page ? 20 - page : 0;
   const joined = fill && !loose && !big && options.length <= 4;
   const chips = options.map((option, i) => {
     const picked = option.id === value;
@@ -856,7 +860,7 @@ export function Chips<T extends string>({
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
       testID={`choose ${label}`}
-      style={styles.joined}
+      style={[styles.joined, { marginBottom }]}
     >
       {chips}
     </View>

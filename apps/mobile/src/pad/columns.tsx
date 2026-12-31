@@ -1,5 +1,6 @@
 import { Children, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { Spaced } from '~/ui/spaced';
 import { useColumns } from './room';
 import { usePageWidth } from './width';
 
@@ -28,10 +29,10 @@ export function Columns({
   return (
     <View style={styles.columns}>
       <View testID="column" style={[styles.column, { gap }]}>
-        {children}
+        <Spaced value={gap}>{children}</Spaced>
       </View>
       <View testID="aside" style={[styles.column, { gap }]}>
-        {aside}
+        <Spaced value={gap}>{aside}</Spaced>
       </View>
     </View>
   );

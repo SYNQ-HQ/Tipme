@@ -10,7 +10,7 @@ import { Alone, Chips, LoadFailed, Notice, RowBones } from '~/ui/parts';
 import { buzz, Button, TextButton } from '~/ui/press';
 import { PullRow } from '~/ui/pull';
 import { Screen } from '~/ui/screen';
-import { sampleGround, sampleInk } from '~/ui/stage-look';
+import { STAGE_SPACE, sampleGround, sampleInk } from '~/ui/stage-look';
 import { BRAND, RADIUS, useTheme } from '~/ui/theme';
 import { Dot } from '~/ui/tiles';
 import { copyLink } from '~/ui/toast';
@@ -284,12 +284,12 @@ const styles = StyleSheet.create({
     minHeight: 150,
     justifyContent: 'center',
     padding: 20,
-    marginBottom: 12,
+    marginBottom: STAGE_SPACE.sample,
     borderRadius: RADIUS.card,
     borderCurve: 'continuous',
   },
   sample: { alignItems: 'center' },
   dots: { flexDirection: 'row', marginVertical: -4, marginRight: -5 },
-  acts: { gap: 4, marginTop: 22 },
+  acts: { gap: 4, marginTop: STAGE_SPACE.acts },
   send: { alignSelf: 'center' },
 });

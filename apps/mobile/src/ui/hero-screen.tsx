@@ -8,6 +8,7 @@ import { Wordmark } from './avatar';
 import { Face, Photo } from './parts';
 import { Press } from './press';
 import { Screen, type Reads } from './screen';
+import { Spaced } from './spaced';
 import { BRAND, TAP } from './theme';
 
 /**
@@ -84,15 +85,18 @@ export function HeroScreen({
         <View style={wide ? styles.fill : null}>{hero}</View>
         {acts && <View style={wide ? styles.acts : styles.under}>{acts}</View>}
       </View>
-      <View>
-        {aside ? (
-          <Columns gap={0} aside={aside}>
-            {children}
-          </Columns>
-        ) : (
-          children
-        )}
-      </View>
+      {/* What is under it spaces itself. */}
+      <Spaced value={0}>
+        <View>
+          {aside ? (
+            <Columns gap={0} aside={aside}>
+              {children}
+            </Columns>
+          ) : (
+            children
+          )}
+        </View>
+      </Spaced>
     </Screen>
   );
 }

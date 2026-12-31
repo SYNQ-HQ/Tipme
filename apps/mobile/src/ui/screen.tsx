@@ -41,6 +41,7 @@ import { FAB, Fab } from './fab';
 import { Icon } from './icon';
 import type { BarMenu } from './menu';
 import { Button } from './press';
+import { Spaced } from './spaced';
 import { useTheme } from './theme';
 import { Toasts } from './toast';
 import { Txt } from './type';
@@ -257,7 +258,7 @@ export function Screen({
         ) : null}
         <Offline words={offline} />
         {asks && !asks.whole && <SearchPill search={asks} />}
-        {children}
+        <Spaced value={GAP}>{children}</Spaced>
       </KeyboardAwareScrollView>
       {buttons && (
         // It rides up with the keyboard, and stands 12 above either.
@@ -309,9 +310,11 @@ export function Offline({
 /** An older phone's page fades under its bars; here the bar has a colour of its own. */
 export const Edges = (_: { bar: boolean; clock: boolean }) => null;
 
+/** Between the parts of a page. */
+const GAP = 10;
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  page: { paddingTop: 4, paddingBottom: 32, gap: 10, flexGrow: 1 },
+  page: { paddingTop: 4, paddingBottom: 32, gap: GAP, flexGrow: 1 },
   middle: { justifyContent: 'center', paddingBottom: 60 },
   question: { paddingTop: 34 },
   heading: { marginTop: 4, marginBottom: 6 },

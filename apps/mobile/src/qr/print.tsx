@@ -8,7 +8,7 @@ import { ListRow, Section, ValueRow } from '~/ui/list';
 import { Alone, Chips, Slip } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
-import { stageGround } from '~/ui/stage-look';
+import { STAGE_SPACE, stageGround } from '~/ui/stage-look';
 import { RADIUS, useTheme } from '~/ui/theme';
 import { Stage } from './card';
 import { usePrint } from './use-print';
@@ -136,6 +136,7 @@ const styles = StyleSheet.create({
   room: {
     justifyContent: 'center',
     paddingVertical: 20,
+    marginBottom: STAGE_SPACE.sheet,
     borderRadius: RADIUS.card,
     borderCurve: 'continuous',
   },

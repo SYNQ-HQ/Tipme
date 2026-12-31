@@ -253,7 +253,7 @@ export function Recover() {
               placeholder="6 digits"
               keyboardType="number-pad"
               textContentType="oneTimeCode"
-              autoComplete="one-time-code"
+              autoComplete="email-otp"
               value={flow.newCode}
               onChangeText={(typed) => flow.setNewCode(sixDigits(typed))}
             />
