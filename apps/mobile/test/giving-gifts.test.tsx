@@ -48,6 +48,7 @@ describe('Gifts', () => {
         'Lekki',
         'Ajah',
         'Yaba',
+        'Paid',
         'Being checked',
         'Didn’t go through',
         'Refunded',
@@ -61,6 +62,15 @@ describe('Gifts', () => {
     await words(/No gifts match/);
     await press('Show all gifts');
     await link(/^Emeka Nwosu/);
+    // Only what was paid: none that waits, failed or went back.
+    const unpaid = () =>
+      screen.queryAllByRole('link', {
+        name: /Being checked|Didn’t go through|Refunded/,
+      });
+    expect(unpaid().length).toBeGreaterThan(0);
+    await barMenu('Filter')!.choose('Paid');
+    await link(/^Emeka Nwosu/);
+    await waitFor(() => expect(unpaid()).toHaveLength(0));
   });
   test('between two dates: this month first, and let go again', async () => {
     await open(`${AT}/gifts`);

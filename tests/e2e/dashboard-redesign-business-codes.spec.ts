@@ -112,6 +112,7 @@ test('a logo chosen with it is there once the business is made @mobile', async (
   ).toBeVisible();
   await expect(main(page).getByText('Its logo didn’t save')).toHaveCount(0);
   await main(page).getByRole('link', { name: 'Go to your business' }).click();
+  await page.waitForURL(/\/dashboard\/business\?business=/);
   await page.goto(`${page.url()}&part=details`);
   await expect(
     main(page).getByRole('button', { name: 'Change logo' }),
