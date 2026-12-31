@@ -10,10 +10,12 @@ import {
   readFeatureSwitch,
   sendProReminders,
   sweepBusinessFreeLimits,
+  syncStoreSubscriptions,
   type Database,
   type MailSealing,
   type ProAutoRenewProvider,
 } from '@tipme/database';
+import type { StoreReaders } from '@tipme/payments';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 /** Revalidating is best effort: the sweep's work has committed, and a slow web app can't hold the job. */
@@ -184,6 +186,48 @@ async function within(
     }),
   ]);
   if (outcome === 'late') deps.log?.({ event: 'pro.expire_revalidate_late' });
+}
+
+/**
+ * Pro sold in the phone app (ADR-0019), after each `pro.expire` run: the stores are asked again about
+ * the subscriptions that are due, and every page whose plan changed is refreshed and told.
+ */
+export async function handleStorePro(deps: {
+  db: Database;
+  sealing: MailSealing;
+  now: () => Date;
+  readers: StoreReaders;
+  revalidate: ((handle: string) => Promise<void>) | null;
+  publishLive: (messages: LiveMessage[]) => Promise<void>;
+  log?: (entry: Record<string, unknown>) => void;
+  /** For tests: the reading itself has its own integration tests. */
+  sync?: typeof syncStoreSubscriptions;
+}): Promise<'swept'> {
+  const { read, failed, changed } = await (deps.sync ?? syncStoreSubscriptions)(
+    deps.db,
+    { readers: deps.readers, now: deps.now(), sealing: deps.sealing },
+  );
+  if (read + failed > 0)
+    deps.log?.({
+      event: 'pro.store_swept',
+      read,
+      failed,
+      changed: changed.length,
+    });
+  if (changed.length === 0) return 'swept';
+  await deps.publishLive(
+    changed.map((page) => ({
+      to: { profile: page.profileId },
+      type: 'profile.changed' as const,
+    })),
+  );
+  const { revalidate } = deps;
+  if (revalidate)
+    await within(
+      Promise.allSettled(changed.map((page) => revalidate(page.handleLower))),
+      deps,
+    );
+  return 'swept';
 }
 
 /** The `pro.reminders` job, every 15 minutes: 7-day and 1-day renewal reminders, once each. */

@@ -28,14 +28,13 @@ import {
   type FoundPayout,
   type PayoutStartLog,
 } from './payout-start.js';
-import { failPayoutByStaff, holdsOf, type PayoutFailure } from './payouts.js';
 import {
-  ownerId,
-  ownerKind,
-  payoutOwnerOf,
-  type PayoutOwner,
-} from './owner.js';
-import { organisationMayPayOut } from './giving-withdraw-limits.js';
+  failPayoutByStaff,
+  holdsOf,
+  ownerSuspended,
+  type PayoutFailure,
+} from './payouts.js';
+import { payoutOwnerOf, type PayoutOwner } from './owner.js';
 
 /*
  * What staff can do about a withdrawal the system can't settle by itself (permission
@@ -166,11 +165,9 @@ async function loadCase(db: Database | Tx, issueId: string) {
         .from(payoutDestinations)
         .where(eq(payoutDestinations.id, payout.destinationId))
     : [];
-  // Call S12: a suspended organisation's payout waits as a hold does, so it isn't resumed until
-  // staff lift the suspension.
-  const suspended =
-    ownerKind(owner) === 'organisation' &&
-    !(await organisationMayPayOut(db, ownerId(owner)));
+  // Call S12: a suspended organisation's or business's payout waits as a hold does, so it isn't
+  // resumed until staff lift the suspension.
+  const suspended = await ownerSuspended(db, owner);
   return {
     issue,
     payout,

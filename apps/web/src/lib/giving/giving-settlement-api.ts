@@ -4,11 +4,13 @@ import type {
   GivingPage,
   OrganisationBankUpdateRequest,
   OrganisationBankView,
+  OrganisationWithdrawalCodeRequest,
   OrganisationWithdrawalRequest,
   OrganisationWithdrawalRow,
   PayoutBank,
   PayoutBankResolveRequest,
   PayoutBankResolveResponse,
+  PayoutDestinationCodeRequest,
   WithdrawalQuoteResponse,
   WithdrawalRequestResult,
 } from '@tipme/contracts';
@@ -34,9 +36,12 @@ export const resolveOrganisationBank = (
     body,
   });
 
-/** Emails a code to the acting owner's own address. */
-export const sendOrganisationBankCode = (id: string) =>
-  apiFetch<{ sent: true }>(`${base(id)}/bank/code`, { method: 'POST' });
+/** Emails a code to the acting owner's own address: it names this account, and saves no other. */
+export const sendOrganisationBankCode = (
+  id: string,
+  body: PayoutDestinationCodeRequest,
+) =>
+  apiFetch<{ sent: true }>(`${base(id)}/bank/code`, { method: 'POST', body });
 
 /** Saves the bank; its name is read again by TipMe, never taken from this body. */
 export const saveOrganisationBank = (
@@ -70,9 +75,15 @@ export const loadOrganisationWithdrawals = (id: string, cursor?: string) =>
 export const loadOrganisationQuote = (id: string) =>
   apiFetch<WithdrawalQuoteResponse>(`${base(id)}/quote`);
 
-/** Emails a code to the asker's own address. */
-export const sendWithdrawalCode = (id: string) =>
-  apiFetch<{ sent: true }>(`${base(id)}/withdrawals/code`, { method: 'POST' });
+/** Emails a code to the asker's own address: it names the amount, and approves no other. */
+export const sendWithdrawalCode = (
+  id: string,
+  body: OrganisationWithdrawalCodeRequest,
+) =>
+  apiFetch<{ sent: true }>(`${base(id)}/withdrawals/code`, {
+    method: 'POST',
+    body,
+  });
 
 /** One key per request, so a double tap never withdraws twice. */
 export const requestOrganisationWithdrawal = (

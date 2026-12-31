@@ -20,6 +20,15 @@ export const cells = (r: ResultsLike) => ({
 export const placesUsed = (used: number, limit: number) =>
   `${used} of ${limit} ${limit === 1 ? 'place' : 'places'} used`;
 
+/** The row in Settings that leads to them: how many are running now. */
+export function campaignsLine(
+  campaigns: readonly { stoppedAt: string | null }[],
+): string {
+  if (campaigns.length === 0) return 'None yet';
+  const running = campaigns.filter((one) => !one.stoppedAt).length;
+  return running === 0 ? 'None running' : `${grouped(running)} running`;
+}
+
 /** Why a new campaign can't be made now, or null when it can. */
 export function campaignFull(input: {
   used: number;

@@ -25,6 +25,11 @@ People sign in with a code sent to their email address. Phone numbers are not us
 - **The answer never reveals whether an address has an account.** It says "sent", or, for any address alike, that it is locked or has had too many codes, and how long to wait.
 - **Delivery** is by the provider shown as active in Ops → Providers. On your own computer and on staging copies with pretend mail, codes appear in the development inbox (`/dev/inbox`) instead; production refuses that inbox.
 
+- **A code approves one thing** (28 Dec 2026). A bank code's email names the bank and the last four digits, and saves only
+  that account; a Giving withdrawal's names the amount. Changing either needs a new code. Closing an account needs a code
+  sent to its own confirmed email (an account with none closes without one); if closing is refused because of money or a
+  business, the same code still works until it expires.
+
 ## Steps
 
 1. **"The code never came":**
@@ -44,6 +49,8 @@ People sign in with a code sent to their email address. Phone numbers are not us
    - A code goes to the recovery email, then another to the new address. The move happens **24 hours later**.
    - The old address and the recovery email are told. Any signed-in device can cancel it in Settings.
    - After 24 hours the new address signs in, and every other session has ended. Moving the address also starts the 72-hour wait for bank changes.
+   - The account's **live** API keys and webhooks are switched off then too, live connected apps are disconnected, and an app they built loses its secret and its live webhook. The new address is told what stopped. A website, shop or app that used one stops working with TipMe until its owner puts a new key or secret in, which they can make after the same 72 hours. A webhook can be turned on again, and an app connected again, at once. Test ones stay on, except that an app's one secret serves both.
+   - It does not change who is on a business's or an organisation's team. Ask them to check the team.
    - Without a recovery email there is no self-service way back. Don't move an address by hand without identity checks (D-06).
 4. **"Someone else can read my email":** they sign in on any device, open **Settings → Sign-in and security**, press **Sign out of all other devices**, then change their email. If a withdrawal may be at risk, freeze the page's withdrawals (Ops → Pages) while it is looked at.
 

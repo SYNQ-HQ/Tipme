@@ -17,6 +17,7 @@ import {
   webhookEndpointCreateSchema,
   webhookEndpointListQuerySchema,
   webhookEndpointUpdateSchema,
+  webhookSecretRollSchema,
   type ApiDataResponse,
   type ApiKeyMode,
   type WebhookDeliveryView,
@@ -34,6 +35,7 @@ import {
   rollWebhookSecret,
   sendWebhookTestEvent,
   updateWebhookEndpoint,
+  type LiveKeyConfirm,
   type MailSealing,
   type WebhookLookup,
 } from '@tipme/database';
@@ -45,6 +47,8 @@ import {
   type AuthContext,
 } from '../auth/session.guard.js';
 import { RateLimit } from '../checkout/rate-limit.guard.js';
+import { API_CONFIG, type ApiConfig } from '../config.js';
+import { held } from '../developer-dashboard/api-keys.controller.js';
 import { CodedHttpException } from '../http/coded.exception.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
@@ -66,7 +70,9 @@ const DELIVERY_ID = /^whd_[0-9A-Za-z]{24}$/;
  * draws the screens): the spec keeps endpoints out of the public API in v1 ("Stays internal"). Every
  * write needs CSRF. A mode answers only while its switch is on (test: `developer_test_mode`, live:
  * `developer_api`); otherwise, and for anyone else's endpoint, the answer is an unknown one. A secret
- * is answered once, when made or rolled, and never logged.
+ * is answered once, when made or rolled, and never logged. Adding a live endpoint, changing its address
+ * or rolling its secret takes the live key code, is held for 72 hours after an email change, and emails
+ * a notice, as a live key is (28 Dec 2026).
  */
 @Controller('v1/me/developer/webhook-endpoints')
 @UseGuards(DeveloperOpenGuard, SessionGuard, CsrfGuard)
@@ -76,6 +82,7 @@ export class WebhookEndpointsController {
     @Inject(FeatureSwitches) private readonly switches: FeatureSwitches,
     @Inject(MAIL_SEALING) private readonly sealing: MailSealing,
     @Inject(WEBHOOK_LOOKUP) private readonly lookup: WebhookLookup,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
   ) {}
 
   @Get()
@@ -107,16 +114,16 @@ export class WebhookEndpointsController {
   ): Promise<ApiDataResponse<WebhookEndpointWithSecret>> {
     await this.modeOpen(body.mode);
     await this.urlAllowed(body.url);
-    const { endpoint, secret } = await createWebhookEndpoint(
-      this.database.db,
-      this.sealing,
-      {
+    const confirm = this.confirm(body.mode === 'live', body.emailCode);
+    const { endpoint, secret } = await held(() =>
+      createWebhookEndpoint(this.database.db, this.sealing, {
         userId: auth.userId,
         mode: body.mode,
         url: body.url,
         events: body.events,
         description: body.description ?? null,
-      },
+        ...confirm,
+      }),
     );
     return { data: { ...endpoint, secret } };
   }
@@ -129,14 +136,25 @@ export class WebhookEndpointsController {
     @Body(new ZodValidationPipe(webhookEndpointUpdateSchema))
     body: z.infer<typeof webhookEndpointUpdateSchema>,
   ): Promise<ApiDataResponse<WebhookEndpointView>> {
-    await this.own(auth, id);
-    if (body.url !== undefined) await this.urlAllowed(body.url);
+    const current = await this.own(auth, id);
+    const { emailCode, ...patch } = body;
+    if (patch.url !== undefined) await this.urlAllowed(patch.url);
+    const { confirm } = this.confirm(
+      current.mode === 'live' &&
+        patch.url !== undefined &&
+        patch.url !== current.url,
+      emailCode,
+    );
     return {
-      data: await updateWebhookEndpoint(
-        this.database.db,
-        auth.userId,
-        id,
-        body,
+      data: await held(() =>
+        updateWebhookEndpoint(
+          this.database.db,
+          auth.userId,
+          id,
+          patch,
+          new Date(),
+          confirm,
+        ),
       ),
     };
   }
@@ -158,13 +176,20 @@ export class WebhookEndpointsController {
   async roll(
     @CurrentUser() auth: AuthContext,
     @Param('id') id: string,
+    @Body(new ZodValidationPipe(webhookSecretRollSchema))
+    body: z.infer<typeof webhookSecretRollSchema>,
   ): Promise<ApiDataResponse<WebhookEndpointWithSecret>> {
-    await this.own(auth, id);
-    const { endpoint, secret } = await rollWebhookSecret(
-      this.database.db,
-      this.sealing,
-      auth.userId,
-      id,
+    const current = await this.own(auth, id);
+    const { confirm } = this.confirm(current.mode === 'live', body?.emailCode);
+    const { endpoint, secret } = await held(() =>
+      rollWebhookSecret(
+        this.database.db,
+        this.sealing,
+        auth.userId,
+        id,
+        new Date(),
+        confirm,
+      ),
     );
     return { data: { ...endpoint, secret } };
   }
@@ -237,13 +262,33 @@ export class WebhookEndpointsController {
   }
 
   /** The account's own endpoint, in a mode that is open; anything else reads as not found. */
-  private async own(auth: AuthContext, id: string): Promise<void> {
+  private async own(
+    auth: AuthContext,
+    id: string,
+  ): Promise<WebhookEndpointView> {
     const endpoint = ID.test(id)
       ? await findWebhookEndpoint(this.database.db, auth.userId, id)
       : null;
     if (!endpoint)
       throw new CodedHttpException(404, 'WEBHOOK_ENDPOINT_NOT_FOUND');
     await this.modeOpen(endpoint.mode);
+    return endpoint;
+  }
+
+  /** What a live change needs: the emailed code. 400 CODE_INVALID without one. */
+  private confirm(
+    needed: boolean,
+    code: string | undefined,
+  ): { confirm?: LiveKeyConfirm } {
+    if (!needed) return {};
+    if (code === undefined) throw new CodedHttpException(400, 'CODE_INVALID');
+    return {
+      confirm: {
+        code,
+        secret: this.config.AUTH_CODE_SECRET,
+        sealing: this.sealing,
+      },
+    };
   }
 
   /** https, a public host, and every address its name resolves to public (spec "Webhooks", Safety). */

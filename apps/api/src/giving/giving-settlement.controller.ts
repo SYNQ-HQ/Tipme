@@ -17,10 +17,12 @@ import type {
   PayoutBank,
   PayoutBankResolveRequest,
   PayoutBankResolveResponse,
+  PayoutDestinationCodeRequest,
 } from '@tipme/contracts';
 import {
   organisationBankUpdateSchema,
   payoutBankResolveSchema,
+  payoutDestinationCodeSchema,
   recordedProviderName,
 } from '@tipme/contracts';
 import {
@@ -203,12 +205,23 @@ export class GivingSettlementController {
   async code(
     @CurrentUser() auth: AuthContext,
     @Param('organisationId') organisationId: string,
+    @Body(new ZodValidationPipe(payoutDestinationCodeSchema))
+    body: PayoutDestinationCodeRequest,
   ): Promise<ApiDataResponse<{ sent: true }>> {
     await this.owner(auth, organisationId);
+    // The email names the bank, so it is one from our list, never words the browser sent.
+    const bank = (await this.listBanks()).find(
+      ({ code }) => code === body.bankCode,
+    );
+    if (!bank) throw new CodedHttpException(400, 'PAYOUT_DESTINATION_REFUSED');
     const answer = await requestPayoutDestinationCode(
       this.database.db,
       this.sealing,
-      { userId: auth.userId, secret: this.config.AUTH_CODE_SECRET },
+      {
+        userId: auth.userId,
+        secret: this.config.AUTH_CODE_SECRET,
+        bank: { ...body, owner: { organisationId }, bankName: bank.name },
+      },
     );
     if (answer.status === 'no_email')
       throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
@@ -260,6 +273,11 @@ export class GivingSettlementController {
       userId: auth.userId,
       code: body.emailCode,
       secret: this.config.AUTH_CODE_SECRET,
+      bank: {
+        owner: { organisationId },
+        bankCode: body.bankCode,
+        accountNumber: body.accountNumber,
+      },
     });
     // With when the lock ends, as the 429 on a code request (review of #550, m2).
     const locked = codeRefused(checked);

@@ -1,0 +1,64 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_face"
+    android:clipToOutline="true"
+    android:orientation="vertical"
+    android:paddingHorizontal="12dp"
+    android:paddingTop="14dp"
+    android:paddingBottom="12dp">
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="horizontal"
+      android:paddingHorizontal="4dp">
+    <TextView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="1"
+        android:text="@string/widget_balance_title"
+        android:textColor="@color/widget_ink"
+        android:textSize="14sp" />
+    <TextView
+        android:id="@+id/widget_line"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:textColor="@color/widget_ink"
+        android:textSize="14sp" />
+  </LinearLayout>
+  <TextView
+      android:id="@+id/widget_amount"
+      android:layout_width="match_parent"
+      android:layout_height="38dp"
+      android:autoSizeMaxTextSize="28sp"
+      android:autoSizeMinTextSize="12sp"
+      android:autoSizeTextType="uniform"
+      android:fontFeatureSettings="tnum"
+      android:gravity="center_vertical"
+      android:maxLines="1"
+      android:paddingHorizontal="4dp"
+      android:text="₦48,450"
+      android:textColor="@color/widget_ink"
+      android:textStyle="bold" />
+  <FrameLayout
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1" />
+  <TextView
+      android:id="@+id/widget_act"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:background="@drawable/widget_act"
+      android:fontFamily="sans-serif-medium"
+      android:gravity="center"
+      android:maxLines="1"
+      android:minHeight="48dp"
+      android:text="@string/widget_balance_act"
+      android:textColor="@color/widget_on_act"
+      android:textSize="14sp" />
+</LinearLayout>

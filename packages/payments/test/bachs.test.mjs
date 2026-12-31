@@ -1509,6 +1509,49 @@ test('a payment settled in its own currency does not report a settlement currenc
   assert.equal(answer.settlementCurrency, undefined);
 });
 
+test('a paid refund event keeps the currency it names, or says it named none', () => {
+  const provider = makeProvider(async () => {
+    throw new Error('no network');
+  });
+  const read = (type, data) => {
+    const rawBody = Buffer.from(
+      JSON.stringify({
+        id: 'evt_currency_1',
+        type,
+        account: 'acct_123abc',
+        data: { checkout_id: 'chk_123abc', refund_id: 'rfnd_1', ...data },
+      }),
+    );
+    const timestamp = String(Math.floor(NOW.getTime() / 1000));
+    const result = provider.verifyWebhook(
+      rawBody,
+      {
+        'x-bachs-signature-v2': `t=${timestamp},v1=${sign(CURRENT_SECRET, timestamp, rawBody)}`,
+      },
+      NOW,
+    );
+    assert.equal(result.ok, true);
+    return result.event;
+  };
+  const other = read('refund.paid', {
+    currency: 'USD',
+    refunded_amount: '9.50',
+  });
+  assert.equal(other.currency, 'USD');
+  assert.equal(other.refundedMinor, 950n);
+  // Read in naira as always.
+  const silent = read('refund.paid', { refunded_amount: '9500.00' });
+  assert.equal('currency' in silent, false);
+  assert.equal(silent.refundedMinor, 950000n);
+  // Small letters are the same currency.
+  const small = read('refund.paid', {
+    currency: 'ngn',
+    refunded_amount: '9500.00',
+  });
+  assert.equal(small.currency, 'NGN');
+  assert.equal(small.refundedMinor, 950000n);
+});
+
 // Business release 2, R2-A: the partner's refund guide (docs.bachs.io/guides/refunds). The top-level
 // `id` is the webhook event; the refund is `data.refund_id`; `refund.created` is accepted and still
 // processing, `refund.paid` (with `refunded_amount`) and `refund.failed` are final. No dispute events

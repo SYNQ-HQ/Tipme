@@ -379,7 +379,6 @@ export function PosterOverview() {
                         `/ops/developers/keys?keyId=${encodeURIComponent(k.keyId)}`,
                       );
                     },
-                    openLabel: `${k.name}. Open in Key lookup`,
                     hot: k.paused,
                   }))}
                 />

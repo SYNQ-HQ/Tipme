@@ -116,7 +116,6 @@ export function PosterSearch() {
                 key: row.key,
                 cells: [row.kind, row.match, row.detail],
                 onOpen: () => setOpened(row.key),
-                openLabel: `${row.kind} ${row.match}. Open`,
               }))}
             />
           )}

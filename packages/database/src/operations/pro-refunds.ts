@@ -449,8 +449,8 @@ export async function applyProRefundEvent(
     partnerRefundId: string | null;
     /** The reference TipMe sent (`tipme-pro-refund-<id>`), when the event repeats it. */
     operationReference: string | null;
-    /** The currency a paid refund's event names; absent, the purchase's own. */
-    currency?: string | null;
+    /** The currency a paid refund's event names; null when it names none: the purchase's own. */
+    currency: string | null;
     refundedMinor: bigint | null;
     refundFeeMinor: bigint | null;
     now: Date;

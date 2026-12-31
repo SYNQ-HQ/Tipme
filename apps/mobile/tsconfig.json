@@ -1,0 +1,37 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "types": ["node", "jest", "react"],
+    "typeRoots": ["./node_modules/@types"],
+    "paths": {
+      "~/*": ["./src/*"],
+      "@web/*": ["../web/src/*"],
+      "@/*": ["./src/swaps/*", "../web/src/*"],
+      "next/navigation": ["./src/native/next-navigation.ts"],
+      "next/link": ["./src/native/next-link.tsx"],
+      "next/image": ["./src/native/next-link.tsx"],
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
+      "@tipme/ui": ["../../packages/ui/dist/index.d.ts"]
+    }
+  },
+  "include": [
+    "index.ts",
+    "app.config.ts",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "test/**/*.ts",
+    "test/**/*.tsx"
+  ],
+  "exclude": [
+    "src/**/*.ios.ts",
+    "src/**/*.ios.tsx",
+    "test/**/*.ios.test.ts",
+    "test/**/*.ios.test.tsx"
+  ]
+}

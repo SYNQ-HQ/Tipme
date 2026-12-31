@@ -24,6 +24,7 @@ import {
   staffRows,
   tentLines,
   weekAcross,
+  weekCountedLine,
   weekFewerLine,
 } from '../src/lib/poster-business.ts';
 
@@ -222,6 +223,38 @@ test('weekFewerLine: says how many places are under 3, or nothing', () => {
   assert.equal(weekFewerLine(0), null);
   assert.equal(weekFewerLine(1), 'Plus fewer than 3 at 1 more place.');
   assert.equal(weekFewerLine(2), 'Plus fewer than 3 at each of 2 more places.');
+});
+
+test('weekCountedLine: says when the naira was last added up, and nothing it need not', () => {
+  // 2026-W42 runs from Monday 12 October to the midnight that starts Monday 19 October, in Lagos.
+  const week = (countedTo, total = { totalMinor: '100' }) => ({
+    week: '2026-W42',
+    total,
+    countedTo,
+    places: [],
+  });
+  const during = new Date('2026-10-15T12:00:00Z');
+  const after = new Date('2026-10-20T12:00:00Z');
+  assert.equal(
+    weekCountedLine(week('2026-10-14T23:00:00.000Z'), during),
+    'Amounts last updated 15 Oct, 00:00. They update once a day.',
+  );
+  assert.equal(
+    weekCountedLine(week(null, { hidden: true }), during),
+    'Amounts show here after midnight, once there are enough tips to keep each one private.',
+  );
+  assert.equal(weekCountedLine(week(null, { fewerThan: 3 }), during), null);
+  // A finished week: only when some of its tips were left out.
+  assert.equal(weekCountedLine(week('2026-10-18T23:00:00.000Z'), after), null);
+  assert.equal(
+    weekCountedLine(week('2026-10-15T23:00:00.000Z'), after),
+    'Amounts counted up to 16 Oct, 00:00. Later tips are left out to keep amounts private.',
+  );
+  assert.equal(weekCountedLine(week(null, { hidden: true }), after), null);
+  // Still loading, failed, or an API from before this says nothing.
+  assert.equal(weekCountedLine(undefined, during), null);
+  assert.equal(weekCountedLine(null, during), null);
+  assert.equal(weekCountedLine(week(undefined), during), null);
 });
 
 const locations = [

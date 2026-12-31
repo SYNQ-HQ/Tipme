@@ -21,11 +21,14 @@ import { useGivingPage } from '@/app/dashboard/giving/use-giving-page';
 import { useJoinInvitation } from '@/app/dashboard/giving/use-join-invitation';
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
+import { HatMark } from '@/components/dashboard/hat-mark';
 import { usePanel } from '@/components/dashboard/use-panel';
+import { API_ORIGIN } from '@/lib/avatar-source';
 import { overviewPath } from '@/lib/giving/dashboard-api';
 import { lagosToday, periodRange } from '@/lib/giving/dashboard-period';
 import { settlementPath } from '@/lib/giving/giving-settlement-api';
 import { readsOrganisationMoney } from '@/lib/giving/giving-settlement-view';
+import { givingImageSource } from '@/lib/giving/image-source';
 import { dateTimeOf } from '@/lib/lagos-time';
 import { isGivingHomePath } from '@/lib/poster-giving';
 import { givingHomeState } from '@/lib/poster-giving-states';
@@ -691,7 +694,7 @@ function Organisations({
   return (
     <SetSheet title="Your organisations" onClose={onClose}>
       <ul className="dr-hats">
-        {all.map(({ id, name, role }) => (
+        {all.map(({ id, name, role, logoPath }) => (
           <li key={id}>
             <button
               type="button"
@@ -699,10 +702,10 @@ function Organisations({
               aria-current={id === here ? 'true' : undefined}
               onClick={() => onChoose(id)}
             >
-              <BusinessLogoTile
+              <HatMark
+                initialOf={name}
                 name={name}
-                src={null}
-                className="hat-menu__initial"
+                logo={givingImageSource(logoPath, API_ORIGIN)}
               />
               <span>
                 <b>{name}</b>

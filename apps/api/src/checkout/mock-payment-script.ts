@@ -84,7 +84,7 @@ export function mockFrameHtml({
           : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${field?.label ?? (part === 'card' ? 'Card' : 'Payment')}</title><style>
 *{box-sizing:border-box}html,body{margin:0;background:transparent}body{font:600 16px/1.3 system-ui,sans-serif;color:${text};padding:2px}
-label{display:block;margin-bottom:6px;font-weight:700;font-size:14px}
+label{display:block;margin-bottom:6px;font-weight:700;font-size:14px;background:${fill ?? 'transparent'}}
 input{width:100%;height:45px;padding:0 14px;border:1.5px solid ${edge};border-radius:14px;background:${fill ?? '#ffffff'};color:${text};font:inherit}
 input::placeholder{color:${edge};opacity:1}input:focus{outline:3px solid ${color};outline-offset:-1px}
 button{width:100%;height:48px;margin-top:12px;border:0;border-radius:14px;background:${text};color:${fill ?? '#ffffff'};font:inherit;font-weight:700}

@@ -16,7 +16,10 @@ import {
   AccountMoveNotice,
   useAccountMove,
 } from '@/components/account/account-move';
-import { RECOVERY_EMAIL_CHANGED } from '@/lib/owner-attention';
+import {
+  RECOVERY_EMAIL_CHANGED,
+  recoveryEmailWanted,
+} from '@/lib/owner-attention';
 import { ownTimerRuns } from '@/lib/own-timer';
 import { escapeFor } from '@/lib/escape-for';
 import { apiFetch } from '@/lib/session-client';
@@ -168,7 +171,8 @@ export function NotificationBell({
   useEffect(() => {
     const refresh = () =>
       void apiFetch<RecoveryEmailStatus>('/v1/me/recovery-email').then(
-        (result) => setNeedsRecoveryEmail(result.ok && !result.data.confirmed),
+        (result) =>
+          setNeedsRecoveryEmail(result.ok && recoveryEmailWanted(result.data)),
       );
     refresh();
     window.addEventListener(RECOVERY_EMAIL_CHANGED, refresh);

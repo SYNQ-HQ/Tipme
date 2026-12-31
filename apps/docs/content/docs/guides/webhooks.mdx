@@ -5,7 +5,7 @@ description: Signed messages to your server when something happens, such as a ti
 
 ## Endpoints
 
-You add an endpoint in your dashboard: an `https` address on your server, the events it should get (or every event), and whether it is for test or live. You get a signing secret starting with `tm_whsec_`, shown once.
+You add an endpoint in your dashboard: an `https` address on your server, the events it should get (or every event), and whether it is for test or live. You get a signing secret starting with `tm_whsec_`, shown once. Adding a live endpoint, changing its address or rolling its secret takes a code we email you, as a live key does.
 
 - **Test endpoints get test events only, and live endpoints live events only.** Use a test endpoint while you build with test keys.
 - The address must be `https` on the standard port (443); an address with any other port is refused. It must be reachable on the public internet. Local, private and internal addresses (such as `localhost`, `10.x.x.x` or `192.168.x.x`) are refused, both when you add the endpoint and every time we send. To try webhooks on your own computer, use a tunnel that gives you a public `https` address.
@@ -118,7 +118,7 @@ TipMe-Signature: t=1765900000,v1=5f2b…
 
 `v1` is the hex HMAC-SHA256 of `<t>.<raw body>` with your signing secret. Refuse a delivery whose signature doesn't match, or whose `t` is more than five minutes from now.
 
-```js
+```js tab="JavaScript" tab-group="language"
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 // rawBody: the request body exactly as received (a string), before any JSON parsing.
@@ -147,9 +147,7 @@ export function verifyTipMeSignature(
 }
 ```
 
-The same check in Python:
-
-```python
+```python tab="Python" tab-group="language"
 import hashlib
 import hmac
 import re
@@ -177,6 +175,318 @@ def verify_tipme_signature(raw_body: bytes, header, secret: str, now=None) -> bo
         secret.encode(), str(t).encode() + b"." + raw_body, hashlib.sha256
     ).hexdigest()
     return any(hmac.compare_digest(v1, wanted) for v1 in given)
+```
+
+```php tab="PHP" tab-group="language"
+<?php
+// $rawBody: the request body exactly as received, from file_get_contents('php://input').
+// $header: $_SERVER['HTTP_TIPME_SIGNATURE'] ?? null
+function verifyTipMeSignature(string $rawBody, ?string $header, string $secret, ?int $now = null): bool
+{
+    $t = null;
+    $given = [];
+    foreach (explode(',', $header ?? '') as $part) {
+        [$key, $value] = array_pad(explode('=', trim($part), 2), 2, '');
+        if ($key === 't' && ctype_digit($value)) {
+            $t = (int) $value;
+        }
+        // While a secret is rolling, a delivery carries two v1 values: keep them all.
+        if ($key === 'v1' && preg_match('/\A[0-9a-f]{64}\z/', $value)) {
+            $given[] = $value;
+        }
+    }
+    if ($t === null || abs(($now ?? time()) - $t) > 300) {
+        return false;
+    }
+    $wanted = hash_hmac('sha256', "{$t}.{$rawBody}", $secret);
+    foreach ($given as $v1) {
+        if (hash_equals($wanted, $v1)) {
+            return true;
+        }
+    }
+    return false;
+}
+```
+
+```go tab="Go" tab-group="language"
+package shop
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// rawBody: the request body exactly as received, before any JSON parsing.
+func verifyTipMeSignature(rawBody []byte, header, secret string, now time.Time) bool {
+	var t int64
+	var given [][]byte
+	for _, part := range strings.Split(header, ",") {
+		key, value, _ := strings.Cut(strings.TrimSpace(part), "=")
+		switch key {
+		case "t":
+			seconds, err := strconv.ParseInt(value, 10, 64)
+			if err != nil {
+				return false
+			}
+			t = seconds
+		case "v1":
+			// While a secret is rolling, a delivery carries two v1 values: keep them all.
+			if v1, err := hex.DecodeString(value); err == nil {
+				given = append(given, v1)
+			}
+		}
+	}
+	if age := now.Unix() - t; age > 300 || age < -300 {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	fmt.Fprintf(mac, "%d.", t)
+	mac.Write(rawBody)
+	wanted := mac.Sum(nil)
+	for _, v1 := range given {
+		if hmac.Equal(v1, wanted) {
+			return true
+		}
+	}
+	return false
+}
+```
+
+```java tab="Java" tab-group="language"
+// Java 17 or later.
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
+class TipMeSignature {
+  // rawBody: the request body exactly as received, before any JSON parsing.
+  // nowSeconds: System.currentTimeMillis() / 1000
+  static boolean verify(byte[] rawBody, String header, String secret, long nowSeconds)
+      throws GeneralSecurityException {
+    if (header == null) return false;
+    long t = 0;
+    List<byte[]> given = new ArrayList<>();
+    for (String part : header.split(",")) {
+      String[] pair = part.trim().split("=", 2);
+      if (pair.length < 2) continue;
+      if (pair[0].equals("t") && pair[1].matches("\\d{1,15}")) t = Long.parseLong(pair[1]);
+      // While a secret is rolling, a delivery carries two v1 values: keep them all.
+      if (pair[0].equals("v1") && pair[1].matches("[0-9a-f]{64}"))
+        given.add(HexFormat.of().parseHex(pair[1]));
+    }
+    if (Math.abs(nowSeconds - t) > 300) return false;
+    Mac mac = Mac.getInstance("HmacSHA256");
+    mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+    mac.update((t + ".").getBytes(StandardCharsets.UTF_8));
+    byte[] wanted = mac.doFinal(rawBody);
+    for (byte[] v1 : given) if (MessageDigest.isEqual(v1, wanted)) return true;
+    return false;
+  }
+}
+```
+
+```csharp tab="C#" tab-group="language"
+// .NET 8 or later.
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+
+static class TipMeSignature
+{
+    // rawBody: the request body exactly as received, before any JSON parsing.
+    public static bool Verify(byte[] rawBody, string? header, string secret, DateTimeOffset now)
+    {
+        long t = 0;
+        var given = new List<byte[]>();
+        foreach (var part in (header ?? "").Split(','))
+        {
+            var pair = part.Trim().Split('=', 2);
+            if (pair.Length < 2) continue;
+            if (pair[0] == "t" && long.TryParse(pair[1], out var seconds)) t = seconds;
+            // While a secret is rolling, a delivery carries two v1 values: keep them all.
+            if (pair[0] == "v1" && Regex.IsMatch(pair[1], @"\A[0-9a-f]{64}\z"))
+                given.Add(Convert.FromHexString(pair[1]));
+        }
+        var age = now.ToUnixTimeSeconds() - t;
+        if (age is > 300 or < -300) return false;
+
+        byte[] signed = [.. Encoding.UTF8.GetBytes($"{t}."), .. rawBody];
+        var wanted = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), signed);
+        return given.Any(v1 => CryptographicOperations.FixedTimeEquals(v1, wanted));
+    }
+}
+```
+
+```ruby tab="Ruby" tab-group="language"
+# Ruby 2.7 or later.
+require 'openssl'
+
+# raw_body: the request body exactly as received, before any JSON parsing.
+def verify_tipme_signature(raw_body, header, secret, now = Time.now.to_i)
+  t = nil
+  given = []
+  header.to_s.split(',').each do |part|
+    key, value = part.strip.split('=', 2)
+    t = value.to_i if key == 't' && value.to_s.match?(/\A\d+\z/)
+    # While a secret is rolling, a delivery carries two v1 values: keep them all.
+    given << value if key == 'v1' && value.to_s.match?(/\A[0-9a-f]{64}\z/)
+  end
+  return false if t.nil? || (now - t).abs > 300
+
+  wanted = OpenSSL::HMAC.hexdigest('SHA256', secret, "#{t}.".b + raw_body.b)
+  given.any? { |v1| OpenSSL.fixed_length_secure_compare(v1, wanted) }
+end
+```
+
+```rust tab="Rust" tab-group="language"
+// cargo add hmac@0.12 sha2@0.10 hex@0.4
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+
+// raw_body: the request body exactly as received, before any JSON parsing.
+// now: the time in whole seconds since 1970.
+fn verify_tipme_signature(raw_body: &[u8], header: &str, secret: &str, now: u64) -> bool {
+    let mut t: Option<u64> = None;
+    let mut given: Vec<Vec<u8>> = Vec::new();
+    for part in header.split(',') {
+        match part.trim().split_once('=') {
+            Some(("t", value)) => t = value.parse().ok(),
+            // While a secret is rolling, a delivery carries two v1 values: keep them all.
+            Some(("v1", value)) => given.extend(hex::decode(value)),
+            _ => {}
+        }
+    }
+    let Some(t) = t else { return false };
+    if now.abs_diff(t) > 300 {
+        return false;
+    }
+    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("any length works");
+    mac.update(format!("{t}.").as_bytes());
+    mac.update(raw_body);
+    // verify_slice compares in constant time.
+    given.iter().any(|v1| mac.clone().verify_slice(v1).is_ok())
+}
+```
+
+```swift tab="Swift" tab-group="language"
+import CryptoKit // on Linux: import Crypto, from apple/swift-crypto
+import Foundation
+
+// rawBody: the request body exactly as received, before any JSON parsing.
+func verifyTipMeSignature(_ rawBody: Data, header: String, secret: String, now: Date = Date()) -> Bool {
+    var t: Int?
+    var given: [Data] = []
+    for part in header.split(separator: ",") {
+        let pair = part.split(separator: "=", maxSplits: 1)
+        guard pair.count == 2 else { continue }
+        let value = String(pair[1])
+        switch pair[0].trimmingCharacters(in: .whitespaces) {
+        case "t": t = Int(value)
+        // While a secret is rolling, a delivery carries two v1 values: keep them all.
+        case "v1": if let bytes = bytes(fromHex: value) { given.append(bytes) }
+        default: break
+        }
+    }
+    guard let t, abs(now.timeIntervalSince1970 - Double(t)) <= 300 else { return false }
+
+    let key = SymmetricKey(data: Data(secret.utf8))
+    let signed = Data("\(t).".utf8) + rawBody
+    // isValidAuthenticationCode compares in constant time.
+    return given.contains {
+        HMAC<SHA256>.isValidAuthenticationCode($0, authenticating: signed, using: key)
+    }
+}
+
+func bytes(fromHex text: String) -> Data? {
+    let digits = text.compactMap(\.hexDigitValue)
+    guard digits.count == text.count, digits.count.isMultiple(of: 2) else { return nil }
+    return Data(stride(from: 0, to: digits.count, by: 2).map { UInt8(digits[$0] * 16 + digits[$0 + 1]) })
+}
+```
+
+```kotlin tab="Kotlin" tab-group="language"
+import java.security.MessageDigest
+import java.time.Instant
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import kotlin.math.abs
+
+// rawBody: the request body exactly as received, before any JSON parsing.
+fun verifyTipMeSignature(
+    rawBody: ByteArray,
+    header: String?,
+    secret: String,
+    now: Long = Instant.now().epochSecond,
+): Boolean {
+    var t: Long? = null
+    val given = mutableListOf<String>()
+    for (part in header.orEmpty().split(",")) {
+        val value = part.substringAfter("=", "")
+        when (part.substringBefore("=").trim()) {
+            "t" -> t = value.toLongOrNull()
+            // While a secret is rolling, a delivery carries two v1 values: keep them all.
+            "v1" -> given += value
+        }
+    }
+    if (t == null || abs(now - t) > 300) return false
+
+    val mac = Mac.getInstance("HmacSHA256")
+    mac.init(SecretKeySpec(secret.toByteArray(), "HmacSHA256"))
+    mac.update("$t.".toByteArray())
+    val wanted = mac.doFinal(rawBody).joinToString("") { "%02x".format(it) }.toByteArray()
+    // MessageDigest.isEqual compares in constant time.
+    return given.any { MessageDigest.isEqual(it.toByteArray(), wanted) }
+}
+```
+
+```dart tab="Dart" tab-group="language"
+// dart pub add crypto
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
+
+// rawBody: the request body exactly as received, before any JSON parsing.
+bool verifyTipMeSignature(List<int> rawBody, String? header, String secret, {DateTime? now}) {
+  int? t;
+  final given = <String>[];
+  for (final part in (header ?? '').split(',')) {
+    final at = part.indexOf('=');
+    if (at < 0) continue;
+    final value = part.substring(at + 1);
+    switch (part.substring(0, at).trim()) {
+      case 't':
+        t = int.tryParse(value);
+      case 'v1':
+        // While a secret is rolling, a delivery carries two v1 values: keep them all.
+        given.add(value);
+    }
+  }
+  final seconds = (now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
+  if (t == null || (seconds - t).abs() > 300) return false;
+
+  final mac = Hmac(sha256, utf8.encode(secret));
+  final wanted = mac.convert([...utf8.encode('$t.'), ...rawBody]).toString();
+  return given.any((v1) => sameText(v1, wanted));
+}
+
+// Looks at every character, so the time it takes says nothing about where they differ.
+bool sameText(String a, String b) {
+  if (a.length != b.length) return false;
+  var difference = 0;
+  for (var i = 0; i < a.length; i++) {
+    difference |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+  }
+  return difference == 0;
+}
 ```
 
 ## Rolling a secret

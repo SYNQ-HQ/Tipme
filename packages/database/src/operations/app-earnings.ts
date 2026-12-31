@@ -29,6 +29,7 @@ import {
 import { guarded, OperationError } from './errors.js';
 import { activeTraceId, newId } from './ids.js';
 import { enqueueOutbox } from './outbox.js';
+import { holdsOf } from './payouts.js';
 import { recordTransition } from './transitions.js';
 import {
   assertWithdrawalPin,
@@ -559,7 +560,7 @@ export function requestAppEarningsWithdrawal(
         .from(withdrawalHolds)
         .where(
           and(
-            eq(withdrawalHolds.profileId, owner.id),
+            holdsOf({ profileId: owner.id }),
             isNull(withdrawalHolds.releasedAt),
           ),
         )

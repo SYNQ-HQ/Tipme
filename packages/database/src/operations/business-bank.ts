@@ -18,6 +18,7 @@ import { registeredNameDigest } from './giving-settlement-reviews.js';
 import { newId } from './ids.js';
 import { markResolved, openIssue } from './issues.js';
 import type { MailSealing } from './mail-queue.js';
+import { alertAccountProblem } from './phone-alerts.js';
 import {
   savePayoutDestinationIn,
   type PayoutDestinationStatus,
@@ -381,7 +382,7 @@ async function decide(
   const words = BUSINESS_BANK_NOTICES[input.status](input.name);
   for (const userId of await businessManagerUsers(tx, input.businessId, {
     owners: true,
-  }))
+  })) {
     await tx
       .insert(notifications)
       .values({
@@ -393,6 +394,14 @@ async function decide(
         createdAt: input.now,
       })
       .onConflictDoNothing();
+    if (input.status === 'refused')
+      await alertAccountProblem(tx, {
+        userId,
+        key: `${kind}.${input.reviewId}`,
+        notice: words,
+        href: `/dashboard/business?business=${input.businessId}#business-bank`,
+      });
+  }
 }
 
 /**

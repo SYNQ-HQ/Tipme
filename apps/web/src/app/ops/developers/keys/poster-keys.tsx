@@ -60,6 +60,7 @@ const REVOKED_WORDS: Record<string, string> = {
   abuse: 'Abuse',
   other: 'Other',
   github: 'Found in public by GitHub',
+  recovered: 'The account was recovered',
 };
 
 const nf = (n: number) => n.toLocaleString('en');
@@ -464,7 +465,6 @@ export function PosterKeys() {
                 <StateTag key="s" row={row} />,
               ],
               onOpen: () => setPicked(row.keyId),
-              openLabel: `${row.name}. Open`,
             }))}
           />
         </OpsCard>

@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { accountOf, seedBusiness, seedMember } from './business-fixtures';
 import { businessOnlyOwner } from './business-signup-fixtures';
 import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
+import { chooseAndSave, jpegOf } from './image-picker-helpers';
 import { sql } from './ops-helpers';
 import { PAPER, expectPrinted, sideGaps } from './printed-pages';
 import { redesignOn } from './redesign-preview';
@@ -68,6 +69,75 @@ test('a login with no page adds another business, after what is missing is marke
   await expect(
     at.getByText('Waiting for TipMe', { exact: true }),
   ).toBeVisible();
+});
+
+/** Everything the form needs, and a logo from the computer. */
+async function filled(page: Page, name: string) {
+  const at = main(page);
+  await page.goto('/dashboard/business/apply');
+  await at.getByLabel('Business name').fill(name);
+  await at.getByLabel('Name of the place').fill('Yaba');
+  await at.getByLabel('Street address').fill('22 Herbert Macaulay Way');
+  await at.getByLabel('Name', { exact: true }).fill('Kemi Balogun');
+  const own = at.getByRole('group', { name: 'Your business' });
+  await expect(
+    own.getByText('If you like. JPEG, PNG or WebP, up to 5 MB'),
+  ).toBeVisible();
+  await expectAccessible(page);
+  await chooseAndSave(page, own, 'Add a logo', 'logo', {
+    name: 'logo.jpg',
+    mimeType: 'image/jpeg',
+    buffer: await jpegOf(600, 400),
+  });
+  await expect(own.getByRole('button', { name: 'Change logo' })).toBeFocused();
+  await expect(
+    own.getByTestId('business-logo-tile').locator('img'),
+  ).toHaveCount(1);
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+}
+
+test('a logo chosen with it is there once the business is made @mobile', async ({
+  page,
+}, testInfo) => {
+  const { userId } = await businessOnlyOwner(page, testInfo);
+  await redesignOn(page);
+  const name = `Bukka ${userId.replaceAll('-', '').slice(-8)}`;
+  await filled(page, name);
+  await main(page).getByRole('button', { name: 'Send to TipMe' }).click();
+  await expect(
+    main(page).getByRole('heading', {
+      name: `Thanks. We’re checking ${name}.`,
+    }),
+  ).toBeVisible();
+  await expect(main(page).getByText('Its logo didn’t save')).toHaveCount(0);
+  await main(page).getByRole('link', { name: 'Go to your business' }).click();
+  await main(page)
+    .getByRole('link', { name: /^Details/ })
+    .click();
+  await expect(
+    main(page).getByRole('button', { name: 'Change logo' }),
+  ).toBeVisible();
+});
+
+test('the logo doesn’t save: the business is made, and says where to add it', async ({
+  page,
+}, testInfo) => {
+  const { userId } = await businessOnlyOwner(page, testInfo);
+  await redesignOn(page);
+  const name = `Bukka ${userId.replaceAll('-', '').slice(-8)}`;
+  await filled(page, name);
+  await page.route('**/v1/me/businesses/*/logo', (route) => route.abort());
+  await main(page).getByRole('button', { name: 'Send to TipMe' }).click();
+  await expect(
+    main(page).getByRole('heading', {
+      name: `Thanks. We’re checking ${name}.`,
+    }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByText('Its logo didn’t save. You can add it in Details.'),
+  ).toBeVisible();
+  await expectAccessible(page);
 });
 
 test('an address someone has is said beside it, and offline the button waits', async ({

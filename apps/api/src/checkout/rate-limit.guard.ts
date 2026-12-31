@@ -50,6 +50,9 @@ type RateLimitedRoute =
   | 'business_apply'
   | 'giving_apply'
   | 'giving_document_read'
+  | 'giving_reports'
+  | 'business_report'
+  | 'photo_png'
   | 'changelog_ingest'
   | 'username_claims'
   | 'plan_fees'
@@ -69,6 +72,8 @@ type RateLimitedRoute =
   | 'oauth_authorize'
   | 'developer_apps'
   | 'withdrawal_pin'
+  | 'store_purchase'
+  | 'phone_alerts'
   | 'tip_invites_read'
   | 'tip_invites_make'
   | 'tip_invites_act'
@@ -85,6 +90,10 @@ const DEVELOPER_TEST_EVENTS_PER_USER_PER_MIN = 10;
 // TipMe's hosted page for public API live checkouts (step 3), read per address, as the pretend page.
 // Its Pay counts as an intent ('intents'), as the tip page's does.
 const HOSTED_CHECKOUTS_PER_MIN = 30;
+// Each asks Apple or Google something. A phone sends one per purchase, or a few when restoring.
+const STORE_PURCHASES_PER_USER_PER_MIN = 10;
+// The app names its phone each time it opens, and once a switch tapped in Settings.
+const PHONE_ALERTS_PER_USER_PER_MIN = 30;
 // Live stream connects per signed-in person per minute: a tab reconnecting with backoff uses few.
 const LIVE_CONNECTS_PER_USER_PER_MIN = 30;
 // A receipt's stream connects per tip (addendum §3.6): a supporter's tabs reconnecting use few in
@@ -105,6 +114,14 @@ const GIVING_REGISTRATIONS_PER_USER_PER_HOUR = 10;
 // An owner's own saved documents, read back as previews (final review, 10 Dec), per signed-in
 // person: each page load reads a few, so 120 an hour is far past real use and still stops a script.
 const GIVING_DOCUMENT_READS_PER_USER_PER_HOUR = 120;
+// Giving reports and the gifts file (audit fix, 28 Dec 2026), per signed-in person: each is read and
+// drawn on demand. Every kind for several branches in one sitting fits; a script stops here.
+const GIVING_REPORTS_PER_USER_PER_HOUR = 60;
+// Reporting a business you work at, per signed-in person: each one opens an issue for TipMe staff.
+const BUSINESS_REPORTS_PER_USER_PER_HOUR = 10;
+// A page photo redrawn as PNG for share cards, per address per minute. The website asks for them all
+// from one address, so this is large.
+const PHOTO_PNGS_PER_MIN = 600;
 // A referral link's device marks per address per day (spec §5): a BRM's drive on one carrier
 // address needs far more than a household's 20 (owner, 9 Dec: 500), and a script inventing devices
 // to pre-claim referrals still stops here.
@@ -243,6 +260,11 @@ export class RateLimitGuard implements CanActivate {
       route === 'gift_payment' ||
       // Counted by consumeForPerson, only for a withdrawal that carries a PIN.
       route === 'withdrawal_pin' ||
+      // Counted by consumeForPerson, only where there is a store to ask.
+      route === 'store_purchase' ||
+      route === 'phone_alerts' ||
+      // Counted by consumePhotoPng, only for the redrawn kind.
+      route === 'photo_png' ||
       // Counted by consumeTipInvite.
       route === 'tip_invite_joins' ||
       route === 'tip_invite_email'
@@ -381,6 +403,14 @@ export class RateLimitGuard implements CanActivate {
         limit: GIVING_DOCUMENT_READS_PER_USER_PER_HOUR,
         windowMs: 3_600_000,
       },
+      giving_reports: {
+        limit: GIVING_REPORTS_PER_USER_PER_HOUR,
+        windowMs: 3_600_000,
+      },
+      business_report: {
+        limit: BUSINESS_REPORTS_PER_USER_PER_HOUR,
+        windowMs: 3_600_000,
+      },
       // Counted before the signature check, so a flood of unsigned calls stops here too.
       changelog_ingest: {
         limit: CHANGELOG_INGEST_PER_MIN,
@@ -463,13 +493,15 @@ export class RateLimitGuard implements CanActivate {
       },
     }[route];
     // Counted per signed-in person: see ops_code, ops_request, ops_read, qr_thumb,
-    // giving_document_read, referral_me and the developer routes.
+    // giving_document_read, giving_reports, business_report, referral_me and the developer routes.
     const subject =
       (route === 'ops_code' ||
         route === 'ops_request' ||
         route === 'ops_read' ||
         route === 'qr_thumb' ||
         route === 'giving_document_read' ||
+        route === 'giving_reports' ||
+        route === 'business_report' ||
         route === 'referral_me' ||
         route === 'developer_keys' ||
         route === 'developer_test_events' ||
@@ -484,11 +516,16 @@ export class RateLimitGuard implements CanActivate {
 
   /**
    * For a route where only some requests count, or that counts per person only once signed in:
-   * `ops_request` (per hour), `live_connect_user` and `withdrawal_pin` (per minute). All fail open,
+   * `ops_request` (per hour), `live_connect_user`, `withdrawal_pin`, `store_purchase` and `phone_alerts` (per minute). All fail open,
    * as count() does.
    */
   async consumeForPerson(
-    route: 'ops_request' | 'live_connect_user' | 'withdrawal_pin',
+    route:
+      | 'ops_request'
+      | 'live_connect_user'
+      | 'withdrawal_pin'
+      | 'store_purchase'
+      | 'phone_alerts',
     userId: string,
   ): Promise<void> {
     const window = {
@@ -502,6 +539,14 @@ export class RateLimitGuard implements CanActivate {
       },
       withdrawal_pin: {
         limit: WITHDRAWAL_PINS_PER_USER_PER_MIN,
+        windowMs: 60_000,
+      },
+      store_purchase: {
+        limit: STORE_PURCHASES_PER_USER_PER_MIN,
+        windowMs: 60_000,
+      },
+      phone_alerts: {
+        limit: PHONE_ALERTS_PER_USER_PER_MIN,
         windowMs: 60_000,
       },
     }[route];
@@ -561,6 +606,14 @@ export class RateLimitGuard implements CanActivate {
       if (error instanceof RateLimitedException) return false;
       throw error;
     }
+  }
+
+  /** A photo about to be redrawn as PNG, for this address. Fails open, as count() does. */
+  async consumePhotoPng(ip: string | undefined): Promise<void> {
+    await this.count('photo_png', rateLimitSubject(ip), {
+      limit: PHOTO_PNGS_PER_MIN,
+      windowMs: 60_000,
+    });
   }
 
   /**

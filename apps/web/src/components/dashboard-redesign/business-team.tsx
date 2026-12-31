@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type {
   BusinessDetail,
   InvitationRow,
@@ -15,14 +16,18 @@ import {
 } from '@/lib/business/setup-api';
 import { OWNER_CANCELLED } from '@/lib/business/owner-code-words';
 import { useBusinessLive } from '@/lib/business/use-business-live';
+import { teamFull } from '@/lib/redesign-suggestions';
 import { stageDay } from '@/lib/referral-dates';
 import { InviteSheet } from './business-invite';
 import { Ask, FAILED } from './business-parts';
+import type { PlanModel } from './business-plan';
 import { useCodes, type Invitations } from './business-reads';
 import { StaffWait, type Staff } from './business-today';
 import { Bone } from './parts';
+import { Price } from './pro-pay';
 import { Main, Quiet, SetRow, SetSheet } from './settings-parts';
 import { StaffBadge } from './staff-badge';
+import { notNow, useSuggestions } from './suggestion';
 
 function useManagers(businessId: string) {
   const [rows, setRows] = useState<ManagerRow[] | null | undefined>();
@@ -55,6 +60,7 @@ const invited = (row: InvitationRow) =>
 /** Everyone who works here, who is asked to join, and who runs it. */
 export function BusinessTeam({
   business,
+  plan,
   staff,
   invitations,
   say,
@@ -62,6 +68,8 @@ export function BusinessTeam({
   onChoose,
 }: {
   business: BusinessDetail;
+  /** Business Pro for this business; null where it isn't switched on. */
+  plan: PlanModel | null;
   staff: Staff;
   invitations: Invitations;
   say: (words: string) => void;
@@ -86,6 +94,25 @@ export function BusinessTeam({
   );
   const taking = (members ?? []).filter((person) => !paused.includes(person));
   const { usage } = business;
+  const suggestions = useSuggestions();
+  const [away, setAway] = useState(false);
+  const cap = useRef<HTMLParagraphElement>(null);
+  const full = teamFull({
+    open: suggestions.data?.team ?? false,
+    owner,
+    paused: business.status === 'suspended' || free !== null,
+    usage,
+    canBuy: plan?.canBuy ?? false,
+    priceMinor: plan?.pro?.price?.amountMinor ?? null,
+  });
+  const putAway = async () => {
+    // The button goes with the card: focus moves to the line that takes its place.
+    flushSync(() => setAway(true));
+    cap.current?.focus({ preventScroll: true });
+    if (await notNow('team')) return say('Hidden for a month');
+    setAway(false);
+    say('That didn’t work. Try again.');
+  };
   const changed = (words: string) => {
     close();
     say(words);
@@ -289,11 +316,38 @@ export function BusinessTeam({
           </>
         )}
       </section>
-      {usage && usage.plan === 'free' && !free && (
-        <p className="dr-biz__cap">
-          {usage.staff.used} of {usage.staff.limit} staff on Free, with
-          invitations.
-        </p>
+      {full && !away ? (
+        <section
+          className="dr-card dr-sug"
+          aria-labelledby="dr-full"
+          data-testid="suggestion"
+        >
+          <h2 id="dr-full">{full.title}</h2>
+          <p className="dr-small">
+            {full.room} <Price minor={full.priceMinor} /> a month.
+          </p>
+          <div className="dr-acts">
+            <a className="dr-btn dr-btn--white dr-btn--small" href="#plan">
+              See Business Pro
+            </a>
+            <button
+              type="button"
+              className="dr-btn dr-btn--small"
+              onClick={() => void putAway()}
+            >
+              Not now
+            </button>
+          </div>
+        </section>
+      ) : (
+        usage &&
+        usage.plan === 'free' &&
+        !free && (
+          <p className="dr-biz__cap" ref={cap} tabIndex={-1}>
+            {usage.staff.used} of {usage.staff.limit} staff on Free, with
+            invitations.
+          </p>
+        )
       )}
 
       {open?.kind === 'invite' && (

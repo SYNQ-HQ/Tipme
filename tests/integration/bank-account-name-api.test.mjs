@@ -166,11 +166,17 @@ const collecting = (database, provider, logs) =>
     partnerCache,
   );
 
-async function freshCode(database) {
+async function freshCode(database, number = accountNumber(1)) {
   await database.pool.query(`DELETE FROM email_codes`);
   const { status } = await requestPayoutDestinationCode(database.db, sealing, {
     userId: TOBI.userId,
     secret: SECRET,
+    bank: {
+      owner: 'me',
+      bankCode: '058',
+      accountNumber: number,
+      bankName: 'Guaranty Trust Bank',
+    },
   });
   assert.equal(status, 'sent');
   const mails = await queuedMail(database.db, sealing, { limit: 50 });
@@ -257,7 +263,7 @@ test('a direct bank still saves when the bank gives no name, or the lookup fails
     bankCode: '058',
     accountNumber: accountNumber(2),
     accountName: 'TOBI ADEYEMI',
-    emailCode: await freshCode(database),
+    emailCode: await freshCode(database, accountNumber(2)),
   });
   assert.equal(second.data.status, 'usable');
   assert.equal(second.data.accountName, null);
@@ -332,7 +338,7 @@ test('a slow or rate-limited lookup skips the name and never fails the bank chan
     bankCode: '058',
     accountNumber: accountNumber(2),
     accountName: 'TOBI ADEYEMI',
-    emailCode: await freshCode(database),
+    emailCode: await freshCode(database, accountNumber(2)),
   });
   assert.equal(second.data.status, 'usable');
   assert.equal(second.data.accountName, null);

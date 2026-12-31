@@ -263,7 +263,7 @@ test('the new refusals, in plain words (brief)', () => {
   );
   assert.equal(
     refusal({ code: 'LIVE_KEY_HELD', availableFrom: '2026-12-20T08:00:00Z' }),
-    'Live keys can be made from 20 Dec 2026, 09:00, 72 hours after your email changed.',
+    'Live keys and webhooks can be set up from 20 Dec 2026, 09:00, 72 hours after your email changed.',
   );
   assert.equal(
     refusal({

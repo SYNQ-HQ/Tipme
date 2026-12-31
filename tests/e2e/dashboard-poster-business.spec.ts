@@ -100,6 +100,27 @@ async function quietEvents(page: Page) {
 }
 
 /**
+ * The week as it reads after the next midnight: its naira is added up once a day, so tips paid in
+ * this test aren't in it yet (tests/integration/business-insights-api.test.mjs has the real sums).
+ */
+async function weekCounted(
+  page: Page,
+  total: string,
+  places: Record<string, string> = {},
+) {
+  await page.route('**/v1/me/businesses/*/week?*', async (route) => {
+    const { data } = await (await route.fetch()).json();
+    data.total = { totalMinor: total };
+    data.countedTo = new Date().toISOString();
+    for (const place of data.places) {
+      const totalMinor = places[place.locationId];
+      if (totalMinor) place.amount = { totalMinor };
+    }
+    await route.fulfill({ json: { data } });
+  });
+}
+
+/**
  * The signed-up person owns a verified business with two places and works at the first as Kemi,
  * with three paid tips there this week and an accepted 10% share.
  */
@@ -258,8 +279,12 @@ test.describe('with the switch on', () => {
       [memberId],
     );
     if (!row) throw new Error('no tips were paid');
+    await weekCounted(page, row.net);
     await page.goto('/dashboard/business');
     await expect(page.getByTestId('business-week')).toHaveText(naira(row.net));
+    await expect(page.getByTestId('business-week-counted')).toContainText(
+      'They update once a day.',
+    );
     // The tip count always shows under the naira.
     await expect(page.getByTestId('business-week-count')).toHaveText('3 tips');
     await expect(page.getByTestId('business-staff-amount')).toHaveText(
@@ -626,6 +651,11 @@ test.describe('with the switch on', () => {
       return row.net;
     };
     const lekkiNet = await netOf(tobi.memberId);
+    const viNet = await netOf(kemi.memberId);
+    await weekCounted(page, String(BigInt(viNet) + BigInt(lekkiNet)), {
+      [vi.id]: viNet,
+      [lekki.id]: lekkiNet,
+    });
     await page.goto('/dashboard/business');
     const stamp = page
       .getByTestId('business-stamps')

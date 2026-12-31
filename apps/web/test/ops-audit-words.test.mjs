@@ -452,6 +452,12 @@ const CASES = [
     'Recovery to n•••@example.com refused',
   ],
   [
+    'account.recovery_developer_off',
+    'u',
+    { keys: 3, webhooks: 1, connections: 2, appSecrets: 1, appWebhooks: 0 },
+    'Live keys switched off: 3; live webhooks: 1; connected apps: 2; own apps’ secrets: 1; own apps’ live webhooks: 0',
+  ],
+  [
     'account.email_set_by_script',
     'u',
     {

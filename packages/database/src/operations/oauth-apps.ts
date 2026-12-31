@@ -57,6 +57,7 @@ import {
   feeSettingOf,
 } from './app-fee-settings.js';
 import { recordAudit } from './audit.js';
+import { refuseOwnRecord } from './own-record.js';
 import { appBalanceIn } from './balance.js';
 import { userOnCollect } from './collection-mode.js';
 import { maskEmail } from './email-address.js';
@@ -284,7 +285,7 @@ const ownApp = (ownerUserId: string, clientId: string) =>
   );
 
 /** One account's apps take turns (the limit, edits, deletes). */
-async function lockOwner(tx: Tx, ownerUserId: string): Promise<void> {
+export async function lockOwner(tx: Tx, ownerUserId: string): Promise<void> {
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${`oauth_apps:${ownerUserId}`}, 0))`,
   );
@@ -1045,6 +1046,12 @@ export async function decideReview(
   const why = staffReason(reason, decision === 'reject');
   return db.transaction(async (tx) => {
     const app = await lockAppForStaff(tx, clientId);
+    if (decision === 'approve')
+      await refuseOwnRecord(tx, {
+        staffUserId,
+        owners: [app.ownerUserId],
+        permission: 'developers.manage',
+      });
     let subject: AppDecision['subject'];
     if (app.reviewState === 'under') {
       subject = 'app';
@@ -1207,6 +1214,11 @@ export async function restoreApp(
     const app = await lockAppForStaff(tx, clientId);
     if (app.reviewState !== 'suspended')
       throw new OperationError('OAUTH_APP_STATE');
+    await refuseOwnRecord(tx, {
+      staffUserId,
+      owners: [app.ownerUserId],
+      permission: 'developers.manage',
+    });
     const [before] = await tx
       .select({ state: oauthApps.stateBeforeSuspension })
       .from(oauthApps)

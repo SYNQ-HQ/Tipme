@@ -151,7 +151,7 @@ test.describe('the poster, per browser', () => {
     await expect(header.getByText('Verified business')).toBeVisible();
     await expect(
       header.getByText(
-        'TipMe checked this business’s name, address and contact.',
+        'TipMe checked this business’s name, address and contact when it joined.',
       ),
     ).toBeVisible();
     await expect(header.getByText('2 places')).toBeVisible();

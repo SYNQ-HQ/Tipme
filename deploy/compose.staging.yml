@@ -105,6 +105,11 @@ services:
       # Announcements (Brevo): optional; unset, announcements cannot be sent.
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       BREVO_WEBHOOK_TOKEN: ${BREVO_WEBHOOK_TOKEN:-}
+      APPLE_STORE_ISSUER_ID: ${APPLE_STORE_ISSUER_ID:-}
+      APPLE_STORE_KEY_ID: ${APPLE_STORE_KEY_ID:-}
+      APPLE_STORE_PRIVATE_KEY: ${APPLE_STORE_PRIVATE_KEY:-}
+      GOOGLE_PLAY_SERVICE_ACCOUNT: ${GOOGLE_PLAY_SERVICE_ACCOUNT:-}
+      STORE_TEST_HANDLES: ${STORE_TEST_HANDLES:-}
       ANNOUNCEMENT_FROM_ADDRESS: ${ANNOUNCEMENT_FROM_ADDRESS:-}
       # Codes and receipts through Brevo too, when staff switch to it (owner, 23 Nov 2026).
       BREVO_TRANSACTIONAL: ${BREVO_TRANSACTIONAL:-off}
@@ -203,6 +208,9 @@ services:
       PREVIEW_COOKIE_DOMAIN: ${PREVIEW_COOKIE_DOMAIN:-}
       WEB_REVALIDATE_SECRET: ${WEB_REVALIDATE_SECRET:?}
       API_INTERNAL_ORIGIN: http://staging-api:4000
+      # Which links open the phone app (public; docs/runbooks/app-links.md). Blank: none do.
+      APP_LINKS_APPLE_TEAM_ID: ${APP_LINKS_APPLE_TEAM_ID:-}
+      APP_LINKS_ANDROID_CERTS: ${APP_LINKS_ANDROID_CERTS:-}
       # Deprecated (set in admin at /ops/switches): read only until staff set it there.
       PILOT_NOTICE: ${PILOT_NOTICE:-}
       # Passed only when set in the env file: a blank value would be read as a malformed launch time.
@@ -268,6 +276,14 @@ services:
       # Announcements (Brevo): optional; unset, announcements cannot be sent.
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       BREVO_WEBHOOK_TOKEN: ${BREVO_WEBHOOK_TOKEN:-}
+      APPLE_STORE_ISSUER_ID: ${APPLE_STORE_ISSUER_ID:-}
+      APPLE_STORE_KEY_ID: ${APPLE_STORE_KEY_ID:-}
+      APPLE_STORE_PRIVATE_KEY: ${APPLE_STORE_PRIVATE_KEY:-}
+      GOOGLE_PLAY_SERVICE_ACCOUNT: ${GOOGLE_PLAY_SERVICE_ACCOUNT:-}
+      APPLE_PUSH_TEAM_ID: ${APPLE_PUSH_TEAM_ID:-}
+      APPLE_PUSH_KEY_ID: ${APPLE_PUSH_KEY_ID:-}
+      APPLE_PUSH_PRIVATE_KEY: ${APPLE_PUSH_PRIVATE_KEY:-}
+      GOOGLE_PUSH_SERVICE_ACCOUNT: ${GOOGLE_PUSH_SERVICE_ACCOUNT:-}
       ANNOUNCEMENT_FROM_ADDRESS: ${ANNOUNCEMENT_FROM_ADDRESS:-}
       # Codes and receipts through Brevo too, when staff switch to it (owner, 23 Nov 2026).
       BREVO_TRANSACTIONAL: ${BREVO_TRANSACTIONAL:-off}

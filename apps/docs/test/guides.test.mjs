@@ -212,20 +212,58 @@ test('the reading guide names every status, source, scope and page rule there is
   );
 });
 
-test('the checkouts guide shows curl, JavaScript, Python and PHP for both calls', () => {
+/** Every language the examples come in, in the order of their tabs. */
+const LANGUAGES = [
+  'curl',
+  'JavaScript',
+  'Python',
+  'PHP',
+  'Go',
+  'Java',
+  'C#',
+  'Ruby',
+  'Rust',
+  'Swift',
+  'Kotlin',
+  'Dart',
+];
+
+// One choice of language for the whole site (tab-group), so every example has them all. The webhook
+// check has no curl: there is nothing to call. scripts/check-samples.mjs runs the samples themselves.
+test('every example comes in every language, in one order, and shares the reader’s choice', () => {
+  for (const [slug, groups, tabs] of [
+    ['quick-start', 1, LANGUAGES],
+    ['guides/checkouts', 2, LANGUAGES],
+    ['guides/idempotency', 1, LANGUAGES],
+    ['guides/webhooks', 1, LANGUAGES.slice(1)],
+    ['guides/reading-tips', 1, LANGUAGES],
+    ['guides/rate-limits', 1, LANGUAGES],
+  ]) {
+    const tabbed = blocks(page(slug)).filter((b) => /tab="/.test(b.meta));
+    assert.deepEqual(
+      tabbed.map((b) => /tab="([^"]+)"/.exec(b.meta)[1]),
+      Array.from({ length: groups }, () => tabs).flat(),
+      slug,
+    );
+    for (const b of tabbed)
+      assert.match(b.meta, /tab-group="language"/, `${slug}: ${b.meta}`);
+  }
+});
+
+test('the checkouts guide shows every language for both calls', () => {
   const code = blocks(page('guides/checkouts'));
   const calls = {
     create: (body) => body.includes('Idempotency-Key'),
-    read: (body) => /\/v1\/checkouts\/[^\s'"]/.test(body),
+    read: readsCheckout,
   };
   for (const [call, shows] of Object.entries(calls))
-    for (const tab of ['curl', 'JavaScript', 'Python', 'PHP'])
+    for (const tab of LANGUAGES)
       assert.ok(
         code.some((b) => b.meta.includes(`tab="${tab}"`) && shows(b.body)),
         `${call} in ${tab}`,
       );
   for (const b of code.filter((b) => /tab="/.test(b.meta)))
-    assert.match(b.body, /TIPME_SECRET_KEY/, b.meta);
+    assert.match(b.body, /TIPME_SECRET_KEY|tipMeRequest\(/, b.meta);
 });
 
 test('the checkouts guide covers the rules that keep money right', () => {
@@ -352,11 +390,11 @@ test('the going-live checklist covers each step and makes no legal claim', () =>
 
 // ---------------------------------------------------------------- Quick start and keys
 
-test('the quick start shows GET /v1/me in curl, JavaScript, Python and PHP', () => {
+test('the quick start shows GET /v1/me in every language', () => {
   const me = blocks(page('quick-start')).filter((b) =>
     b.body.includes('/v1/me'),
   );
-  for (const tab of ['curl', 'JavaScript', 'Python', 'PHP'])
+  for (const tab of LANGUAGES)
     assert.ok(
       me.some((b) => b.meta.includes(`tab="${tab}"`)),
       tab,
@@ -411,7 +449,8 @@ const tabBlocks = (slug, tab, shows) =>
   blocks(page(slug)).filter(
     (b) => b.meta.includes(`tab="${tab}"`) && shows(b.body),
   );
-const readsCheckout = (body) => /\/v1\/checkouts\/[^\s'"]/.test(body);
+// The id is in the address itself, or joined on after it (Go, Java).
+const readsCheckout = (body) => /\bcheckouts\/([^\s'"]|" ?\+)/.test(body);
 
 // M1: a replay is the first answer as it was, and the key is forgotten after 24 hours
 // (packages/database/src/operations/api-idempotency.ts), so a key per order can replay a dead checkout
@@ -436,7 +475,7 @@ test('idempotency: replays are a snapshot; read the saved checkout before making
 
 // M2: a publishable key lets anyone set amount and metadata, so "paid" checks the saved id too.
 test('checkouts: the paid check compares the saved id, the amount and the currency', () => {
-  for (const tab of ['JavaScript', 'Python', 'PHP']) {
+  for (const tab of LANGUAGES.slice(1)) {
     const [read] = tabBlocks('guides/checkouts', tab, readsCheckout);
     assert.ok(read, tab);
     assert.match(
@@ -444,9 +483,9 @@ test('checkouts: the paid check compares the saved id, the amount and the curren
       /saved|checkout_id\]|checkoutId ===|== order/i,
       tab,
     );
-    assert.match(read.body, /\.id|\["id"\]|\['id'\]/, tab);
-    assert.match(read.body, /amount/, tab);
-    assert.match(read.body, /currency/, tab);
+    assert.match(read.body, /\.id\b|\.ID\b|\["id"\]|\['id'\]|\("id"\)/, tab);
+    assert.match(read.body, /amount/i, tab);
+    assert.match(read.body, /currency/i, tab);
   }
   const browser =
     page('guides/checkouts').split('## From the browser')[1] ?? '';
@@ -522,7 +561,9 @@ test('retry samples honour Retry-After, stop, and save the key first', () => {
     'the key is saved before the request',
   );
   const limits = page('guides/rate-limits');
-  const [wait] = blocks(limits).filter((b) => b.body.includes('Retry-After'));
+  const [wait] = blocks(limits).filter(
+    (b) => b.lang === 'js' && b.body.includes('Retry-After'),
+  );
   assert.match(wait.body, /RATE_LIMITED/);
   assert.match(wait.body, /Math\.min|maxWait/);
   assert.match(limits, /503[^\n]*`Retry-After`|`Retry-After`[^\n]*503/);
@@ -559,7 +600,13 @@ test('apps are marked as not open, and APP_LIMIT_REACHED comes from the dashboar
 });
 
 test('PHP samples handle curl_exec failing', () => {
-  for (const slug of ['quick-start', 'guides/checkouts'])
+  for (const slug of [
+    'quick-start',
+    'guides/checkouts',
+    'guides/idempotency',
+    'guides/reading-tips',
+    'guides/rate-limits',
+  ])
     for (const b of blocks(page(slug)).filter((b) => b.lang === 'php'))
-      assert.match(b.body, /=== false/, `${slug}: ${b.meta}`);
+      assert.match(b.body, /[=!]== false/, `${slug}: ${b.meta}`);
 });

@@ -10,11 +10,13 @@ import {
   pinHeldWords,
   pinSaveLanded,
   pinSetWords,
+  settledParts,
   whenAt,
   wrongPinWords,
 } from '../src/lib/redesign-withdraw.ts';
 import {
   isPinRefusal,
+  partsView,
   withdrawRequestBody,
 } from '../src/lib/withdraw-state.ts';
 
@@ -86,6 +88,67 @@ test('the steps never say landed before it is paid', () => {
   );
   assert.equal(paid[2].small, '24 Dec, 14:31');
   assert.equal(outSteps(row('failed'))[1].state, 'bad');
+});
+
+test('a business’s withdrawal is never said to be in the reader’s own bank or balance', () => {
+  const part = (state, amountMinor = '100000') => ({ state, amountMinor });
+  const said = (one) => {
+    const { title, body } = outWords(one, { first: false, whose: 'business' });
+    const steps = outSteps(one, 'business').map((step) => step.small);
+    return [title.text, body, ...steps].join(' | ');
+  };
+  const paidAt = '2026-12-24T13:24:00.000Z';
+  for (const one of [
+    ...['requested', 'processing', 'in_review', 'failed', 'reversed'].map(
+      (state) => row(state),
+    ),
+    row('sent', { paidAt }),
+    row('sent'),
+    row('sent', { parts: [part('sent'), part('failed')] }),
+    row('sent', { parts: [part('sent'), part('processing')] }),
+  ])
+    assert.doesNotMatch(said(one), /\byour?\b/i, said(one));
+  assert.match(
+    said(row('sent', { paidAt })),
+    /reached the bank \| Sent in 14 min/,
+  );
+  assert.match(said(row('sent', { paidAt })), /In the business’s account$/);
+  assert.match(
+    said(row('failed')),
+    /The money is back in the business’s balance\. Check the account number, then try again\./,
+  );
+  assert.doesNotMatch(said(row('reversed')), /is back/);
+});
+
+test('a business’s part-sent withdrawal says what went and what came back, once both are known', () => {
+  const part = (state, amountMinor) => ({ state, amountMinor });
+  const two = (state) =>
+    row('sent', {
+      parts: [part('sent', '100000000'), part(state, '21795000')],
+    });
+  const words = (one) => outWords(one, { first: false, whose: 'business' });
+  assert.deepEqual(settledParts(two('failed')), {
+    sentMinor: 100000000n,
+    backMinor: 21795000n,
+  });
+  assert.equal(
+    words(two('failed')).body,
+    '₦1,000,000 was sent. ₦217,950 is back in the balance.',
+  );
+  assert.equal(
+    outSteps(two('failed'), 'business')[1].small,
+    '1 of 2 payments went through',
+  );
+  // One still going, or sent back by the bank: nothing is said to be back.
+  for (const state of ['processing', 'reversed']) {
+    assert.equal(settledParts(two(state)), null);
+    assert.doesNotMatch(words(two(state)).body, /back in/);
+  }
+  assert.equal(settledParts(row('sent')), null);
+  assert.equal(
+    partsView(two('failed').parts, 'business').parts[1].words,
+    'failed · back in the balance',
+  );
 });
 
 test('the PIN stands before the amount only while it is needed', () => {

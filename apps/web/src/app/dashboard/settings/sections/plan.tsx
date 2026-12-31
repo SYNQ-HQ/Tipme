@@ -12,6 +12,7 @@ import { useRecipient } from '@/components/account/recipient-context';
 import { usePlanFees } from '@/lib/use-plan-fees';
 import { planFeeLine } from '@/lib/plan-fee-line';
 import { offersProPurchase } from '@/lib/pro-offer';
+import { paidInStore, storeRetrying, storeWords } from '@/lib/pro-store';
 import { dateOf } from '@/lib/lagos-time';
 import {
   ASK_FOR_PRO,
@@ -323,6 +324,9 @@ export function useProPlan() {
   const price = pro?.price ?? null;
   const grace = inGrace(pro?.current ?? null);
   const canBuy = offersProPurchase(pro);
+  // Sold by the phone's app store: it renews and is cancelled there, never here.
+  const inStore = pro?.store && paidInStore(pro.current) ? pro.store : null;
+  const retrying = pro && storeRetrying(pro);
   const following = followed?.kind === 'confirming';
   const open = !followed && pro?.openPurchase ? pro.openPurchase : null;
   const paidMonth = pro?.source === 'paid' || Boolean(pro?.current);
@@ -412,6 +416,8 @@ export function useProPlan() {
     price,
     grace,
     canBuy,
+    inStore,
+    retrying,
     following,
     open,
     paidMonth,
@@ -450,6 +456,8 @@ export function ProPlan() {
     price,
     grace,
     canBuy,
+    inStore,
+    retrying,
     following,
     open,
     paidMonth,
@@ -494,11 +502,13 @@ export function ProPlan() {
       <p className="settings-plan__status">
         {!onPro
           ? 'Your page is on the Free plan.'
-          : pro?.current && !grace
-            ? `You’re on Pro, paid until ${dateOf(pro.current.endsAt)}.`
-            : pro?.source === 'staff'
-              ? 'Your page is on TipMe Pro, turned on by the TipMe team.'
-              : 'Your page is on TipMe Pro.'}
+          : inStore
+            ? `You’re on Pro. ${storeWords(inStore)}`
+            : pro?.current && !grace
+              ? `You’re on Pro, paid until ${dateOf(pro.current.endsAt)}.`
+              : pro?.source === 'staff'
+                ? 'Your page is on TipMe Pro, turned on by the TipMe team.'
+                : 'Your page is on TipMe Pro.'}
       </p>
       {/* The plan sets TipMe's share of each new tip, at the rates staff set (owner, 18 Nov 2026). */}
       {/* Never a guess (UI-01): until the fees are read the line keeps its place as a quiet bar. */}
@@ -538,6 +548,11 @@ export function ProPlan() {
       {renewOff === 'failed' && (
         <Slip tone="error" title="Auto-renew is still on">
           We couldn’t turn it off. Please try again.
+        </Slip>
+      )}
+      {retrying && (
+        <Slip tone="unsure" title="Your last payment didn’t go through">
+          {retrying}
         </Slip>
       )}
       {grace && pro?.current && (

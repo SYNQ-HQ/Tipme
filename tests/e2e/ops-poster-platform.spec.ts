@@ -441,7 +441,7 @@ test.describe('with the switch on', () => {
     await expectAccessible(page);
     expect(await fitsViewport(page)).toBe(true);
 
-    await table.getByRole('button', { name: 'Brevo. Open' }).click();
+    await table.getByRole('button', { name: 'Brevo' }).click();
     const sheet = page.getByTestId('provider-sheet');
     await expect(sheet).toContainText('Last 24 hours: 0 sent');
     await expect(
@@ -449,7 +449,7 @@ test.describe('with the switch on', () => {
     ).toBeVisible();
     await hold(
       page,
-      sheet.getByRole('button', { name: 'Hold to make Brevo active' }),
+      sheet.getByRole('button', { name: 'Hold to make active: Brevo' }),
     );
     await expect(sheet).toContainText(
       'Are you sure? Brevo becomes the active provider.',
@@ -472,11 +472,11 @@ test.describe('with the switch on', () => {
     await enrolOwner(page, testInfo);
     await page.goto('/ops/providers');
     const table = poster(page).getByRole('table', { name: 'Email providers' });
-    await table.getByRole('button', { name: 'Brevo. Open' }).click();
+    await table.getByRole('button', { name: 'Brevo' }).click();
     const sheet = page.getByTestId('provider-sheet');
     await hold(
       page,
-      sheet.getByRole('button', { name: 'Hold to make Brevo active' }),
+      sheet.getByRole('button', { name: 'Hold to make active: Brevo' }),
     );
     await sheet.getByLabel('Why are you switching?').fill(REASON);
     await sheet.getByRole('button', { name: 'Switch provider' }).click();
@@ -597,9 +597,7 @@ test.describe('with the switch on', () => {
     const row = observations.getByRole('row').filter({ hasText: name });
     await expect(row).toContainText(`${name} · Fee %6Competitor1 Dec`);
     await expectAccessible(page);
-    await row
-      .getByRole('button', { name: `${name} · Fee %, 1 Dec. Open` })
-      .click();
+    await row.getByRole('button', { name: `${name} · Fee %` }).click();
     const opened = page.getByTestId('market-sheet');
     await expect(
       opened.getByRole('link', { name: `Source for ${name}` }),
@@ -640,7 +638,7 @@ test.describe('with the switch on', () => {
     // Providers: the table reads; no test, no make active, none of today's changes.
     await page.goto('/ops/providers');
     const table = poster(page).getByRole('table', { name: 'Email providers' });
-    await table.getByRole('button', { name: 'Brevo. Open' }).click();
+    await table.getByRole('button', { name: 'Brevo' }).click();
     const sheet = page.getByTestId('provider-sheet');
     await expect(sheet).toContainText('Last 24 hours: 0 sent');
     await expect(sheet.getByRole('button', { name: 'Send test' })).toHaveCount(

@@ -60,7 +60,14 @@ export const pageStateSchema = z
   .object({ state: z.enum(['live', 'not_live']) })
   .strict();
 export const deleteAccountSchema = z
-  .object({ confirm: z.literal('DELETE') })
+  .object({
+    confirm: z.literal('DELETE'),
+    /** From `POST /v1/me/account/close-code`; an account with no proven email closes without one. */
+    emailCode: z
+      .string()
+      .regex(/^\d{6}$/)
+      .optional(),
+  })
   .strict();
 
 export type PageState = 'live' | 'not_live' | 'deleted';

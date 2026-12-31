@@ -5,7 +5,7 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { parseApiKey } from '@tipme/contracts';
+import { parseApiKey, PUBLIC_DOCS_ORIGIN } from '@tipme/contracts';
 import {
   featureOn,
   findAccessToken,
@@ -157,7 +157,8 @@ export class PublicCallerGuard implements CanActivate {
 
 /**
  * Where the key is used from (a secret key never from a browser, a publishable key only from its
- * listed origins), then the route's kinds and scopes. Runs after the account's limit, so a flood of
+ * listed origins), then the route's kinds and scopes. The docs' own "Try it" is the one exception:
+ * a test key may do anything there, and a live key may read (never start a real checkout). Runs after the account's limit, so a flood of
  * browser calls with a leaked key is limited before any leak email is considered.
  */
 @Injectable()
@@ -185,7 +186,10 @@ export class PublicPermissionGuard implements CanActivate {
     const key = request.apiKey;
     if (!key) throw new PublicApiException('UNAUTHENTICATED');
     const origin = request.headers.origin;
-    if (key.kind === 'secret' && origin !== undefined) {
+    const tryIt =
+      origin === PUBLIC_DOCS_ORIGIN &&
+      (key.mode === 'test' || request.method === 'GET');
+    if (key.kind === 'secret' && origin !== undefined && !tryIt) {
       // Probably leaked into a web page. The key id only; never the key or the origin.
       this.logger.warn({
         event: 'public_api.secret_key_in_browser',
@@ -197,6 +201,7 @@ export class PublicPermissionGuard implements CanActivate {
     }
     if (
       key.kind === 'publishable' &&
+      !tryIt &&
       (!origin || !key.allowedOrigins.includes(origin))
     )
       throw new PublicApiException('ORIGIN_NOT_ALLOWED');

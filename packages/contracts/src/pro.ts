@@ -1,6 +1,8 @@
+import type { ProWorth } from './suggestions.js';
 import { z } from 'zod';
 import { withdrawalPinSchema } from './withdrawal-pin.js';
 import { opsReasonSchema } from './ops.js';
+import type { MyProStore, ProStoreSales } from './store-pro.js';
 
 /**
  * Paid Pro (ADR-0015; the owner's decisions of 4, 5 and 9 Nov 2026). Amounts are kobo, sent as
@@ -201,8 +203,22 @@ export interface MyPro {
     startsAt: string;
     endsAt: string;
     graceEndsAt: string;
-    paidBy: 'card' | 'bank_transfer' | 'balance' | 'saved_card';
+    /** `app_store` and `google_play`: a subscription the store renews (`store`). */
+    paidBy:
+      | 'card'
+      | 'bank_transfer'
+      | 'balance'
+      | 'saved_card'
+      | 'app_store'
+      | 'google_play';
   } | null;
+  /**
+   * Pro bought in the phone app, while it is on or its store is still trying to be paid. Only the store
+   * can cancel it. While it is on, paying here is refused (PRO_PAID_IN_STORE).
+   */
+  store: MyProStore | null;
+  /** What the phone app needs to sell Pro; null while `pro_store_sales` is off. */
+  storeSales: ProStoreSales | null;
   next: { startsAt: string; endsAt: string } | null;
   openPurchase: ProPurchase | null;
   price: ProPrice | null;
@@ -218,6 +234,8 @@ export interface MyPro {
   autoRenew: { available: boolean; on: boolean; refused: boolean };
   /** Null when no tip could be counted: nothing to say, never a made-up number. */
   savings: ProSavings | null;
+  /** On Free, with `pro_suggestions` on: whether Pro is worth it. Older APIs send nothing. */
+  worth?: ProWorth | null;
 }
 
 /** `POST /v1/me/pro/auto-renew/off`: always allowed. */

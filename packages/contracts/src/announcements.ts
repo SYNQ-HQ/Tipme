@@ -89,6 +89,8 @@ export const ANNOUNCEMENT_TEXT_PICTURES = [
   'home-present',
   'new-year',
   'home-soon',
+  'dashboard-new',
+  'apps-next',
 ] as const;
 
 /** What is stored. "Waiting for approval" is a draft with a pending request, never a column. */

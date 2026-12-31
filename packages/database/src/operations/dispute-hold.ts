@@ -11,6 +11,7 @@ import {
 import { balanceIn } from './balance.js';
 import { newId } from './ids.js';
 import { enqueueOutbox } from './outbox.js';
+import { alertAccountProblem } from './phone-alerts.js';
 
 /*
  * A dispute's hold on a recipient's balance (R4, spec §10): the notice, and (final review I1) the
@@ -47,7 +48,11 @@ export async function tellDisputeHold(
     .select({ userId: profiles.userId })
     .from(profiles)
     .where(eq(profiles.id, i.profileId));
-  if (owner?.userId)
+  if (owner?.userId) {
+    const notice = {
+      title: 'A payment is being questioned',
+      body: disputeHoldCopy(i.heldMinor),
+    };
     await tx
       .insert(notifications)
       .values({
@@ -55,11 +60,17 @@ export async function tellDisputeHold(
         userId: owner.userId,
         kind: 'dispute_hold',
         tipId: i.tipId,
-        title: 'A payment is being questioned',
-        body: disputeHoldCopy(i.heldMinor),
+        ...notice,
         createdAt: i.now,
       })
       .onConflictDoNothing();
+    await alertAccountProblem(tx, {
+      userId: owner.userId,
+      key: `dispute_hold.${i.disputeId}`,
+      notice,
+      href: '/dashboard/withdraw',
+    });
+  }
   await enqueueOutbox(tx, {
     eventType: DISPUTE_HOLD_EVENT,
     aggregateId: i.disputeId,

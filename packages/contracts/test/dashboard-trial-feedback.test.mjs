@@ -30,6 +30,15 @@ test('"Nothing was hard" never comes with a hard thing, and nothing is said twic
   assert.equal(ok({ ...three, hard: ['everything'] }), false);
 });
 
+test('the three questions can come from the app; which dashboard is easier can’t', () => {
+  assert.ok(ok({ ...three, dashboard: 'app' }));
+  assert.equal(ok({ ...three, dashboard: 'phone' }), false);
+  assert.equal(
+    ok({ card: 'easier', dashboard: 'app', easier: 'new', comment: null }),
+    false,
+  );
+});
+
 test('which one is easier: the choice is needed', () => {
   const last = { card: 'easier', dashboard: 'old', easier: 'same' };
   assert.ok(ok({ ...last, comment: null }));

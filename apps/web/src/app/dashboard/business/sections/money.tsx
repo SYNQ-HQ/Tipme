@@ -22,7 +22,7 @@ import { useBusinessMoney } from './use-business-money';
  */
 export function MoneyCard({ business }: { business: BusinessDetail }) {
   const id = useId();
-  const money = useBusinessMoney(business.id);
+  const money = useBusinessMoney(business.id, business.suspendedReason);
   const { base, loaded, state, amount, summary, payments, payoutSteps } = money;
   const { raw, error, busy, done, settingUp, setupError } = money;
 

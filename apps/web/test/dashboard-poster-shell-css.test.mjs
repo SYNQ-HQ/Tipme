@@ -314,6 +314,28 @@ test('Test mode reads 4.5:1 wherever it sits: every scene, light and dark (revie
   assert.ok(contrast('#b45309', '#fdf0dc') < 4.5);
 });
 
+// Not the purple scene: its cards are black, with a set of their own (dashboard-poster-ops.css).
+test('a good, warning or bad tag reads 4.5:1 on its own tint', () => {
+  const light = rule('.dps');
+  const dark = rule(".dps[data-theme='dark']");
+  for (const scene of ['base', 'lilac', 'ink'])
+    for (const theme of ['light', 'dark']) {
+      const own = scene === 'base' ? null : rule(`.dps[data-scene='${scene}']`);
+      const token = (name) =>
+        own?.get(name) ??
+        (theme === 'dark' ? dark.get(name) : undefined) ??
+        light.get(name);
+      for (const kind of ['ok', 'warn', 'bad']) {
+        const tint = over(token(`--${kind}bg`), token('--bg'));
+        const ratio = contrast(over(token(`--${kind}`), tint), tint);
+        assert.ok(
+          ratio >= 4.5,
+          `${kind}, ${scene} ${theme}: ${ratio.toFixed(2)}`,
+        );
+      }
+    }
+});
+
 test('the shell’s reminders are the reference’s banners: icon, words and a black pill', () => {
   const banner = rule('.dps .dps-banners .dp-banner');
   assert.equal(banner.get('border-radius'), '22px');
@@ -342,4 +364,26 @@ test('the poster frame draws the reminders as banners; today’s shell keeps its
   assert.match(src, /posterAttention/);
   assert.match(src, /<Banner[\s\S]{0,200}bannerIcon\(item\.id\)/);
   assert.match(src, /\{attentionSlips\}/);
+});
+
+test('on purple, white words on the chip and the menu keep 4.5:1', () => {
+  const home = readFileSync(
+    new URL(
+      '../src/components/dashboard-poster/dashboard-poster.css',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  const channel = (v) =>
+    v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  const light = (rgb) =>
+    [0.2126, 0.7152, 0.0722].reduce(
+      (sum, weight, i) => sum + weight * channel(rgb[i] / 255),
+      0,
+    );
+  for (const sheet of [css, home]) {
+    const [, alpha] = /--chip: rgba\(255, 255, 255, ([\d.]+)\)/.exec(sheet);
+    const chip = [0x7a, 0x32, 0xf9].map((v) => v + (255 - v) * Number(alpha));
+    assert.ok(1.05 / (light(chip) + 0.05) >= 4.5, `chip at ${alpha}`);
+  }
 });

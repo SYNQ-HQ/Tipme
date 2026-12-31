@@ -5,7 +5,10 @@ import StaticSearchDialog from '@/components/search';
 
 export function Provider({ children }: { children: ReactNode }) {
   return (
-    <RootProvider search={{ SearchDialog: StaticSearchDialog }}>
+    <RootProvider
+      search={{ SearchDialog: StaticSearchDialog }}
+      i18n={{ translations: { 'Try in Playground(playground)': 'Try it' } }}
+    >
       {children}
     </RootProvider>
   );

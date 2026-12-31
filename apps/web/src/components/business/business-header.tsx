@@ -65,7 +65,8 @@ export function BusinessHeader({
           Verified business
         </span>
         <span className="business-header__checked">
-          TipMe checked this business’s name, address and contact.
+          TipMe checked this business’s name, address and contact when it
+          joined.
         </span>
       </p>
     </header>

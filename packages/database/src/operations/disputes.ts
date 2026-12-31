@@ -773,7 +773,7 @@ async function settleLost(
       dedupeKey: `dispute_currency.${row.id}`,
       kind: 'collect_recon_mismatch',
       subject: { tipId: row.tipId },
-      note: `Dispute ${row.partnerDisputeId} is in ${row.currency}, the tip in ${payment.currency}. Nothing was held back, cancelled or booked.`,
+      note: `Dispute ${row.partnerDisputeId} is in ${row.currency}, the tip in ${payment.currency}. Nothing was booked, and what is held of the share is still held. Check it at the partner.`,
       now,
     });
     return 'waiting_back';

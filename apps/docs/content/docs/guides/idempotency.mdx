@@ -62,7 +62,17 @@ Retry with the same key and the same body when:
 
 Wait a little longer before each try (for example 1, 2, then 4 seconds, or `Retry-After` when it is sent) and stop after a few. Don't retry a `400`, `403` or `409` unchanged: the answer won't change.
 
-```js
+```bash tab="curl" tab-group="language"
+# curl tries again by itself after a timeout, a 429 or a 5xx, and honours Retry-After.
+curl https://open.usetipme.xyz/v1/checkouts \
+  --max-time 10 --retry 3 --retry-max-time 60 --retry-connrefused \
+  -H "Authorization: Bearer $TIPME_SECRET_KEY" \
+  -H "Idempotency-Key: order-1042-1" \
+  -H "Content-Type: application/json" \
+  -d '{"page":"ada","amount":"500000","currency":"NGN"}'
+```
+
+```js tab="JavaScript" tab-group="language"
 import { randomUUID } from 'node:crypto';
 
 // Make the key once and save it on the order before the first request.
@@ -95,4 +105,468 @@ for (let attempt = 0; attempt < tries; attempt++) {
     await new Promise((resolve) => setTimeout(resolve, wait));
 }
 throw new Error('TipMe did not answer: try again later with the same key');
+```
+
+```python tab="Python" tab-group="language"
+import os
+import time
+import uuid
+
+import requests
+
+
+def make_checkout(order, checkout_body):
+    # Make the key once and save it on the order before the first request.
+    if not order.get("idempotency_key"):
+        order["idempotency_key"] = str(uuid.uuid4())
+        save_order(order)
+
+    tries = 4
+    for attempt in range(tries):
+        wait = 2**attempt
+        try:
+            response = requests.post(
+                "https://open.usetipme.xyz/v1/checkouts",
+                headers={
+                    "Authorization": f"Bearer {os.environ['TIPME_SECRET_KEY']}",
+                    "Idempotency-Key": order["idempotency_key"],
+                },
+                json=checkout_body,
+                timeout=10,
+            )
+            if response.status_code < 500 and response.status_code != 429:
+                return response
+            retry_after = response.headers.get("Retry-After", "")
+            if retry_after.isdigit() and int(retry_after) > 0:
+                wait = min(int(retry_after), 60)
+        except (requests.Timeout, requests.ConnectionError):
+            pass  # Try again with the same key.
+        if attempt < tries - 1:
+            time.sleep(wait)
+    raise RuntimeError("TipMe did not answer: try again later with the same key")
+```
+
+```php tab="PHP" tab-group="language"
+<?php
+function makeCheckout(array $order, array $checkoutBody): array
+{
+    // Make the key once and save it on the order before the first request.
+    if (empty($order['idempotency_key'])) {
+        $order['idempotency_key'] = bin2hex(random_bytes(16));
+        saveOrder($order);
+    }
+
+    $tries = 4;
+    for ($attempt = 0; $attempt < $tries; $attempt++) {
+        $wait = 2 ** $attempt;
+        $retryAfter = 0;
+        $ch = curl_init('https://open.usetipme.xyz/v1/checkouts');
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 10,
+            CURLOPT_HTTPHEADER => [
+                'Authorization: Bearer ' . getenv('TIPME_SECRET_KEY'),
+                'Idempotency-Key: ' . $order['idempotency_key'],
+                'Content-Type: application/json',
+            ],
+            CURLOPT_POSTFIELDS => json_encode($checkoutBody),
+            CURLOPT_HEADERFUNCTION => function ($ch, $line) use (&$retryAfter) {
+                if (stripos($line, 'Retry-After:') === 0) {
+                    $retryAfter = (int) trim(substr($line, 12));
+                }
+                return strlen($line);
+            },
+        ]);
+        $raw = curl_exec($ch);
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        // false: timed out or the connection dropped, so try again with the same key.
+        if ($raw !== false && $status < 500 && $status !== 429) {
+            return ['status' => $status, 'body' => json_decode($raw, true)];
+        }
+        if ($retryAfter > 0) {
+            $wait = min($retryAfter, 60);
+        }
+        if ($attempt < $tries - 1) {
+            sleep($wait);
+        }
+    }
+    throw new RuntimeException('TipMe did not answer: try again later with the same key');
+}
+```
+
+```go tab="Go" tab-group="language"
+package shop
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"os"
+	"strconv"
+	"time"
+)
+
+// Close the answer's Body when you have read it.
+func makeCheckout(order *Order, checkoutBody []byte) (*http.Response, error) {
+	// Make the key once and save it on the order before the first request.
+	if order.IdempotencyKey == "" {
+		random := make([]byte, 16)
+		if _, err := rand.Read(random); err != nil {
+			return nil, err
+		}
+		order.IdempotencyKey = hex.EncodeToString(random)
+		if err := saveOrder(order); err != nil {
+			return nil, err
+		}
+	}
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	const tries = 4
+	for attempt := 0; attempt < tries; attempt++ {
+		wait := time.Second << attempt
+		req, err := http.NewRequest("POST", "https://open.usetipme.xyz/v1/checkouts", bytes.NewReader(checkoutBody))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+os.Getenv("TIPME_SECRET_KEY"))
+		req.Header.Set("Idempotency-Key", order.IdempotencyKey)
+		req.Header.Set("Content-Type", "application/json")
+
+		res, err := client.Do(req)
+		// An error is a timeout or a dropped connection: try again with the same key.
+		if err == nil {
+			if res.StatusCode < 500 && res.StatusCode != http.StatusTooManyRequests {
+				return res, nil
+			}
+			res.Body.Close()
+			if after, err := strconv.Atoi(res.Header.Get("Retry-After")); err == nil && after > 0 {
+				wait = time.Duration(min(after, 60)) * time.Second
+			}
+		}
+		if attempt < tries-1 {
+			time.Sleep(wait)
+		}
+	}
+	return nil, errors.New("TipMe did not answer: try again later with the same key")
+}
+```
+
+```java tab="Java" tab-group="language"
+// Java 17 or later.
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.UUID;
+
+class RetryCheckout {
+  static HttpResponse<String> makeCheckout(Order order, String checkoutBody) throws Exception {
+    // Make the key once and save it on the order before the first request.
+    if (order.idempotencyKey == null) {
+      order.idempotencyKey = UUID.randomUUID().toString();
+      saveOrder(order);
+    }
+
+    HttpClient http = HttpClient.newHttpClient();
+    HttpRequest request = HttpRequest.newBuilder(URI.create("https://open.usetipme.xyz/v1/checkouts"))
+        .header("Authorization", "Bearer " + System.getenv("TIPME_SECRET_KEY"))
+        .header("Idempotency-Key", order.idempotencyKey)
+        .header("Content-Type", "application/json")
+        .timeout(Duration.ofSeconds(10))
+        .POST(HttpRequest.BodyPublishers.ofString(checkoutBody))
+        .build();
+    int tries = 4;
+    for (int attempt = 0; attempt < tries; attempt++) {
+      long wait = 1L << attempt;
+      try {
+        HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() < 500 && response.statusCode() != 429) return response;
+        long retryAfter = response.headers().firstValueAsLong("Retry-After").orElse(0);
+        if (retryAfter > 0) wait = Math.min(retryAfter, 60);
+      } catch (IOException timedOutOrDropped) {
+        // Try again with the same key.
+      }
+      if (attempt < tries - 1) Thread.sleep(wait * 1000);
+    }
+    throw new IllegalStateException("TipMe did not answer: try again later with the same key");
+  }
+}
+```
+
+```csharp tab="C#" tab-group="language"
+// .NET 8 or later.
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+
+static class RetryCheckout
+{
+    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
+
+    public static async Task<HttpResponseMessage> MakeCheckoutAsync(Order order, string checkoutBody)
+    {
+        // Make the key once and save it on the order before the first request.
+        if (order.IdempotencyKey is null)
+        {
+            order.IdempotencyKey = Guid.NewGuid().ToString();
+            await SaveOrderAsync(order);
+        }
+
+        const int tries = 4;
+        for (var attempt = 0; attempt < tries; attempt++)
+        {
+            var wait = TimeSpan.FromSeconds(1 << attempt);
+            using var request = new HttpRequestMessage(
+                HttpMethod.Post, "https://open.usetipme.xyz/v1/checkouts");
+            request.Headers.Authorization = new AuthenticationHeaderValue(
+                "Bearer", Environment.GetEnvironmentVariable("TIPME_SECRET_KEY"));
+            request.Headers.Add("Idempotency-Key", order.IdempotencyKey);
+            request.Content = new StringContent(checkoutBody, Encoding.UTF8, "application/json");
+            try
+            {
+                var response = await Http.SendAsync(request);
+                if ((int)response.StatusCode < 500
+                    && response.StatusCode != HttpStatusCode.TooManyRequests) return response;
+                if (response.Headers.RetryAfter?.Delta is { } after && after > TimeSpan.Zero)
+                    wait = TimeSpan.FromSeconds(Math.Min(after.TotalSeconds, 60));
+                response.Dispose();
+            }
+            catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+            {
+                // Timed out or the connection dropped: try again with the same key.
+            }
+            if (attempt < tries - 1) await Task.Delay(wait);
+        }
+        throw new InvalidOperationException(
+            "TipMe did not answer: try again later with the same key");
+    }
+}
+```
+
+```ruby tab="Ruby" tab-group="language"
+require 'json'
+require 'net/http'
+require 'securerandom'
+
+def make_checkout(order, checkout_body)
+  # Make the key once and save it on the order before the first request.
+  unless order[:idempotency_key]
+    order[:idempotency_key] = SecureRandom.uuid
+    save_order(order)
+  end
+
+  uri = URI('https://open.usetipme.xyz/v1/checkouts')
+  tries = 4
+  tries.times do |attempt|
+    wait = 2**attempt
+    begin
+      request = Net::HTTP::Post.new(uri)
+      request['Authorization'] = "Bearer #{ENV.fetch('TIPME_SECRET_KEY')}"
+      request['Idempotency-Key'] = order[:idempotency_key]
+      request['Content-Type'] = 'application/json'
+      request.body = JSON.generate(checkout_body)
+      response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 10, read_timeout: 10) do |http|
+        http.request(request)
+      end
+      status = response.code.to_i
+      return response if status < 500 && status != 429
+
+      retry_after = response['Retry-After'].to_i
+      wait = [retry_after, 60].min if retry_after.positive?
+    rescue Net::OpenTimeout, Net::ReadTimeout, SocketError, SystemCallError, EOFError
+      # Timed out or the connection dropped: try again with the same key.
+    end
+    sleep(wait) if attempt < tries - 1
+  end
+  raise 'TipMe did not answer: try again later with the same key'
+end
+```
+
+```rust tab="Rust" tab-group="language"
+// cargo add reqwest --features blocking,json
+// cargo add serde_json
+// cargo add uuid --features v4
+use reqwest::blocking::{Client, Response};
+use serde_json::Value;
+use std::{env, error::Error, thread::sleep, time::Duration};
+
+fn make_checkout(order: &mut Order, checkout_body: &Value) -> Result<Response, Box<dyn Error>> {
+    // Make the key once and save it on the order before the first request.
+    let key = match &order.idempotency_key {
+        Some(key) => key.clone(),
+        None => {
+            let key = uuid::Uuid::new_v4().to_string();
+            order.idempotency_key = Some(key.clone());
+            save_order(order)?;
+            key
+        }
+    };
+
+    let client = Client::builder().timeout(Duration::from_secs(10)).build()?;
+    const TRIES: u32 = 4;
+    for attempt in 0..TRIES {
+        let mut wait = 2u64.pow(attempt);
+        let sent = client
+            .post("https://open.usetipme.xyz/v1/checkouts")
+            .bearer_auth(env::var("TIPME_SECRET_KEY")?)
+            .header("Idempotency-Key", &key)
+            .json(checkout_body)
+            .send();
+        // An error is a timeout or a dropped connection: try again with the same key.
+        if let Ok(response) = sent {
+            let status = response.status();
+            if !status.is_server_error() && status != 429 {
+                return Ok(response);
+            }
+            let after = response.headers().get("Retry-After");
+            if let Some(seconds) = after.and_then(|v| v.to_str().ok()?.parse::<u64>().ok()) {
+                wait = seconds.clamp(1, 60);
+            }
+        }
+        if attempt + 1 < TRIES {
+            sleep(Duration::from_secs(wait));
+        }
+    }
+    Err("TipMe did not answer: try again later with the same key".into())
+}
+```
+
+```swift tab="Swift" tab-group="language"
+import Foundation // on Linux, also: import FoundationNetworking
+
+struct NoAnswer: Error {}
+
+func makeCheckout(_ order: Order, body: Data) async throws -> (Data, HTTPURLResponse) {
+    // Make the key once and save it on the order before the first request.
+    let key = order.idempotencyKey ?? UUID().uuidString
+    if order.idempotencyKey == nil {
+        order.idempotencyKey = key
+        try await saveOrder(order)
+    }
+
+    let secret = ProcessInfo.processInfo.environment["TIPME_SECRET_KEY"] ?? ""
+    var request = URLRequest(url: URL(string: "https://open.usetipme.xyz/v1/checkouts")!)
+    request.httpMethod = "POST"
+    request.timeoutInterval = 10
+    request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
+    request.setValue(key, forHTTPHeaderField: "Idempotency-Key")
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = body
+
+    let tries = 4
+    for attempt in 0..<tries {
+        var wait = 1 << attempt
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let answer = response as? HTTPURLResponse {
+                if answer.statusCode < 500 && answer.statusCode != 429 { return (data, answer) }
+                if let after = Int(answer.value(forHTTPHeaderField: "Retry-After") ?? ""), after > 0 {
+                    wait = min(after, 60)
+                }
+            }
+        } catch is URLError {
+            // Timed out or the connection dropped: try again with the same key.
+        }
+        if attempt < tries - 1 { try await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000) }
+    }
+    throw NoAnswer() // try again later with the same key
+}
+```
+
+```kotlin tab="Kotlin" tab-group="language"
+import java.io.IOException
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpRequest.BodyPublishers
+import java.net.http.HttpResponse
+import java.net.http.HttpResponse.BodyHandlers
+import java.time.Duration
+import java.util.UUID
+
+fun makeCheckout(order: Order, checkoutBody: String): HttpResponse<String> {
+    // Make the key once and save it on the order before the first request.
+    val key = order.idempotencyKey ?: UUID.randomUUID().toString().also {
+        order.idempotencyKey = it
+        saveOrder(order)
+    }
+
+    val client = HttpClient.newHttpClient()
+    val request = HttpRequest.newBuilder(URI("https://open.usetipme.xyz/v1/checkouts"))
+        .timeout(Duration.ofSeconds(10))
+        .header("Authorization", "Bearer " + System.getenv("TIPME_SECRET_KEY"))
+        .header("Idempotency-Key", key)
+        .header("Content-Type", "application/json")
+        .POST(BodyPublishers.ofString(checkoutBody))
+        .build()
+
+    val tries = 4
+    for (attempt in 0 until tries) {
+        var wait = 1L shl attempt
+        try {
+            val response = client.send(request, BodyHandlers.ofString())
+            if (response.statusCode() < 500 && response.statusCode() != 429) return response
+
+            val after = response.headers().firstValue("Retry-After").orElse("").toLongOrNull()
+            if (after != null && after > 0) wait = minOf(after, 60)
+        } catch (e: IOException) {
+            // Timed out or the connection dropped: try again with the same key.
+        }
+        if (attempt < tries - 1) Thread.sleep(wait * 1000)
+    }
+    error("TipMe did not answer: try again later with the same key")
+}
+```
+
+```dart tab="Dart" tab-group="language"
+// dart pub add http uuid
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
+
+Future<http.Response> makeCheckout(Order order, Map<String, dynamic> checkoutBody) async {
+  // Make the key once and save it on the order before the first request.
+  var key = order.idempotencyKey;
+  if (key == null) {
+    key = const Uuid().v4();
+    order.idempotencyKey = key;
+    await saveOrder(order);
+  }
+
+  const tries = 4;
+  for (var attempt = 0; attempt < tries; attempt++) {
+    var wait = 1 << attempt;
+    try {
+      final response = await http
+          .post(
+            Uri.parse('https://open.usetipme.xyz/v1/checkouts'),
+            headers: {
+              'Authorization': 'Bearer ${Platform.environment['TIPME_SECRET_KEY']}',
+              'Idempotency-Key': key,
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode(checkoutBody),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode < 500 && response.statusCode != 429) return response;
+
+      final after = int.tryParse(response.headers['retry-after'] ?? '') ?? 0;
+      if (after > 0) wait = min(after, 60);
+    } on TimeoutException {
+      // Timed out: try again with the same key.
+    } on http.ClientException {
+      // No connection, or it dropped: try again with the same key.
+    }
+    if (attempt < tries - 1) await Future<void>.delayed(Duration(seconds: wait));
+  }
+  throw StateError('TipMe did not answer: try again later with the same key');
+}
 ```

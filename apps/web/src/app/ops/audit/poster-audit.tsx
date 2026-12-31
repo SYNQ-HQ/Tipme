@@ -90,7 +90,6 @@ export function PosterAudit() {
                     </span>,
                   ],
                   onOpen: () => setOpened(row),
-                  openLabel: `${row.action}, ${when(row.createdAt)}. Open`,
                 };
               })}
             />

@@ -456,6 +456,14 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
 
   'account.recovery_refused_staff': (c) =>
     `Recovery to ${text(c.newEmail)} refused`,
+  'account.recovery_developer_off': (c) =>
+    parts(
+      `Live keys switched off: ${text(c.keys)}`,
+      `live webhooks: ${text(c.webhooks)}`,
+      `connected apps: ${text(c.connections)}`,
+      `own apps’ secrets: ${text(c.appSecrets)}`,
+      `own apps’ live webhooks: ${text(c.appWebhooks)}`,
+    ),
   'account.email_set_by_script': (c) =>
     parts(
       `Email ${text(c.from)} → ${text(c.to)}`,

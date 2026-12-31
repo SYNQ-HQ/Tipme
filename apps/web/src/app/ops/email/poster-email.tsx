@@ -243,7 +243,6 @@ export function PosterEmail() {
                   when(row.createdAt),
                 ],
                 onOpen: () => setChosen(row),
-                openLabel: `${cells.kind} to ${cells.to}. Open`,
               };
             })}
           />

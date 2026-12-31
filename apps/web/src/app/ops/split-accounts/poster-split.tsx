@@ -117,7 +117,6 @@ export function PosterSplit() {
                       : 'Not checked yet',
                   ],
                   onOpen: () => setOpened(item),
-                  openLabel: `${row.who}. Open`,
                 };
               })}
             />

@@ -1,5 +1,5 @@
 {
-  "id": "5aa6335a-2ecb-4e44-89be-9e03064daf8c",
+  "id": "60aeff2b-5c09-411f-ab42-f6c87efa59d8",
   "prevId": "7bbad6d8-33e6-4a40-ad87-fa9a239b0ffa",
   "version": "7",
   "dialect": "postgresql",
@@ -7003,12 +7003,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "dollar_minor": {
-          "name": "dollar_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "reason": {
           "name": "reason",
           "type": "text",
@@ -7217,10 +7211,6 @@
           "name": "disputes_amount",
           "value": "amount_minor > 0"
         },
-        "disputes_dollars": {
-          "name": "disputes_dollars",
-          "value": "dollar_minor IS NULL OR (dollar_minor > 0 AND currency = 'NGN')"
-        },
         "disputes_status": {
           "name": "disputes_status",
           "value": "status IN ('open', 'responded', 'won', 'lost', 'closed')"
@@ -7243,7 +7233,7 @@
         },
         "disputes_held": {
           "name": "disputes_held",
-          "value": "held_minor >= 0 AND (currency <> 'NGN' OR held_minor <= amount_minor)"
+          "value": "held_minor >= 0 AND held_minor <= amount_minor"
         },
         "disputes_share_step": {
           "name": "disputes_share_step",
@@ -7256,404 +7246,6 @@
         "disputes_decided": {
           "name": "disputes_decided",
           "value": "decided_at IS NULL OR status IN ('won', 'lost', 'closed')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.dollar_exchange_tips": {
-      "name": "dollar_exchange_tips",
-      "schema": "",
-      "columns": {
-        "tip_id": {
-          "name": "tip_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "exchange_id": {
-          "name": "exchange_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dollars_minor": {
-          "name": "dollars_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "promised_minor": {
-          "name": "promised_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "share_minor": {
-          "name": "share_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "dollar_exchange_tips_exchange": {
-          "name": "dollar_exchange_tips_exchange",
-          "columns": [
-            {
-              "expression": "exchange_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "dollar_exchange_tips_tip_id_tips_id_fk": {
-          "name": "dollar_exchange_tips_tip_id_tips_id_fk",
-          "tableFrom": "dollar_exchange_tips",
-          "tableTo": "tips",
-          "columnsFrom": ["tip_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "dollar_exchange_tips_exchange_id_dollar_exchanges_id_fk": {
-          "name": "dollar_exchange_tips_exchange_id_dollar_exchanges_id_fk",
-          "tableFrom": "dollar_exchange_tips",
-          "tableTo": "dollar_exchanges",
-          "columnsFrom": ["exchange_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "dollar_exchange_tips_amounts": {
-          "name": "dollar_exchange_tips_amounts",
-          "value": "dollars_minor > 0 AND share_minor >= 0 AND promised_minor >= share_minor"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.dollar_exchanges": {
-      "name": "dollar_exchanges",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "environment": {
-          "name": "environment",
-          "type": "provider_environment",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reference": {
-          "name": "reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dollars_minor": {
-          "name": "dollars_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "naira_minor": {
-          "name": "naira_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "promised_minor": {
-          "name": "promised_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "exchanged_at": {
-          "name": "exchanged_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "dollar_exchanges_reference": {
-          "name": "dollar_exchanges_reference",
-          "nullsNotDistinct": false,
-          "columns": ["provider", "reference"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "dollar_exchanges_provider": {
-          "name": "dollar_exchanges_provider",
-          "value": "provider ~ '^[a-z][a-z0-9_]*$'"
-        },
-        "dollar_exchanges_reference_text": {
-          "name": "dollar_exchanges_reference_text",
-          "value": "char_length(reference) BETWEEN 1 AND 200"
-        },
-        "dollar_exchanges_amounts": {
-          "name": "dollar_exchanges_amounts",
-          "value": "dollars_minor > 0 AND naira_minor > 0 AND promised_minor >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.dollar_rate_readings": {
-      "name": "dollar_rate_readings",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "environment": {
-          "name": "environment",
-          "type": "provider_environment",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "rate_minor": {
-          "name": "rate_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "used": {
-          "name": "used",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "read_at": {
-          "name": "read_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "dollar_rate_readings_latest": {
-          "name": "dollar_rate_readings_latest",
-          "columns": [
-            {
-              "expression": "provider",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "environment",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "read_at",
-              "isExpression": false,
-              "asc": false,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "dollar_rate_readings_provider": {
-          "name": "dollar_rate_readings_provider",
-          "value": "provider ~ '^[a-z][a-z0-9_]*$'"
-        },
-        "dollar_rate_readings_rate": {
-          "name": "dollar_rate_readings_rate",
-          "value": "rate_minor > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.dollar_tip_settings": {
-      "name": "dollar_tip_settings",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "card_rate_bps": {
-          "name": "card_rate_bps",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "card_fixed_minor": {
-          "name": "card_fixed_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "min_minor": {
-          "name": "min_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cushion_bps": {
-          "name": "cushion_bps",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "effective_from": {
-          "name": "effective_from",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "set_by": {
-          "name": "set_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "approved_by": {
-          "name": "approved_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "dollar_tip_settings_effective_from": {
-          "name": "dollar_tip_settings_effective_from",
-          "columns": [
-            {
-              "expression": "effective_from",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "dollar_tip_settings_set_by_users_id_fk": {
-          "name": "dollar_tip_settings_set_by_users_id_fk",
-          "tableFrom": "dollar_tip_settings",
-          "tableTo": "users",
-          "columnsFrom": ["set_by"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "dollar_tip_settings_approved_by_users_id_fk": {
-          "name": "dollar_tip_settings_approved_by_users_id_fk",
-          "tableFrom": "dollar_tip_settings",
-          "tableTo": "users",
-          "columnsFrom": ["approved_by"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "dollar_tip_settings_card": {
-          "name": "dollar_tip_settings_card",
-          "value": "card_rate_bps BETWEEN 0 AND 3000 AND card_fixed_minor >= 0"
-        },
-        "dollar_tip_settings_min": {
-          "name": "dollar_tip_settings_min",
-          "value": "min_minor > 0"
-        },
-        "dollar_tip_settings_cushion": {
-          "name": "dollar_tip_settings_cushion",
-          "value": "cushion_bps BETWEEN 0 AND 500"
-        },
-        "dollar_tip_settings_reason": {
-          "name": "dollar_tip_settings_reason",
-          "value": "char_length(reason) > 0"
         }
       },
       "isRLSEnabled": false
@@ -12133,7 +11725,7 @@
       "checkConstraints": {
         "issues_kind": {
           "name": "issues_kind",
-          "value": "kind IN ('payment_mismatch', 'payment_conflict', 'payment_unresolved', 'payment_attempt_unresolved', 'payment_account_unresolved', 'payment_account_setup_failed', 'payment_reversed', 'payment_settlement_currency', 'payout_failed', 'payout_conflict', 'payout_unexpected', 'payout_unresolved', 'payout_fee_short', 'payout_fee_adjusted', 'payout_held', 'provider_in_debt', 'provider_event_conflict', 'stuck_tip', 'unmatched_event', 'pending_recovery', 'message_reported', 'profile_reported', 'invite_reported', 'account_takeover_reported', 'reserve_empty', 'provider_key_refused', 'staff_acted_alone', 'staff_approval_pending', 'staff_last_approver_removed', 'username_take_back_unnoticed', 'username_take_back_overdue', 'business_waiting', 'business_note_reported', 'business_bank_name', 'share_report', 'balance_below_zero', 'pro_amount_mismatch', 'pro_late_payment', 'pro_conflict', 'pro_reversed', 'support_request', 'pro_collect_unknown', 'pro_refund_failed', 'share_transfer_stuck', 'tip_refund_failed', 'collect_transfer_stuck', 'collect_transfer_review', 'collect_in_debt', 'collect_invariant_broken', 'collect_reserve_low', 'collect_auto_payout_on', 'collect_recon_mismatch', 'collect_same_bank', 'dispute_opened', 'dispute_deadline', 'dispute_fee_unposted', 'collect_refund_gap', 'collect_own_money_wait', 'provider_split_short', 'provider_unconnected_money', 'giving_waiting', 'fee_waiver_ending', 'fee_waivers_paused', 'same_bank_notice', 'sign_in_code_spike', 'collect_bank_name', 'partner_app_deauthorized', 'developer_key_paused', 'developer_app_paused', 'dollars_waiting', 'dollar_rate_jump', 'giving_bank_name')"
+          "value": "kind IN ('payment_mismatch', 'payment_conflict', 'payment_unresolved', 'payment_attempt_unresolved', 'payment_account_unresolved', 'payment_account_setup_failed', 'payment_reversed', 'payment_settlement_currency', 'payout_failed', 'payout_conflict', 'payout_unexpected', 'payout_unresolved', 'payout_fee_short', 'payout_fee_adjusted', 'payout_held', 'provider_in_debt', 'provider_event_conflict', 'stuck_tip', 'unmatched_event', 'pending_recovery', 'message_reported', 'profile_reported', 'invite_reported', 'account_takeover_reported', 'reserve_empty', 'provider_key_refused', 'staff_acted_alone', 'staff_approval_pending', 'staff_last_approver_removed', 'username_take_back_unnoticed', 'username_take_back_overdue', 'business_waiting', 'business_note_reported', 'business_bank_name', 'share_report', 'balance_below_zero', 'pro_amount_mismatch', 'pro_late_payment', 'pro_conflict', 'pro_reversed', 'support_request', 'pro_collect_unknown', 'pro_refund_failed', 'share_transfer_stuck', 'tip_refund_failed', 'collect_transfer_stuck', 'collect_transfer_review', 'collect_in_debt', 'collect_invariant_broken', 'collect_reserve_low', 'collect_auto_payout_on', 'collect_recon_mismatch', 'collect_same_bank', 'dispute_opened', 'dispute_deadline', 'dispute_fee_unposted', 'collect_refund_gap', 'collect_own_money_wait', 'provider_split_short', 'provider_unconnected_money', 'giving_waiting', 'fee_waiver_ending', 'fee_waivers_paused', 'same_bank_notice', 'sign_in_code_spike', 'collect_bank_name', 'partner_app_deauthorized', 'developer_key_paused', 'developer_app_paused', 'giving_bank_name')"
         },
         "issues_severity": {
           "name": "issues_severity",
@@ -12283,10 +11875,6 @@
         "ledger_accounts_organisation": {
           "name": "ledger_accounts_organisation",
           "value": "(code <> 'organisation_payable' OR organisation_id IS NOT NULL) AND (organisation_id IS NULL OR code IN ('organisation_payable', 'held_for_recipients'))"
-        },
-        "ledger_accounts_awaiting_exchange": {
-          "name": "ledger_accounts_awaiting_exchange",
-          "value": "code <> 'awaiting_exchange' OR (profile_id IS NOT NULL AND currency = 'NGN')"
         }
       },
       "isRLSEnabled": false
@@ -12667,10 +12255,6 @@
         "ledger_transactions_gift": {
           "name": "ledger_transactions_gift",
           "value": "operation_type::text <> 'gift_payment' OR (gift_id IS NOT NULL AND tip_id IS NULL)"
-        },
-        "ledger_transactions_dollars": {
-          "name": "ledger_transactions_dollars",
-          "value": "(operation_type::text NOT IN ('dollar_payment', 'dollar_reversal') OR (currency = 'USD' AND tip_id IS NOT NULL))\n        AND (operation_type::text <> 'currency_exchange' OR (currency IN ('USD', 'NGN') AND tip_id IS NULL))"
         }
       },
       "isRLSEnabled": false
@@ -23200,244 +22784,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.tip_dollar_charges": {
-      "name": "tip_dollar_charges",
-      "schema": "",
-      "columns": {
-        "quote_id": {
-          "name": "quote_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "char(3)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tip_minor": {
-          "name": "tip_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "card_fee_minor": {
-          "name": "card_fee_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_minor": {
-          "name": "total_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "rate_minor": {
-          "name": "rate_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "setting_id": {
-          "name": "setting_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reading_id": {
-          "name": "reading_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "tip_dollar_charges_quote_id_tip_quotes_id_fk": {
-          "name": "tip_dollar_charges_quote_id_tip_quotes_id_fk",
-          "tableFrom": "tip_dollar_charges",
-          "tableTo": "tip_quotes",
-          "columnsFrom": ["quote_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "tip_dollar_charges_setting_id_dollar_tip_settings_id_fk": {
-          "name": "tip_dollar_charges_setting_id_dollar_tip_settings_id_fk",
-          "tableFrom": "tip_dollar_charges",
-          "tableTo": "dollar_tip_settings",
-          "columnsFrom": ["setting_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "tip_dollar_charges_reading_id_dollar_rate_readings_id_fk": {
-          "name": "tip_dollar_charges_reading_id_dollar_rate_readings_id_fk",
-          "tableFrom": "tip_dollar_charges",
-          "tableTo": "dollar_rate_readings",
-          "columnsFrom": ["reading_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "tip_dollar_charges_currency": {
-          "name": "tip_dollar_charges_currency",
-          "value": "currency = 'USD'"
-        },
-        "tip_dollar_charges_amounts": {
-          "name": "tip_dollar_charges_amounts",
-          "value": "tip_minor > 0 AND card_fee_minor >= 0 AND rate_minor > 0"
-        },
-        "tip_dollar_charges_total": {
-          "name": "tip_dollar_charges_total",
-          "value": "total_minor = tip_minor + card_fee_minor"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.tip_dollar_payments": {
-      "name": "tip_dollar_payments",
-      "schema": "",
-      "columns": {
-        "tip_id": {
-          "name": "tip_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "attempt_id": {
-          "name": "attempt_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "environment": {
-          "name": "environment",
-          "type": "provider_environment",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "charge_reference": {
-          "name": "charge_reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "fee_minor": {
-          "name": "fee_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "paid_at": {
-          "name": "paid_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "tip_dollar_payments_paid": {
-          "name": "tip_dollar_payments_paid",
-          "columns": [
-            {
-              "expression": "paid_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tip_dollar_payments_charge": {
-          "name": "tip_dollar_payments_charge",
-          "columns": [
-            {
-              "expression": "charge_reference",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "charge_reference IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "tip_dollar_payments_tip_id_tips_id_fk": {
-          "name": "tip_dollar_payments_tip_id_tips_id_fk",
-          "tableFrom": "tip_dollar_payments",
-          "tableTo": "tips",
-          "columnsFrom": ["tip_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "tip_dollar_payments_attempt_id_payment_attempts_id_fk": {
-          "name": "tip_dollar_payments_attempt_id_payment_attempts_id_fk",
-          "tableFrom": "tip_dollar_payments",
-          "tableTo": "payment_attempts",
-          "columnsFrom": ["attempt_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "tip_dollar_payments_attempt_id_unique": {
-          "name": "tip_dollar_payments_attempt_id_unique",
-          "nullsNotDistinct": false,
-          "columns": ["attempt_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "tip_dollar_payments_provider": {
-          "name": "tip_dollar_payments_provider",
-          "value": "provider ~ '^[a-z][a-z0-9_]*$'"
-        },
-        "tip_dollar_payments_fee": {
-          "name": "tip_dollar_payments_fee",
-          "value": "fee_minor >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.tip_invites": {
       "name": "tip_invites",
       "schema": "",
@@ -24177,24 +23523,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "dollar_minor": {
-          "name": "dollar_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "dollar_refunded_minor": {
-          "name": "dollar_refunded_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "dollar_fee_minor": {
-          "name": "dollar_fee_minor",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "requested_by": {
           "name": "requested_by",
           "type": "uuid",
@@ -24361,10 +23689,6 @@
         "tip_refunds_amount_positive": {
           "name": "tip_refunds_amount_positive",
           "value": "\"tip_refunds\".\"amount_minor\" > 0"
-        },
-        "tip_refunds_dollars": {
-          "name": "tip_refunds_dollars",
-          "value": "(\"tip_refunds\".\"dollar_minor\" IS NULL AND \"tip_refunds\".\"dollar_refunded_minor\" IS NULL AND \"tip_refunds\".\"dollar_fee_minor\" IS NULL)\n        OR (\"tip_refunds\".\"dollar_minor\" > 0 AND \"tip_refunds\".\"currency\" = 'NGN' AND \"tip_refunds\".\"collect_plan\" IS NOT NULL\n          AND (\"tip_refunds\".\"dollar_refunded_minor\" IS NULL OR \"tip_refunds\".\"dollar_refunded_minor\" > 0)\n          AND (\"tip_refunds\".\"dollar_fee_minor\" IS NULL OR \"tip_refunds\".\"dollar_fee_minor\" >= 0))"
         },
         "tip_refunds_collect_plan": {
           "name": "tip_refunds_collect_plan",
@@ -25535,7 +24859,13 @@
           "name": "profile_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "reason": {
           "name": "reason",
@@ -25585,6 +24915,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "withdrawal_holds_user": {
+          "name": "withdrawal_holds_user",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "user_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -25593,6 +24939,15 @@
           "tableFrom": "withdrawal_holds",
           "tableTo": "profiles",
           "columnsFrom": ["profile_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "withdrawal_holds_user_id_users_id_fk": {
+          "name": "withdrawal_holds_user_id_users_id_fk",
+          "tableFrom": "withdrawal_holds",
+          "tableTo": "users",
+          "columnsFrom": ["user_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -25618,6 +24973,10 @@
         "withdrawal_holds_release": {
           "name": "withdrawal_holds_release",
           "value": "released_by IS NULL OR released_at IS NOT NULL"
+        },
+        "withdrawal_holds_owner": {
+          "name": "withdrawal_holds_owner",
+          "value": "num_nonnulls(profile_id, user_id) = 1 AND (user_id IS NULL OR reason = 'account_takeover')"
         }
       },
       "isRLSEnabled": false
@@ -25797,10 +25156,7 @@
         "pro_refund",
         "collect_transfer",
         "dispute_fee",
-        "gift_payment",
-        "dollar_payment",
-        "dollar_reversal",
-        "currency_exchange"
+        "gift_payment"
       ]
     },
     "public.payment_account_status": {

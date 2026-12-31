@@ -15,6 +15,10 @@ export type TrialCard = (typeof TRIAL_CARDS)[number];
 export const TRIAL_DASHBOARDS = ['new', 'old'] as const;
 export type TrialDashboard = (typeof TRIAL_DASHBOARDS)[number];
 
+/** What the three questions can be about: either dashboard, or the phone app, which is neither. */
+export const TRIAL_ABOUT = [...TRIAL_DASHBOARDS, 'app'] as const;
+export type TrialAbout = (typeof TRIAL_ABOUT)[number];
+
 export const TRIAL_EASE = ['easy', 'okay', 'hard'] as const;
 export type TrialEase = (typeof TRIAL_EASE)[number];
 
@@ -46,7 +50,7 @@ export const trialAnswerSchema = z.discriminatedUnion('card', [
   z
     .object({
       card: z.literal('three'),
-      dashboard: z.enum(TRIAL_DASHBOARDS),
+      dashboard: z.enum(TRIAL_ABOUT),
       ease: z.enum(TRIAL_EASE),
       hard: z
         .array(z.enum(TRIAL_HARD))
@@ -81,6 +85,14 @@ export type TrialNotNowRequest = z.infer<typeof trialNotNowSchema>;
 export const trialShownSchema = trialNotNowSchema;
 export type TrialShownRequest = z.infer<typeof trialShownSchema>;
 
+/**
+ * `GET /v1/me/dashboard-trial/app`: whether the phone app shows the three questions on its Home now. The
+ * app has no second dashboard, so it never asks which one is easier.
+ */
+export interface MyTrialApp {
+  ask: boolean;
+}
+
 export interface TrialSaved {
   saved: true;
 }
@@ -110,7 +122,7 @@ export interface OpsTrialComment {
   /** `t•••@example.com`, as everywhere in Ops. */
   email: string;
   group: DashboardTrialGroup;
-  dashboard: TrialDashboard;
+  dashboard: TrialAbout;
   card: TrialCard;
   comment: string;
   answeredAt: string;
@@ -119,6 +131,8 @@ export interface OpsTrialComment {
 /** `GET /v1/ops/switches/dashboard-trial/feedback`. */
 export interface OpsTrialFeedback {
   dashboards: OpsTrialDashboardAnswers[];
+  /** What people in either group said about the phone app, in it. */
+  app: Pick<OpsTrialDashboardAnswers, 'ease' | 'hard'>;
   easier: Record<TrialEasier, number> & OpsTrialAsked;
   /** Newest first. */
   comments: OpsTrialComment[];

@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useRecipient } from '@/components/account/recipient-context';
-import { docs } from '@/components/dashboard-poster/developers/parts';
+import { GUIDES } from '@/components/dashboard-poster/developers/parts';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { developerHref } from '@/lib/developers/developer-paths';
 import { stepsOf } from '@/lib/developers/developer-words';
@@ -11,15 +11,7 @@ import { amountOptions } from '@/lib/tip-amounts';
 import { Copyable } from './dev-parts';
 import { RedesignDevelopers, type Dev } from './developers';
 
-const GUIDES: [string, string][] = [
-  ['Quick start', docs.quickStart],
-  ['Keys and scopes', docs.keys],
-  ['Test mode', docs.testMode],
-  ['Webhooks', docs.webhooks],
-  ['Errors', docs.errors],
-  ['API reference', docs.reference],
-  ['Status', 'https://status.usetipme.xyz'],
-];
+const LINKS = [...GUIDES, ['Status', 'https://status.usetipme.xyz'] as const];
 
 /** Start: five steps that tick themselves, from what the account has really done, and the guides. */
 export const DevStart = () => (
@@ -112,7 +104,7 @@ function Start({ dev }: { dev: Dev }) {
           <h2>Guides</h2>
         </div>
         <nav className="dr-guides" aria-label="Guides">
-          {GUIDES.map(([name, href]) => (
+          {LINKS.map(([name, href]) => (
             <a key={name} href={href} target="_blank" rel="noreferrer">
               {name}
               <span className="sr-only"> (opens in a new tab)</span>

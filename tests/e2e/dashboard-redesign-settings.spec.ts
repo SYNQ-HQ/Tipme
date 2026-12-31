@@ -29,7 +29,7 @@ test('A phone opens a list that says what is set, a part, and back @mobile', asy
   await page.setViewportSize(PHONE);
   const { handle } = await openSettings(page, testInfo);
   const list = main(page).getByRole('navigation', { name: 'Settings' });
-  await expect(list.getByRole('link')).toHaveCount(8);
+  await expect(list.getByRole('link')).toHaveCount(9);
   await expect(list.getByRole('link', { name: /^Bank account/ })).toContainText(
     'Not added yet',
   );
@@ -43,7 +43,12 @@ test('A phone opens a list that says what is set, a part, and back @mobile', asy
   expect(await fitsViewport(page)).toBe(true);
   await main(page).getByRole('link', { name: 'Settings' }).click();
   await expect(main(page)).toContainText(`@${handle}`);
-  await expect(list.getByRole('link')).toHaveCount(8);
+  await expect(list.getByRole('link')).toHaveCount(9);
+  // Campaigns have a page of their own; this leads to it.
+  const campaigns = list.getByRole('link', { name: /^Campaigns/ });
+  await expect(campaigns).toContainText('None yet');
+  await campaigns.click();
+  await expect(page).toHaveURL('/dashboard/campaigns');
 });
 
 test('A computer keeps the list beside the part, and old links open the right one', async ({
@@ -51,6 +56,8 @@ test('A computer keeps the list beside the part, and old links open the right on
 }, testInfo) => {
   await openSettings(page, testInfo);
   const nav = main(page).getByRole('navigation', { name: 'Settings' });
+  // In the menu above on a computer, so not here too.
+  await expect(nav.getByRole('link', { name: 'Campaigns' })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: 'My page' })).toHaveAttribute(
     'aria-current',
     'page',
@@ -106,7 +113,30 @@ test('Links: a short one is made whole, a wrong one is explained, and one is rem
   await toast(page, 'Instagram added');
   await expect(sheet(page)).toContainText('1 of 3');
   await expect(sheet(page)).toContainText('instagram.com/adaeze.hair');
-  await sheet(page).getByRole('button', { name: 'Remove Instagram' }).click();
+  // A link opens by itself, where its address is put right or the link goes.
+  const change = sheet(page).getByRole('button', { name: 'Change Instagram' });
+  await change.click();
+  await expect(
+    sheet(page).getByRole('heading', { name: 'Instagram' }),
+  ).toBeFocused();
+  await sheet(page).getByRole('button', { name: 'Back to your links' }).click();
+  await expect(change).toBeFocused();
+  await change.click();
+  const address = sheet(page).getByLabel('Address');
+  await expect(address).toHaveValue('instagram.com/adaeze.hair');
+  await address.fill('instagram');
+  await sheet(page).getByRole('button', { name: 'Save' }).click();
+  await expect(sheet(page).getByRole('alert')).toContainText(
+    'Paste the full link from the app or site.',
+  );
+  await expect(address).toBeFocused();
+  await address.fill('instagram.com/adaeze.okon');
+  await sheet(page).getByRole('button', { name: 'Save' }).click();
+  await toast(page, 'Instagram saved');
+  await expect(sheet(page)).toContainText('instagram.com/adaeze.okon');
+  await expect(change).toBeFocused();
+  await change.click();
+  await sheet(page).getByRole('button', { name: 'Remove link' }).click();
   await toast(page, 'Instagram removed');
   await expect(sheet(page)).toContainText('0 of 3');
 });
@@ -200,7 +230,7 @@ test('Notifications save as they are tapped, two quick taps both count, and a fa
   await expect(tips).toHaveAttribute('aria-checked', other(tipsOn));
 });
 
-test('Changing the email: a wrong code is said by the code, the right one finishes', async ({
+test('Changing the email: a code from each address, a wrong one is said, the right ones finish', async ({
   page,
 }, testInfo) => {
   await openSettings(page, testInfo, '#security');
@@ -208,9 +238,12 @@ test('Changing the email: a wrong code is said by the code, the right one finish
   let tried = 0;
   await page.route('**/v1/me/email/code', (route) => {
     if (route.request().method() === 'POST') asked += 1;
-    return route.fulfill({ json: { data: {} } });
+    return route.fulfill({ json: { data: { sent: true, signInCode: true } } });
   });
+  let body: unknown = null;
   await page.route('**/v1/me/email/confirm', (route) => {
+    if (route.request().method() === 'POST')
+      body = route.request().postDataJSON();
     tried += 1;
     return tried === 1
       ? route.fulfill({
@@ -224,16 +257,28 @@ test('Changing the email: a wrong code is said by the code, the right one finish
     .click();
   await sheet(page).getByLabel('New email').fill('new@example.com');
   await expect(sheet(page)).toContainText('For 72 hours after');
-  await sheet(page).getByRole('button', { name: 'Send a code to it' }).click();
-  const code = sheet(page).getByLabel('6-digit code');
+  await expect(
+    sheet(page).getByRole('link', { name: 'Recover your account' }),
+  ).toHaveAttribute('href', '/recover');
+  await sheet(page)
+    .getByRole('button', { name: /^Send a code to / })
+    .click();
+  const code = sheet(page).getByLabel('Code from your new email');
   await code.fill('111111');
+  await sheet(page).getByLabel('Code from your current email').fill('333333');
   await sheet(page).getByRole('button', { name: 'Change email' }).click();
-  await expect(sheet(page).getByRole('alert').first()).not.toBeEmpty();
+  // Said once, under the second code.
+  await expect(sheet(page).getByRole('alert').last()).not.toBeEmpty();
   await sheet(page).getByRole('button', { name: 'New code' }).click();
   await expect.poll(() => asked).toBe(2);
   await code.fill('222222');
   await sheet(page).getByRole('button', { name: 'Change email' }).click();
   await toast(page, 'Your email was changed');
+  expect(body).toEqual({
+    email: 'new@example.com',
+    code: '222222',
+    signInCode: '333333',
+  });
   await expect(sheet(page)).toHaveCount(0);
 });
 
@@ -359,9 +404,32 @@ test('Closing the account: money first, then only the typed word @mobile', async
   await expect(sheet(page).getByRole('alert')).toContainText(
     'Type CLOSE to confirm.',
   );
+  expect(closed).toBe(0);
+  // Then the code from the account's own email, before anything closes.
+  await page.unroute('**/v1/me/account**');
+  const bodies: unknown[] = [];
+  await page.route('**/v1/me/account**', (route) => {
+    if (route.request().url().endsWith('/close-code'))
+      return route.fulfill({ status: 202, json: { data: { sent: true } } });
+    bodies.push(route.request().postDataJSON());
+    return route.fulfill({
+      status: 400,
+      json: { error: { code: 'CODE_INVALID', message: 'x' } },
+    });
+  });
+  await sheet(page).getByLabel('Type CLOSE to confirm').fill('CLOSE');
+  await sheet(page).getByRole('button', { name: 'Close my account' }).click();
+  const code = sheet(page).getByLabel('6-digit code');
+  await expect(code).toBeFocused();
+  expect(bodies).toEqual([]);
+  await code.fill('123456');
+  await sheet(page).getByRole('button', { name: 'Close my account' }).click();
+  await expect(sheet(page).getByRole('alert')).toContainText(
+    'That code isn’t right',
+  );
+  expect(bodies).toEqual([{ confirm: 'DELETE', emailCode: '123456' }]);
   await sheet(page).getByRole('button', { name: 'Keep my account' }).click();
   await expect(sheet(page)).toHaveCount(0);
-  expect(closed).toBe(0);
 });
 
 // A login with a business and no page (the board's "Business only, no page", approved 25 Dec 2026).

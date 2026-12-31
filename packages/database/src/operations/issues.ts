@@ -16,6 +16,7 @@ import {
   phoneRecoveries,
   profiles,
   tips,
+  users,
   withdrawalHolds,
   type IssueKind,
   type IssueSeverity,
@@ -263,6 +264,8 @@ function summaryOf(
     case 'invite_reported':
       return `Someone who opened an invite to get a tip said they don’t know who sent it (${handle ? `sent by ${page}` : subject.userId ? 'sent by an account without a page' : 'sent without an account'}). The invite is closed. Read the names with Reveal, and pause the page if needed.`;
     case 'account_takeover_reported':
+      if (!subject.profileId)
+        return 'Someone reported that an account with no page was taken over. Staff froze its withdrawals, including its businesses’ and any it asks for at an organisation; the audit log has why. Once the real owner has it back, resolve this to release them.';
       return `Someone reported that ${page}’s account was taken over. Staff froze its withdrawals; the audit log has why. Once the real owner has it back, resolve this to release them.`;
     case 'staff_acted_alone':
       return 'A staff member took a serious action without a second person, because none was available.';
@@ -875,7 +878,53 @@ export async function markResolved(
       staffUserId: input.staffUserId,
       now: input.now,
     });
+  // A takeover reported for an account with no page holds the account, not a page.
+  else if (closed.severity === 'money' && closed.subject.userId)
+    await releaseAccountFreeze(tx, {
+      userId: closed.subject.userId,
+      staffUserId: input.staffUserId,
+      now: input.now,
+    });
   return true;
+}
+
+/**
+ * Ends an account's own takeover hold once its report has closed as "the owner has the account back".
+ * The account's row makes this and a new report take turns (`freezeWithdrawals`).
+ */
+async function releaseAccountFreeze(
+  tx: Tx,
+  input: { userId: string; staffUserId: string | null; now: Date },
+): Promise<void> {
+  await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.id, input.userId))
+    .for('update');
+  const released = await tx
+    .update(withdrawalHolds)
+    .set({ releasedAt: sql`clock_timestamp()`, releasedBy: input.staffUserId })
+    .where(
+      and(
+        eq(withdrawalHolds.userId, input.userId),
+        isNull(withdrawalHolds.releasedAt),
+        sql`EXISTS (
+          SELECT 1 FROM issues i
+           WHERE i.id = ${withdrawalHolds.issueId} AND i.status <> 'open'
+             AND i.resolution_outcome = 'account_secured')`,
+      ),
+    )
+    .returning({ id: withdrawalHolds.id });
+  if (released.length > 0)
+    await recordAudit(tx, {
+      staffUserId: input.staffUserId,
+      action: 'withdrawals.released',
+      permission: input.staffUserId ? 'payouts.resolve' : undefined,
+      subjectType: 'user',
+      subjectId: input.userId,
+      reason: 'The report that held this account’s withdrawals is closed.',
+      now: input.now,
+    });
 }
 
 /**
@@ -1258,6 +1307,9 @@ export function withdrawalHoldPins(
   db: Database,
   input: { profileId: string },
 ): Promise<IssueView[]> {
+  // The page's holds, and one placed on the account before it had this page.
+  const heldFor = sql`(h.profile_id = ${input.profileId} OR h.user_id = (
+    SELECT p.user_id FROM profiles p WHERE p.id = ${input.profileId}))`;
   return guarded(async () => {
     const rows = await db
       .select()
@@ -1267,14 +1319,14 @@ export function withdrawalHoldPins(
           eq(issues.status, 'open'),
           sql`EXISTS (
             SELECT 1 FROM withdrawal_holds h
-             WHERE h.profile_id = ${input.profileId} AND h.released_at IS NULL)`,
+             WHERE ${heldFor} AND h.released_at IS NULL)`,
           sql`(
             (${issues.kind} IN (${HOLD_KINDS_SQL})
               AND ${issues.subject}->>'profileId' = ${input.profileId})
             OR EXISTS (
               SELECT 1 FROM withdrawal_holds h
                WHERE h.issue_id = ${issues.id}
-                 AND h.profile_id = ${input.profileId}
+                 AND ${heldFor}
                  AND h.released_at IS NULL))`,
         ),
       )
@@ -1368,11 +1420,13 @@ export function resolveIssue(
         throw new OperationError('INVALID_INPUT', 'use_same_bank_clear');
       // Spec 2026-12-09 §3.4: a bank-name review is decided only by staff approving it (a second
       // person) or refusing it. Closed here, its `bank_name` hold would stay with no way out, or a
-      // business's withdrawals would stay held with nothing in the inbox to say so.
+      // business's or an organisation's withdrawals would stay held with nothing in the inbox to
+      // say so.
       if (
         current.status === 'open' &&
         (current.kind === 'collect_bank_name' ||
-          current.kind === 'business_bank_name')
+          current.kind === 'business_bank_name' ||
+          current.kind === 'giving_bank_name')
       )
         throw new OperationError('INVALID_INPUT', 'use_bank_name_decide');
       // Releasing a freeze sends the next withdrawal to the current bank, which may be the thief's.
@@ -1422,7 +1476,16 @@ export function resolveIssue(
       if (!resolved) throw new OperationError('ISSUE_RESOLVED');
       if (!takeover) return {};
       // Closing it doesn't lift a hold another open issue placed, and staff must not say it does.
-      const { profileId } = current.subject;
+      const { userId } = current.subject;
+      let { profileId } = current.subject;
+      // Reported before the account had a page: a page made since may be held by something else.
+      if (!profileId && userId) {
+        const [page] = await tx
+          .select({ id: profiles.id })
+          .from(profiles)
+          .where(eq(profiles.userId, userId));
+        profileId = page?.id;
+      }
       const [held] = profileId
         ? await tx
             .select({ id: withdrawalHolds.id })

@@ -29,6 +29,7 @@ import type {
   CoverShape,
 } from '@/components/image-picker/image-picker';
 import { useLiveEvents } from '@/components/live/live-provider';
+import { styleFromQuery } from '@/lib/redesign-suggestions';
 import { apiFetch } from '@/lib/session-client';
 import type { BlocksTarget } from './blocks-tab';
 import { fixTarget } from './blocks-model';
@@ -57,7 +58,7 @@ import {
   templateEntry,
   templateFromQuery,
 } from './template-model';
-import { accentHeading } from './style-tab-model';
+import { accentHeading, withStyle } from './style-tab-model';
 import { useStudioDraft } from './use-studio-draft';
 
 /**
@@ -173,6 +174,17 @@ function dropTemplateQuery() {
   );
 }
 
+/** The same for `?style=`, which Home's "See it on my page" sends. */
+function dropStyleQuery() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('style');
+  window.history.replaceState(
+    null,
+    '',
+    `${url.pathname}${url.search}${url.hash}`,
+  );
+}
+
 /** One empty list, so a profile without links doesn't hand the hook a new array each render. */
 const NO_LINKS: readonly SocialLink[] = [];
 
@@ -251,11 +263,18 @@ export function useStudioEditor(
    */
   const [setupAsk, setSetupAsk] = useState<StudioTemplateId | null>(null);
   const setupRead = useRef(false);
-  const applyTemplate = studio.applyTemplate;
+  const { applyTemplate, change } = studio;
   useEffect(() => {
     if (setupRead.current) return;
     setupRead.current = true;
     const query = new URLSearchParams(window.location.search);
+    // As if they had picked that style here: in the draft, with Undo, and never on the page by itself.
+    if (query.has('style')) {
+      const style = styleFromQuery(query.get('style'));
+      if (style && style !== initial.draft.style)
+        change(withStyle(initial.draft, style, initial.draft.cover));
+      dropStyleQuery();
+    }
     if (!query.has('template')) return;
     const chosen = templateFromQuery(query.get('template'));
     // The template the page already shows: re-applying it would only reset its wording and look,
@@ -275,7 +294,7 @@ export function useStudioEditor(
     }
     if (chosen) applyTemplate(chosen);
     dropTemplateQuery();
-  }, [initial, applyTemplate]);
+  }, [initial, applyTemplate, change]);
   // Closing ("Not now") is stable: the dialog's leaving timer restarts whenever its onCancel changes.
   const closeSetup = useCallback(() => {
     setSetupAsk(null);

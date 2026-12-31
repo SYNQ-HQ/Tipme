@@ -9,19 +9,24 @@ import {
   createQuote,
   DEMO_PROFILES,
   freezeWithdrawals,
+  listBusinessWithdrawals,
+  listMyWithdrawals,
   mailForDomainEvent,
   mailSealing,
   markAttemptInitiated,
+  readPayoutForAction,
   recordPayoutOutcome,
   recordProviderEvent,
   requestBusinessWithdrawal,
   requestWithdrawal,
   requestWithdrawalPinCode,
+  restoreBusiness,
   reverseTip,
   setBusinessBank,
   setWithdrawalPin,
   setWithdrawalsPaused,
   startPayout,
+  suspendBusiness,
   withdrawalPinState,
   withdrawalQuote,
 } from '../../dist/index.js';
@@ -848,6 +853,74 @@ test('a business balance and its withdrawals', async (t) => {
   );
 
   await t.test(
+    'a suspended business can’t withdraw or change its bank, and a payout waiting to start is kept, until it is restored',
+    async () => {
+      await database.fresh();
+      const shared = await atBusiness();
+      await paidTip(shared);
+      const queued = await withdraw(shared.businessId, 500000n);
+      const staff = { staffUserId: STAFF, businessId: shared.businessId };
+      await suspendBusiness(db, {
+        ...staff,
+        reason: 'Its documents don’t match its name.',
+      });
+      assert.equal(
+        await codeOf(withdraw(shared.businessId, 500000n)),
+        'WITHDRAWALS_PAUSED',
+      );
+      const quote = () =>
+        businessWithdrawalQuote(db, {
+          businessId: shared.businessId,
+          providers: { active: provider(), withdrawOnly: [] },
+        });
+      // The owner is told it is the business that is paused, never "support is checking".
+      assert.deepEqual(await quote(), {
+        state: 'paused',
+        reason: 'business_suspended',
+      });
+      const saveBank = () =>
+        setBusinessBank(db, {
+          businessId: shared.businessId,
+          userId: OWNER,
+          provider: 'mock',
+          destinationRef: 'mock_dest_1',
+          bankCode: '058',
+          bankName: 'Pretend Guaranty Bank',
+          last4: '1234',
+          status: 'usable',
+          bankAccountName: 'THE YELLOW CHILLI',
+          sealing,
+        });
+      assert.equal(await codeOf(saveBank()), 'BUSINESS_SUSPENDED');
+      // Asked for before the suspension: it waits for staff, as an organisation's does.
+      const fake = provider();
+      assert.equal(
+        await startPayout(db, { payoutId: queued.payoutId, provider: fake }),
+        'held',
+      );
+      assert.equal(fake.calls.creates, 0);
+      const [held] = await q(
+        `SELECT id FROM issues WHERE status = 'open' AND kind = 'payout_held' AND subject->>'payoutId' = $1`,
+        [queued.payoutId],
+      );
+      const waiting = async () =>
+        (
+          await readPayoutForAction(db, {
+            issueId: held.id,
+            staffUserId: STAFF,
+            provider: provider(),
+          })
+        ).view.holdActive;
+      assert.equal(await waiting(), true);
+
+      await restoreBusiness(db, { ...staff, reason: 'Its documents are in.' });
+      assert.equal(await waiting(), false);
+      assert.equal((await quote()).state, 'ready');
+      assert.equal(await codeOf(saveBank()), null);
+    },
+  );
+
+  await t.test(
     'below zero after a reversal, the business can’t withdraw until it is back (Q8)',
     async () => {
       await database.fresh();
@@ -1088,6 +1161,86 @@ test('a business balance and its withdrawals', async (t) => {
       const again = await withdraw(shared.businessId, 500000n);
       assert.equal((await sentAndFee(again.payoutId))[0].fee_payer, 'user');
       await assertBalanced();
+    },
+  );
+
+  await t.test(
+    'its owners read its withdrawals, newest first, each with the bank it went to; a person’s own list has none of them',
+    async () => {
+      await database.fresh();
+      const shared = await atBusiness();
+      await paidTip(shared);
+      await paidTip(shared);
+      const read = (input = {}, userId = OWNER, id = shared.businessId) =>
+        listBusinessWithdrawals(db, { userId, businessId: id, ...input });
+      assert.deepEqual(await read(), { items: [], nextCursor: null });
+
+      const bank = (last4) =>
+        setBusinessBank(db, {
+          businessId: shared.businessId,
+          userId: OWNER,
+          provider: 'mock',
+          destinationRef: `mock_dest_${last4}`,
+          bankCode: '058',
+          bankName: 'Pretend Guaranty Bank',
+          last4,
+          status: 'usable',
+          bankAccountName: 'THE YELLOW CHILLI',
+          sealing,
+          now: new Date(Date.now() - 48 * 60 * 60 * 1000),
+        });
+      await bank('1111');
+      const first = await withdraw(shared.businessId, 500000n);
+      await settle(first.payoutId);
+      const second = await withdraw(shared.businessId, 600000n);
+      await settle(second.payoutId, 'failed');
+      await bank('2222');
+      const third = await withdraw(shared.businessId, 700000n);
+      // What reaches the bank, after the fee: as a person's own.
+      const all = await read();
+      assert.deepEqual(
+        all.items.map((row) => [row.payoutId, row.amountMinor, row.state]),
+        [
+          [third.payoutId, '695000', 'requested'],
+          [second.payoutId, '595000', 'failed'],
+          [first.payoutId, '495000', 'sent'],
+        ],
+      );
+      assert.ok(all.items[2].paidAt);
+      assert.deepEqual(
+        all.items.map((row) => row.bank),
+        ['2222', '1111', '1111'].map((last4) => ({
+          bankName: 'Pretend Guaranty Bank',
+          last4,
+        })),
+      );
+
+      // A page at a time.
+      const page = await read({ limit: 2 });
+      assert.equal(page.items.length, 2);
+      assert.deepEqual(
+        (await read({ limit: 2, cursor: page.nextCursor })).items.map(
+          (row) => row.payoutId,
+        ),
+        [first.payoutId],
+      );
+
+      // Nobody's own list has it: not the owner's, not the person who was tipped.
+      for (const { id } of [ADA, TOBI])
+        assert.deepEqual((await listMyWithdrawals(db, id, {})).items, []);
+
+      // A location manager, and anyone else, reads as for an unknown business.
+      await seedManager(database, {
+        businessId: shared.businessId,
+        userId: TOBI.userId,
+        locationId: shared.locationId,
+      });
+      for (const [who, id] of [
+        [TOBI.userId, shared.businessId],
+        [randomUUID(), shared.businessId],
+        [OWNER, randomUUID()],
+      ])
+        assert.equal(await codeOf(read({}, who, id)), 'NOT_A_MANAGER');
     },
   );
 });

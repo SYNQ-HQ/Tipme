@@ -12,6 +12,116 @@
 - Ops has its own page, `/ops/plan-fees/dollar-tips` (`fees.manage`): card cost, smallest tip and what comes off the rate; two people for each change.
 - Page Studio tip pages offer dollars in all 11 styles (`appreciation-form.tsx`, `abroad-studio.spec.ts`).
 
+# Handoff: a lock for the phone apps (31 December 2026)
+
+- `feat/app-lock`. Start with `apps/mobile/src/lock/lock.ts`. Rebuild the native app: `modules/face-pin` has a second module, and its first now takes what it keeps something for.
+- An iPhone calls the app inactive while its own Face ID box is up. Only `background` counts as leaving, or a refused look would be asked again for ever.
+- The picture for the list of open apps is taken before JavaScript could cover the page: `AppPinModule` does that itself.
+- `useWhiteClock` hears of the lock: the page under the cover still says what colour the clock is. On Android a window over the page copies that colour as it opens, and nothing changes it after.
+- **Android: one `KeyboardProvider`, at the root** (`test/pad-follower.test.mjs`). A second one inside a Modal silences it for good once that closes. A Modal that was typed in closes through `afterPad` (`src/ui/pad-gone.ts`), and a sheet stands on the pad (`PadUnder` in `src/ui/sheet.tsx`).
+- The keyboard of a practice phone floats and covers nothing. Try these with one that is fixed to the foot of the screen.
+
+# Earlier handoff: the Android app, and what the apps still lacked (31 December 2026)
+
+- `feat/android-look`. How it is put together: "One set of screens, two looks" and "Android's own look" in `apps/mobile/AGENTS.md`. Large in lines because the iPhone's screens became the shared ones and the old shared ones went.
+- Rebuild the native app for it: `modules/home-widgets`, `modules/face-pin` and the new `modules/phone-files` have Android sides.
+- The repository's own checks don't run the app's tests: `apps/mobile` is installed apart. Run `pnpm typecheck && pnpm lint && pnpm test` there.
+- Checks on 31 December: app types and lint clean; as Android 1,214 tests pass, 17 skipped; as iPhone and iPad all pass; 49 file checks pass. The iPhone run had three failures while the Mac slept; both files passed when run again.
+- Tried on a practice phone (Android 16) and, by the owner, on a real one. The fingerprint box of a Samsung on Android 17 has no "Use PIN", so our own page offers it.
+- A server older than this branch has no answer for a suggestion or for "Is TipMe easy to use?": the app then shows neither.
+- Before `pro_suggestions` goes on anywhere, look at the cards on both phones: they were tested, not yet compared with their drawings.
+
+# Earlier handoff: a business's week by day and its withdrawals, on the website (30 December 2026)
+
+- `feat/business-money-web`. `day-bars.tsx` draws the week, `withdraw-history.tsx` a person's withdrawals and a business's: `whose` picks the words, so a business is never told "your bank" (`test/redesign-withdraw.test.mjs`).
+- Shared with the phone app now: `lib/business/use-business-outs.ts` (the reader) and `dayWords`/`dayLine` in `lib/business/week-days.ts`.
+- A bar is named by the word under it ("Mon"), not the whole day: the accessibility check asks for it, for people who press by voice.
+- A part-sent withdrawal's amount leaves out what came back: the server counts it so (`WithdrawalRow.parts`).
+
+# Earlier handoff: Escape, a business's figures, Face ID, widgets (30 December 2026)
+
+- `feat/sheet-escape`. Two native parts to rebuild for: `modules/face-pin` and `modules/home-widgets` with `plugins/widgets.js`, which adds the widgets' own target to the Xcode project.
+- **A simulator's keychain gives the kept PIN without asking for a face.** So the app asks first (`FacePinModule.swift`), and `test/face-pin.test.mjs` holds it to that. Try it on a real iPhone, with a second face added, before the app goes to anyone.
+- To have a simulator know a face: `xcrun simctl spawn <id> notifyutil -s com.apple.BiometricKit.enrollmentChanged 1`, then `-p` with the same name; `-p com.apple.BiometricKit_Sim.pearl.match` (or `.nomatch`) answers it.
+- A React Native view that draws nothing is merged away, and what it listens for goes with it: `collapsable={false}` (`shell/flow.ios.tsx`).
+- `Kept.swift` holds what the widgets say and is copied into their target by the plugin. `node --test test/widgets.test.mjs` runs its cases on a Mac.
+- Escape throws away what was typed in a form as its cross does, without asking.
+- A business day with too few tips to show is added to the next day that can be.
+
+# Earlier handoff: the app on the iPad (30 December 2026)
+
+- `feat/ipad-look`. How it is put together: "On an iPad" in `apps/mobile/AGENTS.md`. `~/pad/frame.ios.tsx` and `~/pad/two.ios.tsx` are where to start.
+- The sidebar is drawn by the app: the phone's own can't hold a place that is in no tab, nor the person's name at its foot.
+- Two native parts to rebuild for: `modules/menu-bar` and `plugins/menu-bar.js`, which adds to `AppDelegate.swift` and stops the build if that file has changed shape.
+- Checks on 30 December: types and lint clean; 1,013 tests as iPhone and iPad, 338 as Android and 36 file checks pass. Seen in simulators only (iPadOS 26.5 and 27.3): lying down, upright, dark and in small windows.
+- Not seen: the card of shortcuts while ⌘ is held and the light under a pointer. The simulator showed that card for no app, Safari included.
+
+# Earlier handoff: the iPhone app, drawn for iPhone (29 December 2026)
+
+- `feat/iphone-look` holds `dev` as it was on 29 December. The app follows the website's newer account rules: closing an account, a new sign-in email, a recovery email and a live webhook each take an emailed code; a business has a daily limit; a paused business says its money waits.
+- `apps/mobile/src/swaps/lib/use-typed-early.ts` exists because the website's own reads the page's HTML: without it, sign-in stops the app. Look for `document.` in shared hooks after every merge from `dev`.
+- Developers (30 December): each part is a page of the QR tab (`developers/*-pages.ios.tsx`), and whatever is made or changed is one sheet at `dashboard/dev/[what]` (`dev-sheet.ios.tsx`). What is asked, checked and sent is shared with Android in `use-keys`, `use-hook`, `use-app` and `use-app-money`.
+- Open, small: with one app's inner page (`?tab=`) under the list of apps, a link from outside the app to that same app shows the inner page. Nothing inside the app does it.
+- Checks on 30 December: types and lint clean; tests on iPhone, on Android and the file checks pass. Seen in the simulator only (iPhone 18 Pro, iOS 27.3), against made-up data; never on a real iPhone.
+
+# Earlier handoff: the phone app without its demo (29 December 2026)
+
+- Branch `feat/app-links`. `src/demo` is now `test/made-up`: the server, live stream, store and phone the tests use, put in place by `test/setup.ts`. A test that wants the real store or phone asks for it (`store.ios.test.tsx`, `store.android.test.ts`, `phone-alerts.test.tsx`).
+- The app needs `TIPME_API` when it is built; `app.config.ts` stops without it.
+- App checks: types and lint clean, 320 tests and 29 file checks pass. Not run: the website's and server's suites, which nothing here touches.
+
+# Earlier handoff: links that open the phone app (28 December 2026)
+
+- Branch `feat/app-links`, stacked on `feat/phone-notifications`. ADR-0021 says how; `docs/runbooks/app-links.md` says what the owner sets and what to try first.
+- Website: `apps/web/src/lib/app-links.ts` holds the paths and both answers. App: `app.config.ts` holds Android's list, `+native-intent.tsx` takes the link, `dashboard/[...missing].tsx` stands in for a page this version lacks.
+- Never opened from a real link on a phone: there are no developer accounts yet.
+- A signed-out person who taps a link comes back to its page after signing in, without what follows a `?`.
+
+# Earlier handoff: notifications on the phone (28 December 2026)
+
+- Branch `feat/phone-notifications`, stacked on `feat/store-pro`. ADR-0020 says how; `docs/runbooks/phone-alerts.md` says what the owner sets up and what to try first.
+- Server: `operations/phone-alerts.ts` leaves word inside the event's own transaction and hands rows out; `apps/worker/src/push` talks to Apple and Google; `phone-alerts-loop.ts` runs both. A new event calls `alertPhones` or `alertAccountProblem` beside its bell notice.
+- App: `src/alerts/phone.ts` is the only file that asks the phone; `alerts.ts` holds the steps; the tests have a made-up phone.
+- Never delivered to a real phone: there are no developer accounts yet. The Privacy page must name this before the switch goes on.
+
+# Earlier handoff: Pro sold in the phone app (28 December 2026)
+
+- Branch `feat/store-pro`, stacked on `feat/mobile-app`. ADR-0019 says how; `docs/runbooks/store-pro.md` says what the owner sets up and what to try first.
+- The server asks the stores (`packages/payments/src/stores`, `operations/store-pro.ts`, the worker's `handleStorePro`). The website only says when a store pays. In the app, `src/pro/shop.ts` is the only file that knows `expo-iap`, and `buying.ts` holds the steps.
+- Never tried with a real store on either phone: there are no developer accounts yet.
+- A new personal-plan state: `current.paidBy` may be `app_store` or `google_play`. Read `MyPro.store` for what the store is doing.
+
+# Earlier handoff: the phone app (28 December 2026)
+
+- Branch `feat/mobile-app` from `dev`; one draft PR into `dev`. Everything is in `apps/mobile` (its own install; read its `AGENTS.md`), with ADR-0018. Outside it: `pnpm-workspace.yaml` leaves the folder out, `.prettierignore` skips the generated native projects, and the docs. The website, API and database are unchanged.
+- Not released and not in CI. See ADR-0018 for what the owner must decide first.
+- Looked at in the simulators, mostly in the demo: iPhone 18 Pro (iOS 27.3; there also signed in against the clickable copy, with a pretend tip arriving live), iPhone 17 Pro (iOS 26.5), the foldable iPhone closed, an iPad, and an Android 16 phone. In a release build too. Never run on a real phone, and motion can only be judged there.
+- The foldable, closed, has its clock and the bottom bar down one side (iOS 27). `Screen` pads for the side edges (`sides`); a page drawn without `Screen` must do the same.
+- A page of the bottom bar is told the bar is part of its bottom edge. A sheet covers the bar, so `Sheet` measures the screen itself.
+- Not seen: an iPhone older than iOS 26 (no such simulator here; its blur was looked at by forcing it), the foldable opened, a card payment to its end, the robot check, a real printer.
+- Known and left: the phone's clock stays white over the lilac tip moment on iOS; no tip sound; after paying in the browser sheet the person closes it by hand; animated covers stand still.
+
+# Current handoff: the release of 29 December 2026
+
+- `release/2026-12-29` holds `dev` up to #686, the account changes below, and the three items here. After it is merged, merge `main` back into `dev`.
+- **Refunds and disputes say their currency.** A refund event keeps the currency it names (`provider.ts`), and tips, collect tips and Pro book it only when it is the payment's own. Otherwise an issue opens (`tip_refund_currency.<id>`, or the refund's own `payment_reversed`), what is held stays held, and the tip can't be refunded again while it is open. A dispute in another currency holds the whole share (migration 0194 lets the database keep that; `feat/tips-from-abroad` carries the same change in its own 0192, to drop when it renumbers).
+- **The staging release check** pressed "Make my page live" or the switch, and stopped when Settings showed both. `tests/shared/make-live.ts` now takes the first; `release-steps.spec.ts` tries it with both on screen.
+
+# Earlier handoff: emailed codes, staff and business permissions (28 December 2026)
+
+- An emailed code approves one thing (`approves` in `email-sign-in.ts`): one bank, one withdrawal, one closing. The calls that send those codes now take the details in their body.
+- `refuseOwnRecord` (`own-record.ts`) and `interested` (`serious-actions.ts`) say which staff may decide; both let someone act when nobody else can.
+- The business week's naira is added up at midnight in Lagos (`businessWeek`, `countedTo`); its counts are live.
+- Migration 0192 (a withdrawal hold can name an account instead of a page).
+- The phone app draft has to send the new code requests and show the new answers.
+
+# Earlier handoff: faint words made readable (29 December 2026)
+
+- `--chip` on purple is 0.1 white, not 0.18: white 14px words on it now keep 4.5:1. `--warn` in light is `#a84c08`. Unit tests in `dashboard-poster-shell-css.test.mjs` and `ops-redesign.test.mjs` measure both.
+- Ops tables: a table whose rows don't open can be scrolled with the keyboard, and a row that opens is named by the words it shows. "Hold to…" buttons are named by their visible words, so voice control can press them.
+- On a phone a long state in an Ops table takes a second line instead of running off the edge.
+- The contrast check skips the footer's sliding wordmark (`.mega`): it is a logo, hidden from screen readers.
+
 # Earlier handoff: gifts on our own payment page, invites, and fewer words (28 December 2026)
 
 - **Before `own_checkout_gifts` goes on:** a real gift on staging; in production only once `own_checkout` is on and settled.
@@ -20,6 +130,8 @@
 - `tipSteps` answers an empty list for a paid tip, in both looks; the sheet then draws no steps.
 - The older tip form keeps its first line: it shows only in test mode.
 - The phone app draft has to copy the fee label and the missing steps.
+
+- **The home page's "Real people. Real tips." strip is hidden** (owner, 29 December). It comes back by itself once every card in `lib/landing/creators.ts` is a real person with a name, handle and photo, each with their permission.
 
 # Earlier handoff: what a day of testing found (28 December 2026)
 
@@ -558,7 +670,7 @@
 
 - Branch `feat/business-b2`, lane 5, committed, not pushed; based on `feat/business-b0`. No migration.
 - Staff see contacts masked (`f•••@domain`, phone last 4). The full contact and managers' emails need `private.view` and a reason, audited as `business.reveal` in the same transaction.
-- Suspend/restore: `businesses.manage`, a reason, fresh code, audited. Suspending a waiting business is `BUSINESS_NOT_VERIFIED`; repeating either is a no-op. Attribution stops because B0's `tippableMember` reads the status; money is untouched.
+- Suspend/restore: `businesses.manage`, a reason, fresh code, audited. Suspending a waiting business is `BUSINESS_NOT_VERIFIED`; repeating either is a no-op. Attribution stops because B0's `tippableMember` reads the status. No money moves, and since 28 Dec 2026 (owner) none leaves either: while suspended the business can't withdraw or change its bank, a withdrawal not yet started waits for staff, and its owners see staff's reason, as for a suspended Giving organisation.
 - `business.verify` is in `SERIOUS_ACTIONS` (count 11) and wired in the gating test. The business's own managers can't decide it. Verifying a business that isn't waiting is refused at asking (`INVALID_INPUT`, on the wire `VALIDATION_FAILED`).
 - Contract additions (additive): `opsBusinessListQuerySchema`, `OpsBusinessContact`. `ProfileRevalidator.revalidateBusiness(slug)`; the web's `/api/revalidate` accepts `{ business }`.
 - Evidence: `.superpowers/program/b2b-report.md` (main checkout).

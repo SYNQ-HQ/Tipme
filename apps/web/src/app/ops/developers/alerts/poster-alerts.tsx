@@ -259,7 +259,6 @@ export function PosterAlerts() {
                       setProblem('');
                       setOpened(a);
                     },
-                    openLabel: `${a.key.name}, ${when(a.foundAt)}. Open`,
                   }))}
                 />
               )}

@@ -104,6 +104,7 @@ export const CLOSE_ACCOUNT_WORDS: AccountEndWords = {
   label: 'Type CLOSE to confirm',
   mismatch: 'Type CLOSE to confirm.',
   submit: 'Close my account',
+  codeNote: 'We’ve sent a code to your email. Enter it to close your account.',
   refusals: {
     HAS_BALANCE:
       'You can’t close your account while money is still confirming or in your balance.',

@@ -11,7 +11,9 @@ import {
   announceGivingRolesChanged,
   refusalOf,
   registerGivingOrganisation,
+  uploadGivingImage,
 } from '@/lib/giving/setup-api';
+import { useNewLogo } from '@/lib/use-new-logo';
 
 const COPY = GIVING_COPY.setup;
 
@@ -29,7 +31,9 @@ export type RegisterFields = {
  * Register an organisation's state and action (spec §6.2), shared by today's form and the poster
  * Register an organisation (the Giving board's G8), moved out of register-form.tsx unchanged: the
  * confirmed-email check, the fields and the suggested address, the register call, and where it goes
- * on success (the new organisation's Giving page) or what it says when refused.
+ * on success (the new organisation's Giving page) or what it says when refused. A logo chosen here
+ * is sent once there is an organisation; if that fails, `logoLost` is the one made without it, and
+ * the screen says so before it goes anywhere.
  */
 export function useGivingRegister() {
   const id = useId();
@@ -53,6 +57,10 @@ export function useGivingRegister() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
+  const logo = useNewLogo();
+  const [logoLost, setLogoLost] = useState<{ id: string; name: string } | null>(
+    null,
+  );
   const fields = useRef<HTMLFormElement>(null);
   const [refused, setRefused] = useState(0);
   useEffect(() => {
@@ -93,10 +101,14 @@ export function useGivingRegister() {
       ...(about ? { description: about } : {}),
     });
     if (result.ok) {
+      const { id: made, name } = result.data;
+      const sent =
+        logo.file && (await uploadGivingImage(made, 'logo', logo.file));
       announceGivingRolesChanged();
-      router.push(
-        `/dashboard/giving?org=${encodeURIComponent(result.data.id)}`,
-      );
+      if (sent && !sent.ok) {
+        setBusy(false);
+        setLogoLost({ id: made, name });
+      } else router.push(`/dashboard/giving?org=${encodeURIComponent(made)}`);
       return;
     }
     setBusy(false);
@@ -116,6 +128,8 @@ export function useGivingRegister() {
     errors,
     formError,
     busy,
+    logo,
+    logoLost,
     fields,
     submit,
   };

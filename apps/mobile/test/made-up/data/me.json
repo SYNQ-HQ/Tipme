@@ -1,0 +1,1906 @@
+{
+  "/v1/referrals/config": {
+    "data": {
+      "deviceMatch": false
+    }
+  },
+  "/v1/me/developer/overview": {
+    "data": {
+      "modes": {
+        "test": true,
+        "live": true
+      },
+      "steps": {
+        "testKey": false,
+        "testCall": false,
+        "testCheckoutPaid": false,
+        "testEndpoint": false,
+        "liveKey": false
+      },
+      "oauthApps": true
+    }
+  },
+  "/v1/me/giving-roles": {
+    "data": {
+      "organisations": []
+    }
+  },
+  "/v1/me/profile": {
+    "data": {
+      "handle": "adaeze",
+      "previousHandles": [],
+      "displayName": "Adaeze Okon",
+      "role": "Hair and bridal stylist",
+      "bio": null,
+      "socials": {},
+      "links": [],
+      "bioPublic": true,
+      "socialsPublic": true,
+      "phonePublic": false,
+      "emailPublic": false,
+      "pageState": "live",
+      "qrStyle": "purple",
+      "qrCodeColour": null,
+      "qrCardColour": null,
+      "qrShowHandle": true,
+      "phone": null,
+      "email": "adaeze@example.com",
+      "emailVerified": true,
+      "suspended": false,
+      "suspendedReason": null,
+      "plan": "pro",
+      "tipAmounts": {
+        "presetsMinor": ["200000", "500000", "1000000"],
+        "minMinor": "200000"
+      },
+      "avatarPath": null,
+      "cover": {
+        "kind": "design",
+        "design": "scattered",
+        "colour": "ocean"
+      },
+      "coverChoice": {
+        "design": null,
+        "colour": null,
+        "animation": null,
+        "motion": null,
+        "hasPhoto": false
+      },
+      "handleChanges": {
+        "used": 0,
+        "allowed": 3
+      },
+      "thanks": {
+        "line": null,
+        "style": "paper",
+        "signed": false
+      },
+      "usernameTakeBack": null,
+      "usernameFreeChange": null,
+      "afterReset": null,
+      "adultLinks": true,
+      "liveUpdates": true
+    }
+  },
+  "/v1/me/business-roles": {
+    "data": {
+      "manages": [
+        {
+          "businessId": "80d4c081-3bc7-402a-88ab-2dbcde1b8e71",
+          "slug": "mama-put",
+          "name": "Mama Put Lekki",
+          "status": "verified",
+          "role": "owner",
+          "logoPath": null
+        }
+      ],
+      "works": [
+        {
+          "memberId": "95be926c-b6ef-4b55-b3ad-e810c18915ff",
+          "businessName": "Mama Put Lekki",
+          "locationName": "Admiralty Way",
+          "logoPath": null
+        }
+      ],
+      "invitations": 0
+    }
+  },
+  "/v1/me/payment-account": {
+    "data": {
+      "enabled": false,
+      "environment": null,
+      "status": null,
+      "chargesEnabled": false,
+      "payoutsEnabled": false,
+      "feeCollector": null,
+      "requirementsDue": [],
+      "lastSyncedAt": null,
+      "collecting": false,
+      "paused": false,
+      "bank": null,
+      "tipsStartSoon": false
+    }
+  },
+  "/v1/me/recovery-email": {
+    "data": {
+      "confirmed": false,
+      "hint": null
+    }
+  },
+  "/v1/me/notification-preferences": {
+    "data": {
+      "tipEmails": true,
+      "weeklyReports": true,
+      "milestones": true,
+      "guideEmails": true,
+      "newsEmails": false,
+      "referralSummaryEmails": true,
+      "updateEmails": true,
+      "hideTipDetailsInPopups": false,
+      "tipSound": true
+    }
+  },
+  "/v1/me/whats-new/status": {
+    "data": {
+      "unseen": 0,
+      "newest": null
+    }
+  },
+  "/v1/me/withdrawals": {
+    "data": {
+      "items": [],
+      "nextCursor": null
+    }
+  },
+  "/v1/me/dashboard": {
+    "data": {
+      "currency": "NGN",
+      "availableMinor": "7240000",
+      "confirmingMinor": "0",
+      "keptMinor": "0",
+      "onItsWayMinor": "0",
+      "refundHeldMinor": "0",
+      "disputeHeldMinor": "0",
+      "refundReservedMinor": "0",
+      "arrivingReadyAt": null,
+      "today": "0",
+      "yesterday": "0",
+      "thisWeek": "0",
+      "lastWeek": "2585000",
+      "last7Days": [
+        {
+          "date": "2026-12-22",
+          "netMinor": "190000"
+        },
+        {
+          "date": "2026-12-23",
+          "netMinor": "475000"
+        },
+        {
+          "date": "2026-12-24",
+          "netMinor": "479000"
+        },
+        {
+          "date": "2026-12-25",
+          "netMinor": "956000"
+        },
+        {
+          "date": "2026-12-26",
+          "netMinor": "485000"
+        },
+        {
+          "date": "2026-12-27",
+          "netMinor": "0"
+        },
+        {
+          "date": "2026-12-28",
+          "netMinor": "0"
+        }
+      ],
+      "withdrawalsAvailable": true,
+      "tipFeeWaiver": null
+    }
+  },
+  "/v1/me/studio": {
+    "data": {
+      "draft": {
+        "v": 2,
+        "style": "classic",
+        "accent": null,
+        "mode": "light",
+        "cover": "yours",
+        "blocks": []
+      },
+      "published": null,
+      "rev": 0,
+      "publishedAt": null,
+      "check": {
+        "version": 3,
+        "issues": [],
+        "notices": [
+          {
+            "rule": "missing-links",
+            "message": "Add links in Settings to show them on your page."
+          }
+        ],
+        "passing": [
+          "pro-only",
+          "photo-resolution",
+          "photo-alt",
+          "empty-block",
+          "broken-video",
+          "page-weight",
+          "long-word"
+        ],
+        "weightBytes": 563712
+      },
+      "context": {
+        "images": {},
+        "videos": {},
+        "profile": {
+          "name": "Adaeze Okon",
+          "bio": false,
+          "links": 0
+        },
+        "plan": "pro",
+        "coverKind": "automatic",
+        "hasAvatar": false
+      },
+      "images": [],
+      "access": "edit",
+      "plan": "pro",
+      "photoAccent": null,
+      "coverFraming": null,
+      "draftCover": null,
+      "liveCoverChangedAt": null
+    }
+  },
+  "/v1/me/withdrawal-pin": {
+    "data": {
+      "required": true,
+      "set": false,
+      "locked": false,
+      "triesLeft": 5,
+      "withdrawalsFrom": null,
+      "resetFrom": null
+    }
+  },
+  "/v1/me/payout-destination": {
+    "data": {
+      "destination": null,
+      "bankChangesFrom": null
+    }
+  },
+  "/v1/me/withdrawal-quote": {
+    "data": {
+      "state": "ready",
+      "withdrawableMinor": "7240000",
+      "limitRoomMinor": null,
+      "ledgerMinor": "7240000",
+      "providerMinor": "100000000000",
+      "feeMinor": "5000",
+      "capsMinor": ["7240000"],
+      "partial": false,
+      "bankDetailsNeeded": false,
+      "heldElsewhere": false,
+      "feePaidBy": "user",
+      "feeParts": [
+        {
+          "capMinor": "100000000000",
+          "feeMinor": "5000",
+          "feePaidBy": "user"
+        }
+      ],
+      "ordinalToday": 1,
+      "freePerDay": 0,
+      "destination": {
+        "bankName": "Pretend bank",
+        "last4": "0000"
+      },
+      "inReview": false
+    }
+  },
+  "/v1/me/notifications?unreadOnly=1": {
+    "data": [
+      {
+        "id": "01a2afd1-d50e-74b9-8fe2-2841f3d3b320",
+        "kind": "tip",
+        "tipId": "01a2afd1-d1de-768a-87ff-19a4aa5b3123",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦4,850 from Femi",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:14.090Z"
+      },
+      {
+        "id": "01a2afd1-d50d-76f2-8894-fc4bdbac2b1b",
+        "kind": "tip",
+        "tipId": "01a2afd1-d16f-752e-b5d8-17999fa205d4",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦2,910 from Anonymous",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:14.090Z"
+      },
+      {
+        "id": "01a2afd1-d509-77c8-869f-0dfa2fc15d6d",
+        "kind": "tip",
+        "tipId": "01a2afd1-d0d6-7600-a798-34dfef44235c",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦1,940 from Sade",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:14.085Z"
+      },
+      {
+        "id": "01a2afd1-d148-71e8-985f-2c34e173c989",
+        "kind": "tip",
+        "tipId": "01a2afd1-cf99-7097-be5c-8dc88aa81666",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦4,750 from Chukwuemeka and everyone at the Lekki branch",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:13.124Z"
+      },
+      {
+        "id": "01a2afd1-d146-752d-b310-c738a72519e5",
+        "kind": "tip",
+        "tipId": "01a2afd1-cf2a-7541-94b6-806b9285a45c",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦1,900 from Anonymous",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:13.121Z"
+      },
+      {
+        "id": "01a2afd1-d135-7545-b9ca-de16b2849fc3",
+        "kind": "moment",
+        "tipId": null,
+        "momentId": "01a2afd1-d12c-7515-a30e-736e3a711323",
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "10 tips! People keep coming back to tip you.",
+        "body": "Share it on your page if you like.",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:13.087Z"
+      },
+      {
+        "id": "01a2afd1-d118-752d-be3a-da9e47e4742a",
+        "kind": "tip",
+        "tipId": "01a2afd1-ceb4-759c-98a7-0dfcd45094fd",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦2,850 from Ifeoma",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:13.076Z"
+      },
+      {
+        "id": "01a2afd1-d114-7125-b3cb-630a899ca612",
+        "kind": "tip",
+        "tipId": "01a2afd1-ce21-74fe-a270-13fad5ffacdd",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦4,750 from Bola T",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:13.072Z"
+      },
+      {
+        "id": "01a2afd1-d114-7125-b3cb-5d7701663fa5",
+        "kind": "tip",
+        "tipId": "01a2afd1-cdb4-7508-a20d-db493ea9c2f9",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦1,900 from Anonymous",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:13.072Z"
+      },
+      {
+        "id": "01a2afd1-d110-71be-a2bc-a6784d9ed50b",
+        "kind": "tip",
+        "tipId": "01a2afd1-cd38-7479-9d11-8634405584e8",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦19,000 from Mrs Adeyemi",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:13.067Z"
+      },
+      {
+        "id": "01a2afd1-cd57-7273-918d-0a9345279a73",
+        "kind": "tip",
+        "tipId": "01a2afd1-ccb7-72ad-89b8-07a3dde6a2e8",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦1,900 from Kunle",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.116Z"
+      },
+      {
+        "id": "01a2afd1-cd56-7569-8db2-8e61f734f5f6",
+        "kind": "tip",
+        "tipId": "01a2afd1-cc44-7360-a9d3-5b9b1defedc1",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦4,750 from Tobi A",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.114Z"
+      },
+      {
+        "id": "01a2afd1-cd52-7567-bb3e-e3642b0acc13",
+        "kind": "tip",
+        "tipId": "01a2afd1-cbd4-7344-baf8-7dd55543c57a",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦2,850 from Anonymous",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.109Z"
+      },
+      {
+        "id": "01a2afd1-cd4e-74b2-82d6-5989620e8e23",
+        "kind": "tip",
+        "tipId": "01a2afd1-cb54-7527-a351-b3d659a9d987",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦1,900 from Halima",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.105Z"
+      },
+      {
+        "id": "01a2afd1-cd4c-724f-a692-cb65abfa8a9a",
+        "kind": "moment",
+        "tipId": null,
+        "momentId": "01a2afd1-cd48-71d4-a594-bdc6b9eae3ed",
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "Someone left you a lovely note.",
+        "body": "Share it on your page if you like.",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.096Z"
+      },
+      {
+        "id": "01a2afd1-cd3d-72f9-86b7-d0bdb5d360b8",
+        "kind": "moment",
+        "tipId": null,
+        "momentId": "01a2afd1-cd39-72ad-9731-d14f7f5ca074",
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "Your first tip! Someone noticed your work.",
+        "body": "Share it on your page if you like.",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.085Z"
+      },
+      {
+        "id": "01a2afd1-cd2f-7625-bd7e-3765106d97e5",
+        "kind": "tip",
+        "tipId": "01a2afd1-cada-740d-9fc6-d420ddc39bf4",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦9,500 from Chidi",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.070Z"
+      },
+      {
+        "id": "01a2afd1-cd2a-765a-8631-888d9dd62e79",
+        "kind": "tip",
+        "tipId": "01a2afd1-c9bc-756a-adc0-639aba9f5903",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦4,750 from Bola T",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.062Z"
+      },
+      {
+        "id": "01a2afd1-cd1a-7231-8058-b62524e4b24e",
+        "kind": "tip",
+        "tipId": "01a2afd1-ca5b-72e7-b1e7-80f217b65960",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦1,900 from Anonymous",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.050Z"
+      }
+    ]
+  },
+  "/v1/me/tip-totals": {
+    "data": {
+      "currency": "NGN",
+      "receivedNetMinor": "7240000",
+      "paidTipCount": 16,
+      "allCount": 16,
+      "withNoteCount": 8,
+      "anonymousCount": 5,
+      "confirmingCount": 0,
+      "today": {
+        "count": 0,
+        "keptMinor": "0"
+      },
+      "thisWeek": {
+        "count": 0,
+        "keptMinor": "0"
+      }
+    }
+  },
+  "/v1/me/activity": {
+    "data": [
+      {
+        "kind": "tip",
+        "id": "01a2afd1-d1de-768a-87ff-19a4aa5b3123",
+        "at": "2026-12-26T00:48:13.315Z",
+        "amountMinor": "485000",
+        "state": "paid",
+        "supporterLabel": "Femi",
+        "bank": null
+      },
+      {
+        "kind": "tip",
+        "id": "01a2afd1-cf99-7097-be5c-8dc88aa81666",
+        "at": "2026-12-25T22:48:12.736Z",
+        "amountMinor": "475000",
+        "state": "paid",
+        "supporterLabel": "Chukwuemeka and everyone at the Lekki branch",
+        "bank": null
+      },
+      {
+        "kind": "tip",
+        "id": "01a2afd1-d16f-752e-b5d8-17999fa205d4",
+        "at": "2026-12-25T00:48:13.205Z",
+        "amountMinor": "291000",
+        "state": "paid",
+        "supporterLabel": null,
+        "bank": null
+      },
+      {
+        "kind": "tip",
+        "id": "01a2afd1-cf2a-7541-94b6-806b9285a45c",
+        "at": "2026-12-25T00:48:12.627Z",
+        "amountMinor": "190000",
+        "state": "paid",
+        "supporterLabel": null,
+        "bank": null
+      },
+      {
+        "kind": "tip",
+        "id": "01a2afd1-d0d6-7600-a798-34dfef44235c",
+        "at": "2026-12-24T00:48:13.061Z",
+        "amountMinor": "194000",
+        "state": "paid",
+        "supporterLabel": "Sade",
+        "bank": null
+      },
+      {
+        "kind": "tip",
+        "id": "01a2afd1-ceb4-759c-98a7-0dfcd45094fd",
+        "at": "2026-12-24T00:48:12.509Z",
+        "amountMinor": "285000",
+        "state": "paid",
+        "supporterLabel": "Ifeoma",
+        "bank": null
+      },
+      {
+        "kind": "tip",
+        "id": "01a2afd1-ce21-74fe-a270-13fad5ffacdd",
+        "at": "2026-12-23T00:48:12.400Z",
+        "amountMinor": "475000",
+        "state": "paid",
+        "supporterLabel": "Bola T",
+        "bank": null
+      },
+      {
+        "kind": "tip",
+        "id": "01a2afd1-cdb4-7508-a20d-db493ea9c2f9",
+        "at": "2026-12-22T00:48:12.249Z",
+        "amountMinor": "190000",
+        "state": "paid",
+        "supporterLabel": null,
+        "bank": null
+      },
+      {
+        "kind": "tip",
+        "id": "01a2afd1-cd38-7479-9d11-8634405584e8",
+        "at": "2026-12-20T00:48:12.146Z",
+        "amountMinor": "1900000",
+        "state": "paid",
+        "supporterLabel": "Mrs Adeyemi",
+        "bank": null
+      },
+      {
+        "kind": "tip",
+        "id": "01a2afd1-ccb7-72ad-89b8-07a3dde6a2e8",
+        "at": "2026-12-17T00:48:11.996Z",
+        "amountMinor": "190000",
+        "state": "paid",
+        "supporterLabel": "Kunle",
+        "bank": null
+      }
+    ]
+  },
+  "/v1/pro/business-price": {
+    "data": {
+      "amountMinor": "500000",
+      "currency": "NGN",
+      "interval": "month"
+    }
+  },
+  "/v1/plan-fees": {
+    "data": {
+      "freeBps": 500,
+      "proBps": 300
+    }
+  },
+  "/v1/me/recaps": {
+    "data": [
+      {
+        "month": "2026-11",
+        "tipCount": 34,
+        "createdAt": "2026-12-26T00:48:12.874Z"
+      }
+    ]
+  },
+  "/v1/me/earnings": {
+    "data": {
+      "currency": "NGN",
+      "today": "2026-12-28",
+      "thisWeek": {
+        "netMinor": "0",
+        "tips": 0,
+        "previous": {
+          "netMinor": "0",
+          "tips": 0
+        }
+      },
+      "thisMonth": {
+        "netMinor": "6575000",
+        "tips": 14,
+        "from": "2026-12-01",
+        "previous": {
+          "netMinor": "665000",
+          "tips": 2
+        }
+      },
+      "thisYear": {
+        "netMinor": "7240000",
+        "tips": 16,
+        "from": "2026-01-01"
+      },
+      "allTime": {
+        "netMinor": "7240000",
+        "tips": 16
+      },
+      "joinedOn": "2026-10-27"
+    }
+  },
+  "/v1/me/moments": {
+    "data": [
+      {
+        "id": "01a2afd1-d12c-7515-a30e-736e3a711323",
+        "key": "milestone.10.01a2afd1-921b-747b-a227-bf34644e6000",
+        "kind": "milestone",
+        "title": "10 tips! People keep coming back to tip you.",
+        "sharedAt": null,
+        "createdAt": "2026-12-26T00:48:13.087Z"
+      },
+      {
+        "id": "01a2afd1-cd48-71d4-a594-bdc6b9eae3ed",
+        "key": "note.2026-W52.01a2afd1-921b-747b-a227-bf34644e6000",
+        "kind": "note",
+        "title": "Someone left you a lovely note.",
+        "sharedAt": null,
+        "createdAt": "2026-12-26T00:48:12.096Z"
+      },
+      {
+        "id": "01a2afd1-cd39-72ad-9731-d14f7f5ca074",
+        "key": "milestone.1.01a2afd1-921b-747b-a227-bf34644e6000",
+        "kind": "milestone",
+        "title": "Your first tip! Someone noticed your work.",
+        "sharedAt": null,
+        "createdAt": "2026-12-26T00:48:12.085Z"
+      }
+    ]
+  },
+  "/v1/me/reports": {
+    "data": [
+      {
+        "week": "2026-W52",
+        "data": {
+          "week": "2026-W52",
+          "bestDay": {
+            "date": "2026-12-25",
+            "netMinor": "665000"
+          },
+          "moments": [],
+          "tipCount": 5,
+          "changePct": null,
+          "notesCount": 3,
+          "totalNetMinor": "1615000",
+          "topSupporterLabel": "Bola T"
+        }
+      }
+    ]
+  },
+  "/v1/me/earnings/trend?unit=week": {
+    "data": {
+      "currency": "NGN",
+      "unit": "week",
+      "points": [
+        {
+          "from": "2026-10-12",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": true
+        },
+        {
+          "from": "2026-10-19",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": true
+        },
+        {
+          "from": "2026-10-26",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": true
+        },
+        {
+          "from": "2026-11-02",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": true
+        },
+        {
+          "from": "2026-11-09",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": true
+        },
+        {
+          "from": "2026-11-16",
+          "netMinor": "475000",
+          "tips": 1,
+          "complete": true
+        },
+        {
+          "from": "2026-11-23",
+          "netMinor": "190000",
+          "tips": 1,
+          "complete": true
+        },
+        {
+          "from": "2026-11-30",
+          "netMinor": "1140000",
+          "tips": 2,
+          "complete": true
+        },
+        {
+          "from": "2026-12-07",
+          "netMinor": "285000",
+          "tips": 1,
+          "complete": true
+        },
+        {
+          "from": "2026-12-14",
+          "netMinor": "2565000",
+          "tips": 3,
+          "complete": true
+        },
+        {
+          "from": "2026-12-21",
+          "netMinor": "2585000",
+          "tips": 8,
+          "complete": true
+        },
+        {
+          "from": "2026-12-28",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": false
+        }
+      ]
+    }
+  },
+  "/v1/me/earnings/period?period=week": {
+    "data": {
+      "currency": "NGN",
+      "period": "week",
+      "from": "2026-12-28",
+      "to": "2026-12-28",
+      "complete": false,
+      "netMinor": "0",
+      "tips": 0,
+      "averageMinor": null,
+      "previous": {
+        "netMinor": "0",
+        "tips": 0,
+        "from": "2026-12-21",
+        "to": "2026-12-21",
+        "averageMinor": null
+      },
+      "changePct": null,
+      "byWeekday": [0, 0, 0, 0, 0, 0, 0],
+      "bestDay": null,
+      "repeatSupporters": 0,
+      "notes": [],
+      "hasEarlier": true
+    }
+  },
+  "/v1/me/earnings/figures?unit=week": {
+    "data": {
+      "currency": "NGN",
+      "unit": "week",
+      "best": null,
+      "from": "2026-10-12",
+      "to": "2026-12-28",
+      "tips": 16,
+      "netMinor": "7240000",
+      "grossMinor": "7600000",
+      "feesMinor": "360000",
+      "averageGrossMinor": "475000",
+      "sources": [
+        {
+          "kind": "page",
+          "name": null,
+          "netMinor": "6270000",
+          "tips": 13
+        },
+        {
+          "kind": "business",
+          "name": null,
+          "netMinor": "970000",
+          "tips": 3
+        }
+      ],
+      "proKept": {
+        "basis": "pro",
+        "amountMinor": "20000",
+        "counted": 3,
+        "leftOut": 0,
+        "freeBps": 500,
+        "proBps": 300
+      }
+    }
+  },
+  "/v1/me/pro": {
+    "data": {
+      "plan": "pro",
+      "source": null,
+      "current": null,
+      "next": null,
+      "openPurchase": null,
+      "price": {
+        "amountMinor": "500000",
+        "currency": "NGN",
+        "interval": "month"
+      },
+      "methods": ["card"],
+      "billingOn": true,
+      "autoRenew": {
+        "available": false,
+        "on": false,
+        "refused": false
+      },
+      "savings": {
+        "amountMinor": "20000",
+        "currency": "NGN",
+        "from": "2026-10-12",
+        "to": "2026-12-28",
+        "counted": 3,
+        "leftOut": 0
+      }
+    }
+  },
+  "/v1/me/reports/2026-W52": {
+    "data": {
+      "week": "2026-W52",
+      "bestDay": {
+        "date": "2026-12-25",
+        "netMinor": "665000"
+      },
+      "moments": [],
+      "tipCount": 5,
+      "changePct": null,
+      "notesCount": 3,
+      "totalNetMinor": "1615000",
+      "topSupporterLabel": "Bola T"
+    }
+  },
+  "/v1/me/recaps/2026-11": {
+    "data": {
+      "month": "2026-11",
+      "tipCount": 34,
+      "totalNetMinor": "27106700",
+      "averageMinor": "797256",
+      "previousNetMinor": "23537100",
+      "bestWeek": {
+        "from": "2026-11-16",
+        "to": "2026-11-22",
+        "tips": 9
+      },
+      "bestDay": {
+        "weekday": 4,
+        "tips": 12
+      },
+      "notes": 21
+    }
+  },
+  "/v1/me/campaigns": {
+    "data": {
+      "handle": "adaeze",
+      "limit": 20,
+      "used": 3,
+      "since": "2026-11-29",
+      "campaigns": [
+        {
+          "id": "c70a2b91-d93a-40a0-9495-54a2bdf576d0",
+          "name": "Bridal fair",
+          "slug": "bridal",
+          "createdAt": "2026-12-26T00:48:12.827Z",
+          "stoppedAt": null,
+          "visits": 0,
+          "tips": 0,
+          "receivedNetMinor": "0"
+        },
+        {
+          "id": "eff6fba7-6763-4f6e-8957-f6a8fe14bc14",
+          "name": "Instagram bio",
+          "slug": "instagram",
+          "createdAt": "2026-12-26T00:48:12.816Z",
+          "stoppedAt": null,
+          "visits": 0,
+          "tips": 0,
+          "receivedNetMinor": "0"
+        },
+        {
+          "id": "d30fe8fa-b546-41c2-b4e4-752d4d7717b9",
+          "name": "Salon mirror",
+          "slug": "mirror",
+          "createdAt": "2026-12-26T00:48:12.804Z",
+          "stoppedAt": null,
+          "visits": 0,
+          "tips": 0,
+          "receivedNetMinor": "0"
+        }
+      ],
+      "pageLink": {
+        "visits": 0,
+        "tips": 14,
+        "receivedNetMinor": "6575000"
+      },
+      "pagesAvailable": true
+    }
+  },
+  "/v1/me/campaigns/d30fe8fa-b546-41c2-b4e4-752d4d7717b9": {
+    "data": {
+      "id": "d30fe8fa-b546-41c2-b4e4-752d4d7717b9",
+      "name": "Salon mirror",
+      "slug": "mirror",
+      "createdAt": "2026-12-26T00:48:12.804Z",
+      "stoppedAt": null,
+      "handle": "adaeze",
+      "displayName": "Adaeze Okon",
+      "visits": 0,
+      "tips": 0,
+      "receivedNetMinor": "0",
+      "weeks": [
+        {
+          "from": "2026-12-21",
+          "tips": 0,
+          "receivedNetMinor": "0"
+        },
+        {
+          "from": "2026-12-28",
+          "tips": 0,
+          "receivedNetMinor": "0"
+        }
+      ],
+      "page": {
+        "on": false,
+        "headline": null,
+        "description": null,
+        "cover": null
+      },
+      "pagesAvailable": true
+    }
+  },
+  "/v1/me/qr-art": {
+    "data": {
+      "items": [
+        {
+          "id": "heart",
+          "name": "Heart modules",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/heart.png",
+          "note": null
+        },
+        {
+          "id": "jewel",
+          "name": "Jewel",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/jewel.png",
+          "note": null
+        },
+        {
+          "id": "stitch",
+          "name": "Cross-stitch",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/stitch.png",
+          "note": null
+        },
+        {
+          "id": "keys",
+          "name": "Raised keys",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/keys.png",
+          "note": null
+        },
+        {
+          "id": "petals",
+          "name": "Petals",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/petals.png",
+          "note": null
+        },
+        {
+          "id": "chips",
+          "name": "Stone chips",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/chips.png",
+          "note": null
+        },
+        {
+          "id": "coin",
+          "name": "Coin",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/coin.png",
+          "note": null
+        },
+        {
+          "id": "heartshape",
+          "name": "Heart shape",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/heartshape.png",
+          "note": null
+        },
+        {
+          "id": "liquid",
+          "name": "Liquid",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/liquid.png",
+          "note": null
+        },
+        {
+          "id": "pillars",
+          "name": "Pillars",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/pillars.png",
+          "note": null
+        },
+        {
+          "id": "diamond",
+          "name": "Diamond",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/diamond.png",
+          "note": null
+        },
+        {
+          "id": "sparkle",
+          "name": "Sparkle",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/sparkle.png",
+          "note": null
+        },
+        {
+          "id": "circles",
+          "name": "Circles",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/circles.png",
+          "note": null
+        },
+        {
+          "id": "leaf",
+          "name": "Leaf",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/leaf.png",
+          "note": null
+        },
+        {
+          "id": "dusk",
+          "name": "Dusk gradient",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/dusk.png",
+          "note": null
+        },
+        {
+          "id": "lagoon",
+          "name": "Lagoon gradient",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/lagoon.png",
+          "note": null
+        },
+        {
+          "id": "naira",
+          "name": "Naira centre",
+          "kind": "style",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/naira.png",
+          "note": null
+        },
+        {
+          "id": "mosaic",
+          "name": "Photo mosaic",
+          "kind": "photo",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/mosaic.png",
+          "note": null
+        },
+        {
+          "id": "indigo",
+          "name": "Indigo Grid",
+          "kind": "card",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/indigo.png",
+          "note": null
+        },
+        {
+          "id": "woven",
+          "name": "Woven Strips",
+          "kind": "card",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/woven.png",
+          "note": null
+        },
+        {
+          "id": "danfo",
+          "name": "Danfo",
+          "kind": "card",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/danfo.png",
+          "note": null
+        },
+        {
+          "id": "harmattan",
+          "name": "Harmattan",
+          "kind": "card",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/harmattan.png",
+          "note": null
+        },
+        {
+          "id": "lagooncard",
+          "name": "Lagoon",
+          "kind": "card",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/lagooncard.png",
+          "note": null
+        },
+        {
+          "id": "citylights",
+          "name": "City Lights",
+          "kind": "card",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/citylights.png",
+          "note": null
+        },
+        {
+          "id": "vinyl",
+          "name": "Vinyl",
+          "kind": "card",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/vinyl.png",
+          "note": null
+        },
+        {
+          "id": "sunburst",
+          "name": "Sunburst",
+          "kind": "card",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/sunburst.png",
+          "note": null
+        },
+        {
+          "id": "engraved",
+          "name": "Engraved",
+          "kind": "card",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/engraved.png",
+          "note": null
+        },
+        {
+          "id": "contour",
+          "name": "Contour",
+          "kind": "card",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/contour.png",
+          "note": null
+        },
+        {
+          "id": "geometry",
+          "name": "Geometry",
+          "kind": "card",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/geometry.png",
+          "note": null
+        },
+        {
+          "id": "paper",
+          "name": "Paper Hearts",
+          "kind": "card",
+          "locked": false,
+          "thumb": "/v1/me/qr-art/thumbs/paper.png",
+          "note": null
+        }
+      ]
+    }
+  },
+  "/v1/me/email-recoveries": {
+    "data": []
+  },
+  "/v1/me/recovery": {
+    "data": []
+  },
+  "/v1/me/work": {
+    "data": [
+      {
+        "memberId": "95be926c-b6ef-4b55-b3ad-e810c18915ff",
+        "business": {
+          "id": "80d4c081-3bc7-402a-88ab-2dbcde1b8e71",
+          "name": "Mama Put Lekki",
+          "slug": "mama-put",
+          "status": "verified"
+        },
+        "location": {
+          "id": "5c95cbdd-04ea-4b85-bea8-c4d239c6c10f",
+          "name": "Admiralty Way",
+          "slug": "admiralty"
+        },
+        "shownName": "Adaeze",
+        "showPhoto": true,
+        "shareAmounts": false,
+        "onShift": false,
+        "staffCodePath": "/b/mama-put/admiralty/adaeze"
+      }
+    ]
+  },
+  "/v1/me/work/notes": {
+    "data": []
+  },
+  "/v1/me/work/shares": {
+    "data": []
+  },
+  "/v1/me/work/invitations": {
+    "data": {
+      "invitations": [],
+      "blocked": []
+    }
+  },
+  "/v1/me/work/shared": {
+    "data": []
+  },
+  "/v1/referrals/me": {
+    "data": {
+      "code": "ADAEZE",
+      "codeActive": true,
+      "link": "http://127.0.0.1:3180/r/ADAEZE",
+      "counts": {
+        "signedUp": 0,
+        "pageLive": 0,
+        "firstTip": 0,
+        "qualified": 0
+      }
+    }
+  },
+  "/v1/me/support": {
+    "data": {
+      "requests": [],
+      "proLine": "Pro requests are answered first."
+    }
+  },
+  "/v1/me/whats-new": {
+    "data": {
+      "entries": [],
+      "unseen": 0
+    }
+  },
+  "/v1/me/earnings/figures?unit=month": {
+    "data": {
+      "currency": "NGN",
+      "unit": "month",
+      "best": null,
+      "from": "2026-01-01",
+      "to": "2026-12-28",
+      "tips": 16,
+      "netMinor": "7240000",
+      "grossMinor": "7600000",
+      "feesMinor": "360000",
+      "averageGrossMinor": "475000",
+      "sources": [
+        {
+          "kind": "page",
+          "name": null,
+          "netMinor": "6270000",
+          "tips": 13
+        },
+        {
+          "kind": "business",
+          "name": null,
+          "netMinor": "970000",
+          "tips": 3
+        }
+      ],
+      "proKept": {
+        "basis": "pro",
+        "amountMinor": "20000",
+        "counted": 3,
+        "leftOut": 0,
+        "freeBps": 500,
+        "proBps": 300
+      }
+    }
+  },
+  "/v1/me/earnings/figures?unit=year": {
+    "data": {
+      "currency": "NGN",
+      "unit": "year",
+      "best": null,
+      "from": "2026-01-01",
+      "to": "2026-12-28",
+      "tips": 16,
+      "netMinor": "7240000",
+      "grossMinor": "7600000",
+      "feesMinor": "360000",
+      "averageGrossMinor": "475000",
+      "sources": [
+        {
+          "kind": "page",
+          "name": null,
+          "netMinor": "6270000",
+          "tips": 13
+        },
+        {
+          "kind": "business",
+          "name": null,
+          "netMinor": "970000",
+          "tips": 3
+        }
+      ],
+      "proKept": {
+        "basis": "pro",
+        "amountMinor": "20000",
+        "counted": 3,
+        "leftOut": 0,
+        "freeBps": 500,
+        "proBps": 300
+      }
+    }
+  },
+  "/v1/me/earnings/trend?unit=month": {
+    "data": {
+      "currency": "NGN",
+      "unit": "month",
+      "points": [
+        {
+          "from": "2026-01-01",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": true
+        },
+        {
+          "from": "2026-02-01",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": true
+        },
+        {
+          "from": "2026-03-01",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": true
+        },
+        {
+          "from": "2026-04-01",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": true
+        },
+        {
+          "from": "2026-05-01",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": true
+        },
+        {
+          "from": "2026-06-01",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": true
+        },
+        {
+          "from": "2026-07-01",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": true
+        },
+        {
+          "from": "2026-08-01",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": true
+        },
+        {
+          "from": "2026-09-01",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": true
+        },
+        {
+          "from": "2026-10-01",
+          "netMinor": "0",
+          "tips": 0,
+          "complete": true
+        },
+        {
+          "from": "2026-11-01",
+          "netMinor": "665000",
+          "tips": 2,
+          "complete": true
+        },
+        {
+          "from": "2026-12-01",
+          "netMinor": "6575000",
+          "tips": 14,
+          "complete": false
+        }
+      ]
+    }
+  },
+  "/v1/me/earnings/trend?unit=year": {
+    "data": {
+      "currency": "NGN",
+      "unit": "year",
+      "points": [
+        {
+          "from": "2026-01-01",
+          "netMinor": "7240000",
+          "tips": 16,
+          "complete": false
+        }
+      ]
+    }
+  },
+  "/v1/me/earnings/period?period=month": {
+    "data": {
+      "currency": "NGN",
+      "period": "month",
+      "from": "2026-12-01",
+      "to": "2026-12-28",
+      "complete": false,
+      "netMinor": "6575000",
+      "tips": 14,
+      "averageMinor": "469643",
+      "previous": {
+        "netMinor": "665000",
+        "tips": 2,
+        "from": "2026-11-01",
+        "to": "2026-11-28",
+        "averageMinor": "332500"
+      },
+      "changePct": 889,
+      "byWeekday": [1, 2, 1, 4, 3, 2, 1],
+      "bestDay": null,
+      "repeatSupporters": 0,
+      "notes": [
+        "Your average tip went from ₦3,325 on the same days of November to ₦4,696.43."
+      ],
+      "hasEarlier": true
+    }
+  },
+  "/v1/me/earnings/period?period=year": {
+    "data": {
+      "currency": "NGN",
+      "period": "year",
+      "from": "2026-01-01",
+      "to": "2026-12-28",
+      "complete": false,
+      "netMinor": "7240000",
+      "tips": 16,
+      "averageMinor": "452500",
+      "previous": {
+        "netMinor": "0",
+        "tips": 0,
+        "from": "2025-01-01",
+        "to": "2025-12-28",
+        "averageMinor": null
+      },
+      "changePct": null,
+      "byWeekday": [1, 2, 1, 4, 4, 2, 2],
+      "bestDay": null,
+      "repeatSupporters": 0,
+      "notes": [],
+      "hasEarlier": false
+    }
+  },
+  "/v1/me/notifications": {
+    "data": [
+      {
+        "id": "01a2afd1-d50e-74b9-8fe2-2841f3d3b320",
+        "kind": "tip",
+        "tipId": "01a2afd1-d1de-768a-87ff-19a4aa5b3123",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦4,850 from Femi",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:14.090Z"
+      },
+      {
+        "id": "01a2afd1-d50d-76f2-8894-fc4bdbac2b1b",
+        "kind": "tip",
+        "tipId": "01a2afd1-d16f-752e-b5d8-17999fa205d4",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦2,910 from Anonymous",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:14.090Z"
+      },
+      {
+        "id": "01a2afd1-d509-77c8-869f-0dfa2fc15d6d",
+        "kind": "tip",
+        "tipId": "01a2afd1-d0d6-7600-a798-34dfef44235c",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦1,940 from Sade",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:14.085Z"
+      },
+      {
+        "id": "01a2afd1-d148-71e8-985f-2c34e173c989",
+        "kind": "tip",
+        "tipId": "01a2afd1-cf99-7097-be5c-8dc88aa81666",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦4,750 from Chukwuemeka and everyone at the Lekki branch",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:13.124Z"
+      },
+      {
+        "id": "01a2afd1-d146-752d-b310-c738a72519e5",
+        "kind": "tip",
+        "tipId": "01a2afd1-cf2a-7541-94b6-806b9285a45c",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦1,900 from Anonymous",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:13.121Z"
+      },
+      {
+        "id": "01a2afd1-d135-7545-b9ca-de16b2849fc3",
+        "kind": "moment",
+        "tipId": null,
+        "momentId": "01a2afd1-d12c-7515-a30e-736e3a711323",
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "10 tips! People keep coming back to tip you.",
+        "body": "Share it on your page if you like.",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:13.087Z"
+      },
+      {
+        "id": "01a2afd1-d118-752d-be3a-da9e47e4742a",
+        "kind": "tip",
+        "tipId": "01a2afd1-ceb4-759c-98a7-0dfcd45094fd",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦2,850 from Ifeoma",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:13.076Z"
+      },
+      {
+        "id": "01a2afd1-d114-7125-b3cb-630a899ca612",
+        "kind": "tip",
+        "tipId": "01a2afd1-ce21-74fe-a270-13fad5ffacdd",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦4,750 from Bola T",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:13.072Z"
+      },
+      {
+        "id": "01a2afd1-d114-7125-b3cb-5d7701663fa5",
+        "kind": "tip",
+        "tipId": "01a2afd1-cdb4-7508-a20d-db493ea9c2f9",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦1,900 from Anonymous",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:13.072Z"
+      },
+      {
+        "id": "01a2afd1-d110-71be-a2bc-a6784d9ed50b",
+        "kind": "tip",
+        "tipId": "01a2afd1-cd38-7479-9d11-8634405584e8",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦19,000 from Mrs Adeyemi",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:13.067Z"
+      },
+      {
+        "id": "01a2afd1-cd57-7273-918d-0a9345279a73",
+        "kind": "tip",
+        "tipId": "01a2afd1-ccb7-72ad-89b8-07a3dde6a2e8",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦1,900 from Kunle",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.116Z"
+      },
+      {
+        "id": "01a2afd1-cd56-7569-8db2-8e61f734f5f6",
+        "kind": "tip",
+        "tipId": "01a2afd1-cc44-7360-a9d3-5b9b1defedc1",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦4,750 from Tobi A",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.114Z"
+      },
+      {
+        "id": "01a2afd1-cd52-7567-bb3e-e3642b0acc13",
+        "kind": "tip",
+        "tipId": "01a2afd1-cbd4-7344-baf8-7dd55543c57a",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦2,850 from Anonymous",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.109Z"
+      },
+      {
+        "id": "01a2afd1-cd4e-74b2-82d6-5989620e8e23",
+        "kind": "tip",
+        "tipId": "01a2afd1-cb54-7527-a351-b3d659a9d987",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦1,900 from Halima",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.105Z"
+      },
+      {
+        "id": "01a2afd1-cd4c-724f-a692-cb65abfa8a9a",
+        "kind": "moment",
+        "tipId": null,
+        "momentId": "01a2afd1-cd48-71d4-a594-bdc6b9eae3ed",
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "Someone left you a lovely note.",
+        "body": "Share it on your page if you like.",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.096Z"
+      },
+      {
+        "id": "01a2afd1-cd3d-72f9-86b7-d0bdb5d360b8",
+        "kind": "moment",
+        "tipId": null,
+        "momentId": "01a2afd1-cd39-72ad-9731-d14f7f5ca074",
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "Your first tip! Someone noticed your work.",
+        "body": "Share it on your page if you like.",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.085Z"
+      },
+      {
+        "id": "01a2afd1-cd2f-7625-bd7e-3765106d97e5",
+        "kind": "tip",
+        "tipId": "01a2afd1-cada-740d-9fc6-d420ddc39bf4",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦9,500 from Chidi",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.070Z"
+      },
+      {
+        "id": "01a2afd1-cd2a-765a-8631-888d9dd62e79",
+        "kind": "tip",
+        "tipId": "01a2afd1-c9bc-756a-adc0-639aba9f5903",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦4,750 from Bola T",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.062Z"
+      },
+      {
+        "id": "01a2afd1-cd1a-7231-8058-b62524e4b24e",
+        "kind": "tip",
+        "tipId": "01a2afd1-ca5b-72e7-b1e7-80f217b65960",
+        "momentId": null,
+        "reportId": null,
+        "invitationId": null,
+        "givingOrganisationId": null,
+        "businessId": null,
+        "title": "You got a tip",
+        "body": "₦1,900 from Anonymous",
+        "read": false,
+        "createdAt": "2026-12-26T00:48:12.050Z"
+      }
+    ]
+  },
+  "/health/release": {
+    "data": {
+      "kind": "live",
+      "version": "unknown",
+      "deploymentMode": "production",
+      "paymentsLive": false,
+      "analytics": true,
+      "paymentProvider": "mock",
+      "business": true,
+      "display": {
+        "pilotNotice": {
+          "set": false,
+          "on": false
+        },
+        "launch": {
+          "set": false,
+          "at": null
+        }
+      },
+      "businessPro": true,
+      "businessSignup": true,
+      "businessOwners": true,
+      "businessShares": true,
+      "pageStudio": true,
+      "dashboardPoster": false,
+      "dashboardRedesign": true,
+      "publicRedesign": true,
+      "developerApi": true,
+      "signInCheckSiteKey": null
+    }
+  }
+}

@@ -121,6 +121,8 @@ const messages: Record<ApiErrorCode, string> = {
   // "We couldn't send that. Please try again."
   OWNER_INVITE_CODE_NEEDED:
     'Inviting an owner now needs a code we email you. Refresh this page, then invite them again.',
+  RECOVERY_EMAIL_HELD:
+    'Your sign-in email changed recently. For your safety, your recovery email stays as it is for 72 hours after a change.',
   OWNER_INVITE_HELD:
     'Your sign-in email changed recently, so you can’t invite an owner yet.',
   OWNER_INVITE_OPEN:
@@ -139,6 +141,8 @@ const messages: Record<ApiErrorCode, string> = {
   OWNER_REMOVAL_NEEDS_TIPME:
     'To remove an owner, contact TipMe support. We check it with both owners first.',
   BUSINESS_NOT_VERIFIED: 'This business isn’t verified yet.',
+  BUSINESS_SUSPENDED:
+    'TipMe has paused this business, so its bank account can’t be changed for now. Questions: support@usetipme.xyz',
   BUSINESS_STAFF_LIMIT: 'Your business is at its staff limit.',
   BUSINESS_LOCATION_LIMIT: 'Your business is at its location limit.',
   // Said to supporters, staff and managers alike, so never why.
@@ -220,6 +224,18 @@ const messages: Record<ApiErrorCode, string> = {
   PRO_CHECKOUT_UNAVAILABLE:
     'Paying for Pro isn’t available right now. Nothing was charged. Please try again later.',
   PRO_BILLING_OFF: 'Buying Pro isn’t open yet.',
+  PRO_PAID_IN_STORE:
+    'Your Pro is already paid through your phone’s app store. Nothing was charged.',
+  STORE_SALES_OFF: 'Buying Pro in the app isn’t open yet.',
+  STORE_PURCHASE_NOT_FOUND:
+    'We couldn’t find this purchase with the app store.',
+  STORE_PURCHASE_OTHER_ACCOUNT:
+    'This purchase belongs to a different TipMe account. Sign in to that account to use it.',
+  STORE_PURCHASE_PENDING:
+    'The app store hasn’t finished taking this payment yet. Pro starts when it does.',
+  STORE_PURCHASE_ENDED: 'This subscription has ended.',
+  STORE_UNAVAILABLE:
+    'We couldn’t reach the app store to check your purchase. We’ll keep trying.',
   PRO_BALANCE_REFUSED:
     'Our payment partner couldn’t take this from your balance. Nothing was paid. You can pay by card or bank transfer instead.',
   PRO_REFUND_REFUSED: 'This Pro payment can’t be refunded.',
@@ -232,9 +248,9 @@ const messages: Record<ApiErrorCode, string> = {
   SWITCH_NOT_BUILT:
     'Nothing is built behind this switch yet, so it can’t be turned on.',
   SWITCH_NEEDS_ANOTHER_ON:
-    '“Withdrawal PIN” and “Business Free limits after Business Pro” both need the redesigned dashboard on for everyone. Turn that on first.',
+    '“Withdrawal PIN”, “Business Free limits after Business Pro” and “Pro suggestions” need the redesigned dashboard on for everyone. Turn that on first.',
   SWITCH_NEEDED_BY_ANOTHER:
-    'Something that is on needs the redesigned dashboard. Turn off “Withdrawal PIN” and “Business Free limits after Business Pro” first.',
+    'Something that is on needs the redesigned dashboard. Turn off “Withdrawal PIN”, “Business Free limits after Business Pro” and “Pro suggestions” first.',
   TIP_REFUNDS_OFF: 'Tip refunds aren’t switched on.',
   PRO_AUTO_RENEW_OFF: 'Auto-renew isn’t available.',
   PRO_AUTO_RENEW_NEEDS_EMAIL:
@@ -478,7 +494,7 @@ const messages: Record<ApiErrorCode, string> = {
   API_KEY_ROLL_RUNNING:
     'Another key like this one is still in its last 24 hours. Wait for it to stop, revoke it, or roll this key and stop it now.',
   LIVE_KEY_HELD:
-    'Your sign-in email changed recently. For your safety, live keys can’t be made or rolled for 72 hours after a change.',
+    'Your sign-in email changed recently. For your safety, live keys and webhooks can’t be set up or changed for 72 hours after a change.',
   WEBHOOK_TEST_LIMIT:
     'You’ve sent as many test events as you can today. Try again tomorrow.',
   // OAuth apps (public API step 8).
@@ -624,6 +640,7 @@ const operationErrors: Partial<
   CODE_INVALID: { status: 400, code: 'CODE_INVALID' },
   CODE_EXPIRED: { status: 400, code: 'CODE_EXPIRED' },
   OWNER_INVITE_CODE_NEEDED: { status: 409, code: 'OWNER_INVITE_CODE_NEEDED' },
+  RECOVERY_EMAIL_HELD: { status: 409, code: 'RECOVERY_EMAIL_HELD' },
   OWNER_INVITE_HELD: { status: 409, code: 'OWNER_INVITE_HELD' },
   OWNER_INVITE_OPEN: { status: 409, code: 'OWNER_INVITE_OPEN' },
   ENROLMENT_INVALID: { status: 400, code: 'ENROLMENT_INVALID' },
@@ -728,6 +745,15 @@ const operationErrors: Partial<
   PRO_PURCHASE_OPEN: { status: 409, code: 'PRO_PURCHASE_OPEN' },
   PRO_PAYMENT_IN_REVIEW: { status: 409, code: 'PRO_PAYMENT_IN_REVIEW' },
   PRO_ALREADY_RENEWED: { status: 409, code: 'PRO_ALREADY_RENEWED' },
+  // Pro sold in the phone app (ADR-0019).
+  PRO_PAID_IN_STORE: { status: 409, code: 'PRO_PAID_IN_STORE' },
+  STORE_PURCHASE_NOT_FOUND: { status: 404, code: 'STORE_PURCHASE_NOT_FOUND' },
+  STORE_PURCHASE_OTHER_ACCOUNT: {
+    status: 409,
+    code: 'STORE_PURCHASE_OTHER_ACCOUNT',
+  },
+  STORE_PURCHASE_PENDING: { status: 409, code: 'STORE_PURCHASE_PENDING' },
+  STORE_PURCHASE_ENDED: { status: 409, code: 'STORE_PURCHASE_ENDED' },
   PRO_CHECKOUT_UNAVAILABLE: { status: 503, code: 'PRO_CHECKOUT_UNAVAILABLE' },
   PRO_PURCHASE_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
   PRO_BALANCE_REFUSED: { status: 409, code: 'PRO_BALANCE_REFUSED' },
@@ -871,6 +897,7 @@ const operationErrors: Partial<
   MEMBER_NOT_TIPPABLE: { status: 409, code: 'MEMBER_NOT_TIPPABLE' },
   OWNER_REQUIRED: { status: 403, code: 'OWNER_REQUIRED' },
   BUSINESS_NOT_VERIFIED: { status: 403, code: 'BUSINESS_NOT_VERIFIED' },
+  BUSINESS_SUSPENDED: { status: 409, code: 'BUSINESS_SUSPENDED' },
   OWNER_REMOVAL_NEEDS_TIPME: { status: 403, code: 'OWNER_REMOVAL_NEEDS_TIPME' },
   // Business Pro (plan Task A4): a state to change (a plan, a seat), not bad input.
   BUSINESS_STAFF_LIMIT: { status: 409, code: 'BUSINESS_STAFF_LIMIT' },
@@ -1136,6 +1163,7 @@ function refusalDetails(
   if (
     (code === 'WITHDRAWAL_PIN_WAIT' ||
       code === 'FREE_CHOICE_WAIT' ||
+      code === 'RECOVERY_EMAIL_HELD' ||
       code === 'OWNER_INVITE_HELD' ||
       code === 'OWNER_INVITE_OPEN') &&
     /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(detail)

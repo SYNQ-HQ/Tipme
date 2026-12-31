@@ -54,6 +54,7 @@ import {
   collectBankSaved,
   shouldReadCollect,
   RECOVERY_EMAIL_CHANGED,
+  recoveryEmailWanted,
 } from '@/lib/owner-attention';
 import { apiFetch } from '@/lib/session-client';
 import { LoadFailed } from '@/components/dashboard/load-failed';
@@ -340,7 +341,8 @@ export function DashboardShell({
   useEffect(() => {
     const refresh = () =>
       void apiFetch<RecoveryEmailStatus>('/v1/me/recovery-email').then(
-        (result) => setNeedsRecoveryEmail(result.ok && !result.data.confirmed),
+        (result) =>
+          setNeedsRecoveryEmail(result.ok && recoveryEmailWanted(result.data)),
       );
     refresh();
     window.addEventListener(RECOVERY_EMAIL_CHANGED, refresh);

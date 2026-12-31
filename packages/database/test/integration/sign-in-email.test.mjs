@@ -317,12 +317,13 @@ test('changing email ends any pending confirmation link, so it can’t move the 
     email: 'safe@example.com',
     secret,
   });
-  const code = (await mails(50)).find((m) => m.type === 'email_change_code')
-    .data.code;
+  const codeOf = async (type) =>
+    (await mails(50)).find((m) => m.type === type).data.code;
   const changed = await changeEmail(db, sealing, {
     userId,
     email: 'safe@example.com',
-    code,
+    code: await codeOf('email_change_code'),
+    signInCode: await codeOf('email_change_approval_code'),
     secret,
     keepSessionId: '00000000-0000-7000-8000-000000000000',
   });
@@ -380,13 +381,21 @@ test('five wrong codes still lock when each comes within an hour of the last', a
   assert.equal((await request('a@example.com', at(216))).status, 'sent');
 });
 
+/** The account the bank codes below are for. */
+const bank = {
+  owner: 'me',
+  bankCode: '058',
+  accountNumber: '0123456789',
+  bankName: 'Guaranty Trust Bank',
+};
+
 test('wrong bank codes don’t lock sign-in, and a lock answers when to ask again', async (t) => {
   const { db, signIn, request, verify, latestCode } = await fresh(t);
   const { requestPayoutDestinationCode, spendPayoutDestinationCode } =
     await import('../../dist/index.js');
   const { userId } = await signIn('owner@example.com');
   assert.equal(
-    (await requestPayoutDestinationCode(db, sealing, { userId, secret }))
+    (await requestPayoutDestinationCode(db, sealing, { userId, secret, bank }))
       .status,
     'sent',
   );
@@ -397,16 +406,18 @@ test('wrong bank codes don’t lock sign-in, and a lock answers when to ask agai
         userId,
         code: `99999${i}`,
         secret,
+        bank,
       }),
     );
   assert.deepEqual(answers.slice(0, 4), Array(4).fill('invalid'));
   assert.equal(answers[4].status, 'locked');
-  const bank = await requestPayoutDestinationCode(db, sealing, {
+  const locked = await requestPayoutDestinationCode(db, sealing, {
     userId,
     secret,
+    bank,
   });
-  assert.equal(bank.status, 'locked');
-  assert.ok(bank.retryAt instanceof Date);
+  assert.equal(locked.status, 'locked');
+  assert.ok(locked.retryAt instanceof Date);
   // Sign-in has its own count: one wrong code there is the first, and the right one works.
   assert.equal((await request('owner@example.com')).status, 'sent');
   const code = await latestCode();
@@ -417,7 +428,7 @@ test('wrong bank codes don’t lock sign-in, and a lock answers when to ask agai
   assert.equal((await verify('owner@example.com', code)).status, 'ok');
   // A right sign-in code clears only sign-in's count: the bank stays locked.
   assert.equal(
-    (await requestPayoutDestinationCode(db, sealing, { userId, secret }))
+    (await requestPayoutDestinationCode(db, sealing, { userId, secret, bank }))
       .status,
     'locked',
   );
@@ -570,17 +581,18 @@ test('a check that meets a lock says when it ends: the fifth wrong code, and one
   assert.equal(met.retryAt?.getTime(), ends.getTime());
   // The same from a spend that returns a bare answer, such as a bank code.
   const { userId } = await signIn('owner@example.com');
-  await requestPayoutDestinationCode(db, sealing, { userId, secret });
+  await requestPayoutDestinationCode(db, sealing, { userId, secret, bank });
   await rows(
     `INSERT INTO email_code_purpose_lockouts (email, purpose, failures, locked_until)
      VALUES ('owner@example.com', 'payout_destination', 0, $1)`,
     [new Date(Date.now() + 2 * MIN)],
   );
-  const bank = await spendPayoutDestinationCode(db, {
+  const spent = await spendPayoutDestinationCode(db, {
     userId,
     code: '123456',
     secret,
+    bank,
   });
-  assert.equal(bank.status, 'locked');
-  assert.ok(bank.retryAt instanceof Date);
+  assert.equal(spent.status, 'locked');
+  assert.ok(spent.retryAt instanceof Date);
 });

@@ -318,5 +318,33 @@ test('a final refund is reversed at refund.paid only while the refund_fee_return
     'reversal_flagged',
   );
   assert.equal(await reversals(on.tipId), 1);
+
+  // In another currency than the tip: alerted and held, its number never kept or reversed.
+  const other = await paidTip('acct_ada123:chk_other');
+  const inUsd = {
+    ...refundPaid('acct_ada123:chk_other', other.attemptId),
+    currency: 'USD',
+  };
+  assert.equal(
+    await webhooks.applyBachs(inUsd, { environment: 'sandbox' }),
+    'reversal_flagged',
+  );
+  assert.equal(await reversals(other.tipId), 0);
+  const told = (
+    await database.pool.query(
+      `SELECT subject, summary FROM issues
+        WHERE kind = 'payment_reversed' AND subject->>'tipId' = $1`,
+      [other.tipId],
+    )
+  ).rows;
+  assert.equal(told.length, 1);
+  assert.equal(told[0].subject.refundedMinor, undefined);
+  assert.match(told[0].summary, /USD/);
+  // The same refund told again in naira is reversed.
+  await webhooks.applyBachs(
+    { ...inUsd, eventId: `evt_${randomUUID()}`, currency: 'NGN' },
+    { environment: 'sandbox' },
+  );
+  assert.equal(await reversals(other.tipId), 1);
   await setSwitch(database.pool, 'refund_fee_return', false);
 });

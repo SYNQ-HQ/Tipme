@@ -1031,6 +1031,13 @@ test('a lost dispute in another currency than the tip, swept twice, leaves the s
     (await issuesOf('collect_recon_mismatch')).map((i) => i.dedupe_key),
     [`dispute_currency.${row.id}`],
   );
+  // Staff read what is true: nothing booked, and the share still held.
+  const [{ summary }] = await q(
+    `SELECT summary FROM issues WHERE dedupe_key = $1`,
+    [`dispute_currency.${row.id}`],
+  );
+  assert.match(summary, /nothing was booked/i);
+  assert.match(summary, /still held/i);
   assert.deepEqual(await linesOf(`dispute_loss.${row.id}`), []);
 });
 

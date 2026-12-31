@@ -1,4 +1,8 @@
-import type { BusinessDetail, BusinessPro } from '../../packages/contracts/src';
+import type {
+  BusinessDetail,
+  BusinessPro,
+  WithdrawalRow,
+} from '../../packages/contracts/src';
 import { expect, test, type Page } from '@playwright/test';
 import {
   accountOf,
@@ -349,6 +353,19 @@ test('details are saved, and what TipMe checked is locked', async ({
   await expect(email).toHaveValue('hello@mamaput.example');
 });
 
+const PRETEND = { bankName: 'Pretend Bank', last4: '0932' };
+const out = (n: number, over: Partial<WithdrawalRow> = {}): WithdrawalRow => ({
+  payoutId: `6f4be1fb-0000-4000-8000-0000000001${String(n).padStart(2, '0')}`,
+  requestedAt: `2026-12-${String(30 - n).padStart(2, '0')}T12:05:00.000Z`,
+  paidAt: null,
+  currency: 'NGN',
+  amountMinor: '1795000',
+  state: 'sent',
+  bank: PRETEND,
+  parts: null,
+  ...over,
+});
+
 const NO_ERROR = { code: 'WITHDRAWAL_PIN_WRONG', message: 'No', triesLeft: 3 };
 
 test('the business’s money is withdrawn with the owner’s PIN; a wrong one is said at the PIN @mobile', async ({
@@ -402,6 +419,15 @@ test('the business’s money is withdrawn with the owner’s PIN; a wrong one is
   const asked: { amountMinor: string; pin?: string }[] = [];
   const keys = new Set<string | undefined>();
   await page.route(`${base}/withdrawals`, (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({
+        json: {
+          data: {
+            items: asked.length > 1 ? [out(1, { state: 'requested' })] : [],
+            nextCursor: null,
+          },
+        },
+      });
     asked.push(route.request().postDataJSON());
     keys.add(route.request().headers()['idempotency-key']);
     return asked.length === 1
@@ -419,6 +445,10 @@ test('the business’s money is withdrawn with the owner’s PIN; a wrong one is
   await page.goto('/dashboard/business#money');
   const at = main(page);
   await expect(at.getByText('Ready to withdraw')).toBeVisible();
+  const list = at.getByRole('region', { name: 'Withdrawals' });
+  await expect(list).toContainText(
+    'The business’s withdrawals will be listed here.',
+  );
   await expect(at.getByRole('region', { name: 'Balance' })).toContainText(
     '₦34,200',
   );
@@ -448,6 +478,250 @@ test('the business’s money is withdrawn with the owner’s PIN; a wrong one is
   expect(asked.map((body) => body.pin)).toEqual(['1111', '4826']);
   // The same request, so a second try can never withdraw twice.
   expect(keys.size).toBe(1);
+  // It is in the list behind already.
+  await sent.getByRole('button', { name: 'Done' }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await expect(list).toContainText('Leaving TipMe');
+});
+
+// Board batch 30, approved 30 Dec 2026.
+/** The business's week as its server would say it on Thursday 31 Dec 2026, and any week before. */
+async function weekIs(page: Page, businessId: string, places: string[]) {
+  await page.clock.setFixedTime(new Date('2026-12-31T09:00:00Z'));
+  const base = `**/v1/me/businesses/${businessId}`;
+  await page.route(`${base}/insights?*`, (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    return route.fulfill({
+      json: {
+        data: {
+          week: asked.get('week'),
+          locationId: asked.get('locationId'),
+          tips: { n: 12 },
+          people: [],
+        },
+      },
+    });
+  });
+  await page.route(`${base}/week?*`, (route) => {
+    const week = new URL(route.request().url()).searchParams.get('week');
+    const now = week === '2026-W53';
+    const day = (date: string, totalMinor: string, from = date) => ({
+      from,
+      date,
+      totalMinor,
+    });
+    const total = { totalMinor: now ? '5860000' : '2600000' };
+    return route.fulfill({
+      json: {
+        data: {
+          week,
+          total,
+          countedTo: now
+            ? '2026-12-30T23:00:00.000Z'
+            : '2026-12-27T23:00:00.000Z',
+          days: now
+            ? [
+                day('2026-12-28', '1420000'),
+                day('2026-12-29', '2630000'),
+                day('2026-12-30', '1810000'),
+              ]
+            : [day('2026-12-22', '2600000', '2026-12-21')],
+          places: places.map((locationId, i) => ({
+            locationId,
+            amount: i === 0 ? total : { totalMinor: '0' },
+          })),
+        },
+      },
+    });
+  });
+}
+
+test('a business’s week is said day by day; pressing a day shows its own amount @mobile', async ({
+  page,
+}, testInfo) => {
+  const { businessId, locations } = await running(page, testInfo, {
+    locations: [
+      { slug: 'yaba', name: 'Yaba' },
+      { slug: 'ikeja', name: 'Ikeja' },
+    ],
+  });
+  await weekIs(
+    page,
+    businessId,
+    locations.map((place) => place.id),
+  );
+  await page.goto('/dashboard/business#this-week');
+  const all = main(page).getByRole('region', { name: 'All places' });
+  const top = all.locator('.dr-days__top');
+  await expect(top).toContainText('₦58,600');
+  await expect(top).toContainText('24 tips this week');
+  const days = all.getByRole('group', { name: 'Each day' });
+  await expect(days.getByRole('button')).toHaveCount(7);
+  const tuesday = days.getByRole('button', { name: 'Tue, ₦26,300' });
+  await tuesday.click();
+  await expect(tuesday).toHaveAttribute('aria-pressed', 'true');
+  await expect(top).toHaveText('₦26,300Given on Tuesday');
+  await days.getByRole('button', { name: 'Today, not counted yet' }).click();
+  await expect(tuesday).toHaveAttribute('aria-pressed', 'false');
+  await expect(all).toContainText('Shows after midnight');
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+  // Pressed again, the week is back. By keyboard too.
+  await page.keyboard.press('Enter');
+  await expect(top).toContainText('₦58,600');
+  // A place's own card has no bars: the days are every place's together.
+  await expect(main(page).getByRole('group', { name: 'Each day' })).toHaveCount(
+    1,
+  );
+  // Hidden amounts are nowhere, and the bars don't give them away.
+  await page.evaluate(() => localStorage.setItem('tm-hide-balance', '1'));
+  await page.reload();
+  await days.getByRole('button', { name: 'Tue, amount hidden' }).click();
+  await expect(all).toContainText('Given on Tuesday');
+  await expect(all).not.toContainText(/₦\d/);
+  const tall = await days
+    .locator('i')
+    .evaluateAll((bars) => bars.map((bar) => bar.clientHeight));
+  expect(new Set(tall).size).toBe(1);
+});
+
+test('a business with one place has its days in that place’s week, and in the weeks before', async ({
+  page,
+}, testInfo) => {
+  const { businessId, locations } = await running(page, testInfo, {
+    locations: [{ slug: 'yaba', name: 'Yaba' }],
+  });
+  await weekIs(page, businessId, [locations[0]!.id]);
+  await page.goto('/dashboard/business#this-week');
+  const yaba = main(page).getByRole('region', { name: 'Yaba, one week' });
+  await expect(yaba).toContainText('₦58,600');
+  const days = yaba.getByRole('group', { name: 'Each day' });
+  await days.getByRole('button', { name: 'Mon, ₦14,200' }).click();
+  await expect(yaba).toContainText('Given on Monday');
+  await yaba.getByRole('button', { name: 'Week before' }).click();
+  await expect(yaba).toContainText('₦26,000');
+  // Two days too quiet to say apart are said together.
+  await days
+    .getByRole('button', { name: 'Tue, ₦26,000 for Monday and Tuesday' })
+    .click();
+  await expect(yaba).toContainText('Given on Monday and Tuesday');
+});
+
+test('the business’s past withdrawals are listed, and a failed one can be tried again @mobile', async ({
+  page,
+}, testInfo) => {
+  const { businessId } = await running(page, testInfo);
+  const base = `**/v1/me/businesses/${businessId}`;
+  await page.route(`${base}/balance`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          currency: 'NGN',
+          balanceMinor: '3420000',
+          onTheWayMinor: '0',
+          heldBackMinor: '0',
+          payoutAccount: 'ready',
+        },
+      },
+    }),
+  );
+  await page.route(`${base}/withdrawal-quote`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          state: 'ready',
+          ledgerMinor: '3420000',
+          availableMinor: '3420000',
+          withdrawableMinor: '3420000',
+          feeMinor: '5000',
+          feePaidBy: 'user',
+          destination: PRETEND,
+          inReview: false,
+        },
+      },
+    }),
+  );
+  await page.route(`${base}/payout-destination`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          destination: { status: 'usable', ...PRETEND },
+          bankChangesFrom: null,
+        },
+      },
+    }),
+  );
+  let answers = false;
+  await page.route(`${base}/withdrawals*`, (route) => {
+    if (!answers)
+      return route.fulfill({
+        status: 500,
+        json: { error: { code: 'INTERNAL_ERROR', message: 'No' } },
+      });
+    const older = new URL(route.request().url()).searchParams.get('cursor');
+    return route.fulfill({
+      json: {
+        data: older
+          ? {
+              items: [out(20, { paidAt: '2026-12-10T12:16:00.000Z' })],
+              nextCursor: null,
+            }
+          : {
+              items: [
+                out(1, { state: 'failed' }),
+                out(2, {
+                  amountMinor: '100000000',
+                  parts: [
+                    { amountMinor: '100000000', state: 'sent' },
+                    { amountMinor: '21795000', state: 'failed' },
+                  ],
+                }),
+                out(3, { paidAt: '2026-12-27T12:19:00.000Z' }),
+              ],
+              nextCursor: 'older',
+            },
+      },
+    });
+  });
+  await page.goto('/dashboard/business#money');
+  const at = main(page);
+  const list = at.getByRole('region', { name: 'Withdrawals' });
+  await expect(list).toContainText('Withdrawals didn’t load.');
+  answers = true;
+  await list.getByRole('button', { name: 'Try again' }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(3);
+  await list.getByRole('button', { name: 'Show more' }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(4);
+  await expect(list.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+
+  await list.getByRole('button', { name: /Sent in 14 min/ }).click();
+  const paid = page.getByRole('dialog', { name: '₦17,950 reached the bank' });
+  await expect(paid).toContainText('In the business’s account');
+  await page.keyboard.press('Escape');
+  await list.getByRole('button', { name: /Partly sent/ }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'Part of it was sent.' }),
+  ).toContainText('₦1,000,000 was sent. ₦217,950 is back in the balance.');
+  await page.keyboard.press('Escape');
+
+  await list.getByRole('button', { name: /Failed/ }).click();
+  const failed = page.getByRole('dialog', { name: 'That didn’t go through.' });
+  await expect(failed).toContainText(
+    'The money is back in the business’s balance.',
+  );
+  await expectAccessible(page);
+  expect(await fitsViewport(page)).toBe(true);
+  await failed.getByRole('button', { name: 'Change bank account' }).click();
+  await expect(failed).toBeHidden();
+  const change = at.getByRole('button', { name: 'Change bank account' });
+  await expect(change).toBeFocused();
+  await expect(change).toBeInViewport();
+  await list.getByRole('button', { name: /Failed/ }).click();
+  await failed.getByRole('button', { name: 'Try again' }).click();
+  await expect(failed).toBeHidden();
+  await expect(page.getByRole('dialog', { name: /^Withdraw/ })).toBeVisible();
 });
 
 // Owner, 27 Dec 2026: a changed bank waits a day, and its own row says until when.
@@ -798,4 +1072,73 @@ test('a login with no page has its own few links and its account button @mobile'
     .first()
     .click();
   await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('a full free team hears of Business Pro once, and can put it away for a month @mobile', async ({
+  page,
+}, testInfo) => {
+  const { businessId } = await running(page, testInfo);
+  const usage: BusinessPro['usage'] = {
+    plan: 'free',
+    staff: { used: 3, limit: 3 },
+    locations: { used: 1, limit: 1 },
+  };
+  const base = `**/v1/me/businesses/${businessId}`;
+  await page.route(base, async (route) => {
+    const { data } = (await (await route.fetch()).json()) as {
+      data: BusinessDetail;
+    };
+    await route.fulfill({ json: { data: { ...data, plan: 'free', usage } } });
+  });
+  await page.route(`${base}/pro`, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          plan: 'free',
+          usage,
+          current: null,
+          next: null,
+          openPurchase: null,
+          paymentUnderReview: false,
+          price: { amountMinor: '500000', currency: 'NGN', interval: 'month' },
+          methods: ['card'],
+          balanceMinor: null,
+          billingOn: true,
+          canBuy: true,
+          autoRenew: {
+            available: { card: true, balance: false },
+            on: false,
+            refused: false,
+            source: null,
+          },
+          lapsedAt: null,
+          ownerName: null,
+        } as BusinessPro,
+      },
+    }),
+  );
+  await page.route('**/v1/me/suggestions', (route) =>
+    route.fulfill({
+      json: { data: { home: null, priceMinor: '300000', team: true } },
+    }),
+  );
+  const refused: unknown[] = [];
+  await page.route('**/v1/me/suggestions/not-now', (route) => {
+    refused.push(route.request().postDataJSON());
+    return route.fulfill({ json: { data: { hidden: true } } });
+  });
+  await page.goto('/dashboard/business#team');
+  const card = page.getByTestId('suggestion');
+  await expect(card).toContainText('All 3 of your staff spots are used');
+  await expect(card).toContainText(
+    'Business Pro has room for 25 staff and 25 places. ₦5,000 a month.',
+  );
+  await expect(
+    card.getByRole('link', { name: 'See Business Pro' }),
+  ).toHaveAttribute('href', '#plan');
+  await card.getByRole('button', { name: 'Not now' }).click();
+  await expect(page.getByText('Hidden for a month')).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByText('3 of 3 staff on Free')).toBeFocused();
+  expect(refused).toEqual([{ kind: 'team' }]);
 });

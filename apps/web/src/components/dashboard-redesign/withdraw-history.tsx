@@ -11,50 +11,77 @@ import {
   outKind,
   outSteps,
   outWords,
+  settledParts,
   whenAt,
+  type Whose,
 } from '@/lib/redesign-withdraw';
 import { firstWithdrawalRowNote, partsView } from '@/lib/withdraw-state';
 import { bankLabel } from '@/lib/withdrawal-bank';
-import { Bone, Money, Pair, Steps, Tag } from './parts';
+import { Bone, Money, Pair, Sentence, Steps, Tag } from './parts';
+
+export type History = WithdrawModel['history'];
+
+const LIST: Record<
+  Whose,
+  Record<'title' | 'loading' | 'none' | 'failed', string>
+> = {
+  you: {
+    title: 'Your withdrawals',
+    loading: 'Loading your withdrawals',
+    none: 'Withdrawals you make will be listed here.',
+    failed: 'We couldn’t load your withdrawals.',
+  },
+  business: {
+    title: 'Withdrawals',
+    loading: 'Loading withdrawals',
+    none: 'The business’s withdrawals will be listed here.',
+    failed: 'Withdrawals didn’t load.',
+  },
+};
 
 /** Every withdrawal, newest first; each opens its own sheet. */
 export function WithdrawHistory({
-  model,
+  history,
+  whose = 'you',
+  onReload,
   onOpen,
 }: {
-  model: WithdrawModel;
+  history: History;
+  whose?: Whose;
+  onReload: () => void;
   onOpen: (payoutId: string) => void;
 }) {
-  const { rows, failed, refreshFailed, next, onMore } = model.history;
+  const { rows, failed, refreshFailed, next, onMore } = history;
+  const say = LIST[whose];
   const id = useId();
   return (
     <section className="dr-card dr-outs" aria-labelledby={id}>
-      <h2 id={id}>Your withdrawals</h2>
+      <h2 id={id}>{say.title}</h2>
       {rows === null ? (
         failed ? (
           <div role="alert">
-            <p className="dr-quiet">We couldn’t load your withdrawals.</p>
+            <p className="dr-quiet">{say.failed}</p>
             <button
               type="button"
               className="dr-btn dr-btn--small"
-              onClick={model.reloadAll}
+              onClick={onReload}
             >
               Try again
             </button>
           </div>
         ) : (
           <div role="status" className="dr-bones">
-            <span className="sr-only">Loading your withdrawals</span>
+            <span className="sr-only">{say.loading}</span>
             <Bone height={48} />
             <Bone height={48} />
           </div>
         )
       ) : rows.length === 0 ? (
-        <p className="dr-quiet">Withdrawals you make will be listed here.</p>
+        <p className="dr-quiet">{say.none}</p>
       ) : (
         <ul>
           {rows.map((row) => {
-            const words = outWords(row, { first: false });
+            const words = outWords(row, { first: false, whose });
             const kind = outKind(row);
             const back = backMinor(row);
             return (
@@ -115,28 +142,41 @@ export type JustSent = { row: WithdrawalRow; takenMinor: bigint };
 
 /** One withdrawal: where it is, step by step, and what can be done about it. Follows the list live. */
 export function WithdrawalSheet({
-  model,
+  history,
+  whose = 'you',
   payoutId,
-  sent,
+  sent = null,
+  notice,
   onClose,
   onRetry,
+  changeBank,
 }: {
-  model: WithdrawModel;
+  history: History;
+  whose?: Whose;
   payoutId: string;
-  sent: JustSent | null;
+  sent?: JustSent | null;
+  /** Said under one just asked for. */
+  notice?: string | null;
   onClose: () => void;
   onRetry: () => void;
+  /** Where the bank it goes to is changed: a page's address, or what to do. */
+  changeBank: string | (() => void);
 }) {
   const hidden = useAmountsHidden();
-  const { rows, next } = model.history;
+  const { rows, next } = history;
   const mine = sent?.row.payoutId === payoutId ? sent : null;
   const row = rows?.find((item) => item.payoutId === payoutId) ?? mine?.row;
   if (!row) return null;
   const kind = outKind(row);
   const words = outWords(row, {
     first: firstWithdrawalRowNote(row, rows, next) !== null,
+    whose,
   });
-  const split = partsView(row.parts);
+  // A business's sentence already says each half once both are known.
+  const split =
+    whose === 'business' && settledParts(row)
+      ? null
+      : partsView(row.parts, whose);
   return (
     <PosterSheet
       open
@@ -148,14 +188,16 @@ export function WithdrawalSheet({
             <Money minor={row.amountMinor} /> {words.title.text}
           </>
         ) : words.title.amount ? (
-          `Your withdrawal ${words.title.text}`
+          `${whose === 'you' ? 'Your' : 'The'} withdrawal ${words.title.text}`
         ) : (
           words.title.text
         )
       }
     >
       <div role="status">
-        <p className="dr-soft">{words.body}</p>
+        <p className="dr-soft">
+          <Sentence text={words.body} />
+        </p>
         <dl className="dr-pairs">
           {row.bank && <Pair label="To">{bankLabel(row.bank)}</Pair>}
           <Pair label="Amount">
@@ -174,11 +216,9 @@ export function WithdrawalSheet({
             amount={(minor) => <Money minor={minor} />}
           />
         )}
-        <Steps steps={outSteps(row)} />
+        <Steps steps={outSteps(row, whose)} />
       </div>
-      {mine && model.copy.withdrawNotice && (
-        <p className="dr-fine">{model.copy.withdrawNotice}</p>
-      )}
+      {mine && notice && <p className="dr-fine">{notice}</p>}
       {kind === 'failed' && (
         <>
           <button
@@ -188,12 +228,22 @@ export function WithdrawalSheet({
           >
             Try again
           </button>
-          <Link
-            className="dr-btn dr-btn--quiet dr-btn--full"
-            href="/dashboard/settings#get-paid"
-          >
-            Change bank account
-          </Link>
+          {typeof changeBank === 'string' ? (
+            <Link
+              className="dr-btn dr-btn--quiet dr-btn--full"
+              href={changeBank}
+            >
+              Change bank account
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="dr-btn dr-btn--quiet dr-btn--full"
+              onClick={changeBank}
+            >
+              Change bank account
+            </button>
+          )}
         </>
       )}
       {kind !== 'paid' && kind !== 'failed' && (

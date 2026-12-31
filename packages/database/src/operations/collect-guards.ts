@@ -15,6 +15,7 @@ import { collectAllowanceUsedMinor, tipWaitHours } from './collect-trust.js';
 import type { CollectionMode } from './collection-mode.js';
 import { guarded, OperationError } from './errors.js';
 import { enqueueMail, type MailSealing } from './mail-queue.js';
+import { alertAccountProblem } from './phone-alerts.js';
 
 /*
  * You collect's guards (plan Task 12; spec §2.1, §8, §9, §10; ADR-0016, PROPOSED). Money TipMe holds
@@ -579,19 +580,28 @@ function sendPausedNotice(
       kind = 'still_paused';
       dedupeKey = `${prefix}week${week}`;
     }
+    const notice = {
+      title: 'Add your bank account',
+      body: COLLECT_PAUSED_WORDS,
+    };
     const inserted = await tx
       .insert(notifications)
       .values({
         id: idFromKey(dedupeKey),
         userId: row.user_id,
         kind: 'collect_page_paused',
-        title: 'Add your bank account',
-        body: COLLECT_PAUSED_WORDS,
+        ...notice,
         createdAt: i.now,
       })
       .onConflictDoNothing()
       .returning({ id: notifications.id });
     if (inserted.length === 0) return false;
+    await alertAccountProblem(tx, {
+      userId: row.user_id,
+      key: dedupeKey,
+      notice,
+      href: '/dashboard/withdraw',
+    });
     if (row.email && row.email_verified && !row.deleted)
       await enqueueMail(tx, i.sealing, {
         type: 'collect_page_paused',

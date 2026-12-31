@@ -791,7 +791,11 @@ export interface PartView {
  * parts are sent and others not. Null for a single payout. A failed part is released on its own
  * (releaseFailedPayout), so its line says the money is back (withdraw-money-lines.test.mjs).
  */
-export function partsView(parts: WithdrawalRow['parts']): {
+export function partsView(
+  parts: WithdrawalRow['parts'],
+  /** Whose balance a failed part went back to. */
+  whose: 'you' | 'business' = 'you',
+): {
   label: string | null;
   parts: PartView[];
 } | null {
@@ -808,7 +812,10 @@ export function partsView(parts: WithdrawalRow['parts']): {
       case 'failed':
         return {
           amountMinor: part.amountMinor,
-          words: 'failed · back in your balance',
+          words:
+            whose === 'you'
+              ? 'failed · back in your balance'
+              : 'failed · back in the balance',
           tone: 'red',
         };
       case 'reversed':

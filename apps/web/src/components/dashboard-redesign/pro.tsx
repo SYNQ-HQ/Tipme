@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { STUDIO_FREE_STYLES, STUDIO_STYLE_IDS } from '@tipme/contracts';
 import { useProPlan } from '@/app/dashboard/settings/sections/plan';
 import { useStudioOn } from '@/components/dashboard-poster/lower/use-studio-on';
+import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { useLiveEvents } from '@/components/live/live-provider';
 import { useOnline } from '@/components/use-online';
 import { PRO } from '@/lib/dashboard-nav';
@@ -13,11 +14,15 @@ import { dateOf } from '@/lib/lagos-time';
 import { ASK_FOR_PRO, PLAN_HREF } from '@/lib/pro-buy';
 import {
   IF_YOU_STOP,
+  IF_YOU_STOP_SHORT,
   keptOf,
   onProWords,
   paysForItselfMinor,
   payWords,
   PRO_LIST,
+  PRO_TICKS,
+  worthOf,
+  type Worth,
 } from '@/lib/redesign-pro';
 import { Heart } from './heart';
 import { MonthRow } from './look-back';
@@ -75,6 +80,9 @@ function ProPage() {
   const joined = plan.followed?.kind === 'paid' && onPro && !pro?.next;
   const even =
     price && rates ? paysForItselfMinor(price.amountMinor, rates) : null;
+  // Only while suggestions are on (pro_suggestions): what Pro does first, then their own numbers.
+  const worth = (!onPro && pro?.worth) || null;
+  const said = worth && price ? worthOf(worth, price.amountMinor, rates) : null;
 
   return (
     <>
@@ -126,26 +134,33 @@ function ProPage() {
             <UseIt studioOn={studioOn} />
           ) : (
             <>
-              {even !== null && price && (
-                <section className="dr-card">
-                  <div className="dr-card__top">
-                    <h2>When Pro pays for itself</h2>
-                  </div>
-                  <p className="dr-lead">
-                    <Price minor={even.toString()} /> in tips a month
-                  </p>
-                  <p className="dr-quiet">
-                    Above that, the lower fee saves you more than{' '}
-                    <Price minor={price.amountMinor} />. Below it, you’re paying
-                    for what’s in the list.
-                  </p>
-                </section>
+              {said ? (
+                <WorthIt said={said} />
+              ) : (
+                even !== null &&
+                price && (
+                  <section className="dr-card">
+                    <div className="dr-card__top">
+                      <h2>When Pro pays for itself</h2>
+                    </div>
+                    <p className="dr-lead">
+                      <Price minor={even.toString()} /> in tips a month
+                    </p>
+                    <p className="dr-quiet">
+                      Above that, the lower fee saves you more than{' '}
+                      <Price minor={price.amountMinor} />. Below it, you’re
+                      paying for what’s in the list.
+                    </p>
+                  </section>
+                )
               )}
               <section className="dr-card">
                 <div className="dr-card__top">
                   <h2>If you stop</h2>
                 </div>
-                <p className="dr-quiet">{IF_YOU_STOP}</p>
+                <p className="dr-quiet">
+                  {worth ? IF_YOU_STOP_SHORT : IF_YOU_STOP}
+                </p>
               </section>
             </>
           )}
@@ -194,6 +209,42 @@ const Title = () => (
   </div>
 );
 
+/** Whether it is worth it for them, from what they were tipped (board batch 42). Never a promise. */
+function WorthIt({ said }: { said: Worth }) {
+  return (
+    <section className="dr-card dr-worth">
+      <div className="dr-card__top">
+        <h2>
+          {said.kind === 'saved'
+            ? 'Pro would have saved you'
+            : 'Is it worth it for you?'}
+        </h2>
+      </div>
+      {said.kind === 'saved' ? (
+        <>
+          <p className="dr-lead">
+            <Money minor={said.savedMinor} /> last month
+          </p>
+          <p className="dr-quiet">
+            You got <Money minor={said.tipsMinor} /> in tips. That’s after
+            paying <Price minor={said.priceMinor} /> for Pro.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="dr-lead">Free is enough for now</p>
+          <p className="dr-quiet">
+            You got <Money minor={said.tipsMinor} /> in tips in the last 30
+            days. The lower fee only pays for Pro above{' '}
+            <Price minor={said.evenMinor} />. Below that, get it for what it
+            does.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** On Free: the price, what is kept of the same tip on each plan, and buying it. */
 function Offer({
   plan,
@@ -207,9 +258,11 @@ function Offer({
   const { price, pro, planFeeRead } = plan;
   const rates = planFeeRead.state === 'read' ? planFeeRead.fees : null;
   const saved = pro?.savings?.amountMinor;
+  // With suggestions on, what Pro does leads, and their own sums are in the card beside this.
+  const does = Boolean(pro?.worth);
   return (
     <>
-      <h2>Keep more of every tip</h2>
+      <h2>{does ? 'Do more with your page' : 'Keep more of every tip'}</h2>
       {price ? (
         <p className="dr-pro__price">
           <Price minor={price.amountMinor} /> <small>a month</small>
@@ -223,16 +276,28 @@ function Offer({
       ) : (
         <p className="dr-pro__price">Price coming soon</p>
       )}
+      {does && (
+        <ul className="dr-ticks">
+          {PRO_TICKS.map((tick) => (
+            <li key={tick}>
+              <NavIcon name="check" />
+              {tick}
+            </li>
+          ))}
+        </ul>
+      )}
       {rates && (
         <>
-          <dl className="dr-keep">
-            <Kept plan="Free" percent={rates.freePercent} />
-            <Kept plan="Pro" percent={rates.proPercent} />
-          </dl>
+          {!does && (
+            <dl className="dr-keep">
+              <Kept plan="Free" percent={rates.freePercent} />
+              <Kept plan="Pro" percent={rates.proPercent} />
+            </dl>
+          )}
           <p className="dr-soft">
             TipMe keeps {rates.proPercent}% of each tip, not {rates.freePercent}
             %.
-            {saved && BigInt(saved) > BigInt(0) && (
+            {!does && saved && BigInt(saved) > BigInt(0) && (
               <>
                 {' '}
                 On Pro you’d have kept <Money minor={saved} /> more in the last

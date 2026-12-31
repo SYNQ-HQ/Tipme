@@ -215,7 +215,9 @@ export function useWithdrawSheet({
   };
 
   const askCode = async (): Promise<boolean> => {
-    const result = await sendWithdrawalCode(organisationId);
+    const result = await sendWithdrawalCode(organisationId, {
+      amountMinor: String(amount),
+    });
     if (result.ok) return true;
     const words = withdrawRefusalWords(
       result.code,
@@ -251,7 +253,9 @@ export function useWithdrawSheet({
     if (busy) return;
     setBusy(true);
     setCodeError('');
-    const result = await sendWithdrawalCode(organisationId);
+    const result = await sendWithdrawalCode(organisationId, {
+      amountMinor: String(amount),
+    });
     setBusy(false);
     if (result.ok) setNote(W.newCode);
     else {

@@ -7,6 +7,7 @@ import type { SetupField } from '@/lib/business/setup-form';
 import { isBusinessApplyPath } from '@/lib/poster-business';
 import { AddressField } from './business-parts';
 import { HeartButton } from './heart-button';
+import { NewLogoField } from './new-logo';
 import { Field } from './settings-parts';
 
 /**
@@ -35,6 +36,8 @@ function Apply() {
     formError,
     busy,
     made,
+    logo,
+    logoLost,
     fields,
     done,
     submit,
@@ -53,6 +56,7 @@ function Apply() {
           Thanks. We’re checking {made.name}.
         </h1>
         <p className="dr-quiet">Your codes go live once it’s verified.</p>
+        {logoLost && <p>Its logo didn’t save. You can add it in Details.</p>}
         <div className="dr-acts">
           <Link
             className="dr-btn dr-btn--white dr-btn--small"
@@ -135,6 +139,7 @@ function Apply() {
           <div className="dr-setcol">
             <fieldset className="dr-panel">
               <legend>Your business</legend>
+              <NewLogoField name={form.name} logo={logo} disabled={busy} />
               <Field
                 label="Business name"
                 maxLength={80}

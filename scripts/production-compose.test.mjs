@@ -706,6 +706,94 @@ test('announcement email: secrets and the sender are deploy settings, tunables a
   }
 });
 
+// Pro sold in the phone app (ADR-0019): the stores' keys reach the API (a purchase is checked) and the
+// worker (renewals are read back), empty until the owner's store accounts exist.
+test('the app stores’ keys are deploy settings on the API and the worker, empty by default', () => {
+  const read = (path) =>
+    readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  for (const [setting, times] of [
+    ['APPLE_STORE_ISSUER_ID', 2],
+    ['APPLE_STORE_KEY_ID', 2],
+    ['APPLE_STORE_PRIVATE_KEY', 2],
+    ['GOOGLE_PLAY_SERVICE_ACCOUNT', 2],
+    // The API only: whose test purchases count.
+    ['STORE_TEST_HANDLES', 1],
+  ]) {
+    for (const path of [
+      'deploy/compose.production.yml',
+      'deploy/compose.staging.yml',
+    ])
+      assert.equal(
+        read(path).split(`${setting}: \${${setting}:-}`).length - 1,
+        times,
+        `${path}: ${setting}`,
+      );
+    for (const path of [
+      'deploy/production.env.example',
+      'deploy/staging.env.example',
+      '.env.example',
+    ])
+      assert.match(
+        read(path),
+        new RegExp(`^${setting}=$`, 'm'),
+        `${path}: ${setting}`,
+      );
+  }
+});
+
+// Phone notifications (ADR-0020): the worker sends them, so only it holds the keys.
+test('the phone notification keys are the worker’s alone, empty by default', () => {
+  const read = (path) =>
+    readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  for (const setting of [
+    'APPLE_PUSH_TEAM_ID',
+    'APPLE_PUSH_KEY_ID',
+    'APPLE_PUSH_PRIVATE_KEY',
+    'GOOGLE_PUSH_SERVICE_ACCOUNT',
+  ]) {
+    for (const path of [
+      'deploy/compose.production.yml',
+      'deploy/compose.staging.yml',
+    ]) {
+      const [before, after, ...more] = read(path).split(
+        `${setting}: \${${setting}:-}`,
+      );
+      assert.equal(more.length, 0, `${path}: ${setting}`);
+      assert.ok(after, `${path}: ${setting}`);
+      assert.match(before, /\n {2}worker:|\nx-worker:/, path);
+    }
+    for (const path of [
+      'deploy/production.env.example',
+      'deploy/staging.env.example',
+      '.env.example',
+    ])
+      assert.match(read(path), new RegExp(`^${setting}=$`, 'm'), path);
+  }
+});
+
+// Links that open the phone app (ADR-0021): only the website answers for them.
+test('which links open the app is the website’s setting alone, empty by default', () => {
+  const read = (path) =>
+    readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  for (const setting of ['APP_LINKS_APPLE_TEAM_ID', 'APP_LINKS_ANDROID_CERTS'])
+    for (const [path, web] of [
+      ['deploy/compose.production.yml', '\nx-web:'],
+      ['deploy/compose.staging.yml', '\n  web:'],
+    ]) {
+      const compose = read(path);
+      const line = `${setting}: \${${setting}:-}`;
+      assert.equal(compose.split(line).length, 2, `${path}: ${setting}`);
+      const [service] = compose.split(web)[1].split('healthcheck:');
+      assert.ok(service.includes(line), `${path}: ${setting}`);
+      for (const example of [
+        'deploy/production.env.example',
+        'deploy/staging.env.example',
+        '.env.example',
+      ])
+        assert.match(read(example), new RegExp(`^${setting}=$`, 'm'), example);
+    }
+});
+
 // Automatic email failover (owner, 23 Nov 2026): the fallback list is a deploy setting (empty by
 // default, like the default provider); the breaker and code-signal numbers are code defaults.
 test('mail failover: the fallback list is a deploy setting, its tunables are not', () => {

@@ -57,10 +57,14 @@ export const looksLikeWholeKey = (text: string): boolean =>
 export const OPS_KEY_REVOKE_REASONS = ['leaked', 'abuse', 'other'] as const;
 export type OpsKeyRevokeReason = (typeof OPS_KEY_REVOKE_REASONS)[number];
 
-/** Why a key was revoked by someone other than its owner: staff's words, or GitHub's report. */
+/**
+ * Why a key was revoked by someone other than its owner: staff's words, GitHub's report, or the
+ * account was recovered.
+ */
 export const API_KEY_REVOKED_REASONS = [
   ...OPS_KEY_REVOKE_REASONS,
   'github',
+  'recovered',
 ] as const;
 export type ApiKeyRevokedReason = (typeof API_KEY_REVOKED_REASONS)[number];
 

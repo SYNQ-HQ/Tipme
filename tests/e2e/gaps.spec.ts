@@ -141,7 +141,7 @@ test('a code pasted with a space into the recovery email and new email fields ke
     .getByLabel('Recovery email address')
     .fill(`r@paste-${handle.replace('_', '-')}.example`);
   await page
-    .getByRole('button', { name: 'Send code to recovery email' })
+    .getByRole('button', { name: 'Send a code to each address' })
     .click();
   const recovery = page.getByLabel('Code sent to your recovery email');
   await pasteInto(page, recovery, '123 456');

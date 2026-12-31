@@ -15,7 +15,7 @@ import type { ApiDataResponse, MyProfile } from '@tipme/contracts';
 import { avatarFor, removeAvatar, setAvatar } from '@tipme/database';
 import type { Request, Response } from 'express';
 import { CsrfGuard } from '../auth/csrf.guard.js';
-import { RateLimit } from '../checkout/rate-limit.guard.js';
+import { RateLimit, RateLimitGuard } from '../checkout/rate-limit.guard.js';
 import {
   CurrentUser,
   SessionGuard,
@@ -48,6 +48,7 @@ export class AvatarController {
     private readonly revalidator: ProfileRevalidator,
     @Inject(StudioPhotoAccent)
     private readonly photoAccent: StudioPhotoAccent,
+    @Inject(RateLimitGuard) private readonly limits: RateLimitGuard,
     @Optional()
     @Inject(PHOTO_STORE)
     private readonly photos: PhotoStore | null = null,
@@ -110,10 +111,12 @@ export class AvatarController {
   async serve(
     @Param('profileId') profileId: string,
     @Param('file') file: string,
+    @Req() request: Request,
     @Res() response: Response,
   ): Promise<void> {
     const png = pngVersion(profileId, file);
     if (png !== null) {
+      await this.limits.consumePhotoPng(request.ip);
       const webp = await avatarFor(
         this.database.db,
         { profileId, version: png },

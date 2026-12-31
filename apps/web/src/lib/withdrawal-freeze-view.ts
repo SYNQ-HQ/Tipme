@@ -45,7 +45,7 @@ export function freezeView(read: FreezeRead): FreezeView {
     open: 'Freeze or record a report…',
     submit: 'Freeze withdrawals',
     warning: read
-      ? 'We couldn’t check whether this page is frozen. It may be. Freezing again is safe.'
+      ? 'We couldn’t check whether withdrawals are frozen. They may be. Freezing again is safe.'
       : null,
   };
 }

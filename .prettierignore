@@ -52,3 +52,9 @@ apps/web/test/fixtures/careers
 scripts/timings/
 # Agent skills (design briefs and approved prototypes): kept as their authors wrote them.
 .claude/skills
+# The phone app's generated native projects (apps/mobile/.gitignore).
+apps/mobile/ios
+apps/mobile/android
+apps/mobile/modules/*/android/build
+apps/mobile/.expo
+apps/mobile/expo-env.d.ts

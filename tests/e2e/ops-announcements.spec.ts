@@ -176,7 +176,7 @@ test('staff write an announcement, preview and test it, and a second person appr
     // every account in this shared database at the steady rate, so the test stops it from the
     // screen rather than waiting for the last one (the integration tests cover finishing).
     await page.reload();
-    await main.getByRole('button', { name: `Open ${subject}` }).click();
+    await main.getByRole('button', { name: subject }).click();
     const progress = main.getByTestId('announcement-progress');
     await expect(progress).toHaveText(
       /^(Sending: [1-9][\d,]* of \d[\d,]*|Sent: \d[\d,]* of \d[\d,]* queued)/,
@@ -319,7 +319,7 @@ test('the New Year starter: its picture is at the top, light and dark, and it ca
     const start = main.getByRole('group', { name: 'Start from' });
     await start.getByRole('button', { name: 'New Year 2027' }).click();
     await expect(main.getByLabel('Subject')).toHaveValue(
-      'Happy New Year. Someone wants to meet you.',
+      'What should we build for you in January?',
     );
     await expect(
       main.getByLabel('Picture at the top'),
@@ -343,7 +343,8 @@ test('the New Year starter: its picture is at the top, light and dark, and it ca
       );
       for (const picture of [
         heart,
-        frame.getByRole('img', { name: /coming this year/ }),
+        frame.getByRole('img', { name: /new dashboard/ }),
+        frame.getByRole('img', { name: /iPhone and Android/ }),
       ])
         await expect
           .poll(() =>
@@ -503,7 +504,7 @@ test.describe('live progress', () => {
       const main = page.getByRole('main');
       await main
         .getByRole('button', {
-          name: `Open Live progress ${held.id.slice(0, 8)}`,
+          name: `Live progress ${held.id.slice(0, 8)}`,
         })
         .click();
       const progress = main.getByTestId('announcement-progress');
@@ -606,7 +607,7 @@ test.describe('live progress', () => {
       ).toBeVisible();
       await expect(
         page.getByRole('button', {
-          name: `Open Live progress ${held.id.slice(0, 8)}`,
+          name: `Live progress ${held.id.slice(0, 8)}`,
         }),
       ).toBeVisible();
       // Three refused connects (with backoff and probes), then the fallback poll takes over.
@@ -678,7 +679,7 @@ test.describe('live progress', () => {
       await page.goto('/ops/announcements');
       await expect(
         page.getByRole('button', {
-          name: `Open Live progress ${held.id.slice(0, 8)}`,
+          name: `Live progress ${held.id.slice(0, 8)}`,
         }),
       ).toBeVisible();
       // No stream at all: the page's own timer is the only refresh.

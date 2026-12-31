@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { accountEndProblem } from '../src/lib/account-end-words.ts';
 import {
   CLOSE_ACCOUNT_WORDS,
   POSTER_SETTINGS_SECTIONS,
@@ -424,6 +425,27 @@ test('planNotices: an unread plan, and a payment started but not finished', () =
   assert.deepEqual(
     planNotices({ ...quiet, hasPlan: false, openPending: true }),
     [],
+  );
+});
+
+test('accountEndProblem: the emailed code’s words first, then why the account stays open', () => {
+  const words = CLOSE_ACCOUNT_WORDS;
+  assert.match(
+    accountEndProblem(words, { code: 'CODE_INVALID' }),
+    /^That code isn’t right/,
+  );
+  assert.match(accountEndProblem(words, { code: 'CODE_EXPIRED' }), /expired/);
+  assert.match(
+    accountEndProblem(words, { code: 'SIGN_IN_LOCKED', retryAfterSeconds: 60 }),
+    /1 minute/,
+  );
+  assert.equal(
+    accountEndProblem(words, { code: 'HAS_BALANCE' }),
+    words.refusals.HAS_BALANCE,
+  );
+  assert.equal(
+    accountEndProblem(words, { code: 'INTERNAL_ERROR' }),
+    words.refusals.other,
   );
 });
 

@@ -103,7 +103,6 @@ export function PosterMarket() {
                     row.when,
                   ],
                   onOpen: () => setOpened(entry),
-                  openLabel: `${row.observed}, ${row.when}. Open`,
                 };
               })}
             />

@@ -1,0 +1,19 @@
+# The phone app is its own pnpm workspace, so its native packages never reach the server's or the
+# website's installs (see the note in the root pnpm-workspace.yaml). Install with `pnpm install` here.
+packages:
+  - '.'
+
+# React Native's build tools look for packages in one flat folder.
+nodeLinker: hoisted
+
+overrides:
+  # As the root workspace: patched versions of packages reached through build tools.
+  cross-spawn: ^7.1.0
+
+# Advisories the CI audit skips for now, each with its reason and end date in
+# scripts/audit-exceptions.test.mjs, as in the root workspace.
+auditConfig:
+  ignoreGhsas:
+    # domutils, through a part of react-native-svg the app never loads. Until 1 Feb 2027.
+    - GHSA-42h4-gpjh-8xhf
+    - GHSA-67qx-9g9r-35qr

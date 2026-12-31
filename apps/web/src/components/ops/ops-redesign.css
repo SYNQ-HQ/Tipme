@@ -1535,6 +1535,10 @@ html:has(
   .opr.dps .ops-ot td > .ops-tag {
     justify-self: start;
   }
+  /* A long state ("Waiting for a second person") takes a second line, never the page's edge. */
+  .opr.dps .ops-ot td .ops-tag {
+    white-space: normal;
+  }
   .opr.dps .ops-search input {
     flex: 1 1 100%;
   }

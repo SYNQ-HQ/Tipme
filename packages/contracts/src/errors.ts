@@ -87,6 +87,8 @@ export const apiErrorCodes = [
   // sent or taken for 72 hours after that owner's sign-in email changed (`availableFrom`).
   'OWNER_INVITE_CODE_NEEDED',
   'OWNER_INVITE_HELD',
+  // For 72 hours after the sign-in email changes, the recovery email stays as it is (409).
+  'RECOVERY_EMAIL_HELD',
   'OWNER_INVITE_OPEN',
   'PAYMENT_ACCOUNT_REQUIRED',
   'PROVIDER_OUTCOME_UNKNOWN',
@@ -158,6 +160,14 @@ export const apiErrorCodes = [
   'PRO_PURCHASE_OPEN',
   'PRO_PAYMENT_IN_REVIEW',
   'PRO_ALREADY_RENEWED',
+  // Pro sold in the phone app (ADR-0019).
+  'PRO_PAID_IN_STORE',
+  'STORE_SALES_OFF',
+  'STORE_PURCHASE_NOT_FOUND',
+  'STORE_PURCHASE_OTHER_ACCOUNT',
+  'STORE_PURCHASE_PENDING',
+  'STORE_PURCHASE_ENDED',
+  'STORE_UNAVAILABLE',
   'PRO_CHECKOUT_UNAVAILABLE',
   'PRO_BILLING_OFF',
   'PRO_BALANCE_REFUSED',
@@ -224,6 +234,8 @@ export const apiErrorCodes = [
   // Only TipMe staff end another owner's seat, until the removal procedure ships (plan #204, E).
   'OWNER_REMOVAL_NEEDS_TIPME',
   'BUSINESS_NOT_VERIFIED',
+  // TipMe paused the business: its money and its bank wait until it is restored.
+  'BUSINESS_SUSPENDED',
   // Business Pro (plan Task A4): adding past the plan's limit. Nobody already there is touched.
   'BUSINESS_STAFF_LIMIT',
   'BUSINESS_LOCATION_LIMIT',
@@ -407,6 +419,7 @@ export interface ApiErrorResponse {
     /**
      * When this can be done again (ISO 8601). LIVE_KEY_HELD: live keys can be made or rolled.
      * FREE_CHOICE_WAIT: who takes tips can be changed. WITHDRAWAL_PIN_WAIT: withdrawals open. WITHDRAWAL_PIN_HELD: the PIN can be replaced.
+     * RECOVERY_EMAIL_HELD: the recovery email can be added, changed or removed.
      * OWNER_INVITE_HELD: an owner can be invited. OWNER_INVITE_OPEN: that person's open invitation ends.
      */
     availableFrom?: string;

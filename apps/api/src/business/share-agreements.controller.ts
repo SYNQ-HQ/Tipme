@@ -40,6 +40,7 @@ import {
   SessionGuard,
   type AuthContext,
 } from '../auth/session.guard.js';
+import { RateLimit } from '../checkout/rate-limit.guard.js';
 import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
@@ -210,6 +211,7 @@ export class ShareAgreementsController {
 
   @Post('work/:memberId/report-business')
   @HttpCode(204)
+  @RateLimit('business_report')
   async report(
     @CurrentUser() auth: AuthContext,
     @Param('memberId') memberId: string,

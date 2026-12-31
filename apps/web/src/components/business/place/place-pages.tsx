@@ -62,7 +62,8 @@ function Top({
         <NavIcon name="check" />
         Verified business
         <span className="sr-only">
-          . TipMe checked this business’s name, address and contact.
+          . TipMe checked this business’s name, address and contact when it
+          joined.
         </span>
       </p>
     </header>

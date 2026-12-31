@@ -80,6 +80,7 @@ import {
   createBachsProvider,
   createMockProvider,
   recordedProviderName,
+  storeReaders,
   type BachsProvider,
   type MockProvider,
   wiredPaymentProvider,
@@ -138,6 +139,8 @@ import { handlePayoutSetup } from './handlers/payout-setup.js';
 import { handleTraceProbe } from './handlers/trace-probe.js';
 import { startMailDelivery } from './mail-delivery-loop.js';
 import { mailHealthAlerter } from './handlers/mail-failover.js';
+import { startPhoneAlerts } from './phone-alerts-loop.js';
+import { phoneSenders } from './push/settings.js';
 import { startOutboxRelay } from './outbox-relay-loop.js';
 import { createWorkerLivePublisher } from './live-publisher.js';
 import {
@@ -181,6 +184,7 @@ import {
   handleProExpire,
   handleProReminders,
   handleProRenew,
+  handleStorePro,
   signalBusinessChanged,
 } from './handlers/pro.js';
 import {
@@ -904,6 +908,9 @@ export async function startJobWorker(
     repeat: { pattern: '0 9-18 * * *', tz: 'Africa/Lagos' },
     logger,
   });
+  const stores = storeReaders(config);
+  // Read at the start, so a key pasted wrongly stops the start, not the first alert.
+  const senders = phoneSenders(config);
   const proExpireSchedule = ensureSchedule({
     queue,
     id: PRO_EXPIRE_JOB,
@@ -1494,7 +1501,17 @@ export async function startJobWorker(
                   givingOn: await featureOn(database.db, 'giving'),
                   freeLimitsOn: await businessFreeLimitsOn(database.db),
                 }),
-              () => handleBusinessFreeLimits(shared),
+              () =>
+                bothHalves(
+                  () => handleBusinessFreeLimits(shared),
+                  // Then Pro sold in the phone app: a slow store holds up nothing above.
+                  () =>
+                    handleStorePro({
+                      ...shared,
+                      readers: stores,
+                      revalidate: takeBackRevalidate,
+                    }),
+                ),
             );
             processed.add(1, { outcome });
             return outcome;
@@ -2080,6 +2097,11 @@ export async function startJobWorker(
     fixedCache = { fixed, at: Date.now() };
     return fixed;
   };
+  const phoneAlerts = startPhoneAlerts({
+    db: database.db,
+    senders,
+    logger,
+  });
   const mailDelivery = startMailDelivery({
     ...(failoverOn
       ? {
@@ -2174,6 +2196,7 @@ export async function startJobWorker(
       stopSwitchErrors();
       await relay.stop();
       await mailDelivery.stop();
+      await phoneAlerts.stop();
       // Let in-flight jobs finish, but never wait forever: a hung close is abandoned.
       await closeWithin(
         DRAIN_TIMEOUT_MS,

@@ -40,6 +40,12 @@ export type OperationErrorCode =
   | 'HANDLE_CHANGE_LIMIT'
   | 'PRO_REQUIRED'
   | 'PRO_ALREADY_RENEWED'
+  // Pro sold in the phone app (ADR-0019).
+  | 'PRO_PAID_IN_STORE'
+  | 'STORE_PURCHASE_NOT_FOUND'
+  | 'STORE_PURCHASE_OTHER_ACCOUNT'
+  | 'STORE_PURCHASE_PENDING'
+  | 'STORE_PURCHASE_ENDED'
   | 'PLAN_FEES_CONFIRM_REQUIRED'
   | 'DEVELOPER_LIMITS_CONFIRM_REQUIRED'
   // App fees (public API step 9): see the contracts' error list.
@@ -122,6 +128,7 @@ export type OperationErrorCode =
   // owner's sign-in email changed (`detail`: until when).
   | 'OWNER_INVITE_CODE_NEEDED'
   | 'OWNER_INVITE_HELD'
+  | 'RECOVERY_EMAIL_HELD'
   | 'OWNER_INVITE_OPEN'
   | 'PHONE_TAKEN'
   | 'ENROLMENT_INVALID'
@@ -257,6 +264,7 @@ export type OperationErrorCode =
   // An owner tried to end another owner's seat: TipMe staff do that (interim lock, 14 Nov 2026).
   | 'OWNER_REMOVAL_NEEDS_TIPME'
   | 'BUSINESS_NOT_VERIFIED'
+  | 'BUSINESS_SUSPENDED'
   // Business Pro (plan Task A4).
   | 'BUSINESS_STAFF_LIMIT'
   | 'BUSINESS_LOCATION_LIMIT'
