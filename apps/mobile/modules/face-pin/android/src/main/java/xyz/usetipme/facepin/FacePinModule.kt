@@ -62,12 +62,14 @@ class FacePinModule : Module() {
       if (cipher == null) {
         mapOf("gone" to "yes")
       } else {
-        val seen = look(title, where, "Use PIN", BiometricPrompt.CryptoObject(cipher))
+        var types = false
+        val seen = look(title, where, "Use PIN", BiometricPrompt.CryptoObject(cipher)) { types = it in TYPES }
         val pin = seen?.cryptoObject?.cipher?.let { Kept.open(context, it) }
         when {
           pin != null -> mapOf("pin" to pin)
           // Theirs, and it still won't open: there is nothing to try again.
           seen != null -> mapOf("gone" to "yes")
+          types -> mapOf("type" to "yes")
           else -> mapOf("pin" to null)
         }
       }
@@ -95,9 +97,10 @@ class FacePinModule : Module() {
         ?.getStrings(BIOMETRIC_STRONG)?.buttonLabel?.toString()
     }
 
-  /** Android's own box. Null when it wasn't them, they chose the button, or it was taken away. */
+  /** Android's own box. Null when it wasn't them, they chose the button, or it was taken away: `ended` hears which. */
   private suspend fun look(
     title: String, line: String?, button: String, crypto: BiometricPrompt.CryptoObject?,
+    ended: (Int) -> Unit = {},
   ): BiometricPrompt.AuthenticationResult? = withContext(Dispatchers.Main) {
     val activity = appContext.currentActivity as? FragmentActivity ?: return@withContext null
     suspendCancellableCoroutine { going ->
@@ -108,6 +111,7 @@ class FacePinModule : Module() {
 
         // A finger it doesn't know isn't the end: the box says so, and waits for another try.
         override fun onAuthenticationError(code: Int, words: CharSequence) {
+          ended(code)
           if (going.isActive) going.resume(null)
         }
       }
@@ -123,6 +127,13 @@ class FacePinModule : Module() {
     }
   }
 }
+
+/** The button was pressed, or after too many tries the phone takes no finger for now. */
+private val TYPES = setOf(
+  BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+  BiometricPrompt.ERROR_LOCKOUT,
+  BiometricPrompt.ERROR_LOCKOUT_PERMANENT,
+)
 
 private object Kept {
   private const val STORE = "AndroidKeyStore"

@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 import { useAccount } from '@/components/account/account-context';
-import { face } from '~/native/face';
+import { face, type FaceRead } from '~/native/face';
 
 /**
  * Face ID, or Android's fingerprint, in the withdrawal PIN's place (ADR-0022). The server still asks for the PIN every time: the phone keeps
@@ -99,10 +99,10 @@ export function useFacePin() {
     },
     lost,
     /** `where` the money goes: Android's box says it under the reason. */
-    read: async (reason: string, where?: string): Promise<string | null> => {
+    read: async (reason: string, where?: string): Promise<FaceRead> => {
       const read = await face.read(reason, where);
       if (read === 'gone') await lost();
-      return typeof read === 'string' ? null : read.pin;
+      return read;
     },
   };
 }

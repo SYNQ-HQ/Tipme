@@ -1,8 +1,11 @@
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
-/** The PIN; `no` when it wasn't them or they stopped it; `gone` when there is none to read. */
-export type FaceRead = { pin: string } | 'no' | 'gone';
+/**
+ * The PIN; `no` when it wasn't them or they stopped it; `type` when they would rather type it, or have to for now
+ * (Android's box says which); `gone` when there is none to read.
+ */
+export type FaceRead = { pin: string } | 'no' | 'type' | 'gone';
 interface FacePin {
   /** `either`: an Android phone with both, which can't say which it would use. */
   kind: () => 'face' | 'touch' | 'either' | 'eyes' | null;
@@ -12,7 +15,7 @@ interface FacePin {
   read: (
     reason: string,
     where?: string,
-  ) => Promise<{ pin?: string | null; gone?: string }>;
+  ) => Promise<{ pin?: string | null; type?: string; gone?: string }>;
   forget: () => Promise<void>;
 }
 /** Null in the tests, and in an app built before it had one. */
@@ -28,6 +31,7 @@ export const face = {
     const asked = Platform.OS === 'ios' ? [] : [where];
     const read = await own?.read(reason, ...asked).catch(() => null);
     if (read?.pin) return { pin: read.pin };
+    if (read?.type) return 'type';
     return !own || read?.gone ? 'gone' : 'no';
   },
   forget: async () => own?.forget(),

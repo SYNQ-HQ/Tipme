@@ -13,6 +13,8 @@ import { button, press, type, words } from './seen';
 const phone = {
   kind: 'touch' as 'face' | 'touch' | 'either' | null,
   looks: true,
+  /** They chose the box's own button. */
+  types: false,
   kept: null as string | null,
   gone: false,
   asked: [] as (string | undefined)[][],
@@ -28,6 +30,7 @@ jest.mock('~/native/face', () => ({
     read: jest.fn(async (...why: string[]): Promise<FaceRead> => {
       if (phone.kept === null || phone.gone) return 'gone';
       phone.asked.push(why);
+      if (phone.types) return 'type';
       return phone.looks ? { pin: phone.kept } : 'no';
     }),
     forget: jest.fn(async () => void (phone.kept = null)),
@@ -42,6 +45,7 @@ beforeEach(() => {
   Object.assign(phone, {
     kind: 'touch',
     looks: true,
+    types: false,
     kept: null,
     gone: false,
     asked: [],
@@ -67,12 +71,17 @@ async function withFinger() {
   phone.kept = PIN;
   server.sent = [];
 }
-const toPin = async () => {
+const FINGER = 'Use your fingerprint';
+/** The last page, with a finger to use: how is chosen there, and nothing is asked for before. */
+const toChoice = async () => {
   await screen.findByLabelText('Amount to withdraw, in naira', undefined, {
     timeout: 4000,
   });
   await press('Continue');
-  await screen.findByLabelText(FIELD);
+  await button('Use PIN');
+  await later();
+  expect(phone.asked).toEqual([]);
+  expect(screen.queryByLabelText(FIELD)).toBeNull();
 };
 const sent = () =>
   server.sent.filter((one) => one.url === '/v1/me/withdrawals');
@@ -113,10 +122,16 @@ test('a phone with neither asks nothing', async () => {
   expect(wordsOn(screen)).not.toMatch(/fingerprint|Face Unlock|PIN only/);
 });
 
-test('the phone’s box says how much and where, and a touch sends the PIN', async () => {
+test('the phone’s box says how much and where, and a touch sends the PIN with no PIN boxes in sight', async () => {
   await withFinger();
   await go('/dashboard/withdraw');
-  await toPin();
+  await toChoice();
+  let answer = () => {};
+  server.answers['POST /v1/me/withdrawals'] = () =>
+    new Promise((done) => {
+      answer = () => done(refused('WITHDRAWAL_PIN_LOCKED'));
+    });
+  await press(FINGER);
   await waitFor(() => expect(sent()).toHaveLength(1));
   expect(sent()[0]!.body).toMatchObject({ pin: PIN });
   expect(phone.asked).toEqual([
@@ -125,30 +140,55 @@ test('the phone’s box says how much and where, and a touch sends the PIN', asy
       expect.stringMatching(/^to .+ ••\d{4}$/),
     ],
   ]);
+  await screen.findByLabelText('Sending');
+  expect(screen.queryByLabelText(FIELD)).toBeNull();
+  answer();
+  await later();
 });
-test('“Use PIN”: nothing is sent, and it can be touched again or typed', async () => {
+test('“Use PIN” on the page: it is typed, and the finger is one press away', async () => {
+  await withFinger();
+  await go('/dashboard/withdraw');
+  await toChoice();
+  await words('Check and confirm');
+  await press('Use PIN');
+  await screen.findByLabelText(FIELD);
+  await words('Enter PIN');
+  await button('Forgot PIN?');
+  await press(FINGER);
+  await waitFor(() => expect(sent()).toHaveLength(1));
+});
+test('“Use PIN” in the phone’s box is the same choice', async () => {
+  await withFinger();
+  phone.types = true;
+  await go('/dashboard/withdraw');
+  await toChoice();
+  await press(FINGER);
+  await type(FIELD, PIN);
+  await waitFor(() => expect(sent()).toHaveLength(1));
+});
+test('the box closed without a finger: nothing is sent, and both ways are still there', async () => {
   await withFinger();
   phone.looks = false;
   await go('/dashboard/withdraw');
-  await toPin();
-  await waitFor(() => expect(phone.asked).toHaveLength(1));
+  await toChoice();
+  await press(FINGER);
   await later();
   expect(sent()).toHaveLength(0);
-  expect(phone.asked).toHaveLength(1);
+  await button('Use PIN');
   phone.looks = true;
-  await press('Use your fingerprint');
+  await press(FINGER);
   await waitFor(() => expect(sent()).toHaveLength(1));
 });
-test('a finger was added since: the PIN is typed, and kept again', async () => {
+test('a finger was added since: the PIN is typed, said why, and kept again', async () => {
   await withFinger();
   phone.gone = true;
   await go('/dashboard/withdraw');
-  await toPin();
-  await later();
+  await toChoice();
+  await press(FINGER);
+  await screen.findByLabelText(FIELD);
+  await words('Enter your PIN this time. Your fingerprint works after that.');
   expect(sent()).toHaveLength(0);
-  expect(
-    screen.queryByRole('button', { name: 'Use your fingerprint' }),
-  ).toBeNull();
+  expect(screen.queryByRole('button', { name: FINGER })).toBeNull();
   phone.gone = false;
   phone.kept = null;
   await type(FIELD, PIN);
@@ -160,8 +200,10 @@ test('the PIN is another one now: said once, and never tried twice', async () =>
   server.answers['POST /v1/me/withdrawals'] = () =>
     refused('WITHDRAWAL_PIN_WRONG');
   await go('/dashboard/withdraw');
-  await toPin();
+  await toChoice();
+  await press(FINGER);
   await words('Your PIN has changed. Enter the new one.');
+  await screen.findByLabelText(FIELD);
   await later();
   expect(sent()).toHaveLength(1);
   expect(phone.kept).toBeNull();

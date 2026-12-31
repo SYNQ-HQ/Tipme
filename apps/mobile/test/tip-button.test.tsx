@@ -23,7 +23,7 @@ jest.mock('~/qr/files', () => {
   };
 });
 const mockSent = jest.fn(
-  async (_: { file: string; save: boolean; link?: string }) => 'photos',
+  async (_: { file: string; save: boolean; link?: string }) => 'downloads',
 );
 jest.mock('expo-clipboard', () => ({
   setStringAsync: (text: string) => mockCopied(text),
@@ -134,7 +134,7 @@ test('a QR code of it: to save or share, starting at an amount and named', async
     save: true,
     link: expect.stringContaining('src=till-1'),
   });
-  await screen.findByText('Saved to your photos');
+  await screen.findByText('Saved to Downloads');
   await fireEvent.press(button('Share'));
   expect(mockSent.mock.lastCall?.[0].save).toBe(false);
 });

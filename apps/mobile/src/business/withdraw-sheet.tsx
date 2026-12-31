@@ -202,7 +202,7 @@ function Steps({
       ? [
           {
             key: 'confirm',
-            title: needsPin ? 'Enter PIN' : 'Check and confirm',
+            title: pins.how.typed(needsPin) ? 'Enter PIN' : 'Check and confirm',
             small: true,
             held: model.busy,
             body: (
@@ -210,6 +210,7 @@ function Steps({
                 model={model}
                 holder={holderName(own.data?.destination?.accountName)}
                 needsPin={needsPin}
+                how={pins.how}
                 online={online}
                 asking={pins.busy}
                 problem={pins.problem}

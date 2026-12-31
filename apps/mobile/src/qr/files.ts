@@ -4,17 +4,13 @@ import * as Sharing from 'expo-sharing';
 import type { ComponentRef, RefObject } from 'react';
 import { PixelRatio, Platform, Share, type View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
-import { KEPT_IN, keepOnPhone, type Place } from '~/native/keep';
+import { KEPT, keepOnPhone, type Place } from '~/native/keep';
 
 export type ViewHandle = ComponentRef<typeof View>;
 export type Sent = 'shared' | 'closed' | 'saved' | Place | 'failed';
 /** What to say once it is kept; nothing where the phone's own sheet has said it. */
 export const keptWords = (how: Sent): string | null =>
-  how === 'photos' || how === 'downloads'
-    ? KEPT_IN[how]
-    : how === 'saved'
-      ? 'Saved'
-      : null;
+  how === 'downloads' ? KEPT : how === 'saved' ? 'Saved' : null;
 export const PICTURE_FAILED = 'We couldn’t make the picture. Please try again.';
 
 /** The website's saved picture is 1,600 pixels a side, large enough to print. */
@@ -42,7 +38,7 @@ async function iosSheet(file: File, link?: string): Promise<Sent> {
 
 /**
  * Hands a file to another app, or keeps it: iOS keeps files through the same sheet (Save to Files), Android
- * puts it with the photos or in Downloads. Says where only when this app wrote the file itself.
+ * puts it in Downloads. Says where only when this app wrote the file itself.
  */
 async function send(
   file: File,

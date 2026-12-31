@@ -15,7 +15,7 @@ import { open, wordsOn } from './open';
 // My QR, Page and what changes them on Android, as the board has them (batches 32 and 34).
 
 const mockKept: string[] = [];
-const mockPhone = { place: 'photos' as string | null, asked: [] as string[][] };
+const mockPhone = { place: 'downloads' as string | null, asked: [] as string[][] };
 jest.mock('expo', () => {
   const real = jest.requireActual<typeof import('expo')>('expo');
   return {
@@ -61,7 +61,7 @@ const server = stubServer();
 beforeEach(() => {
   localStorage.clear();
   mockKept.length = 0;
-  mockPhone.place = 'photos';
+  mockPhone.place = 'downloads';
   mockPhone.asked = [];
 });
 const LINK = 'usetipme.xyz/@adaeze';
@@ -93,8 +93,8 @@ describe('My QR', () => {
     await waitFor(() => expect(Sharing.shareAsync).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(button('Save your code')).toBeEnabled());
     await fireEvent.press(button('Save your code'));
-    // With their photos, and nobody was asked for a folder.
-    await screen.findByText('Saved to your photos');
+    // In Downloads, and nobody was asked for a folder.
+    await screen.findByText('Saved to Downloads');
     expect(mockPhone.asked).toEqual([
       [
         expect.stringMatching(/^file:.*tipme-adaeze-qr\.png$/),

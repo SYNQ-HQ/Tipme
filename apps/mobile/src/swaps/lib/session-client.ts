@@ -2,7 +2,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 import { apiUrl } from '@web/lib/session-client';
-import { KEPT_IN, keepOnPhone } from '~/native/keep';
+import { KEPT, keepOnPhone } from '~/native/keep';
 import { say } from '~/ui/toast';
 
 // The website's own signed-in client, but for the two things a phone does differently.
@@ -51,7 +51,7 @@ export async function apiDownload(
     const place = await keepOnPhone({ uri: file.uri, name: filename }, type);
     if (place) {
       file.delete();
-      say(KEPT_IN[place]);
+      say(KEPT);
       return { ok: true };
     }
     try {

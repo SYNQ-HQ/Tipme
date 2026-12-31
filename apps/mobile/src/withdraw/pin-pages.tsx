@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import { Ask } from '~/ui/ask';
 import { WITHDRAW_SPLIT_COPY } from '@tipme/contracts/copy';
 import type { WithdrawalPin } from '@/components/dashboard-redesign/use-withdrawal-pin';
@@ -22,7 +22,8 @@ import { useConfirm } from './use-confirm';
 import { usePinSteps, WAIT_HOURS } from './use-pin-steps';
 
 const HELP = '/dashboard/help';
-/** The page has slid in and what will arrive can be read before the phone looks. */
+const ANDROID = Platform.OS === 'android';
+/** An iPhone's: the page has slid in and what will arrive can be read before the phone looks. */
 const PAGE_IN_MS = 600;
 
 /**
@@ -31,6 +32,14 @@ const PAGE_IN_MS = 600;
  */
 export function usePinPages(pin: WithdrawalPin) {
   const face = useFacePin();
+  /** On Android a finger or the PIN is chosen on our own page: not every phone's box offers the PIN. */
+  const [typing, setTyping] = useState(false);
+  const how = {
+    /** The page is for typing the PIN. */
+    typed: (needsPin: boolean) =>
+      needsPin && !(ANDROID && face.ready && !typing),
+    type: setTyping,
+  };
   /** The PIN just saved, while the phone's own way is offered in its place. */
   const [offered, setOffered] = useState<string | null>(null);
   const steps = usePinSteps({
@@ -238,6 +247,7 @@ export function usePinPages(pin: WithdrawalPin) {
 
   return {
     pages,
+    how,
     busy,
     /** What stands where the amount would be; null while withdrawals are open. */
     closed,
@@ -255,11 +265,15 @@ export function usePinPages(pin: WithdrawalPin) {
   };
 }
 
-/** The last step before money moves: what arrives, where, and the PIN, whose fourth digit sends it. */
+/**
+ * The last step before money moves: what arrives, where, and the PIN, whose fourth digit sends it. On Android with a
+ * finger to use, that or the PIN is chosen first, and no empty PIN stands behind the phone's box.
+ */
 export function ConfirmPage({
   model,
   holder,
   needsPin,
+  how,
   online,
   asking,
   problem,
@@ -271,6 +285,7 @@ export function ConfirmPage({
   model: AmountModel;
   holder: string | null;
   needsPin: boolean;
+  how: ReturnType<typeof usePinPages>['how'];
   online: boolean;
   /** A code for a new PIN is being asked for. */
   asking: boolean;
@@ -286,6 +301,9 @@ export function ConfirmPage({
   const face = useFacePin();
   /** What the phone had kept is an old PIN. */
   const [changed, setChanged] = useState(false);
+  /** The phone let go of the PIN it had: a finger was added, say. */
+  const [gone, setGone] = useState(false);
+  const typed = how.typed(needsPin);
   const send = useConfirm({
     model,
     needsPin,
@@ -303,14 +321,17 @@ export function ConfirmPage({
     if (looking.current || !online || busy) return;
     looking.current = true;
     setChanged(false);
-    const pin = await face.read(
+    const read = await face.read(
       amount ? `Withdraw ${amount}` : 'Withdraw',
       derived?.ready ? `to ${bankLabel(derived.ready.destination)}` : undefined,
     );
     looking.current = false;
     // Gone back meanwhile: they are not sending it.
-    if (!pin || !here.current) return;
-    await send.submit(pin, () => {
+    if (!here.current) return;
+    if (read === 'gone') setGone(true);
+    if (read === 'type') how.type(true);
+    if (typeof read === 'string') return;
+    await send.submit(read.pin, () => {
       void face.lost();
       setChanged(true);
     });
@@ -321,7 +342,7 @@ export function ConfirmPage({
   });
   useEffect(() => {
     here.current = true;
-    const timer = setTimeout(() => first(), PAGE_IN_MS);
+    const timer = ANDROID ? undefined : setTimeout(() => first(), PAGE_IN_MS);
     return () => {
       here.current = false;
       clearTimeout(timer);
@@ -357,6 +378,23 @@ export function ConfirmPage({
             <View style={styles.sending}>
               <Wait label="Sending" />
             </View>
+          ) : !typed ? (
+            <>
+              <Button
+                full
+                kind="purple"
+                icon={face.icon}
+                label={`Use ${face.name}`}
+                disabled={!online}
+                onPress={() => void look()}
+              />
+              <Button
+                full
+                kind="plain"
+                label="Use PIN"
+                onPress={() => how.type(true)}
+              />
+            </>
           ) : (
             <>
               {face.ready && (
@@ -364,7 +402,10 @@ export function ConfirmPage({
                   full
                   kind="plain"
                   label={`Use ${face.name}`}
-                  onPress={() => void look()}
+                  onPress={() => {
+                    how.type(false);
+                    void look();
+                  }}
                 />
               )}
               <Button
@@ -386,7 +427,7 @@ export function ConfirmPage({
           ...(holder ? [holder] : []),
         ]}
       />
-      {needsPin ? (
+      {typed ? (
         <PinDots
           label="Withdrawal PIN"
           value={send.pin}
@@ -405,6 +446,11 @@ export function ConfirmPage({
       )}
       {/* Under the dots, which must be in sight over the number pad however large the words are. */}
       <View style={styles.notes}>
+        {ANDROID && gone && face.Name && (
+          <Txt kind="small" color={t.cardQuiet}>
+            {`Enter your PIN this time. ${face.Name} works after that.`}
+          </Txt>
+        )}
         {firstNote !== null && (
           <Txt kind="small" color={t.cardQuiet} center={MIDDLE}>
             {`${arrivesLine(true)}.`}

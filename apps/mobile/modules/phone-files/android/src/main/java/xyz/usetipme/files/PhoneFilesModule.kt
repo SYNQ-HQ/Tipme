@@ -1,6 +1,9 @@
 package xyz.usetipme.files
 
+import android.app.DownloadManager
+import android.content.ContentResolver
 import android.content.ContentValues
+import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -12,8 +15,8 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Keeps a file of the app's where people look for one: a picture with their photos, anything else in Downloads.
- * From Android 10 an app may add a file of its own there without asking, and sees nothing else that is in it.
+ * Keeps a file of the app's in Downloads, as any app's is, and has the phone say so: its own notice, which opens the
+ * file and needs no leave from anybody. A gallery shows the pictures in there too. From Android 10 an app may add a file of its own there without asking, and sees nothing else that is in it.
  */
 class PhoneFilesModule : Module() {
   override fun definition() = ModuleDefinition {
@@ -22,21 +25,14 @@ class PhoneFilesModule : Module() {
     // Where it went; null on an older phone, which would have to give leave to read everything.
     AsyncFunction("keep") { address: String, name: String, type: String ->
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@AsyncFunction null
-      val files = (appContext.reactContext ?: throw Exceptions.ReactContextLost()).contentResolver
-      // A gallery shows no drawing made of lines.
-      val photo = type.startsWith("image/") && type != "image/svg+xml"
-      val place = MediaStore.VOLUME_EXTERNAL_PRIMARY
-      val into =
-        if (photo) MediaStore.Images.Media.getContentUri(place) else MediaStore.Downloads.getContentUri(place)
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      val files = context.contentResolver
       val kept = files.insert(
-        into,
+        MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
         ContentValues().apply {
           put(MediaStore.MediaColumns.DISPLAY_NAME, name)
           put(MediaStore.MediaColumns.MIME_TYPE, type)
-          put(
-            MediaStore.MediaColumns.RELATIVE_PATH,
-            if (photo) "${Environment.DIRECTORY_PICTURES}/TipMe" else Environment.DIRECTORY_DOWNLOADS
-          )
+          put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
           // Nobody sees it until it is whole.
           put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
@@ -50,7 +46,21 @@ class PhoneFilesModule : Module() {
         files.delete(kept, null, null)
         throw error
       }
-      return@AsyncFunction if (photo) "photos" else "downloads"
+      // Kept whatever comes of this.
+      runCatching { tell(context, files, kept, type) }
+      return@AsyncFunction "downloads"
+    }
+  }
+
+  /** Lists it with the phone's own downloads, which is what shows the notice. */
+  @Suppress("DEPRECATION")
+  private fun tell(context: Context, files: ContentResolver, kept: Uri, type: String) {
+    val asked = arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE)
+    files.query(kept, asked, null, null, null)?.use { row ->
+      if (!row.moveToFirst()) return
+      val downloads = context.getSystemService(DownloadManager::class.java)
+      // Its name as the phone has it: a second of the same name is given a number.
+      downloads.addCompletedDownload(row.getString(1), "TipMe", false, type, row.getString(0), row.getLong(2), true)
     }
   }
 }
