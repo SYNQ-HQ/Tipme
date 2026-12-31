@@ -68,7 +68,8 @@ test('the New Year starter is the email the owner approved', async () => {
   );
   assert.equal(rest.kind, 'update');
   assert.equal(rest.audience, 'everyone');
-  assert.equal(rest.buttonLabel, null);
+  assert.equal(rest.buttonLabel, 'See your new dashboard');
+  assert.equal(rest.buttonUrl, '/dashboard');
 });
 
 test('changing the template keeps the words and never leaves a draft that can’t be saved', () => {
