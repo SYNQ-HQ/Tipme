@@ -202,6 +202,7 @@ function Whole({ start }: { start: string }) {
             )}
           </View>
         </Columns>
+        {raised && <StaysLong />}
         {!pad && sheet}
       </Screen>
       {pad && designing && (
@@ -261,6 +262,15 @@ function Raised({
       {children}
     </Animated.View>
   );
+}
+
+/**
+ * What stands under the code goes while it is being designed. Made shorter, a page that had been scrolled scrolls
+ * back by itself, and the code would be that much too low, under the sheet.
+ */
+function StaysLong() {
+  const { height } = useWindowDimensions();
+  return <View testID="stays-long" style={{ height }} />;
 }
 
 /** The design's name, under the small code. */

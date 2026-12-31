@@ -1,6 +1,6 @@
 import '~/native/boot';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
-import { Share } from 'react-native';
+import { Dimensions, Share } from 'react-native';
 import { paperCode, paperCodeSvg } from '@/lib/qr-paper';
 import { json, refused, stubServer } from './growing-server';
 import recorded from './made-up/data/me.json';
@@ -140,6 +140,17 @@ test('on the whole screen the code is alone on white, until it is closed', async
 });
 
 describe('Design', () => {
+  test('the page is never shorter while it is open: it would scroll back, and the code be under the sheet', async () => {
+    const screen = await qr();
+    const spare = () =>
+      screen.queryByTestId('stays-long', { includeHiddenElements: true });
+    expect(spare()).toBeNull();
+    await design(screen);
+    const { height } = Dimensions.get('window');
+    expect(spare()).toHaveStyle({ height });
+    await press(screen, 'Done');
+    await waitFor(() => expect(spare()).toBeNull());
+  });
   test('is tried on the code, and the tick keeps it all in one go', async () => {
     const screen = await qr();
     await design(screen);
