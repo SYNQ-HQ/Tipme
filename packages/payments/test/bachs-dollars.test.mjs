@@ -190,7 +190,7 @@ test('a dollar refund is sent in dollars; naira stays as it was', async () => {
 });
 
 const rate = (over = {}) => ({
-  quote_id: 'pqt_1',
+  quote_id: 'cqt_1',
   from_currency: 'USD',
   to_currency: 'NGN',
   from_amount: '100.00',
@@ -200,7 +200,7 @@ const rate = (over = {}) => ({
   ...over,
 });
 
-test('the rate is read from a payout quote for $100, in kobo, rounded down', async () => {
+test('the rate is read from an exchange quote for $100, in kobo, rounded down', async () => {
   const { provider, calls } = fake(() => json(rate(), 201));
   assert.deepEqual(
     await provider.readExchangeRate({ from: 'USD', to: 'NGN' }),
@@ -208,7 +208,7 @@ test('the rate is read from a payout quote for $100, in kobo, rounded down', asy
   );
   assert.equal(calls.length, 1);
   assert.equal(calls[0].method, 'POST');
-  assert.equal(calls[0].path, '/v1/payouts/quotes');
+  assert.equal(calls[0].path, '/v1/conversions/quotes');
   assert.deepEqual(calls[0].body, {
     from_currency: 'USD',
     to_currency: 'NGN',
@@ -290,4 +290,168 @@ test('a refund event keeps its currency, or says it named none', () => {
   const small = refundEvent({ currency: 'ngn', refunded_amount: '9500.00' });
   assert.equal(small.currency, 'NGN');
   assert.equal(small.refundedMinor, 950000n);
+});
+
+// Turning the dollars into naira: https://docs.bachs.io/api-reference/conversions
+const QUOTE = {
+  quoteReference: 'cqt_1',
+  dollarsMinor: 2_000n,
+  nairaMinor: 2_743_585n,
+};
+const ASKED = { ...QUOTE, askedAt: new Date('2026-12-28T10:00:00Z') };
+const conversion = (over = {}) => ({
+  conversion_id: 'cvt_1',
+  status: 'completed',
+  from_currency: 'USD',
+  to_currency: 'NGN',
+  from_amount: '20.00',
+  to_amount: '27435.85',
+  exchange_rate: '1371.7925',
+  created_at: '2026-12-31T21:00:00.000Z',
+  quote_id: 'cqt_1',
+  ...over,
+});
+const MADE = {
+  exchangeReference: 'cvt_1',
+  status: 'completed',
+  dollarsMinor: 2_000n,
+  nairaMinor: 2_743_585n,
+  exchangedAt: new Date('2026-12-31T21:00:00.000Z'),
+};
+const make = (provider) =>
+  provider.makeExchange({ ...QUOTE, idempotencyKey: 'tipme-exchange-1' });
+
+test('an exchange is quoted for exact dollars, and says the naira and until when', async () => {
+  const quoted = rate({ from_amount: '20.00', to_amount: '27435.85' });
+  const { provider, calls } = fake(() => json(quoted, 201));
+  assert.deepEqual(await provider.quoteExchange({ dollarsMinor: 2_000n }), {
+    ...QUOTE,
+    expiresAt: new Date(quoted.expires_at),
+  });
+  assert.equal(calls[0].path, '/v1/conversions/quotes');
+  assert.equal(calls[0].body.amount, '20.00');
+  for (const over of [
+    { from_amount: '19.99' },
+    { from_currency: 'NGN' },
+    { to_currency: 'USD' },
+    { to_amount: '0.00' },
+    { to_amount: '-1' },
+    { expires_at: '2020-01-01T00:00:00Z' },
+    { quote_id: '' },
+  ])
+    await assert.rejects(
+      fake(json({ ...quoted, ...over }, 201)).provider.quoteExchange({
+        dollarsMinor: 2_000n,
+      }),
+      JSON.stringify(over),
+    );
+});
+
+test('an exchange is made from its quote, once, under its own key', async () => {
+  const { provider, calls } = fake(json(conversion(), 201));
+  assert.deepEqual(await make(provider), MADE);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, 'POST');
+  assert.equal(calls[0].path, '/v1/conversions');
+  assert.equal(calls[0].headers['Idempotency-Key'], 'tipme-exchange-1');
+  assert.deepEqual(calls[0].body, {
+    from_currency: 'USD',
+    to_currency: 'NGN',
+    amount: '20.00',
+    quote_id: 'cqt_1',
+  });
+  for (const status of ['pending', 'failed'])
+    assert.deepEqual(
+      await make(fake(json(conversion({ status }), 201)).provider),
+      { ...MADE, status },
+    );
+});
+
+test('a refused exchange says so; any other bad answer leaves it unknown', async () => {
+  for (const status of [400, 401, 403, 404])
+    await assert.rejects(
+      make(fake(json({ error_code: 'VALIDATION_ERROR' }, status)).provider),
+      { name: 'ExchangeRefusedError', providerCode: 'VALIDATION_ERROR' },
+    );
+  for (const answer of [
+    json({ error_code: 'CONFLICT' }, 409),
+    json({ error_code: 'TOO_MANY_REQUESTS' }, 429),
+    json({}, 500),
+    json({ ok: true }, 201),
+    json(conversion({ status: 'reversed' }), 201),
+    json(conversion({ from_amount: '10.00' }), 201),
+    json(conversion({ from_currency: 'NGN' }), 201),
+    json(conversion({ quote_id: 'cqt_2' }), 201),
+  ])
+    await assert.rejects(make(fake(answer).provider), {
+      name: 'UncertainProviderOutcomeError',
+    });
+});
+
+test('an exchange is found again by its id, or by its quote on any page of the list', async () => {
+  const one = fake(json(conversion()));
+  assert.deepEqual(
+    await one.provider.findExchange({ ...ASKED, exchangeReference: 'cvt_1' }),
+    MADE,
+  );
+  assert.equal(one.calls[0].path, '/v1/conversions/cvt_1');
+
+  const others = Array.from({ length: 100 }, (_, n) =>
+    conversion({ conversion_id: `cvt_o${n}`, quote_id: `cqt_o${n}` }),
+  );
+  const pages = (last) =>
+    fake((url) =>
+      json(
+        url.search.includes('offset=0')
+          ? { total: 100 + last.length, limit: 100, offset: 0, items: others }
+          : {
+              total: 100 + last.length,
+              limit: 100,
+              offset: 100,
+              items: last,
+            },
+      ),
+    );
+  const found = pages([conversion()]);
+  assert.deepEqual(await found.provider.findExchange(ASKED), MADE);
+  assert.equal(found.calls.length, 2);
+  assert.match(
+    found.calls[0].path,
+    /^\/v1\/conversions\?from_currency=USD&to_currency=NGN&limit=100&offset=0$/,
+  );
+  // Not on any page: the partner never made it.
+  assert.equal(await pages([]).provider.findExchange(ASKED), null);
+  // A list that stops short of its own count is no answer.
+  await assert.rejects(
+    fake(
+      json({ total: 5, limit: 100, offset: 0, items: [] }),
+    ).provider.findExchange(ASKED),
+  );
+  // Two for one quote is never a pick.
+  await assert.rejects(
+    fake(
+      json({
+        total: 2,
+        limit: 100,
+        offset: 0,
+        items: [conversion(), conversion({ conversion_id: 'cvt_2' })],
+      }),
+    ).provider.findExchange(ASKED),
+  );
+});
+
+test('an exchange the partner lists without its quote is never taken for none', async () => {
+  const list = (over) =>
+    fake(
+      json({
+        total: 1,
+        limit: 100,
+        offset: 0,
+        items: [conversion({ quote_id: null, ...over })],
+      }),
+    ).provider.findExchange(ASKED);
+  // Made after it was asked for, and it says no quote: it may be ours.
+  await assert.rejects(list({ created_at: '2026-12-28T10:00:05Z' }));
+  // From long before, it can't be.
+  assert.equal(await list({ created_at: '2026-12-27T10:00:00Z' }), null);
 });

@@ -314,8 +314,8 @@ export async function setFeatureSwitch(
     if (input.production !== false && !(await appFeeSandboxPassed(tx)))
       throw new OperationError('APP_FEE_SANDBOX_NOT_PASSED');
   }
-  // Tips from abroad (ADR-0018): never where a creator's naira would wait for an exchange nobody can
-  // make, and never without settings.
+  // Tips from abroad (ADR-0018): never where payments are real until the owner says the exchange has been
+  // tried and may be used there, and never without settings.
   if (input.on && key === 'dollar_tips') {
     if (input.livePaymentsPossible !== false)
       throw new OperationError('DOLLAR_EXCHANGE_NOT_READY');

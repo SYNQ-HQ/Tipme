@@ -26,8 +26,8 @@ const DOLLAR_SWITCHES = [
 
 /**
  * The settings in force while tips in dollars are open on this copy, or null. Never where payments are
- * real: there is no way yet to exchange the dollars (ADR-0018). `dollar_tips` can't be turned on there
- * either (setFeatureSwitch); this holds even if it was. Building the exchange step removes both.
+ * real until the owner says exchanging the dollars has been tried and may be used there (ADR-0018).
+ * `dollar_tips` can't be turned on there either (setFeatureSwitch); this holds even if it was.
  */
 export async function dollarTipsOpen(
   db: Database,

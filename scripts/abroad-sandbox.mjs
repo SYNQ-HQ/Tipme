@@ -48,7 +48,7 @@ pre{background:#f4f1ec;padding:12px;border-radius:8px;white-space:pre-wrap;overf
 <main id="pay" hidden><label for="email">Email</label><input id="email" type="email" autocomplete="email" value="test@example.com">
 <div id="card" style="margin-top:12px"></div><div id="verification"></div>
 <button class="main" id="confirm">Pay</button></main>
-<div><button id="result">Check result</button><button id="rate">Ask for the rate</button><button id="refund">Refund it</button></div>
+<div><button id="result">Check result</button><button id="rate">Ask for the rate</button><button id="exchange">Exchange $10</button><button id="refund">Refund it</button></div>
 <h2>What happened</h2><pre id="log" role="log"></pre>
 <script src="${SCRIPT_ORIGIN}/v1/bachs.js"></script><script src="/page.js"></script></html>`;
 
@@ -125,7 +125,7 @@ function page() {
       `Answer: ${result.error?.message ?? result.paymentIntent?.status ?? result.status}. Amount shown: ${checkout.amount} ${checkout.amountCurrency ?? checkout.currency}`,
     );
   });
-  for (const id of ['result', 'rate', 'refund'])
+  for (const id of ['result', 'rate', 'exchange', 'refund'])
     $(id).onclick = act(async () =>
       log(`${$(id).textContent}: ${JSON.stringify(await post(`/${id}`))}`),
     );
@@ -206,6 +206,18 @@ export function createHandler({ apiKey, fetchImpl, log }) {
     return json(200, { checkoutId, clientSecret: secret });
   }
 
+  async function balances() {
+    const held = await partner('GET', '/v1/balances');
+    return (
+      (held.data.balances ?? [])
+        .map(
+          (b) =>
+            `${b.currency} available ${b.available_balance}, on its way ${b.pending_balance ?? 'not said'}`,
+        )
+        .join('; ') || reasonOf(held)
+    );
+  }
+
   async function result() {
     if (!checkoutId) return json(400, { error: 'Start a payment first.' });
     const session = await partner(
@@ -241,17 +253,7 @@ export function createHandler({ apiKey, fetchImpl, log }) {
       'A4 where it lands',
       `settlement_currency ${data.settlement_currency ?? 'not said'}, settlement_amount ${data.settlement_amount ?? 'not said'}, exchange_rate ${data.exchange_rate ?? 'not said'}`,
     );
-    const held = await partner('GET', '/v1/balances');
-    say(
-      'LOOK',
-      'A5 our balances now',
-      (held.data.balances ?? [])
-        .map(
-          (b) =>
-            `${b.currency} available ${b.available_balance}, on its way ${b.pending_balance ?? 'not said'}`,
-        )
-        .join('; ') || reasonOf(held),
-    );
+    say('LOOK', 'A5 our balances now', await balances());
     // Names only: the values can hold a customer's details.
     say(
       'LOOK',
@@ -266,12 +268,62 @@ export function createHandler({ apiKey, fetchImpl, log }) {
     });
   }
 
-  async function rate() {
-    // A quote only: nothing is exchanged or paid out unless a payout names it.
-    const quote = await partner('POST', '/v1/payouts/quotes', {
+  const TEN = { from_currency: 'USD', to_currency: 'NGN', amount: '10.00' };
+  const quoteTen = () =>
+    partner('POST', '/v1/conversions/quotes', {
       key: `abroad-rate-${randomUUID()}`,
-      body: { from_currency: 'USD', to_currency: 'NGN', amount: '10.00' },
+      body: TEN,
     });
+
+  /** What the worker does every hour, once, for $10 of test money. */
+  async function exchange() {
+    const quote = await quoteTen();
+    const quoteId = quote.data.quote_id;
+    const made = quoteId
+      ? await partner('POST', '/v1/conversions', {
+          key: `abroad-exchange-${randomUUID()}`,
+          body: { ...TEN, quote_id: quoteId },
+        })
+      : quote;
+    const id = made.data.conversion_id;
+    say(
+      made.data.status === 'completed' ? 'PASS' : 'LOOK',
+      'A9 exchange $10 into naira',
+      id
+        ? `${made.data.status}, ${made.data.from_amount} USD gave ${made.data.to_amount} NGN`
+        : reasonOf(made),
+    );
+    if (!id) return json(200, { error: reasonOf(made) });
+    // An answer that is lost is looked up this way, so both must name the quote.
+    const one = await partner(
+      'GET',
+      `/v1/conversions/${encodeURIComponent(id)}`,
+    );
+    const list = await partner(
+      'GET',
+      '/v1/conversions?from_currency=USD&to_currency=NGN&limit=100&offset=0',
+    );
+    const listed = (list.data.items ?? []).find((c) => c.conversion_id === id);
+    const named = (c) =>
+      c?.conversion_id !== id
+        ? 'not found'
+        : c.quote_id === quoteId
+          ? 'found with its quote'
+          : 'found, but it names no quote';
+    say(
+      [one.data, listed].every((c) => named(c) === 'found with its quote')
+        ? 'PASS'
+        : 'LOOK',
+      'A10 the exchange can be found again',
+      `by its id: ${named(one.data)}; in the list: ${named(listed)}`,
+    );
+    say('LOOK', 'A5 our balances now', await balances());
+    return json(200, { status: made.data.status, naira: made.data.to_amount });
+  }
+
+  async function rate() {
+    // A quote only: nothing is exchanged unless a conversion names it.
+    const quote = await quoteTen();
     const {
       exchange_rate: found,
       to_amount: gets,
@@ -323,6 +375,7 @@ export function createHandler({ apiKey, fetchImpl, log }) {
           return await start(JSON.parse(body ?? '{}').kind);
         if (pathname === '/result') return await result();
         if (pathname === '/rate') return await rate();
+        if (pathname === '/exchange') return await exchange();
         if (pathname === '/refund') return await refund();
       }
     } catch (error) {

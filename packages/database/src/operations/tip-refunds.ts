@@ -49,7 +49,7 @@ import {
   postDollarRefund,
   type PaidDollars,
 } from './dollar-money-back.js';
-import { refundBookedSql } from './dollar-state.js';
+import { dollarExchangeOpen, refundBookedSql } from './dollar-state.js';
 import { guarded, OperationError } from './errors.js';
 import { activeTraceId, newId } from './ids.js';
 import { ownMoneyAllows } from './collect-reserve.js';
@@ -1646,6 +1646,9 @@ async function recoverCollectRefund(
       .where(eq(tipRefunds.id, given.id))
       .for('update');
     if (!row || row.status !== 'REQUESTED' || row.recoveredAt) return 'waiting';
+    // Its dollars are being exchanged: what they became is booked first, for exactly what it held.
+    if (row.dollarMinor && (await dollarExchangeOpen(tx, row.tipId)))
+      return 'waiting';
     const { back, pullBack } = await recoveryRows(tx, row);
     if (refuse && (!back || back.status === 'waiting') && !pullBack) {
       await failCollectRefund(tx, row, refuse, now, 'system');

@@ -260,6 +260,29 @@ export type CheckoutSession = { expiresAt: Date | null } & (
  * What every payment provider adapter must offer (subset of PRD 6.5). Provider-specific formats
  * (signatures, status names, references) stay inside each adapter.
  */
+export interface ExchangeQuote {
+  quoteReference: string;
+  /** Cents given, kobo received. */
+  dollarsMinor: bigint;
+  nairaMinor: bigint;
+  expiresAt: Date;
+}
+export interface ExchangeAnswer {
+  exchangeReference: string;
+  /** Only `completed` means the naira arrived. */
+  status: 'pending' | 'completed' | 'failed';
+  dollarsMinor: bigint;
+  nairaMinor: bigint;
+  exchangedAt: Date;
+}
+/** The provider refused to exchange: no dollars left. */
+export class ExchangeRefusedError extends Error {
+  constructor(readonly providerCode?: string) {
+    super('The payment provider refused the exchange');
+    this.name = 'ExchangeRefusedError';
+  }
+}
+
 export interface PaymentProvider<
   TWebhookEvent = NormalizedProviderEvent,
 > extends Partial<PayoutPort> {
@@ -396,6 +419,29 @@ export interface PaymentProvider<
     from: 'USD';
     to: 'NGN';
   }): Promise<{ rateMinor: bigint }>;
+  /** What the provider would give for exactly these dollars, until `expiresAt`. Exchanges nothing. */
+  quoteExchange?(input: { dollarsMinor: bigint }): Promise<ExchangeQuote>;
+  /**
+   * Exchanges TipMe's own dollars for naira at a quote. Raises ExchangeRefusedError when the provider
+   * plainly refused (nothing moved) and UncertainProviderOutcomeError when it may have been made: look
+   * with `findExchange` before anything else, and never ask again meanwhile.
+   */
+  makeExchange?(input: {
+    quoteReference: string;
+    dollarsMinor: bigint;
+    idempotencyKey: string;
+  }): Promise<ExchangeAnswer>;
+  /**
+   * The exchange made from a quote, by its own id when known. Null: the provider's whole list was read
+   * and has none. Anything short of that throws.
+   */
+  findExchange?(input: {
+    quoteReference: string;
+    dollarsMinor: bigint;
+    /** When TipMe asked for it. */
+    askedAt: Date;
+    exchangeReference?: string | null;
+  }): Promise<ExchangeAnswer | null>;
   /** Auto-renew: a customer on TipMe's own account, to save a card on. */
   createPlatformCustomer?(input: {
     email: string;

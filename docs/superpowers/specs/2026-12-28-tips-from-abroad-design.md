@@ -37,7 +37,7 @@ A trigger refuses a row whose quote is not `collect`, not NGN, has an app fee, a
 
 The app reads it by itself (owner, 28 December 2026: always the latest rate when someone tips; nobody types one in). It comes from the payment partner, because that is who will exchange the dollars: a rate from anywhere else is not one TipMe would get.
 
-- **Reading:** a new provider call, `readExchangeRate({ from: 'USD', to: 'NGN' })`, made from the partner's payout quote (`POST /v1/payouts/quotes` for $100.00, `exchange_rate`). It is never followed by a payout, so it moves no money. The answer is checked: the right pair, a positive decimal, not expired.
+- **Reading:** a new provider call, `readExchangeRate({ from: 'USD', to: 'NGN' })`, made from the partner's conversion quote (`POST /v1/conversions/quotes` for $100.00, `exchange_rate`), the rate TipMe's dollars would really be exchanged at. Nothing is ever made from that quote, so it moves no money. The answer is checked: the right pair, a positive decimal, not expired.
 - **When:** as a dollar tip is quoted. A reading younger than 5 minutes is used again, so many supporters at once don't each ask. The call is made outside any database transaction, with a 5 second limit.
 - **Kept:** `dollar_rate_readings`, append-only: provider, environment, `rate_minor` (kobo for one dollar), when it was read. The charge names the reading it used.
 - **No answer, no guess:** if it can't be read, that quote answers `DOLLAR_TIPS_CLOSED`. An older reading is never used instead.
@@ -92,7 +92,21 @@ A ledger transaction has one currency, so a dollar tip posts two, in the payment
 - NGN, one posting for the batch, where V is the naira promised for it and N the naira received: debit `held_for_recipients` (each person) their net, credit `awaiting_exchange` (each person) their net, credit `currency_exchange` V − the nets, debit `platform_clearing` N − the nets (a credit when negative), and the difference V − N to `exchange_difference` (TipMe's gain or loss, a third new account). The creator's naira never changes.
 - Each tip's share transfer is scheduled in the same transaction, by today's rules, from the moment of the exchange.
 
-How the exchange itself is made (the partner's service, or staff in its dashboard) is not decided: the partner's public documents don't describe the request. So this slice builds the two operations and their tests, and **no screen and no caller**. Until there is one, `dollar_tips` can be turned on only on a copy with pretend or sandbox money; where live payments are possible it answers `DOLLAR_EXCHANGE_NOT_READY`.
+**Who makes it (31 December 2026).** The worker, once an hour, through the partner's conversions (`runDollarExchange`). No screen and nothing for staff to press. It doesn't look at the switch: a tip already paid is always seen through.
+
+1. If an exchange is open, its outcome is looked up and nothing else is asked for.
+2. Otherwise it takes the oldest whole tips whose dollars are available at the partner now, less what refunds still have to give back. It never asks for more than is there.
+3. It asks for a quote for exactly those dollars. A rate more than 10% from the last good one exchanges nothing and raises `dollar_rate_jump`, as for a tip.
+4. It writes down what it is about to ask for (`dollar_exchange_requests`, and the tips in it), under the tips' locks. One can be open at a time; the database refuses a second.
+5. It asks for the exchange. When it is made, it is booked and the request is `done`.
+6. A plain refusal, or an exchange the partner says failed, is `refused`: nothing moved, and the tips go in the next one.
+7. No answer is never "no". The request stays open and is looked up by the partner's id, or by its quote through the whole list. Only when the list has been read to its end, an hour on, without it, is it `refused`. After a day without an outcome staff are told (`collect_recon_mismatch`).
+
+While a tip is in an open request, a refund or a lost dispute of it waits: the exchange is booked for exactly the dollars the tip held. A refund asked for meanwhile holds the creator's share from the moment it arrives.
+
+A refund of a tip that was already exchanged is paid from TipMe's dollar balance, so TipMe keeps a small amount of dollars there.
+
+`dollar_tips` can still be turned on only on a copy with pretend or sandbox money; where live payments are possible it answers `DOLLAR_EXCHANGE_NOT_READY` until the owner says the exchange has been tried and may be used.
 
 A daily check raises one money issue, `dollars_waiting`, when a paid dollar tip has waited more than 5 days for its exchange.
 
@@ -120,7 +134,7 @@ Pounds, euros and other currencies; gifts from abroad; Pro; crypto; the phone ap
 
 1. The partner's written answers are on file and match this design.
 2. The owner's sandbox check passes.
-3. The exchange step exists and has been tried with a small real amount.
+3. The exchange step passes the owner's sandbox check (A9 and A10), and has been tried with a small real amount.
 4. A lawyer has answered whether receiving money from abroad for others changes what TipMe must register or report.
 5. `own_checkout` is on and settled there.
 6. The limits on card tries have been looked at for cards from abroad: a stolen card costs TipMe a $15 dispute each time.

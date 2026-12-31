@@ -8,7 +8,7 @@ This is a product and engineering decision. It is not a legal, regulatory or pay
 
 ## Context
 
-TipMe's checkout takes Nigerian cards and naira transfers only. The partner charges cards from abroad in dollars, and a dollar payment lands in TipMe's dollar balance two to four days later. Creators are owed naira. Its public documents don't say how a platform exchanges that balance, or what it costs.
+TipMe's checkout takes Nigerian cards and naira transfers only. The partner charges cards from abroad in dollars, and a dollar payment lands in TipMe's dollar balance two to four days later. Creators are owed naira. The partner converts a balance through its API: a quote, then the conversion at that quote.
 
 ## Decision
 
@@ -18,6 +18,7 @@ TipMe's checkout takes Nigerian cards and naira transfers only. The partner char
 4. The books post each currency in its own transaction. The creator's share waits in `awaiting_exchange` and is released only when the dollars it came from have become naira, so nobody is paid with another person's money.
 5. The supporter pays the card cost, quoted at the highest rate because the card's country isn't known beforehand.
 6. Only tips TipMe collects, only on TipMe's own page, card only.
+7. (31 December 2026.) The worker exchanges the dollars at the partner once an hour, whole tips only. What it asks for is written down first, one exchange is open at a time, and an outcome that isn't known is looked up, never asked for again.
 
 ## Alternatives
 
@@ -26,6 +27,8 @@ TipMe's checkout takes Nigerian cards and naira transfers only. The partner char
 - **A naira price for a card from abroad.** Not documented as working, and the sandbox can't show it.
 - **A dollar price with a fixed naira option.** It lands as naira only when the supporter chooses to pay in naira, which a person with a dollar card would not.
 - **`tips.currency = 'USD'`.** Balances, limits, earnings and referrals sum minor units without looking at the currency, so cents would be added to kobo.
+- **Exchanging each tip as it is paid.** Its dollars take days to become available, and a request for one tip is no safer than a request for many.
+- **Staff exchanging in the partner's dashboard.** People's tips would wait for someone to remember.
 - **Paying creators at once from TipMe's naira.** It would lend recipients' money, or need a float nobody has agreed to.
 
 ## Financial, security, privacy and accessibility impacts

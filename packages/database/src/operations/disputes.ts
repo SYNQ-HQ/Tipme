@@ -63,6 +63,7 @@ import {
   postDollarLoss,
   type PaidDollars,
 } from './dollar-money-back.js';
+import { dollarExchangeOpen } from './dollar-state.js';
 import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { moneyText } from './collect-reserve.js';
@@ -691,6 +692,8 @@ async function settleLost(
       now,
       "the share's transfer is still being read back",
     );
+  if (await dollarExchangeOpen(tx, row.tipId))
+    return waiting(tx, row, now, "the tip's dollars are being exchanged");
   // Task 10 (RC1): a refund of the tip gives way. One that may be at the partner makes the loss wait;
   // what refunds already took back from the recipient is counted first, never taken again.
   const refunds = await yieldRefundsToLostDispute(tx, {

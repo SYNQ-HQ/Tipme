@@ -10,7 +10,7 @@ import { ADA, useDatabase } from './helpers.mjs';
 
 // Tips from abroad (ADR-0018): the settings are history, stored by staff with a reason, never seeded;
 // `dollar_tips` can't go on without them, without TipMe's own payment page, or where real money moves
-// while there is no way yet to exchange the dollars.
+// while exchanging the dollars isn't approved there.
 
 const SETTINGS = {
   cardRateBps: 650,

@@ -1,4 +1,4 @@
-import { sql, type SQL } from 'drizzle-orm';
+import { inArray, sql, type SQL } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { unsettledDisputeSql } from './dispute-state.js';
 
@@ -99,6 +99,29 @@ export function unfinishedDollarRefundSql(tipId: SQL): SQL {
 }
 
 /**
+ * The tip's dollars are in an exchange whose outcome isn't known yet. Nothing may give any of them back
+ * until it is: the exchange is booked for exactly the dollars its tips held. Read under the tip's lock.
+ */
+export async function dollarExchangeOpen(
+  db: Database | Tx,
+  tipId: string,
+): Promise<boolean> {
+  const { rows } = await db.execute(sql`
+    SELECT 1 FROM dollar_exchange_request_tips rt
+      JOIN dollar_exchange_requests r ON r.id = rt.request_id
+     WHERE rt.tip_id = ${tipId} AND r.status = 'asked' LIMIT 1`);
+  return rows.length > 0;
+}
+
+/** Cents that refunds asked for still have to give back, from the partner's dollar balance. */
+export async function dollarsOwedToRefunds(db: Database | Tx): Promise<bigint> {
+  const { rows } = await db.execute<{ owed: string }>(sql`
+    SELECT COALESCE(SUM(r.dollar_minor), 0)::text AS owed FROM tip_refunds r
+     WHERE r.dollar_minor IS NOT NULL AND r.status <> 'FAILED' AND r.dollar_refunded_minor IS NULL`);
+  return BigInt(rows[0]?.owed ?? '0');
+}
+
+/**
  * A person's kobo still waiting as dollars, on the tips `when` keeps (it is given the tip's id): the parts
  * the balance shows as held for a refund or a dispute instead of on its way.
  */
@@ -125,11 +148,17 @@ const exchangeableSql = sql`x.tip_id IS NULL
 
 export async function exchangeableDollarTips(
   db: Database | Tx,
-  i: { provider: string; environment: 'sandbox' | 'live'; limit: number },
+  i: {
+    provider: string;
+    environment: 'sandbox' | 'live';
+    limit: number;
+    /** Only these, when given. */
+    tipIds?: string[];
+  },
 ): Promise<DollarTipState[]> {
   const { rows } = await db.execute<StateRow>(sql`
     SELECT * FROM (${stateSql(sql`p.provider = ${i.provider} AND p.environment = ${i.environment}
-      AND ${exchangeableSql}`)}) s
+      AND ${i.tipIds ? inArray(sql`p.tip_id`, i.tipIds) : sql`true`} AND ${exchangeableSql}`)}) s
      WHERE s.dollars::bigint > 0
      ORDER BY s.paid_ms::bigint, s.tip_id
      LIMIT ${i.limit}`);

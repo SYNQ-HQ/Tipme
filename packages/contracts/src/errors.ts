@@ -386,8 +386,8 @@ export const apiErrorCodes = [
   // (422): App earnings move to the owner's receive-only account, which only You collect has.
   'APP_FEE_OWNER_NOT_COLLECT',
   // Tips from abroad (ADR-0018): not offered here now, or no rate that can be trusted (409); and
-  // turning `dollar_tips` on with no settings stored, or where real money moves with no way yet to
-  // exchange the dollars (both 409).
+  // turning `dollar_tips` on with no settings stored, or where real money moves and exchanging the
+  // dollars isn't approved yet (both 409).
   'DOLLAR_TIPS_CLOSED',
   'DOLLAR_TIPS_NOT_SET',
   'DOLLAR_EXCHANGE_NOT_READY',

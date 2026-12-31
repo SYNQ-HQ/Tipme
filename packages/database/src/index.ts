@@ -145,6 +145,7 @@ export * from './operations/dollar-rate.js';
 export * from './operations/dollar-charge.js';
 export * from './operations/dollar-books.js';
 export * from './operations/dollar-state.js';
+export * from './operations/dollar-exchange.js';
 export * from './operations/ops-dollar-tips.js';
 export * from './operations/collect-settings.js';
 export * from './operations/collection-mode.js';

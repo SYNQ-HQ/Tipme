@@ -32,10 +32,8 @@ import { postLedgerTransaction } from './ledger.js';
 /*
  * Tips from abroad (ADR-0018), the books. A paid dollar tip posts its own money in USD and what is owed in
  * NGN. The creator's net waits in `awaiting_exchange` until its dollars are exchanged, always as whole
- * tips; only then is it held for them and its transfer scheduled.
- *
- * How an exchange is made is not decided, so nothing calls the two exchange operations yet and there is no
- * screen for them (ADR-0018).
+ * tips; only then is it held for them and its transfer scheduled. `runDollarExchange` (dollar-exchange.ts)
+ * makes the exchanges; there is no screen for them.
  */
 
 /** Called with the payment's proof, in its transaction and under the tip's lock. */

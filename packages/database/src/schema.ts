@@ -4744,7 +4744,7 @@ export const tipDollarPayments = pgTable(
 
 /**
  * One exchange of dollars for naira, for a batch of whole tips: once per partner reference.
- * Append-only. Nothing calls it yet (how the exchange is made is not decided).
+ * Append-only.
  */
 export const dollarExchanges = pgTable(
   'dollar_exchanges',
@@ -4771,6 +4771,62 @@ export const dollarExchanges = pgTable(
       'dollar_exchanges_amounts',
       sql`dollars_minor > 0 AND naira_minor > 0 AND promised_minor >= 0`,
     ),
+  ],
+);
+
+/**
+ * What the partner is asked to exchange, written down before it is asked. At most one is open per partner:
+ * `asked` until its outcome is known, then `done` (booked in dollar_exchanges) or `refused` (nothing was
+ * exchanged, so its tips can go in another).
+ */
+export const dollarExchangeRequests = pgTable(
+  'dollar_exchange_requests',
+  {
+    id: uuid('id').primaryKey(),
+    provider: text('provider').notNull(),
+    environment: providerEnvironment('environment').notNull(),
+    quoteReference: text('quote_reference').notNull(),
+    dollarsMinor: minor('dollars_minor').notNull(),
+    /** The partner's own id for it, once it said one. */
+    exchangeReference: text('exchange_reference'),
+    status: text('status').notNull(),
+    askedAt: timestamp('asked_at', { withTimezone: true }).notNull(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique('dollar_exchange_requests_quote').on(
+      table.provider,
+      table.quoteReference,
+    ),
+    uniqueIndex('dollar_exchange_requests_open')
+      .on(table.provider, table.environment)
+      .where(sql`status = 'asked'`),
+    check(
+      'dollar_exchange_requests_status',
+      sql`status IN ('asked', 'done', 'refused') AND (status = 'asked') = (finished_at IS NULL)
+        AND (status <> 'done' OR exchange_reference IS NOT NULL)`,
+    ),
+    check('dollar_exchange_requests_amount', sql`dollars_minor > 0`),
+  ],
+);
+
+/** The whole tips a request is for, and the cents each held then. Append-only. */
+export const dollarExchangeRequestTips = pgTable(
+  'dollar_exchange_request_tips',
+  {
+    requestId: uuid('request_id')
+      .notNull()
+      .references(() => dollarExchangeRequests.id),
+    tipId: uuid('tip_id')
+      .notNull()
+      .references(() => tips.id),
+    dollarsMinor: minor('dollars_minor').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.requestId, table.tipId] }),
+    index('dollar_exchange_request_tips_tip').on(table.tipId),
+    check('dollar_exchange_request_tips_amount', sql`dollars_minor > 0`),
   ],
 );
 

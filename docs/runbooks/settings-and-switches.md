@@ -379,7 +379,12 @@ decision: `docs/adr/ADR-0018-tips-from-abroad.md`. **It stays off in production*
 - **It needs `own_checkout` on**, and `own_checkout` can't be turned off while this is on: turn this off first.
 - **It needs its settings** (Ops, `dollar_tips.change`, a second person): the card cost, the smallest tip and an optional
   cushion. None are in the code. Without them it can't be turned on (`DOLLAR_TIPS_NOT_SET`).
-- **It can't be turned on where payments are real** (`DOLLAR_EXCHANGE_NOT_READY`): nothing exchanges the dollars yet.
+- **It can't be turned on where payments are real** (`DOLLAR_EXCHANGE_NOT_READY`) until the owner says the exchange has been
+  tried and may be used.
+- **The dollars are exchanged by the worker**, once an hour (`dollars.exchange`), oldest tips first, as soon as they are
+  available at the partner. It carries on when the switch is off. Its log lines are `dollar_exchange.step` and
+  `dollar_exchange.failed`. One exchange is made at a time: `dollar_exchange_requests` has each, `asked` until its outcome is
+  known. Never change or remove a row there.
 - **A page offers dollars** only with `public_redesign` on as well, and only when TipMe collects its tips.
 - **The rate** is read from our payment partner as a tip is quoted, never typed in. If it can't be read, or it is more than
   10% away from the last good one of the past day, dollar tips answer "closed right now".

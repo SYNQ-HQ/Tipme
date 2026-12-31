@@ -234,7 +234,7 @@ const REFUSALS: Record<string, string> = {
   DOLLAR_TIPS_NOT_SET:
     'Dollar tips have no settings yet, so this can’t be turned on. Set them on the Dollar tips page first. Nothing changed.',
   DOLLAR_EXCHANGE_NOT_READY:
-    'There is no way yet to exchange the dollars where real money moves, so this can’t be turned on. Nothing changed.',
+    'Exchanging dollars into naira hasn’t been approved for real money yet, so this can’t be turned on. Nothing changed.',
   APPROVAL_NO_APPROVER:
     'Nobody who can approve this is set up yet. Nothing changed; ask an owner to give someone changelog.publish.',
 };

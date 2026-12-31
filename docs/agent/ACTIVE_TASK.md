@@ -1,7 +1,8 @@
-# Current task: tips from abroad (29 December 2026)
+# Current task: tips from abroad (31 December 2026)
 
-- Branch `feat/tips-from-abroad` from `dev`, with the screens (`feat/tips-from-abroad-web`) joined in; not pushed or merged. The owner asked for it and approved the board. A supporter pays by card in dollars; the creator is always owed naira. Design: `docs/superpowers/specs/2026-12-28-tips-from-abroad-design.md`; ADR-0018. Migration 0199. Switch `dollar_tips`, off, and refused wherever payments are real.
-- Built: the tip page, payment page and receipt in dollars, From abroad in Tips and One tip, Dollar tips in Ops, and the books, refunds and disputes behind them. Not built: exchanging the dollars.
+- Branch `feat/tips-from-abroad` from `dev`, with the screens (`feat/tips-from-abroad-web`) joined in. One pull request into `dev`; not merged until the owner says so. The owner asked for it and approved the board. A supporter pays by card in dollars; the creator is always owed naira. Design: `docs/superpowers/specs/2026-12-28-tips-from-abroad-design.md`; ADR-0018. Migrations 0199 and 0200. Switch `dollar_tips`, off, and refused wherever payments are real.
+- Built: the tip page, payment page and receipt in dollars, From abroad in Tips and One tip, Dollar tips in Ops, and the books, refunds and disputes behind them. The worker exchanges the dollars into naira once an hour (31 December 2026).
+- What is left: the owner's sandbox check (`docs/runbooks/abroad-sandbox-check.md`, now with the exchange), and the design's last section before the switch goes on where payments are real.
 
 # Earlier task: a lock for the phone apps (31 December 2026)
 

@@ -534,7 +534,7 @@ const messages: Record<ApiErrorCode, string> = {
   DOLLAR_TIPS_NOT_SET:
     'Dollar tips can’t be turned on until their settings are stored in Ops → Dollar tips.',
   DOLLAR_EXCHANGE_NOT_READY:
-    'Dollar tips can’t be turned on where payments are real: there’s no way to exchange the dollars into naira yet.',
+    'Dollar tips can’t be turned on where payments are real until exchanging the dollars into naira has been approved there.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */

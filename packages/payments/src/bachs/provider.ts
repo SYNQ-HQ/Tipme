@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { PAYMENT_COUNTRY_CODES } from '@tipme/contracts';
 import {
+  ExchangeRefusedError,
   PlatformCheckoutUnavailableError,
   ProRefundRefusedError,
   SavedCardRefusedError,
@@ -11,6 +12,7 @@ import {
   type CollectCheckoutInput,
   type DollarCheckoutInput,
   type EmbeddedCollectCheckout,
+  type ExchangeAnswer,
   type FeePaidBy,
   type HostedCollectCheckout,
   type NormalizedProviderEvent,
@@ -328,13 +330,74 @@ const PLATFORM_PREFIX = 'platform:';
 const PLATFORM_CHARGE_PREFIX = 'platform-charge:';
 
 // https://docs.bachs.io/guides/refunds
-/** The partner's payout quote, read only for its rate (naira for one dollar). */
-const rateQuoteSchema = z.object({
+// https://docs.bachs.io/api-reference/conversions/create-conversion-quote
+const exchangeQuoteSchema = z.object({
+  quote_id: z.string().min(1).max(200),
   from_currency: z.string(),
   to_currency: z.string(),
+  from_amount: z.string(),
+  to_amount: z.string(),
+  /** Naira for one dollar. */
   exchange_rate: z.string(),
   expires_at: z.string(),
 });
+// https://docs.bachs.io/api-reference/conversions/execute-conversion
+const exchangeSchema = z.object({
+  conversion_id: z.string().min(1).max(200),
+  status: z.enum(['pending', 'completed', 'failed']),
+  from_currency: z.string(),
+  to_currency: z.string(),
+  from_amount: z.string(),
+  to_amount: z.string(),
+  created_at: z.string(),
+  quote_id: z.string().nullable().optional(),
+});
+const exchangeListSchema = z.object({
+  total: z.number().int().min(0),
+  items: z.array(exchangeSchema),
+});
+const EXCHANGE_PAGE = 100;
+/** More than this many exchanges to look through is an answer for staff, not a longer search. */
+const EXCHANGE_PAGES = 20;
+/** How far the partner's clock may be behind TipMe's. */
+const EXCHANGE_CLOCK_MS = 10 * 60_000;
+
+/** Naira as kobo, any part of a kobo dropped: never more than what arrived. */
+const nairaDown = (value: string): bigint =>
+  providerAmountToMinor(value.replace(/^(\d+\.\d\d)\d+$/, '$1'), 'NGN');
+
+/** An exchange as the partner tells it; undefined when it isn't these dollars at this quote. */
+function exchangeOf(
+  told: z.infer<typeof exchangeSchema>,
+  asked: { quoteReference: string; dollarsMinor: bigint },
+): ExchangeAnswer | undefined {
+  const exchangedAt = statedTime(told.created_at);
+  if (
+    told.from_currency !== 'USD' ||
+    told.to_currency !== 'NGN' ||
+    (told.quote_id && told.quote_id !== asked.quoteReference) ||
+    !exchangedAt
+  )
+    return undefined;
+  try {
+    const nairaMinor = nairaDown(told.to_amount);
+    if (
+      providerAmountToMinor(told.from_amount, 'USD') !== asked.dollarsMinor ||
+      (nairaMinor <= 0n && told.status !== 'failed')
+    )
+      return undefined;
+    return {
+      exchangeReference: told.conversion_id,
+      status: told.status,
+      dollarsMinor: asked.dollarsMinor,
+      nairaMinor,
+      exchangedAt,
+    };
+  } catch (error) {
+    if (error instanceof BachsProtocolError) return undefined;
+    throw error;
+  }
+}
 
 /** "1371.7925" naira as kobo, rounded down; undefined for anything but a plain positive decimal. */
 function rateToMinor(value: string): bigint | undefined {
@@ -1356,19 +1419,20 @@ export function createBachsProvider(
       };
     },
 
-    // POST /v1/payouts/quotes on TipMe's own account: a price only. No payout ever names this quote,
-    // so it moves no money. A fresh key each time: a repeated one could answer with an old rate.
+    // POST /v1/conversions/quotes on TipMe's own account: a price only, and the one its dollars would
+    // really be exchanged at. Nothing is ever made from this quote, so it moves no money. A fresh key each
+    // time: a repeated one could answer with an old rate.
     async readExchangeRate(input) {
       if (input.from !== 'USD' || input.to !== 'NGN')
         throw new BachsRequestNotSentError('TipMe reads dollars to naira only');
       const key = `tipme-rate-${randomUUID()}`;
       const quote = await client.request({
         method: 'POST',
-        path: '/v1/payouts/quotes',
+        path: '/v1/conversions/quotes',
         idempotencyKey: key,
         operationReference: key,
         body: { from_currency: 'USD', to_currency: 'NGN', amount: '100.00' },
-        schema: rateQuoteSchema,
+        schema: exchangeQuoteSchema,
       });
       const rateMinor = rateToMinor(quote.exchange_rate);
       const expiresAt = statedTime(quote.expires_at);
@@ -1383,6 +1447,125 @@ export function createBachsProvider(
           'Bachs did not return a current rate for dollars to naira',
         );
       return { rateMinor };
+    },
+
+    async quoteExchange({ dollarsMinor }) {
+      const key = `tipme-exchange-quote-${randomUUID()}`;
+      const quote = await client.request({
+        method: 'POST',
+        path: '/v1/conversions/quotes',
+        idempotencyKey: key,
+        operationReference: key,
+        body: {
+          from_currency: 'USD',
+          to_currency: 'NGN',
+          amount: minorToDecimal(dollarsMinor, 'USD'),
+        },
+        schema: exchangeQuoteSchema,
+      });
+      const expiresAt = statedTime(quote.expires_at);
+      const nairaMinor = nairaDown(quote.to_amount);
+      if (
+        quote.from_currency !== 'USD' ||
+        quote.to_currency !== 'NGN' ||
+        providerAmountToMinor(quote.from_amount, 'USD') !== dollarsMinor ||
+        nairaMinor <= 0n ||
+        !expiresAt ||
+        expiresAt.getTime() <= Date.now()
+      )
+        throw new BachsProtocolError(
+          'Bachs did not return a current quote for these dollars',
+        );
+      return {
+        quoteReference: quote.quote_id,
+        dollarsMinor,
+        nairaMinor,
+        expiresAt,
+      };
+    },
+
+    // POST /v1/conversions. Its page does not say the Idempotency-Key is honoured there, so nothing
+    // relies on it: an unknown outcome is looked up by its quote, never sent again.
+    async makeExchange(input) {
+      let told: z.infer<typeof exchangeSchema>;
+      try {
+        told = await client.request({
+          method: 'POST',
+          path: '/v1/conversions',
+          idempotencyKey: input.idempotencyKey,
+          operationReference: input.idempotencyKey,
+          body: {
+            from_currency: 'USD',
+            to_currency: 'NGN',
+            amount: minorToDecimal(input.dollarsMinor, 'USD'),
+            quote_id: input.quoteReference,
+          },
+          schema: exchangeSchema,
+        });
+      } catch (error) {
+        if (!(error instanceof BachsApiError)) throw error;
+        if ([400, 401, 403, 404, 422].includes(error.statusCode))
+          throw new ExchangeRefusedError(error.providerCode);
+        throw new UncertainProviderOutcomeError(
+          input.idempotencyKey,
+          `the payment provider returned HTTP ${error.statusCode}`,
+          { cause: 'http_error', httpStatus: error.statusCode },
+        );
+      }
+      const answer = exchangeOf(told, input);
+      if (!answer)
+        throw new UncertainProviderOutcomeError(
+          input.idempotencyKey,
+          'the payment provider answered with another exchange',
+          { cause: 'unexpected_state' },
+        );
+      return answer;
+    },
+
+    async findExchange(input) {
+      const readable = (told: z.infer<typeof exchangeSchema>) => {
+        const answer = exchangeOf(told, input);
+        if (!answer)
+          throw new BachsProtocolError(
+            'Bachs returned an exchange TipMe can not read as its own',
+          );
+        return answer;
+      };
+      if (input.exchangeReference)
+        return readable(
+          await client.request({
+            method: 'GET',
+            path: `/v1/conversions/${encodeURIComponent(input.exchangeReference)}`,
+            schema: exchangeSchema,
+          }),
+        );
+      const mine: ExchangeAnswer[] = [];
+      let read = 0;
+      for (let page = 0; page < EXCHANGE_PAGES; page += 1) {
+        const { total, items } = await client.request({
+          method: 'GET',
+          path: `/v1/conversions?from_currency=USD&to_currency=NGN&limit=${EXCHANGE_PAGE}&offset=${read}`,
+          schema: exchangeListSchema,
+        });
+        for (const item of items)
+          if (item.quote_id === input.quoteReference) mine.push(readable(item));
+        // One since then that says no quote may be this one: never "none".
+        const nameless = items.some(
+          (item) =>
+            !item.quote_id &&
+            !(
+              Date.parse(item.created_at) <
+              input.askedAt.getTime() - EXCHANGE_CLOCK_MS
+            ),
+        );
+        if (nameless || mine.length > 1) break;
+        read += items.length;
+        if (read >= total) return mine[0] ?? null;
+        if (items.length === 0) break;
+      }
+      throw new BachsProtocolError(
+        'Bachs did not return one clear answer about an exchange',
+      );
     },
 
     // POST /v1/customers on TipMe's own account.
