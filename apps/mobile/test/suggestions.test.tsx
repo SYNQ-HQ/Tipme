@@ -3,12 +3,13 @@ import { fireEvent, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
 import type { HomeSuggestion, MyPro } from '@tipme/contracts';
 import { apiFetch } from '@/lib/session-client';
+import { offerNoMore } from '~/alerts/alerts';
 import { shop } from '~/pro/shop';
 import { say } from '~/ui/toast';
 import { json, refused, stubServer } from './growing-server';
 import me from './made-up/data/me.json';
-import { flip, open, wordsOn } from './open';
-import { at, button, follow, press, words } from './seen';
+import { open, wordsOn } from './open';
+import { at, button, follow, press } from './seen';
 
 // The one quiet suggestion on Home (the board, batch 42), as the website says it, with the store's own price: and
 // where the store doesn't sell Pro, only the free one.
@@ -16,7 +17,24 @@ const server = stubServer();
 beforeEach(() => {
   localStorage.clear();
   say('');
+  // Asked and answered: that question comes before any suggestion.
+  offerNoMore('adaeze');
 });
+let price: jest.SpyInstance | null = null;
+afterEach(() => {
+  price?.mockRestore();
+  price = null;
+});
+/** What this phone's store asks for Pro. */
+const asks = (shown: string, nairaMinor: string) =>
+  (price = jest.spyOn(shop, 'price').mockResolvedValue({ shown, nairaMinor }));
+/** The page's words, an amount among them read as part of its sentence. */
+const page = () =>
+  wordsOn(screen)
+    .replace(/\s+/g, ' ')
+    .replace(/ ([.,?])/g, '$1');
+const words = (one: string) =>
+  waitFor(() => expect(page()).toContain(one), { timeout: 5000 });
 const NO = 'GET /v1/me/suggestions?pro=no';
 const PHONE = 'GET /v1/me/suggestions?pro=phone';
 const suggest =
@@ -35,6 +53,7 @@ const onFree = async (more: Partial<MyPro> = {}) => {
         source: null,
         current: null,
         store: null,
+        price: { amountMinor: '300000', currency: 'NGN', interval: 'month' },
         ...more,
       },
     });
@@ -64,7 +83,7 @@ test('“Not now” puts it away for a month, and says so', async () => {
   await home();
   await press('Not now');
   await words('Hidden for a month');
-  expect(wordsOn(screen)).not.toContain('You were tipped on 21');
+  expect(page()).not.toContain('You were tipped on 21');
   expect(server.sent).toEqual([
     { url: '/v1/me/suggestions/not-now', body: { kind: 'first_code' } },
   ]);
@@ -92,16 +111,14 @@ test('one for Pro says what the phone’s store asks, not the website’s price'
     'Salon mirror brought 8 of your last 24 tips',
     'Pro gives your other places their own codes too. ₦5,000.00 a month.',
   );
-  expect(wordsOn(screen)).not.toContain('₦3,000');
+  expect(page()).not.toContain('₦3,000');
   await follow('See Pro');
   await at('/dashboard/pro');
 });
 test('what Pro would have saved is worked out again from the store’s price', async () => {
   await onFree();
   // 640 more after 3,000 is 3,640 before it: at 3,200, it is 440.
-  jest
-    .spyOn(shop, 'price')
-    .mockResolvedValue({ shown: '₦3,200', nairaMinor: '320000' });
+  asks('₦3,200', '320000');
   server.answers[PHONE] = suggest({
     kind: 'saving',
     savedMinor: '64000',
@@ -115,9 +132,7 @@ test('what Pro would have saved is worked out again from the store’s price', a
 });
 test('at the store’s price it would have saved nothing: it isn’t said', async () => {
   await onFree();
-  const price = jest
-    .spyOn(shop, 'price')
-    .mockResolvedValue({ shown: '₦5,000', nairaMinor: '500000' });
+  asks('₦5,000', '500000');
   server.answers[PHONE] = suggest({
     kind: 'saving',
     savedMinor: '64000',
@@ -126,13 +141,11 @@ test('at the store’s price it would have saved nothing: it isn’t said', asyn
   await home();
   await waitFor(() => expect(price).toHaveBeenCalled());
   await screen.findByText('Recent tips');
-  expect(wordsOn(screen)).not.toMatch(/On Pro you’d|See Pro/);
+  expect(page()).not.toMatch(/On Pro you’d|See Pro/);
 });
 test('hiding amounts hides what is theirs, and not what Pro costs', async () => {
   await onFree();
-  jest
-    .spyOn(shop, 'price')
-    .mockResolvedValue({ shown: '₦3,000', nairaMinor: '300000' });
+  asks('₦3,000', '300000');
   server.answers[PHONE] = suggest({
     kind: 'saving',
     savedMinor: '64000',
@@ -140,10 +153,10 @@ test('hiding amounts hides what is theirs, and not what Pro costs', async () => 
   });
   await home();
   await words('You got ₦182,000 in tips.');
-  await flip('Hide amounts');
-  await waitFor(() => expect(wordsOn(screen)).not.toContain('182,000'));
-  expect(wordsOn(screen)).toContain('That’s after paying ₦3,000 for it.');
-  expect(wordsOn(screen)).not.toContain('₦640');
+  await press('Hide amounts');
+  await waitFor(() => expect(page()).not.toContain('182,000'));
+  expect(page()).toContain('That’s after paying ₦3,000 for it.');
+  expect(page()).not.toContain('₦640');
 });
 
 test('where the store doesn’t sell Pro, only the free one is asked for', async () => {
@@ -152,7 +165,7 @@ test('where the store doesn’t sell Pro, only the free one is asked for', async
   server.answers[NO] = FREE;
   await home();
   await words('You were tipped on 21 of the last 30 days');
-  expect(wordsOn(screen)).not.toContain('Still thinking');
+  expect(page()).not.toContain('Still thinking');
 });
 
 test('a style they keep trying opens Design with it on, and nothing on their page changes', async () => {
@@ -172,6 +185,15 @@ test('a style they keep trying opens Design with it on, and nothing on their pag
 });
 test('trying a Pro style in Design is remembered; a free one isn’t', async () => {
   await onFree();
+  const studio = me['/v1/me/studio'].data;
+  server.answers['GET /v1/me/studio'] = () =>
+    json({
+      data: {
+        ...studio,
+        plan: 'free',
+        context: { ...studio.context, plan: 'free' },
+      },
+    });
   await open('/dashboard/studio');
   await fireEvent.press(await screen.findByRole('radio', { name: /^Clear/ }));
   await fireEvent.press(await screen.findByRole('radio', { name: /^Stage/ }));
@@ -196,7 +218,7 @@ test('nothing is suggested while something needs them, or money is on its way', 
           id: 'out-1',
           at: new Date().toISOString(),
           amountMinor: '1995000',
-          state: 'sent',
+          state: 'processing',
           supporterLabel: null,
           bank: null,
         },
@@ -205,7 +227,7 @@ test('nothing is suggested while something needs them, or money is on its way', 
     });
   await home();
   await words('is on its way');
-  expect(wordsOn(screen)).not.toContain('You were tipped on 21');
+  expect(page()).not.toContain('You were tipped on 21');
 });
 
 /* ---------- The Pro page ---------- */
@@ -221,14 +243,12 @@ test('the Pro page leads with what Pro does, and says when Free is enough', asyn
     'Free is enough for now',
     'You got ₦120,000 in tips in the last 30 days. The lower fee only pays for Pro above ₦250,000.',
   );
-  expect(wordsOn(screen)).not.toMatch(/Keep more of every tip|12 weeks/);
+  expect(page()).not.toMatch(/Keep more of every tip|12 weeks/);
   await button('Get Pro');
 });
 test('the Pro page says what it would have saved, at the store’s price', async () => {
   await worth('18200000', { savedMinor: '64000', tipsMinor: '18200000' });
-  jest
-    .spyOn(shop, 'price')
-    .mockResolvedValue({ shown: '₦3,000', nairaMinor: '300000' });
+  asks('₦3,000', '300000');
   await open('/dashboard/pro');
   await says(
     'Pro would have saved you ₦640 last month',
@@ -239,5 +259,5 @@ test('with suggestions off, the Pro page stays as it was', async () => {
   await onFree();
   await open('/dashboard/pro');
   await words('Keep more of every tip');
-  expect(wordsOn(screen)).not.toMatch(/Do more with your page|Free is enough/);
+  expect(page()).not.toMatch(/Do more with your page|Free is enough/);
 });
