@@ -104,7 +104,7 @@ const fresh = () => ({
       scopes: ['pages:read', 'checkouts:write'],
       allowedOrigins: ['https://blog.example.com'],
       returnUrls: ['https://blog.example.com/thanks'],
-      lastUsedAt: ago(26 * HOUR),
+      lastUsedAt: ago(24 * HOUR),
       createdAt: ago(9 * DAY),
     }),
     key(3, {

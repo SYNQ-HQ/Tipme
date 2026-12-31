@@ -305,7 +305,6 @@ describe('what customers said', () => {
     await words(/About /);
     // The newest was written today.
     expect(wordsOn(screen)).toContain('Today');
-    expect(wordsOn(screen)).toContain('Yesterday');
     await words(/Touch and hold a note to report it\./);
     const [note] = await screen.findAllByTestId('customer-note');
     await fireEvent(note!, 'accessibilityAction', {

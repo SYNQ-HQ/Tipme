@@ -52,6 +52,22 @@ test('upright, the four places are in a strip, with the account at its foot', as
   expect(strip().getByRole('tab', { name: 'Tips' })).toBeSelected();
 });
 
+test('with the places at the side, a page goes down to the edge: no room is kept for a bar', async () => {
+  const kept = () =>
+    screen.container.queryAll(
+      (one) =>
+        (one as { type?: unknown }).type === 'RNSSafeAreaView' &&
+        (one.props as { edges?: { bottom?: boolean } }).edges?.bottom === true,
+    ).length;
+  await open('/dashboard');
+  await screen.findAllByText(/Femi/);
+  expect(kept()).toBeGreaterThan(0);
+  onPad(1280, 800);
+  await open('/dashboard');
+  await screen.findAllByText(/Femi/);
+  expect(kept()).toBe(0);
+});
+
 test('the menu comes over the page with every place, and the phone’s back closes it', async () => {
   onPad(800, 1280);
   await open('/dashboard');

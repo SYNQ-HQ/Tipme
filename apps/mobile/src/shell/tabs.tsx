@@ -56,7 +56,13 @@ export function PlaceTabs({ places }: PlaceTabsProps) {
       }}
     >
       {places.map(({ name, label: words, icon, fix, hidden = false }) => (
-        <NativeTabs.Trigger key={name} name={name} hidden={hidden}>
+        <NativeTabs.Trigger
+          key={name}
+          name={name}
+          hidden={hidden}
+          // Without the bar the library still keeps the height of the phone's own at the foot.
+          disableAutomaticContentInsets={pad}
+        >
           <NativeTabs.Trigger.Icon src={ICONS[icon]} />
           <NativeTabs.Trigger.Label>{words}</NativeTabs.Trigger.Label>
           {fix && <NativeTabs.Trigger.Badge>!</NativeTabs.Trigger.Badge>}
