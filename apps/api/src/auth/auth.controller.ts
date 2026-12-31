@@ -36,7 +36,7 @@ import {
   requestSignInCode,
   type MailSealing,
   verifyEmailSignInCode,
-  resolveSession,
+  resolveSessionOrLocked,
   revokeAllSessions,
   revokeSession,
   verifySignInCode,
@@ -68,6 +68,7 @@ import {
 } from './cookies.js';
 import { CsrfGuard } from './csrf.guard.js';
 import {
+  AllowWhenLocked,
   CurrentUser,
   SessionGuard,
   type AuthContext,
@@ -211,10 +212,10 @@ export class AuthController {
       throw new CodedHttpException(400, 'CODE_EXPIRED');
     if (result.status !== 'ok')
       throw new CodedHttpException(400, 'CODE_INVALID');
-    // A new sign-in always gets a new token; any session this browser held is ended.
+    // A new sign-in always gets a new token; any session this browser held is ended, locked or not.
     const previous = readCookie(request, SESSION_COOKIE);
     const old = previous
-      ? await resolveSession(db, previous, new Date())
+      ? await resolveSessionOrLocked(db, previous, new Date())
       : null;
     if (old) {
       await revokeSession(db, { userId: old.userId, sessionId: old.sessionId });
@@ -264,6 +265,7 @@ export class AuthController {
 
   @Post('auth/sign-out')
   @HttpCode(204)
+  @AllowWhenLocked()
   @UseGuards(SessionGuard)
   async signOut(
     @CurrentUser() auth: AuthContext,

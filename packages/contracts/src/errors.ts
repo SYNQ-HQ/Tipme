@@ -53,6 +53,8 @@ export const apiErrorCodes = [
   'WITHDRAWAL_PIN_WAIT',
   'WITHDRAWAL_PIN_HELD',
   'WITHDRAWAL_PIN_TOO_EASY',
+  // The website's lock (31 Dec 2026, ADR-0026): this browser was left for 15 minutes (423).
+  'BROWSER_LOCKED',
   'PAYOUT_SETUP_NEEDED',
   'PAYOUT_DESTINATION_NEEDED',
   'PAYOUT_DESTINATION_REFUSED',

@@ -108,6 +108,8 @@ export const FEATURE_SWITCHES = [
   'pro_suggestions',
   // Tips from abroad, paid in dollars (ADR-0018; owner, 28 Dec 2026). Off everywhere.
   'dollar_tips',
+  // A browser that locks when it is left (ADR-0026; owner, 31 Dec 2026). Off everywhere.
+  'browser_lock',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -581,6 +583,16 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     default: false,
     env: null,
     // Only the redesigned screens draw it.
+    needs: 'dashboard_redesign',
+  },
+  browser_lock: {
+    label: 'Website lock',
+    description:
+      'Sign-in and security gets “Lock this browser”, which each person turns on for themselves. A browser with it on locks after 15 minutes away, and opens with the withdrawal PIN or a code from their email. Off, nobody can turn it on, and browsers that are locked open.',
+    money: false,
+    default: false,
+    env: null,
+    // Its setting is only on the redesigned screens.
     needs: 'dashboard_redesign',
   },
 };

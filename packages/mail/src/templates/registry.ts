@@ -136,6 +136,7 @@ import {
   withdrawalPinCode,
   withdrawalPinLocked,
 } from './types/withdrawal-pin.js';
+import { browserUnlockCode } from './types/browser-lock.js';
 import { developerLiveKeyMade } from './types/developer-live-key-made.js';
 import { developerAppReview } from './types/developer-app-review.js';
 import { apiKeyLeaked } from './types/api-key-leaked.js';
@@ -252,6 +253,7 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     apiKeyUsedInBrowser,
     developerLiveKeyMade,
     withdrawalPinCode,
+    browserUnlockCode,
     withdrawalPinChanged,
     withdrawalPinLocked,
     developerAppReview,

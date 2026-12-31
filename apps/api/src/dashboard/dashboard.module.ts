@@ -9,6 +9,7 @@ import { DashboardController } from './dashboard.controller.js';
 import { DashboardPreviewController } from './dashboard-preview.controller.js';
 import { DashboardTrialController } from './dashboard-trial.controller.js';
 import { DashboardTrial } from './dashboard-trial.js';
+import { BrowserLockController } from './browser-lock.controller.js';
 import { WithdrawalPinController } from './withdrawal-pin.controller.js';
 import { WhatsNewController } from './whats-new.controller.js';
 
@@ -20,6 +21,7 @@ import { WhatsNewController } from './whats-new.controller.js';
     DashboardPreviewController,
     DashboardTrialController,
     WithdrawalPinController,
+    BrowserLockController,
   ],
   providers: [
     SessionGuard,

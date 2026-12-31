@@ -354,6 +354,7 @@ const messages: Record<ApiErrorCode, string> = {
   WITHDRAWAL_PIN_HELD:
     'Your sign-in email changed recently, so your PIN can’t be changed yet.',
   WITHDRAWAL_PIN_TOO_EASY: 'That PIN is too easy to guess. Try another.',
+  BROWSER_LOCKED: 'TipMe is locked in this browser. Unlock it to carry on.',
   PAYOUT_SETUP_NEEDED: 'Finish setting up how you get paid to withdraw.',
   PAYOUT_DESTINATION_NEEDED: 'Add the bank account you want to be paid to.',
   PAYOUT_DESTINATION_REFUSED:
