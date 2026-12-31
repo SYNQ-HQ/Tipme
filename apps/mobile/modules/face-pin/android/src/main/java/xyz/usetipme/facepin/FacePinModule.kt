@@ -17,7 +17,6 @@ import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import expo.modules.kotlin.types.Enumerable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -56,11 +55,11 @@ class FacePinModule : Module() {
       look(title, null, "Cancel", null) != null
     }
 
-    AsyncFunction("keep") { place: Place, pin: String -> Kept(context, place).keep(pin) }
+    AsyncFunction("keep") { place: String, pin: String -> Kept(context, Place.of(place)).keep(pin) }
 
     /** `title` says how much, `where` to which bank. */
-    AsyncFunction("read") Coroutine { place: Place, title: String, where: String ->
-      val kept = Kept(context, place)
+    AsyncFunction("read") Coroutine { place: String, title: String, where: String ->
+      val kept = Kept(context, Place.of(place))
       val cipher = kept.cipher()
       if (cipher == null) {
         mapOf("gone" to "yes")
@@ -78,7 +77,7 @@ class FacePinModule : Module() {
       }
     }
 
-    AsyncFunction("forget") { place: Place -> Kept(context, place).forget() }
+    AsyncFunction("forget") { place: String -> Kept(context, Place.of(place)).forget() }
   }
 
   private fun kind(context: Context): String? {
@@ -139,9 +138,13 @@ private val TYPES = setOf(
 )
 
 /** What it is kept for, and the name of its note: each has its own key, and forgetting one leaves the other. */
-internal enum class Place(val value: String, val note: String) : Enumerable {
+internal enum class Place(val value: String, val note: String) {
   WITHDRAWAL("withdrawal-pin", "pin"),
-  LOCK("app-lock", "lock"),
+  LOCK("app-lock", "lock");
+
+  companion object {
+    fun of(value: String) = entries.first { it.value == value }
+  }
 }
 
 private class Kept(context: Context, private val place: Place) {

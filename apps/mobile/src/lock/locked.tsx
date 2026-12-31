@@ -28,6 +28,7 @@ import { Txt } from '~/ui/type';
 import { padGone } from '~/withdraw/pad-gone';
 import { Wrong } from '~/withdraw/page';
 import { PinDots } from '~/withdraw/pin-dots';
+import { useKeysAsked } from './ask-keys';
 import { keptCode, LockedCode } from './code';
 import { Cover } from './cover';
 import { faceWay, LOOKS_BY_ITSELF } from './face-way';
@@ -133,6 +134,7 @@ export function Locked({ onOut }: { onOut: () => void }) {
           />
         ) : (
           <Type
+            front={front}
             waits={lock.face === 'waits' ? (way?.Name ?? null) : null}
             onLost={() => setLost(true)}
           >
@@ -216,10 +218,13 @@ function Page({
 }
 
 function Type({
+  front,
   waits,
   onLost,
   children,
 }: {
+  /** The phone has put it in front. */
+  front: boolean;
   /** What the phone calls the way in that needs the PIN once. */
   waits: string | null;
   onLost: () => void;
@@ -231,6 +236,7 @@ function Type({
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [keys, setKeys] = useState<KeyField | null>(null);
+  useKeysAsked(front);
   return (
     <Page
       testID="app-locked"
@@ -346,7 +352,8 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   middle: { justifyContent: 'center' },
-  dots: { alignSelf: 'stretch', alignItems: 'center' },
+  // Six boxes need a width to share. No wider than on a phone.
+  dots: { width: '100%', maxWidth: 348 },
   beside: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
   one: { flexShrink: 1 },
   foot: {

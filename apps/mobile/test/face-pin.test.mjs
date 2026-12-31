@@ -61,6 +61,19 @@ test('the withdrawal PIN and the app’s lock are kept apart', () => {
   );
 });
 
+// A list of names with two values each is refused by what carries it to Kotlin, and then nothing at all is kept.
+test('Android is told what it is kept for in plain words', () => {
+  const kotlin = source(
+    'android/src/main/java/xyz/usetipme/facepin/FacePinModule.kt',
+  );
+  for (const what of ['keep', 'read', 'forget'])
+    assert.match(
+      kotlin,
+      new RegExp(`AsyncFunction\\("${what}"\\)[^{]*\\{ place: String`),
+    );
+  assert.doesNotMatch(kotlin, /Enumerable/);
+});
+
 // Android's keystore itself refuses to open the key without the finger; what must hold is that it is asked to.
 test('on Android the kept PIN opens only with the finger the key was made for', () => {
   const kotlin = readFileSync(

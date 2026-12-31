@@ -1,8 +1,9 @@
 import '~/native/boot';
-import { act, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { AppState, Platform, TextInput } from 'react-native';
+import { KeyboardEvents } from 'react-native-keyboard-controller';
 import { SEEN_KEY } from '@/lib/tip-arrival';
 import { wakeLock } from '~/lock/lock';
 import type { FaceRead } from '~/native/face';
@@ -141,6 +142,10 @@ const signsOut = () => {
     return json({ data: {} });
   };
 };
+/** The outermost screen says what the tabs do. */
+const clock = () =>
+  screen.container.queryAll((one) => String(one.type) === 'RNSScreen')[0]?.props
+    .statusBarStyle as string | undefined;
 const kept = () => JSON.parse(localStorage.getItem(KEY) ?? 'null');
 const locked = () => screen.queryByTestId('app-locked') !== null;
 const isLocked = () => waitFor(() => expect(locked()).toBe(true));
@@ -374,6 +379,33 @@ describe('a wrong PIN', () => {
     expect(screen.queryByLabelText('App PIN')).toBeNull();
     expect(kept().wrong).toBe(5);
   });
+  (ANDROID ? test : test.skip)(
+    'the number pad is asked for again until it comes: a window that has just come in front lets that pass',
+    async () => {
+      const field = { focus: jest.fn(), blur: jest.fn() };
+      const comes: (() => void)[] = [];
+      jest.spyOn(KeyboardEvents, 'addListener').mockImplementation(((
+        name: string,
+        hear: () => void,
+      ) => {
+        if (name === 'keyboardWillShow') comes.push(hear);
+        return { remove: () => undefined };
+      }) as never);
+      await opened();
+      await screen.findByLabelText('App PIN');
+      const typing = jest
+        .spyOn(TextInput.State, 'currentlyFocusedInput')
+        .mockReturnValue(field as never);
+      await fireEvent(screen.getByTestId('app-locked'), 'show');
+      await later(400);
+      expect(field.focus).toHaveBeenCalledTimes(1);
+      expect(field.blur).toHaveBeenCalledTimes(1);
+      comes.forEach((hear) => hear());
+      await later(5000);
+      expect(field.focus).toHaveBeenCalledTimes(1);
+      typing.mockRestore();
+    },
+  );
   test('after five, neither the PIN nor a face opens it: they sign in again', async () => {
     await opened({ face: true, wrong: 5 });
     await words('That was 5 wrong PINs.');
@@ -471,6 +503,22 @@ describe('leaving TipMe', () => {
     await isOpen();
     expect(field.focus).toHaveBeenCalledTimes(1);
   });
+  onIphone(
+    'the clock turns dark for the locked page once TipMe is in front: before that the phone doesn’t listen',
+    async () => {
+      await inside();
+      await waitFor(() => expect(clock()).toBe('light'));
+      await phoneSays('background');
+      expect(clock()).toBe('light');
+      jest.setSystemTime(Date.now() + 60_000);
+      await phoneSays('active');
+      await isLocked();
+      expect(clock()).toBeUndefined();
+      await type('App PIN', PIN);
+      await isOpen();
+      expect(clock()).toBe('light');
+    },
+  );
   test('the phone’s clock was turned back meanwhile: locked', async () => {
     await inside();
     await away(-3_600_000);

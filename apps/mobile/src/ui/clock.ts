@@ -38,8 +38,9 @@ export function useWhiteClock(white = true, brief = false): void {
   const own = useNavigation() as unknown as Navigation;
   const sheet = useContext(OnSheet);
   const { dark } = useTheme();
-  // The locked page stands over all of them, and is light: the page under it says so for it.
-  const covered = useLock().is !== 'open';
+  // The locked page stands over all of them, and is light: the page under it says so for it. Not while TipMe is
+  // away: an iPhone lets that pass, and hears nothing new when they are back.
+  const covered = useLock().is === 'locked';
   useFocusEffect(
     useCallback(() => {
       const clock = (is: boolean) => ({
