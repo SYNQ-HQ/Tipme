@@ -73,6 +73,12 @@
   height: 20px;
   color: var(--dr-sheet-link);
 }
+.dr .dr-worth .dr-lead {
+  font-size: 27px;
+}
+.dr .dr-worth .dr-lead + .dr-quiet {
+  margin-top: 6px;
+}
 
 .dr .dr-pro__h {
   margin: 24px 4px 10px;

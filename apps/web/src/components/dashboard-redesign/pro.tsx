@@ -212,7 +212,7 @@ const Title = () => (
 /** Whether it is worth it for them, from what they were tipped (board batch 42). Never a promise. */
 function WorthIt({ said }: { said: Worth }) {
   return (
-    <section className="dr-card">
+    <section className="dr-card dr-worth">
       <div className="dr-card__top">
         <h2>
           {said.kind === 'saved'
