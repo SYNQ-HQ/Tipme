@@ -1,0 +1,17 @@
+<resources>
+  <string name="widget_today">Today</string>
+  <string name="widget_today_about">What today’s tips have brought you.</string>
+  <string name="widget_code">My QR</string>
+  <string name="widget_code_about">Your code, ready to scan.</string>
+  <string name="widget_code_read">Your QR code</string>
+  <string name="widget_balance">Balance</string>
+  <string name="widget_balance_about">What you can withdraw now.</string>
+  <string name="widget_balance_title">Ready to withdraw</string>
+  <string name="widget_balance_unknown">Can’t check right now</string>
+  <string name="widget_balance_act">Withdraw</string>
+  <string name="widget_closed">Open TipMe to start</string>
+  <string name="shortcut_qr">My QR</string>
+  <string name="shortcut_withdraw">Withdraw</string>
+  <string name="shortcut_tips">Tips</string>
+  <string name="shortcut_share">Share link</string>
+</resources>

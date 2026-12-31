@@ -22,3 +22,26 @@ test('the kept PIN is read only with a face the app itself has just asked for', 
   assert.match(swift, /\.biometryCurrentSet/);
   assert.match(swift, /kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly/);
 });
+
+// Android's keystore itself refuses to open the key without the finger; what must hold is that it is asked to.
+test('on Android the kept PIN opens only with the finger the key was made for', () => {
+  const kotlin = readFileSync(
+    new URL(
+      '../modules/face-pin/android/src/main/java/xyz/usetipme/facepin/FacePinModule.kt',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  assert.match(kotlin, /setUserAuthenticationRequired\(true\)/);
+  assert.match(kotlin, /setInvalidatedByBiometricEnrollment\(true\)/);
+  assert.match(
+    kotlin,
+    /setUserAuthenticationParameters\(0, KeyProperties\.AUTH_BIOMETRIC_STRONG\)/,
+  );
+  assert.match(kotlin, /setAllowedAuthenticators\(BIOMETRIC_STRONG\)/);
+  // Opened by the box's own answer, never by one made beside it.
+  assert.equal(kotlin.match(/\.doFinal\(/g)?.length, 2);
+  assert.match(kotlin, /cryptoObject\?\.cipher/);
+  assert.match(kotlin, /CryptoObject\(cipher\)/);
+  assert.doesNotMatch(kotlin, /\bLog\.|println/);
+});

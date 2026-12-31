@@ -1,0 +1,6 @@
+<resources>
+  <color name="widget_face">@android:color/system_accent1_700</color>
+  <color name="widget_ink">@android:color/system_accent1_100</color>
+  <color name="widget_act">@android:color/system_accent1_200</color>
+  <color name="widget_on_act">@android:color/system_accent1_800</color>
+</resources>

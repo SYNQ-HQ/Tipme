@@ -1,8 +1,15 @@
 import '~/native/boot';
-import { act, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
-import { ActionSheetIOS, AppState, type AppStateStatus } from 'react-native';
+import {
+  ActionSheetIOS,
+  AppState,
+  PixelRatio,
+  Platform,
+  type AppStateStatus,
+} from 'react-native';
 import { captureRef } from 'react-native-view-shot';
+import { shortcuts } from '~/native/shortcuts';
 import { widgets } from '~/native/widgets';
 import { json, refused, stubServer } from './growing-server';
 import recorded from './made-up/data/me.json';
@@ -10,12 +17,19 @@ import { tipArrives } from './made-up/arriving';
 import { open } from './open';
 import { button } from './seen';
 
-// The Home Screen's widgets (ADR-0023). The phone's own part reads the day and keeps it (test/widgets.swift tries
-// what it says); the app tells it when, whether amounts are hidden, and what the person's code looks like.
+// The Home Screen's widgets (ADR-0023). The phone's own part reads the day and keeps it (test/widgets.swift and
+// test/widgets.kt try what it says); the app tells it when, whether amounts are hidden, and what the person's code
+// looks like.
 jest.mock('~/native/widgets', () => ({
   widgets: {
     refresh: jest.fn(async () => undefined),
     code: jest.fn(async () => undefined),
+    forget: jest.fn(async () => undefined),
+  },
+}));
+jest.mock('~/native/shortcuts', () => ({
+  shortcuts: {
+    set: jest.fn(async () => undefined),
     forget: jest.fn(async () => undefined),
   },
 }));
@@ -118,6 +132,25 @@ test('TipMe is still opening and the drawing isn’t on the phone yet: it is tri
   expect(code).toHaveBeenCalledTimes(1);
 });
 
+test('the picture is as large as the widget needs on every phone', async () => {
+  await home();
+  await waitFor(() => expect(captureRef).toHaveBeenCalled());
+  const asked = jest.mocked(captureRef).mock.calls[0]![1]!;
+  // An iPhone is told in points, Android in pixels.
+  expect(
+    asked.width! * (Platform.OS === 'ios' ? PixelRatio.get() : 1),
+  ).toBeCloseTo(512);
+});
+
+test('holding TipMe’s icon can share the person’s own page', async () => {
+  await home();
+  expect(shortcuts.set).toHaveBeenCalledWith(
+    expect.stringMatching(/\/@adaeze$/),
+    'Tip Adaeze on TipMe',
+  );
+  expect(shortcuts.set).toHaveBeenCalledTimes(1);
+});
+
 test('a Pro design is the picture TipMe drew; one that won’t come leaves what was there', async () => {
   server.answers['GET /v1/me/profile'] = page({
     plan: 'pro',
@@ -144,8 +177,15 @@ test('signed out, they have nothing left of theirs', async () => {
   await screen.unmount();
   await open('/dashboard/more');
   await fireEvent.press(await button('Sign out'));
+  if (Platform.OS === 'android')
+    await fireEvent.press(
+      within(await screen.findByTestId('question')).getByRole('button', {
+        name: 'Sign out',
+      }),
+    );
   await waitFor(() => expect(screen).toHavePathname('/start'));
   expect(forget).toHaveBeenCalled();
+  expect(shortcuts.forget).toHaveBeenCalled();
   // The next person's code is drawn, though it may look the same.
   code.mockClear();
   await screen.unmount();
@@ -157,5 +197,6 @@ test('found signed out, the same', async () => {
   server.answers['GET /v1/me/profile'] = () => refused('UNAUTHENTICATED', 401);
   await open('/dashboard');
   await waitFor(() => expect(forget).toHaveBeenCalled());
+  expect(shortcuts.forget).toHaveBeenCalled();
   expect(refresh).not.toHaveBeenCalled();
 });

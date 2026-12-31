@@ -1,14 +1,23 @@
 import { useState, useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 import { useAccount } from '@/components/account/account-context';
 import { face } from '~/native/face';
 
 /**
- * Face ID in the withdrawal PIN's place (ADR-0022). The server still asks for the PIN every time: the phone keeps
+ * Face ID, or Android's fingerprint, in the withdrawal PIN's place (ADR-0022). The server still asks for the PIN every time: the phone keeps
  * it behind the person's face and it is sent as if typed. Kept only once the server has taken it, because nothing
  * else says whether a PIN is right.
  */
 const KEY = 'tipme.face-pin';
-const NAMES = { face: 'Face ID', touch: 'Touch ID', eyes: 'Optic ID' } as const;
+/** Inside a sentence. */
+const NAMES =
+  Platform.OS === 'ios'
+    ? ({ face: 'Face ID', touch: 'Touch ID', eyes: 'Optic ID' } as const)
+    : ({
+        face: 'Face Unlock',
+        touch: 'your fingerprint',
+        eyes: 'your eyes',
+      } as const);
 
 /** Whose it is, and whether the phone has their PIN now. No note: it isn't used. */
 interface Note {
@@ -40,6 +49,7 @@ export function useFacePin() {
   const text = useSyncExternalStore(listen, written);
   const note = text ? (JSON.parse(text) as Note) : null;
   const on = Boolean(kind && note && note.who === who);
+  const name = kind && NAMES[kind];
   const keep = async (pin: string) => {
     const kept = await face.keep(pin).then(
       () => true,
@@ -54,14 +64,20 @@ export function useFacePin() {
   };
   return {
     /** What the phone calls it; null where there is none to use. */
-    name: kind && NAMES[kind],
+    name,
+    /** The same, where a sentence begins with it. */
+    Name: name && `${name.charAt(0).toUpperCase()}${name.slice(1)}`,
     icon: kind === 'touch' ? ('touch' as const) : ('face' as const),
     on,
     /** It can stand in for the PIN now. */
     ready: on && note?.kept === true,
     /** They look once, so it is they who turn it on. With no PIN given, it waits for the next one that is right. */
     turnOn: async (pin?: string): Promise<boolean> => {
-      if (!(await face.ask('Use it in place of your PIN'))) return false;
+      const why =
+        Platform.OS === 'ios'
+          ? 'Use it in place of your PIN'
+          : `Use ${name} to withdraw`;
+      if (!(await face.ask(why))) return false;
       if (pin) await keep(pin);
       else await lost();
       return true;
@@ -72,8 +88,9 @@ export function useFacePin() {
       if (on) await keep(pin);
     },
     lost,
-    read: async (reason: string): Promise<string | null> => {
-      const read = await face.read(reason);
+    /** `where` the money goes: Android's box says it under the reason. */
+    read: async (reason: string, where?: string): Promise<string | null> => {
+      const read = await face.read(reason, where);
       if (read === 'gone') await lost();
       return typeof read === 'string' ? null : read.pin;
     },

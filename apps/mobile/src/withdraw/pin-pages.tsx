@@ -26,7 +26,7 @@ const HELP = '/dashboard/help';
 const PAGE_IN_MS = 600;
 
 /**
- * Setting the withdrawal PIN on the iPhone: the emailed code, the PIN, the PIN again, each a page that goes on
+ * Setting the withdrawal PIN: the emailed code, the PIN, the PIN again, each a page that goes on
  * by itself once it is full; then whether the phone may look instead. Also what stands in the amount's place while withdrawals are closed.
  */
 export function usePinPages(pin: WithdrawalPin) {
@@ -288,7 +288,10 @@ export function ConfirmPage({
     if (looking.current || !online || busy) return;
     looking.current = true;
     setChanged(false);
-    const pin = await face.read(amount ? `Withdraw ${amount}` : 'Withdraw');
+    const pin = await face.read(
+      amount ? `Withdraw ${amount}` : 'Withdraw',
+      derived?.ready ? `to ${bankLabel(derived.ready.destination)}` : undefined,
+    );
     looking.current = false;
     // Gone back meanwhile: they are not sending it.
     if (!pin || !here.current) return;

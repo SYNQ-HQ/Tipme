@@ -24,7 +24,6 @@
     "src/shell/flow.tsx",
     "src/shell/tabs.tsx",
     "src/shell/waiting.tsx",
-    "src/shell/widgets.tsx",
     "src/tips/choose.tsx",
     "src/tips/finds.tsx",
     "src/tips/list-screen.tsx",

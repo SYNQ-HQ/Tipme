@@ -1,0 +1,42 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_face"
+    android:clipToOutline="true"
+    android:orientation="vertical"
+    android:padding="16dp">
+  <TextView
+      android:id="@+id/widget_title"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:fontFamily="sans-serif-medium"
+      android:maxLines="1"
+      android:text="@string/widget_today"
+      android:textColor="@color/widget_ink"
+      android:textSize="14sp" />
+  <TextView
+      android:id="@+id/widget_amount"
+      android:layout_width="match_parent"
+      android:layout_height="38dp"
+      android:autoSizeMaxTextSize="28sp"
+      android:autoSizeMinTextSize="12sp"
+      android:autoSizeTextType="uniform"
+      android:fontFeatureSettings="tnum"
+      android:gravity="center_vertical"
+      android:maxLines="1"
+      android:text="₦14,550"
+      android:textColor="@color/widget_ink"
+      android:textStyle="bold" />
+  <TextView
+      android:id="@+id/widget_line"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:fontFamily="sans-serif-medium"
+      android:maxLines="1"
+      android:text="3 tips"
+      android:textColor="@color/widget_ink"
+      android:textSize="14sp" />
+</LinearLayout>

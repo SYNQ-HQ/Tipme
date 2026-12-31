@@ -65,7 +65,7 @@ export function SecurityPage({ first }: { first?: 'email' | 'recovery' }) {
             foot={
               pins.problem ||
               (face.on && !face.ready
-                ? `Enter your PIN the next time you withdraw. ${face.name} does it after that.`
+                ? `Enter your PIN the next time you withdraw. ${face.Name} does it after that.`
                 : undefined)
             }
             bad={Boolean(pins.problem)}
