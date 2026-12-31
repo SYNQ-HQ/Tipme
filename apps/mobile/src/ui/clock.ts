@@ -1,11 +1,12 @@
 import { useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useContext } from 'react';
-import { OnSheet } from './theme';
+import { Platform } from 'react-native';
+import { OnSheet, useTheme } from './theme';
 
 type Navigation = {
   getParent: () => Navigation | undefined;
   getState: () => { routeNames?: string[] } | undefined;
-  setOptions: (options: { statusBarStyle?: 'light' }) => void;
+  setOptions: (options: { statusBarStyle?: 'light' | 'dark' }) => void;
 };
 
 /**
@@ -17,6 +18,11 @@ function holder(own: Navigation): Navigation {
     if (up.getState()?.routeNames?.includes('(tabs)')) return up;
   return own;
 }
+
+const ANDROID = Platform.OS === 'android';
+const LIGHT = 'light' as const;
+/** An iPhone left to itself follows the look. Android's clock is white wherever nobody says, so it is told. */
+const DARK = ANDROID ? ('dark' as const) : undefined;
 
 /** Whether purple is behind the clock on the page any sheet stands over. Home is under one opened by a link. */
 let under = true;
@@ -30,8 +36,12 @@ let under = true;
 export function useWhiteClock(white = true, brief = false): void {
   const own = useNavigation() as unknown as Navigation;
   const sheet = useContext(OnSheet);
+  const { dark } = useTheme();
   useFocusEffect(
     useCallback(() => {
+      const clock = (is: boolean) => ({
+        statusBarStyle: is || (ANDROID && dark) ? LIGHT : DARK,
+      });
       const page = holder(own);
       const around = (is: boolean) => {
         // A business's tabs are two screens down, a person's one.
@@ -43,8 +53,6 @@ export function useWhiteClock(white = true, brief = false): void {
       page.setOptions(clock(white));
       around(white);
       if (brief) return () => page.setOptions(clock(false));
-    }, [own, white, brief, sheet]),
+    }, [own, white, brief, sheet, dark]),
   );
 }
-const clock = (white: boolean) =>
-  ({ statusBarStyle: white ? 'light' : undefined }) as const;
