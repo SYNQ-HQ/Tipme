@@ -242,6 +242,14 @@ describe('grounds and corners', () => {
     const [first] = await screen.findAllByTestId('count');
     expect(StyleSheet.flatten(first!.props.style).fontSize).toBe(22);
   });
+  test('a business’s weeks are gone through with two arrows of one kind', async () => {
+    await open('/dashboard/business/week');
+    const shapes = [];
+    for (const name of ['Earlier', 'Later'])
+      shapes.push(drawn(await screen.findByRole('button', { name })));
+    expect(shapes[0]).toBe(shapes[1]);
+    expect(shapes[0]).toContain(DRAWN.chev[1]);
+  });
 });
 
 describe('the space between groups', () => {

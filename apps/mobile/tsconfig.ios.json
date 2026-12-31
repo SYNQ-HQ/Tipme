@@ -48,6 +48,7 @@
     "src/ui/screen.tsx",
     "src/ui/sheet.tsx",
     "src/ui/stage-look.ts",
+    "src/ui/step-arrow.tsx",
     "src/ui/step-top.tsx",
     "src/ui/switch.tsx",
     "src/ui/theme.ts",

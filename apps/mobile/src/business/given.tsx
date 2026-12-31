@@ -13,8 +13,9 @@ import { Columns } from '~/pad/columns';
 import { ListRow, Section } from '~/ui/list';
 import { Money } from '~/ui/money';
 import { Bone, Face, LoadFailed } from '~/ui/parts';
-import { buzz, IconButton } from '~/ui/press';
+import { buzz } from '~/ui/press';
 import { Screen } from '~/ui/screen';
+import { StepArrow } from '~/ui/step-arrow';
 import { RADIUS, useTheme } from '~/ui/theme';
 import { Txt } from '~/ui/type';
 import { inBusiness, type InBusiness } from './place';
@@ -59,13 +60,7 @@ function Drawn(here: InBusiness) {
         <Section foot={counted} bare>
           <View style={[styles.card, { backgroundColor: t.card }]}>
             <View style={styles.stepper}>
-              <IconButton
-                plain
-                icon="back"
-                label="Earlier"
-                color={t.link}
-                onPress={() => step(-1)}
-              />
+              <StepArrow label="Earlier" onPress={() => step(-1)} />
               <Txt
                 weight={600}
                 color={t.cardInk}
@@ -76,13 +71,9 @@ function Drawn(here: InBusiness) {
               >
                 {latest ? 'This week' : weekText(week)}
               </Txt>
-              <IconButton
-                plain
-                icon="chev"
+              <StepArrow
                 label="Later"
-                color={latest ? t.cardQuiet : t.link}
-                disabled={latest}
-                onPress={() => step(1)}
+                onPress={latest ? null : () => step(1)}
               />
             </View>
             {read ? (
