@@ -8,7 +8,8 @@ import { ListRow, Section, ValueRow } from '~/ui/list';
 import { Alone, Chips, Slip } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
-import { useTheme } from '~/ui/theme';
+import { stageGround } from '~/ui/stage-look';
+import { RADIUS, useTheme } from '~/ui/theme';
 import { Stage } from './card';
 import { usePrint } from './use-print';
 import { useShopFile } from './use-shop-file';
@@ -89,9 +90,10 @@ function Whole({ start, size }: { start: string; size: string }) {
         }
       >
         <View
+          testID="stage"
           style={[
             styles.room,
-            { minHeight: tall + 40, backgroundColor: t.tile },
+            { minHeight: tall + 40, backgroundColor: stageGround(t) },
           ]}
         >
           <Stage wait={wait} tall={tall}>
@@ -134,7 +136,7 @@ const styles = StyleSheet.create({
   room: {
     justifyContent: 'center',
     paddingVertical: 20,
-    borderRadius: 26,
+    borderRadius: RADIUS.card,
     borderCurve: 'continuous',
   },
   sheet: { alignSelf: 'center', boxShadow: '0 4px 18px #0000002e' },

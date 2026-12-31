@@ -164,6 +164,7 @@ function Fields({
     <Section foot={wrong || foot} bad={wrong !== ''}>
       <ListField
         label="Name"
+        wrong={Boolean(fields['name'])}
         value={form.name}
         maxLength={60}
         autoComplete="off"
@@ -174,6 +175,7 @@ function Fields({
       />
       <ListField
         label="City"
+        wrong={Boolean(fields['city'])}
         value={form.city}
         maxLength={60}
         autoComplete="postal-address-locality"
@@ -188,6 +190,7 @@ function Fields({
           label="Link"
           says="End of the link"
           hideLabel
+          wrong={Boolean(fields['slug'])}
           lead={`…/${slug}/`}
           value={form.slug}
           editable={!form.busy}

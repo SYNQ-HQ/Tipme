@@ -381,6 +381,7 @@ function OnePurpose({
       >
         <ListField
           label="Name"
+          wrong={Boolean(fields['name'])}
           value={form.name}
           maxLength={40}
           autoComplete="off"
@@ -393,6 +394,7 @@ function OnePurpose({
             label="Link"
             says="End of the link"
             hideLabel
+            wrong={Boolean(fields['slug'])}
             lead={before}
             value={form.slug}
             editable={!saving}
@@ -512,6 +514,7 @@ function AddPurpose({
       >
         <ListField
           label="Name"
+          wrong={Boolean(fields['name'])}
           value={form.name}
           maxLength={40}
           autoComplete="off"
@@ -524,6 +527,7 @@ function AddPurpose({
           label="Link"
           says="End of the link"
           hideLabel
+          wrong={Boolean(fields['slug'])}
           lead={`…/${form.before}/`}
           value={form.slug}
           editable={!busy}

@@ -30,6 +30,7 @@ import { Alone, Face, LoadFailed, Notice, RowBones } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { PullRow } from '~/ui/pull';
 import { Screen } from '~/ui/screen';
+import { COUNT_KIND } from '~/ui/stage-look';
 import { BRAND, RADIUS, useBigWords, useTheme } from '~/ui/theme';
 import { copyLink, say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
@@ -172,7 +173,12 @@ function Counts({ counts }: { counts: MyReferrals['counts'] }) {
             accessibilityLabel={`${name}: ${n(counts[key])}`}
             style={styles.count}
           >
-            <Txt kind="card" color={t.cardInk}>
+            <Txt
+              kind={COUNT_KIND}
+              weight={700}
+              color={t.cardInk}
+              testID="count"
+            >
               {n(counts[key])}
             </Txt>
             <Txt kind="tiny" color={t.cardQuiet} numberOfLines={1}>

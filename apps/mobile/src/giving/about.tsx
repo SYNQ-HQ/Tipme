@@ -53,6 +53,7 @@ function useDetails(
     field: (key: Typed) => ({
       value: draft[key],
       editable: !busy,
+      wrong: Boolean(profileWords(key, errors[key])),
       onChangeText: (next: string) =>
         setDraft((now) => ({
           ...now,

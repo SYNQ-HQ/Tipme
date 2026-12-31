@@ -13,6 +13,7 @@ import { LiveHeart } from '~/ui/live-heart';
 import { Alone } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Purple } from '~/ui/purple';
+import { THANKS_ROUND } from '~/ui/stage-look';
 import { BRAND } from '~/ui/theme';
 import { say } from '~/ui/toast';
 import { Txt } from '~/ui/type';
@@ -60,7 +61,7 @@ export function ThankYous({
   const said = { count, when, link };
   return (
     <>
-      <View style={styles.card}>
+      <View testID="thanks" style={styles.card}>
         <Purple />
         <LiveHeart size={150} />
         <View
@@ -170,7 +171,7 @@ const styles = StyleSheet.create({
     paddingTop: 26,
     paddingBottom: 24,
     paddingHorizontal: 20,
-    borderRadius: 30,
+    borderRadius: THANKS_ROUND,
     borderCurve: 'continuous',
     overflow: 'hidden',
   },

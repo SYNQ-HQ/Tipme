@@ -9,6 +9,7 @@ import {
 import { StyleSheet } from 'react-native';
 import { DRAWN } from '~/ui/icon-drawn';
 import { ListField, ListRow, Section } from '~/ui/list';
+import { LOOKS } from '~/ui/theme';
 import { barButton } from './bar-menu';
 import { json, refused, stubServer } from './growing-server';
 import recorded from './made-up/data/me.json';
@@ -143,5 +144,83 @@ describe('boxes among rows', () => {
       borderTopLeftRadius: 16,
       borderBottomLeftRadius: 16,
     });
+  });
+});
+
+describe('several boxes in one group', () => {
+  const red = { borderColor: RED };
+  test.each([
+    ['/dashboard/dev/webhook?mode=test', 'Add', 'Address', 'Name'],
+    ['/dashboard/business/place', 'Add', 'Name', 'Address'],
+    ['/dashboard/giving/branch', 'Add', 'Name', 'City'],
+    ['/dashboard/giving/purpose', 'Add', 'Name', 'Link'],
+  ])(
+    '%s: only the one that is wrong is red',
+    async (page, act, wrong, right) => {
+      const plain = globalThis.fetch;
+      globalThis.fetch = ((url: string, init?: RequestInit) =>
+        init?.method === 'POST' && /(locations|branches|categories)$/.test(url)
+          ? Promise.resolve(
+              json(
+                { error: { code: 'VALIDATION_FAILED', fields: ['name'] } },
+                400,
+              ),
+            )
+          : plain(url, init)) as typeof fetch;
+      await open(page);
+      await fireEvent.press(
+        await screen.findByRole('button', { name: act }, { timeout: 4000 }),
+      );
+      const one = (name: string) =>
+        screen.getByTestId(`box ${name}`, { includeHiddenElements: true });
+      await waitFor(() => expect(one(wrong)).toHaveStyle(red));
+      expect(one(right)).not.toHaveStyle(red);
+    },
+  );
+  test('an app: each address that is wrong, and not its name', async () => {
+    await open('/dashboard/dev/app');
+    await fireEvent.changeText(
+      await screen.findByLabelText('Name'),
+      'Salon till',
+    );
+    await fireEvent.press(
+      await screen.findByRole('radio', { name: /^A phone or browser app/ }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Make' }));
+    await waitFor(() => expect(box('Website')).toHaveStyle(red));
+    expect(box('Go back to')).toHaveStyle(red);
+    expect(box('Name')).not.toHaveStyle(red);
+  });
+});
+
+describe('grounds and corners', () => {
+  const look = (id: string) =>
+    StyleSheet.flatten(screen.getByTestId(id).props.style);
+  test('the sheet to print lies on lilac', async () => {
+    await open('/dashboard/qr/print');
+    await screen.findByTestId('stage');
+    expect(look('stage')).toMatchObject({
+      borderRadius: 16,
+      backgroundColor: LOOKS.light.fill,
+    });
+  });
+  test('the tip button being made lies on a quiet card', async () => {
+    await open('/dashboard/developers/button');
+    await screen.findByTestId('sample ground');
+    expect(look('sample ground')).toMatchObject({
+      borderRadius: 16,
+      backgroundColor: LOOKS.light.card,
+    });
+  });
+  test('a month’s card has the corners of a card', async () => {
+    profile({ plan: 'pro' });
+    await open('/dashboard/reports/month/2026-11');
+    await screen.findByTestId('thanks');
+    expect(look('thanks')).toMatchObject({ borderRadius: 16 });
+  });
+  test('how many people came is what is read first', async () => {
+    await open('/dashboard/referrals');
+    const [first] = await screen.findAllByTestId('count');
+    expect(StyleSheet.flatten(first!.props.style).fontSize).toBe(22);
   });
 });

@@ -47,6 +47,7 @@ function Fields({
     <Section foot={wrong || foot} bad={wrong !== ''}>
       <ListField
         label="Name"
+        wrong={Boolean(form.errors['location.name'])}
         value={form.name}
         maxLength={60}
         autoComplete="off"
@@ -63,6 +64,7 @@ function Fields({
           label="Link"
           says="End of the link"
           hideLabel
+          wrong={Boolean(form.errors['location.slug'])}
           lead={`…/${business.slug}/`}
           value={form.slug}
           maxLength={30}
@@ -72,6 +74,7 @@ function Fields({
       )}
       <ListField
         label="Address"
+        wrong={Boolean(form.errors['location.address'])}
         value={form.address}
         maxLength={200}
         autoComplete="street-address"

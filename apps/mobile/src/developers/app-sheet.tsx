@@ -194,6 +194,7 @@ function AppForm({
   const { form, set, errors, busy } = of;
   const text = (name: Typed) => ({
     label: FIELDS[name],
+    wrong: Boolean(errors[name]),
     editable: !busy,
     value: form[name],
     onChangeText: (value: string) => set(name, value),

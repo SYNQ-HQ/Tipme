@@ -599,6 +599,7 @@ function ServiceLines({ draft, change, wrong }: LinesProps) {
         >
           <ListField
             label="Name"
+            wrong={wrong?.at === one.id && !one.name.trim()}
             maxLength={L.serviceName}
             value={one.name}
             onChangeText={(name) => put(one.id, { name })}
@@ -613,6 +614,7 @@ function ServiceLines({ draft, change, wrong }: LinesProps) {
           <ListField
             label="Price"
             right
+            wrong={wrong?.at === one.id && Boolean(one.name.trim())}
             placeholder="₦"
             keyboardType="number-pad"
             value={one.price}
@@ -675,6 +677,7 @@ function EventLines({ draft, change, wrong }: LinesProps) {
           <ListField
             key="name"
             label="Name"
+            wrong={wrong?.at === one.id && !one.title.trim()}
             maxLength={L.eventTitle}
             value={one.title}
             onChangeText={(title) => put(one.id, { title })}

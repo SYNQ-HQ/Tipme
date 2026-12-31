@@ -253,6 +253,7 @@ function HookForm({
                 ref={address}
                 {...ADDRESS}
                 label="Address"
+                wrong={Boolean(errors.url)}
                 placeholder="https://"
                 editable={!busy}
                 value={form.url}
@@ -260,6 +261,7 @@ function HookForm({
               />
               <ListField
                 label="Name"
+                wrong={Boolean(errors.description)}
                 placeholder="Optional"
                 maxLength={100}
                 autoComplete="off"

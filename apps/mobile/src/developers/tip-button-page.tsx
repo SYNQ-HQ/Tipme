@@ -10,7 +10,8 @@ import { Alone, Chips, LoadFailed, Notice, RowBones } from '~/ui/parts';
 import { buzz, Button, TextButton } from '~/ui/press';
 import { PullRow } from '~/ui/pull';
 import { Screen } from '~/ui/screen';
-import { BRAND, useTheme } from '~/ui/theme';
+import { sampleGround, sampleInk } from '~/ui/stage-look';
+import { BRAND, RADIUS, useTheme } from '~/ui/theme';
 import { Dot } from '~/ui/tiles';
 import { copyLink } from '~/ui/toast';
 import { Txt } from '~/ui/type';
@@ -138,6 +139,7 @@ function Make({ start, handle }: { start: How; handle: string }) {
               >
                 <ListField
                   label="Start at, in ₦"
+                  wrong={Boolean(errors.amount)}
                   keyboardType="number-pad"
                   autoComplete="off"
                   placeholder="Any amount"
@@ -146,6 +148,7 @@ function Make({ start, handle }: { start: How; handle: string }) {
                 />
                 <ListField
                   label="Name for this place"
+                  wrong={!errors.amount && Boolean(errors.tag)}
                   maxLength={32}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -246,9 +249,12 @@ function Make({ start, handle }: { start: How; handle: string }) {
           </>
         }
       >
-        <View style={[styles.view, { backgroundColor: BRAND.white }]}>
+        <View
+          testID="sample ground"
+          style={[styles.view, { backgroundColor: sampleGround(t) }]}
+        >
           {of.linked ? (
-            <Txt color={BRAND.black} center selectable>
+            <Txt color={sampleInk(t)} center selectable>
               {of.text}
             </Txt>
           ) : (
@@ -279,7 +285,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 20,
     marginBottom: 12,
-    borderRadius: 26,
+    borderRadius: RADIUS.card,
     borderCurve: 'continuous',
   },
   sample: { alignItems: 'center' },

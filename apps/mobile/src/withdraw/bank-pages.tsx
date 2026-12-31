@@ -513,6 +513,7 @@ function CollectNumber({
         <ListField
           {...name}
           label="First name"
+          wrong={Boolean(wrong.first)}
           autoComplete="given-name"
           textContentType="givenName"
           autoFocus
@@ -524,6 +525,7 @@ function CollectNumber({
         <ListField
           {...name}
           label="Last name"
+          wrong={Boolean(wrong.last)}
           autoComplete="family-name"
           textContentType="familyName"
           maxLength={60}
