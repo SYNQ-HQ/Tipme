@@ -78,6 +78,7 @@ async function filled(page: Page, name: string) {
   await at.getByLabel('Business name').fill(name);
   await at.getByLabel('Name of the place').fill('Yaba');
   await at.getByLabel('Street address').fill('22 Herbert Macaulay Way');
+  await at.getByLabel('Name', { exact: true }).fill('Kemi Balogun');
   const own = at.getByRole('group', { name: 'Your business' });
   await expect(
     own.getByText('If you like. JPEG, PNG or WebP, up to 5 MB'),
