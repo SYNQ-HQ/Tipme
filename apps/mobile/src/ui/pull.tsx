@@ -41,6 +41,16 @@ export function Pull({
   );
 }
 
+/** The arrow at the end of a row that opens a menu. */
+export function UpDown() {
+  const t = useTheme();
+  return (
+    <View testID="updown" style={styles.down}>
+      <Icon name="updown" color={t.cardQuiet} size={24} />
+    </View>
+  );
+}
+
 /** One of a few words, in a menu. */
 export function PullRow({
   title,
@@ -52,7 +62,6 @@ export function PullRow({
   value?: string;
   options: readonly { label: string; on: boolean; onPress: () => void }[];
 }) {
-  const t = useTheme();
   return (
     <Pull
       groups={[
@@ -67,14 +76,12 @@ export function PullRow({
       <ListRow
         title={title}
         value={value ?? options.find((one) => one.on)?.label}
-        end={
-          <View style={styles.down}>
-            <Icon name="updown" color={t.cardQuiet} size={24} />
-          </View>
-        }
+        end={<UpDown />}
       />
     </Pull>
   );
 }
 
-const styles = StyleSheet.create({ down: { marginLeft: -8 } });
+const styles = StyleSheet.create({
+  down: { width: 24, height: 24, marginLeft: -8 },
+});

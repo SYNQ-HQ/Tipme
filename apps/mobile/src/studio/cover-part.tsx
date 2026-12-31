@@ -25,7 +25,7 @@ import { CoverPicture } from '~/settings/cover-picture';
 import { Icon } from '~/ui/icon';
 import { ListRow, Section } from '~/ui/list';
 import { Chips } from '~/ui/parts';
-import { Pull } from '~/ui/pull';
+import { Pull, UpDown } from '~/ui/pull';
 import { useTheme } from '~/ui/theme';
 import { Dot, Dots, Tile, TileRow } from '~/ui/tiles';
 import { say } from '~/ui/toast';
@@ -244,12 +244,7 @@ function OwnPhoto({
                   pick.key === 'photo' ? (
                     <Icon name="check" color={t.link} size={17} width={3} />
                   ) : (
-                    <Icon
-                      name="updown"
-                      color={t.cardQuiet}
-                      size={12}
-                      width={3}
-                    />
+                    <UpDown />
                   )
                 }
                 role="button"

@@ -8,7 +8,7 @@ import { ListRow, Section, ValueRow } from '~/ui/list';
 import { Alone, Chips, Slip } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
-import { STAGE_SPACE, stageGround } from '~/ui/stage-look';
+import { PAPER, STAGE_SPACE, stageGround } from '~/ui/stage-look';
 import { RADIUS, useTheme } from '~/ui/theme';
 import { Stage } from './card';
 import { usePrint } from './use-print';
@@ -105,6 +105,7 @@ function Whole({ start, size }: { start: string; size: string }) {
                   accessibilityRole="image"
                   accessibilityLabel={`Preview. ${of.name} for ${label}`}
                   pointerEvents="none"
+                  testID="paper"
                   style={[
                     styles.sheet,
                     { width: page[0] * scale, height: page[1] * scale },
@@ -140,6 +141,10 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.card,
     borderCurve: 'continuous',
   },
-  sheet: { alignSelf: 'center', boxShadow: '0 4px 18px #0000002e' },
+  sheet: {
+    alignSelf: 'center',
+    backgroundColor: PAPER,
+    boxShadow: '0 4px 18px #0000002e',
+  },
   clear: { flex: 1, backgroundColor: 'transparent' },
 });

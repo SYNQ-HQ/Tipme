@@ -8,7 +8,8 @@ import { Alone, Bone, Chips, LoadFailed } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { PullRow } from '~/ui/pull';
 import { Screen } from '~/ui/screen';
-import { useTheme } from '~/ui/theme';
+import { STAGE_SPACE, stageGround } from '~/ui/stage-look';
+import { RADIUS, useTheme } from '~/ui/theme';
 import { inBusiness, type InBusiness } from './place';
 import { SignPicture } from './sign-picture';
 import { SHAPES, usePrintCodes } from './use-print-codes';
@@ -60,7 +61,10 @@ function Drawn({ business }: InBusiness) {
   const places = business.locations.filter((place) => !place.closed);
   return (
     <Screen title={TITLE} small testID="business-print">
-      <View style={[styles.room, { backgroundColor: t.tile }]}>
+      <View
+        testID="stage"
+        style={[styles.room, { backgroundColor: stageGround(t) }]}
+      >
         {!answer ? (
           <Bone width={177} height={TALL} />
         ) : first ? (
@@ -154,8 +158,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: TALL + 40,
+    marginBottom: STAGE_SPACE.sheet,
     paddingVertical: 20,
-    borderRadius: 26,
+    borderRadius: RADIUS.card,
     borderCurve: 'continuous',
   },
   sheet: { boxShadow: '0 4px 18px #0000002e' },

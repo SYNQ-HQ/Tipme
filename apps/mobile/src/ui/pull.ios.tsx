@@ -51,6 +51,15 @@ export function Pull({
   );
 }
 
+export function UpDown() {
+  const t = useTheme();
+  return (
+    <View testID="updown" style={styles.updown}>
+      <Icon name="updown" color={t.cardQuiet} size={12} width={3} />
+    </View>
+  );
+}
+
 /** One of a few words, in the phone's own menu. */
 export function PullRow({
   title,
@@ -62,7 +71,6 @@ export function PullRow({
   value?: string;
   options: readonly { label: string; on: boolean; onPress: () => void }[];
 }) {
-  const t = useTheme();
   return (
     <Pull
       groups={[
@@ -78,11 +86,7 @@ export function PullRow({
         title={title}
         value={value ?? options.find((one) => one.on)?.label}
         role="button"
-        end={
-          <View style={styles.updown}>
-            <Icon name="updown" color={t.cardQuiet} size={12} width={3} />
-          </View>
-        }
+        end={<UpDown />}
       />
     </Pull>
   );

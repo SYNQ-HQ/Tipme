@@ -9,7 +9,8 @@ import { Alone, Bone, Chips, LoadFailed } from '~/ui/parts';
 import { Button } from '~/ui/press';
 import { PullRow } from '~/ui/pull';
 import { Screen } from '~/ui/screen';
-import { BRAND, useTheme } from '~/ui/theme';
+import { STAGE_SPACE, stageGround } from '~/ui/stage-look';
+import { BRAND, RADIUS, useTheme } from '~/ui/theme';
 import { Dot, DotsRow } from '~/ui/tiles';
 import { SignPicture } from './code-parts';
 import { NoCodes, NoneNow } from './no-codes';
@@ -67,7 +68,10 @@ function Print({ organisation }: { organisation: GivingOrganisationDetail }) {
   const all = `All ${codes?.length ?? 0}`;
   return (
     <Screen title={TITLE} small testID="giving-print">
-      <View style={[styles.room, { backgroundColor: t.tile }]}>
+      <View
+        testID="stage"
+        style={[styles.room, { backgroundColor: stageGround(t) }]}
+      >
         {codes && !first ? (
           <Alone
             icon="qr"
@@ -144,9 +148,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: TALL + 40,
-    marginBottom: 16,
+    marginBottom: STAGE_SPACE.giving,
     paddingVertical: 20,
-    borderRadius: 26,
+    borderRadius: RADIUS.card,
     borderCurve: 'continuous',
   },
   sheet: { boxShadow: '0 4px 18px #0000002e' },

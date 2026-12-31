@@ -1,15 +1,13 @@
 import { useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform } from 'react-native';
 import { useTipAmounts } from '@/app/dashboard/settings/sections/use-my-page';
 import { PRO } from '@/lib/dashboard-nav';
 import { formatNaira } from '@/lib/demo-amount';
 import { PRESSED } from '~/account/form';
 import { AROUND, Elsewhere, Price, Words } from '~/settings/parts';
-import { Icon } from '~/ui/icon';
 import { ListField, ListRow, Section } from '~/ui/list';
-import { Pull } from '~/ui/pull';
+import { Pull, UpDown } from '~/ui/pull';
 import { Screen } from '~/ui/screen';
-import { useTheme } from '~/ui/theme';
 import { EditPage } from './edit';
 
 const PLACE = ['First', 'Second', 'Third', 'Fourth'] as const;
@@ -34,7 +32,6 @@ function isWrong(
 }
 
 export function Amounts() {
-  const t = useTheme();
   const model = useTipAmounts();
   const { amounts, error, busy, presets, minimum, start, offered } = model;
   // The four fields as they came; and how many of them are in sight.
@@ -133,16 +130,10 @@ export function Amounts() {
             title="Starts on"
             value={<Words of={chosen ? formatNaira(chosen) : closest} />}
             role="button"
-            end={
-              <View style={styles.updown}>
-                <Icon name="updown" color={t.cardQuiet} size={12} width={3} />
-              </View>
-            }
+            end={<UpDown />}
           />
         </Pull>
       </Section>
     </EditPage>
   );
 }
-
-const styles = StyleSheet.create({ updown: { marginLeft: -4 } });

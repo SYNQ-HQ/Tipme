@@ -201,13 +201,27 @@ describe('several boxes in one group', () => {
 describe('grounds and corners', () => {
   const look = (id: string) =>
     StyleSheet.flatten(screen.getByTestId(id).props.style);
-  test('the sheet to print lies on lilac', async () => {
-    await open('/dashboard/qr/print');
+  test.each([
+    '/dashboard/qr/print',
+    '/dashboard/business/codes/print',
+    '/dashboard/giving/codes/print',
+  ])('%s: the sheet to print lies on lilac', async (page) => {
+    await open(page);
     await screen.findByTestId('stage');
     expect(look('stage')).toMatchObject({
       borderRadius: 16,
       backgroundColor: LOOKS.light.fill,
     });
+  });
+  test('the paper is white to its edge', async () => {
+    await open('/dashboard/qr/print');
+    await screen.findByTestId('paper');
+    expect(look('paper')).toMatchObject({ backgroundColor: '#ffffff' });
+  });
+  test('the arrow of a menu is as large as any icon, on every row that has one', async () => {
+    await open('/dashboard/page/amounts');
+    await screen.findByTestId('updown');
+    expect(look('updown')).toMatchObject({ width: 24, height: 24 });
   });
   test('the tip button being made lies on a quiet card', async () => {
     await open('/dashboard/developers/button');
