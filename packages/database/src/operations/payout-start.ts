@@ -10,7 +10,6 @@ import {
   givingOrganisations,
   issues,
   oauthApps,
-  paymentAccounts,
   payoutDestinations,
   payouts,
   profiles,
