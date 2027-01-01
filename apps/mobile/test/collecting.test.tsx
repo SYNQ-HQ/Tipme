@@ -1,6 +1,7 @@
 import '~/native/boot';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
+import { Keyboard, Platform } from 'react-native';
 import type { CollectMoveView, CollectStatusView } from '@tipme/contracts';
 import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { MOVE_FINISHED } from '@/lib/collect-move';
@@ -9,6 +10,7 @@ import { forgetHere } from '~/shell/forget';
 import { barButton } from './bar-menu';
 import { json, refused, stubServer } from './growing-server';
 import { open, wordsOn } from './open';
+import { offPad, onPad } from './pad';
 import { at, button, follow, press, type } from './seen';
 
 // Moving an older account to You collect (the board, batch 51): Home's card, and the sheet from what they gain to how
@@ -396,6 +398,29 @@ test('a wrong code keeps the step, and another can be sent', async () => {
   await says('Enter the 6-digit code from your email.');
   expect(sent(ADD)).toHaveLength(1);
 });
+// An iPad's number pad is a bubble, and the first press anywhere only closes it: the button would need two.
+const onIPhone = Platform.OS === 'ios' ? test : test.skip;
+onIPhone(
+  'the sixth digit puts an iPad’s number pad away, and a phone’s stays',
+  async () => {
+    const away = jest.spyOn(Keyboard, 'dismiss');
+    moves(offered());
+    takes();
+    await sheet();
+    await toCode();
+    expect(away).not.toHaveBeenCalled();
+    await screen.unmount();
+    onPad();
+    try {
+      await sheet();
+      await toCode();
+      expect(away).toHaveBeenCalledTimes(1);
+    } finally {
+      offPad();
+      away.mockRestore();
+    }
+  },
+);
 test('no answer to the last step: a bank that was saved all the same ends it', async () => {
   moves(offered());
   takes();

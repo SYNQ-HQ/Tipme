@@ -1,7 +1,9 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
+import { Keyboard, Platform } from 'react-native';
 import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { CodeBoxes } from '~/account/code-boxes';
 import { UnderCode } from '~/account/pieces';
+import { usePad } from '~/pad/room';
 import { ListField, ListRow, Section, type InputHandle } from '~/ui/list';
 import { Button } from '~/ui/press';
 import { Screen } from '~/ui/screen';
@@ -211,6 +213,7 @@ export function CodePage({
   busy: boolean;
 }) {
   const t = useTheme();
+  const bubble = usePad() && Platform.OS === 'ios';
   return (
     <Screen
       foot={
@@ -234,7 +237,15 @@ export function CodePage({
       <Lead>
         We’ve sent a code to your email. Enter it to add your bank details.
       </Lead>
-      <CodeBoxes value={given.code} busy={busy} onChange={given.setCode} />
+      <CodeBoxes
+        value={given.code}
+        busy={busy}
+        onChange={(digits) => {
+          given.setCode(digits);
+          // An iPad's number pad is a bubble, and the first press outside it only closes it.
+          if (bubble && digits.length === 6) Keyboard.dismiss();
+        }}
+      />
       <UnderCode
         problem={given.wrong.code ?? ''}
         busy={busy}
