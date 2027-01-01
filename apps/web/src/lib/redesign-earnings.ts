@@ -121,7 +121,7 @@ export function periodFacts(view: Pick<EarningsPeriodView, 'notes' | 'tips'>): {
   more: boolean;
 } {
   const facts = view.notes.filter(
-    (note) => !note.startsWith('Most of your tips came on'),
+    (note) => !note.startsWith('Your best day was'),
   );
   return {
     facts,

@@ -3,6 +3,7 @@ import {
   type MonthlyRecapData,
   type MonthlyRecapListItem,
 } from '@tipme/contracts';
+import { dayStandsOut } from '@tipme/domain';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import { monthlyRecaps, profiles, users } from '../schema.js';
@@ -194,9 +195,11 @@ const pick = (data: MonthlyRecapData): MonthlyRecapData => ({
         tips: data.bestWeek.tips,
       }
     : null,
-  bestDay: data.bestDay
-    ? { weekday: data.bestDay.weekday, tips: data.bestDay.tips }
-    : null,
+  // Asked again: one saved before 1 Jan 2027 could be luck.
+  bestDay:
+    data.bestDay && dayStandsOut(data.bestDay.tips, data.tipCount)
+      ? { weekday: data.bestDay.weekday, tips: data.bestDay.tips }
+      : null,
   notes: data.notes,
 });
 

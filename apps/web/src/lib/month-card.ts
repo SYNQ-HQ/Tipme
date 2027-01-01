@@ -34,7 +34,7 @@ export function drawMonthCard(
       ? `${month.tipCount} ${month.tipCount === 1 ? 'tip' : 'tips'}`
       : 'of appreciation',
     month.bestWeek ? `Best week: ${month.bestWeek}` : null,
-    month.bestDay ? `Most tips on ${month.bestDay}` : null,
+    month.bestDay ? `Best day: ${month.bestDay}` : null,
   ].filter((line): line is string => line !== null);
   lines.forEach((line, index) => {
     ctx.fillText(line, x, size * (0.43 + index * 0.07));

@@ -2,6 +2,7 @@
 // figure comes from the API's trend points: integer minor units as decimal strings, added and
 // compared as BigInt, never as floats. Relative imports only: node --test reads this file.
 
+import { BEST_DAY_MIN_TIPS } from '@tipme/domain';
 import { formatNaira } from './demo-amount.ts';
 
 export type TrendUnit = 'week' | 'month' | 'year';
@@ -199,6 +200,17 @@ export interface WeekdayBar {
   scale: number;
   best: boolean;
 }
+
+/** The best day's name, or why there is none: too few tips to say, or no day ahead of the rest. */
+export const bestDayWords = (view: {
+  tips: number;
+  bestDay: { weekday: number } | null;
+}): string =>
+  view.bestDay
+    ? (DAY_NAMES[view.bestDay.weekday] ?? '')
+    : view.tips < BEST_DAY_MIN_TIPS
+      ? 'Not enough tips yet'
+      : 'No day stands out';
 
 /** Tips by day of the week, Monday first: counts, not money. */
 export function weekdayBars(

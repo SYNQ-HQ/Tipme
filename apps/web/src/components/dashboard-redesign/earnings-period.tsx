@@ -3,7 +3,12 @@ import { useState, type ReactNode } from 'react';
 import type { EarningsPeriod, EarningsPeriodView } from '@tipme/contracts';
 import { useEarningsPeriod } from '@/app/dashboard/earnings/use-earnings';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
-import { periodTitle, tipsWord, weekdayBars } from '@/lib/poster-earnings';
+import {
+  bestDayWords,
+  periodTitle,
+  tipsWord,
+  weekdayBars,
+} from '@/lib/poster-earnings';
 import {
   FACTS_FROM,
   periodChange,
@@ -132,7 +137,6 @@ function Period({ view }: { view: EarningsPeriodView }) {
   const change = periodChange(view);
   const { facts, optIn, more } = periodFacts(view);
   const bars = weekdayBars(view.byWeekday, view.bestDay);
-  const best = bars.find((bar) => bar.best);
   const average = view.averageMinor;
   return (
     <>
@@ -155,7 +159,7 @@ function Period({ view }: { view: EarningsPeriodView }) {
             view.bestDay && `${view.bestDay.tips} of ${tipsWord(view.tips)}`
           }
         >
-          {best ? best.name : 'Not enough tips yet'}
+          {bestDayWords(view)}
         </Fact>
       </dl>
       {view.tips > 0 && (
