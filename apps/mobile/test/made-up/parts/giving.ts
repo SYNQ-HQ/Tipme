@@ -236,7 +236,8 @@ const feeOf = (minor: string) => ((BigInt(minor) * 25n) / 1000n).toString();
 const taken = (minor: string) =>
   (BigInt(minor) - BigInt(feeOf(minor))).toString();
 /** A gift is in the balance the next morning; the newest day's are still on their way. */
-const settled = (day: string) => day < '2026-12-27';
+const NEWEST = '2026-12-27';
+const settled = (day: string) => day < NEWEST;
 type Gift = GiftDetailWithSettlement & { categoryId: string; branchId: string };
 const GIFTS: Gift[] = TOLD.map(([at, c, b, amount, giver, more = {}], i) => {
   const createdAt = `${at}.000Z`;
@@ -410,8 +411,16 @@ const recordedDay = (asked: string | null) =>
     .slice(0, 10);
 const lagosDay = (iso: string) =>
   new Date(Date.parse(iso) + 3_600_000).toISOString().slice(0, 10);
+/**
+ * Never later than the newest gift. They move on by whole weeks, so on the first days of a month
+ * "this month" would hold none.
+ */
+const firstDay = (asked: string | null) => {
+  const day = recordedDay(asked);
+  return day && (day < NEWEST ? day : NEWEST);
+};
 function giftsAsked(query: URLSearchParams): Gift[] {
-  const from = recordedDay(query.get('from'));
+  const from = firstDay(query.get('from'));
   const to = recordedDay(query.get('to'));
   const words = (query.get('q') ?? '').toUpperCase();
   return GIFTS.filter((gift) => {
@@ -436,7 +445,7 @@ function overview(query: URLSearchParams): GivingOverview {
     (gift) => gift.status === 'successful',
   );
   const { totalMinor, count } = tally(gifts);
-  const from = Date.parse(recordedDay(query.get('from')) ?? '2026-12-01');
+  const from = Date.parse(firstDay(query.get('from')) ?? '2026-12-01');
   const to = Date.parse(recordedDay(query.get('to')) ?? '2026-12-28');
   const days = Array.from({ length: (to - from) / DAY + 1 }, (_, i) =>
     new Date(from + i * DAY).toISOString().slice(0, 10),

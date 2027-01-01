@@ -78,6 +78,18 @@ test('the free code first, and “Make a code” goes to where they are made', a
   await at('/dashboard/campaigns/new');
 });
 
+test('it is right under the balance, where nobody has to scroll to it', async () => {
+  server.answers[PHONE] = FREE;
+  await home();
+  await words('You were tipped on 21 of the last 30 days');
+  const all = page();
+  const card = all.indexOf('You were tipped on 21');
+  expect(card).toBeGreaterThan(all.indexOf('₦'));
+  // Before the newest note, and the tips.
+  expect(card).toBeLessThan(all.indexOf('Merry Christmas'));
+  expect(card).toBeLessThan(all.indexOf('Recent tips'));
+});
+
 test('“Not now” puts it away for a month, and says so', async () => {
   server.answers[PHONE] = FREE;
   await home();
