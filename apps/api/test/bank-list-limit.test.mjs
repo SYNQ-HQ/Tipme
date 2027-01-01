@@ -71,23 +71,24 @@ test('the bank list config defaults to 60 a minute, and bank reads stay at 30', 
   assert.equal(config.RATE_LIMIT_BANK_READ_PER_MIN, 30);
 });
 
-test('GET /v1/payout-banks uses bank_list; the other two bank reads stay on bank_read', () => {
-  const routeOf = (proto, name) =>
-    Reflect.getMetadata(RATE_LIMIT_ROUTE, proto[name]);
-  assert.equal(
-    routeOf(PayoutDestinationController.prototype, 'banks'),
-    'bank_list',
-  );
-  const reads = [
-    ...Object.getOwnPropertyNames(PayoutDestinationController.prototype).map(
-      (name) => routeOf(PayoutDestinationController.prototype, name),
-    ),
-    ...Object.getOwnPropertyNames(CollectBankController.prototype).map((name) =>
-      routeOf(CollectBankController.prototype, name),
-    ),
-  ];
-  assert.equal(reads.filter((route) => route === 'bank_read').length, 2);
-  assert.equal(reads.filter((route) => route === 'bank_list').length, 1);
+test('GET /v1/payout-banks uses bank_list; the other bank reads share bank_read', () => {
+  const on = (route) =>
+    [PayoutDestinationController, CollectBankController].flatMap((type) =>
+      Object.getOwnPropertyNames(type.prototype)
+        .filter(
+          (name) =>
+            Reflect.getMetadata(RATE_LIMIT_ROUTE, type.prototype[name]) ===
+            route,
+        )
+        .map((name) => `${type.name}.${name}`),
+    );
+  assert.deepEqual(on('bank_list'), ['PayoutDestinationController.banks']);
+  assert.deepEqual(on('bank_read'), [
+    'PayoutDestinationController.current',
+    'CollectBankController.status',
+    // The offer of a move: read once a visit to Home, and only by an older account.
+    'CollectBankController.move',
+  ]);
 });
 
 test('the bank list refuses the 61st request in a minute, per person', async () => {

@@ -261,6 +261,12 @@ const SENTENCES: Record<string, (c: Change, subject: string) => string> = {
     parts('You collect transfers paused', approved(c)),
   'collect_transfers.resumed': (c) =>
     parts('You collect transfers resumed', approved(c)),
+  // Moving an older account to You collect (board batch 50, 1 Jan 2027).
+  'collect_move.offered': (c) =>
+    `Offered a move to You collect, until ${lagosDay(c.lastDay)}`,
+  'collect_move.withdrawn': () =>
+    'Took back the offer of a move to You collect',
+  'collect_move.accepted': () => 'Moved to You collect by adding their bank',
   'business_pro.price_changed': (c) =>
     parts(
       `Business Pro price: ${naira(c.from)} → ${naira(c.to)} a month`,

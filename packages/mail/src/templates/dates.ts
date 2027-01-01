@@ -85,3 +85,9 @@ export function dayLong(day: string): string {
   const date = new Date(`${day}T00:00:00Z`);
   return `${WEEKDAYS[date.getUTCDay()]} ${date.getUTCDate()} ${LONG[date.getUTCMonth()]}`;
 }
+
+/** "15 January": a Lagos calendar day with the month in full, no weekday or year. */
+export function dayMonth(day: string): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  return `${date.getUTCDate()} ${LONG[date.getUTCMonth()]}`;
+}

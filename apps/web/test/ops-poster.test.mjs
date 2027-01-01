@@ -152,6 +152,7 @@ test('the All screens sheet groups today’s menu as SCREENS.md: Now, People, Mo
           'Fee waivers',
           'Dollar tips',
           'You collect',
+          'Older accounts',
           'Split accounts',
         ],
       ],
@@ -237,6 +238,7 @@ test('only the Overview is redesigned in this PR', () => {
     '/ops/plan-fees',
     '/ops/plan-fees/waivers',
     '/ops/collect',
+    '/ops/older-accounts',
     '/ops/split-accounts',
   ])
     assert.equal(opsPosterRedesigned(path), true, path);

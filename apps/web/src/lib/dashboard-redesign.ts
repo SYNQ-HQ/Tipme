@@ -104,6 +104,8 @@ const REBUILT: readonly PathTest[] = [
   (pathname) => pathname === '/dashboard/studio',
   // Referrals (batch 4, approved 24 Dec 2026).
   (pathname) => pathname === '/dashboard/referrals',
+  // Moving an older account to You collect (batch 50, approved 1 Jan 2027).
+  (pathname) => pathname === '/dashboard/collecting',
   // Help and What's new (batch 4, approved 24 Dec 2026).
   (pathname) => /^\/dashboard\/(help|whats-new)$/.test(pathname),
   // Work (batch 4, approved 24 Dec 2026).

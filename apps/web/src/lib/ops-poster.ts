@@ -64,6 +64,7 @@ const SCENES: Record<string, OpsScene | null> = {
   '/ops/plan-fees/waivers': 'lilac',
   '/ops/plan-fees/dollar-tips': 'purple',
   '/ops/collect': 'ink',
+  '/ops/older-accounts': 'lilac',
   '/ops/split-accounts': 'purple',
   '/ops/switches': 'lilac',
   '/ops/providers': 'ink',
@@ -145,6 +146,7 @@ const GROUP_OF: [string, OpsPosterGroupName][] = [
   ['/ops/plan-fees/waivers', 'Money'],
   ['/ops/plan-fees/dollar-tips', 'Money'],
   ['/ops/collect', 'Money'],
+  ['/ops/older-accounts', 'Money'],
   ['/ops/split-accounts', 'Money'],
   // Ops → Developers (public API step 8; step 10 adds more beside Apps).
   ['/ops/developers', 'Platform'],
@@ -265,6 +267,7 @@ const REDESIGNED = new Set([
   '/ops/plan-fees',
   '/ops/plan-fees/waivers',
   '/ops/collect',
+  '/ops/older-accounts',
   '/ops/split-accounts',
   // The Platform group (plan 2026-12-14-ops-poster-platform). The provider test confirm page
   // isn't drawn in the reference: it keeps today's content on the card.

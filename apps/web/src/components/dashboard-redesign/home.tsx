@@ -34,6 +34,7 @@ import {
 } from '@/lib/money-words';
 import { isPaymentAttention } from '@/lib/owner-attention';
 import { greeting, posterCopyState } from '@/lib/poster-home';
+import { bankToSay, paymentToDo } from '@/lib/collect-move';
 import { withdrawalInFlight } from '@/lib/quote-merge';
 import {
   bankMissing,
@@ -50,6 +51,7 @@ import { homeSetup } from '@/lib/reset-setup';
 import { trialCardWaits } from '@/lib/trial-feedback';
 import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
 import { withdrawableNow, withdrawState } from '@/lib/withdraw-state';
+import { MoveCard, moveFinished, useCollectMove } from './collect-move-card';
 import { EarlierTips, HomeActions, NoteCard, SetupCard } from './home-top';
 import {
   AccountCard,
@@ -112,6 +114,8 @@ export function RedesignHome() {
     { live: ['tips.changed'] },
   );
   const suggestions = useSuggestions();
+  const { move, offer, notNow } = useCollectMove(collectKnown && !collect);
+  const [moved] = useState(moveFinished);
   const wide = useWide();
   const trial = useContext(TrialCardContext);
   const hidden = useAmountsHidden();
@@ -179,13 +183,27 @@ export function RedesignHome() {
     ? posterCopyState({ summary, activityCount: recent.data?.length ?? null })
     : 'loading';
   const first = story === 'new';
+  // Someone nobody can tip, with an offer to move: the offer is their payment step. Its card says it,
+  // and once put away the step leads there instead of to the older account.
+  const toDo =
+    attention?.flatMap((item) => {
+      if (!isPaymentAttention(item)) return [item];
+      if (offer && !offer.takingTips) return [];
+      return [paymentToDo(item, move)];
+    }) ?? null;
   const notices = homeNotices({
     withdrawals,
-    attention,
+    attention: toDo,
     first,
     now: openedAt,
     disputeHeldMinor: collect?.disputeHeldMinor ?? '0',
     pauseOn: collect?.pauseOn ?? null,
+    moved:
+      moved && collect
+        ? collect.verified
+          ? 'verified'
+          : (collect.bank?.state ?? null)
+        : null,
   });
   const notice = notices[0] ?? null;
   // The trial's card goes under the bank notice: the box, or a row in "For your account" when something
@@ -273,7 +291,7 @@ export function RedesignHome() {
           : 'checking'
       : !settled
         ? null
-        : directBank(withdraw.kind);
+        : bankToSay(directBank(withdraw.kind), move);
   const withdrawable =
     quoteNow !== null &&
     !blocked &&
@@ -307,7 +325,7 @@ export function RedesignHome() {
   const bankHref = collect
     ? WITHDRAW
     : (withdraw.notice.href ?? '/dashboard/settings#get-paid');
-  const payment = attention?.find(isPaymentAttention);
+  const payment = toDo?.find(isPaymentAttention);
   const kind = homeSetup({ afterReset: profile.afterReset, firstDay: first });
   const list =
     kind === 'none'
@@ -375,9 +393,12 @@ export function RedesignHome() {
       onShare={() => void share()}
     />
   );
-  const account = (
-    <AccountCard notices={notices.slice(1)} attention={attention} />
-  );
+  const moveCard = offer &&
+    settled &&
+    !notice?.urgent &&
+    !needsCheck &&
+    !profile.suspended && <MoveCard offer={offer} onNotNow={notNow} />;
+  const account = <AccountCard notices={notices.slice(1)} attention={toDo} />;
 
   if (first)
     return (
@@ -398,6 +419,7 @@ export function RedesignHome() {
         {!cardLast && question}
         {actions}
         {said}
+        {moveCard}
         <div className="dr-grid">
           {setupCard}
           <div className="dr-col">
@@ -424,9 +446,9 @@ export function RedesignHome() {
       suspended: Boolean(profile.suspended),
       pageOffline,
     });
-  const suggestion = roomToSuggest && (
-    <SuggestionCard suggestions={suggestions.data} />
-  );
+  const suggestion =
+    moveCard ||
+    (roomToSuggest && <SuggestionCard suggestions={suggestions.data} />);
   return (
     <>
       <UsernameTakeBackBanner />

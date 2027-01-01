@@ -1,4 +1,15 @@
-# Current handoff: a new name for a business (1 January 2027)
+# Current handoff: moving older accounts to You collect (1 January 2027)
+
+- `feat/collect-moves`. Start with ADR-0016's amendment, then `packages/database/src/operations/collect-moves.ts`.
+- **Only `moveToCollect` changes a decided recipient's mode**, and only to `collect`. `collection-mode.test.mjs` refuses a write anywhere else.
+- **The offer and the acceptance ask the same checks** (`refuseMove`), the second time under the page's lock. They are the account reset's, without its bank-change check.
+- The bank form's two routes take `moveId`. Nothing is moved until the code is spent and the names agree; the bank is added after the move has been saved.
+- `tellVerified` sends `collect_move_done` in place of `collect_verified`, once.
+- The screens' words and choices are in `apps/web/src/lib/collect-move.ts`. The bank form is the one on Withdraw, with `move`.
+- **The move happens when the bank is added, before our payment partner has checked it.** So the waiting words say new tips are collected by TipMe already.
+- The browser test's last part turns the real switches on, so it runs with `E2E_ALONE=1`.
+
+# Handoff: a new name for a business (1 January 2027)
 
 - `feat/business-names`. Start with ADR-0030, then `packages/database/src/operations/business-name.ts`.
 - **Only `approveBusinessName` changes a verified business's name.** It runs inside `business.rename`, so never call it from a route.

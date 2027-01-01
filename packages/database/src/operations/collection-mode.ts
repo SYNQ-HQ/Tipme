@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import { oauthApps, paymentAccounts, profiles } from '../schema.js';
 import { collectSignupsPaused } from './collect-reserve.js';
@@ -110,6 +110,27 @@ export async function decideCollectionMode(
     .where(and(eq(profiles.id, i.profileId), isNull(profiles.collectionMode)))
     .returning({ mode: profiles.collectionMode });
   return written ? rule.mode : await collectionModeOf(tx, i.profileId);
+}
+
+/**
+ * Puts someone on an older account on `collect`, for `acceptCollectMove`, which has retired the account and
+ * holds the page's lock. The one way a decided recipient's mode changes, and only this way: nobody leaves
+ * `collect`. Our payment partner holds no name for them yet.
+ */
+export async function moveToCollect(tx: Tx, profileId: string): Promise<void> {
+  if (!(await mayAssignCollect(tx)))
+    throw new OperationError('COLLECT_MOVE_UNAVAILABLE');
+  const [moved] = await tx
+    .update(profiles)
+    .set({ collectionMode: 'collect', collectPartnerNameDigest: null })
+    .where(
+      and(
+        eq(profiles.id, profileId),
+        sql`${profiles.collectionMode} IS DISTINCT FROM 'collect'`,
+      ),
+    )
+    .returning({ id: profiles.id });
+  if (!moved) throw new OperationError('COLLECT_MOVE_UNAVAILABLE');
 }
 
 /** What decides a recipient's mode: the switch, and the provider and environment a quote uses. */

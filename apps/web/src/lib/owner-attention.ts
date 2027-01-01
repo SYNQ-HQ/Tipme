@@ -277,6 +277,14 @@ export const collectBankSaved = (
   collect: Pick<CollectStatusView, 'bank' | 'verified'>,
 ): boolean => collect.verified || collect.bank !== null;
 
+/** The move to You collect (batch 50), and the steps of the older account it replaces. */
+const COLLECTING = '/dashboard/collecting';
+const OLDER_ACCOUNT: ReadonlySet<AttentionItem['id']> = new Set([
+  'set_up_payments',
+  'finish_payments',
+  'payments_checking',
+]);
+
 /**
  * The reminders the shell shows above this page (WithdrawRedesign, "What changes"). The
  * recovery-email one shows on Home and Settings only: it protects the account, but nothing is
@@ -295,6 +303,7 @@ export function attentionHere(
   // paused warnings carry the same words (one prompt).
   const rest = items.filter(
     (item) =>
+      !(pathname === COLLECTING && OLDER_ACCOUNT.has(item.id)) &&
       item.id !== 'tips_start_soon' &&
       (item.id !== 'add_bank' ||
         (item.paused === true && pathname !== HOME && pathname !== WITHDRAW)),

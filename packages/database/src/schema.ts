@@ -1236,7 +1236,7 @@ export const accountResets = pgTable(
 );
 
 /**
- * A never-used payment account a reset moved out of `payment_accounts` (spec §4.3), so the unique
+ * A never-used payment account a reset or a move moved out of `payment_accounts` (spec §4.3), so the unique
  * key frees up, the next setup gets fresh partner keys, and the old reference stays on record and
  * can't be bound to anyone again. `id` is the old `payment_accounts.id`; nothing references it.
  */
@@ -1257,9 +1257,9 @@ export const paymentAccountArchive = pgTable(
     // The account's own.
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
     archivedAt: timestamp('archived_at', { withTimezone: true }).notNull(),
-    resetId: uuid('reset_id')
-      .notNull()
-      .references(() => accountResets.id),
+    // What retired it: a reset, or a move to You collect.
+    resetId: uuid('reset_id').references(() => accountResets.id),
+    moveId: uuid('move_id').references(() => collectMoves.id),
   },
   (table) => [
     unique('payment_account_archive_provider_environment_reference').on(
@@ -1267,6 +1267,57 @@ export const paymentAccountArchive = pgTable(
       table.environment,
       table.providerAccountReference,
     ),
+    check(
+      'payment_account_archive_by',
+      sql`num_nonnulls(${table.resetId}, ${table.moveId}) = 1`,
+    ),
+  ],
+);
+
+/**
+ * An offer to move someone from an older account to You collect (ADR-0016's amendment, owner 1 Jan 2027):
+ * staff make it, the person takes it up or lets it lapse. One past `expires_at` is over whatever its status
+ * says; the next offer marks it.
+ */
+export const collectMoves = pgTable(
+  'collect_moves',
+  {
+    id: uuid('id').primaryKey(),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id),
+    status: text('status').notNull().default('offered'),
+    // Staff-only, never emailed.
+    reason: text('reason').notNull(),
+    offeredBy: uuid('offered_by')
+      .notNull()
+      .references(() => users.id),
+    // Null when one person held the permission alone.
+    approvedBy: uuid('approved_by').references(() => users.id),
+    approvalRequestId: uuid('approval_request_id').references(
+      () => approvalRequests.id,
+    ),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    // When they were emailed that it worked: once their bank is verified.
+    toldAt: timestamp('told_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('collect_moves_open')
+      .on(table.profileId)
+      .where(sql`status = 'offered'`),
+    index('collect_moves_profile').on(table.profileId, table.createdAt),
+    check(
+      'collect_moves_status',
+      sql`status IN ('offered', 'done', 'withdrawn', 'expired')`,
+    ),
+    check(
+      'collect_moves_ended',
+      sql`(status = 'offered') = (ended_at IS NULL)`,
+    ),
+    check('collect_moves_expiry', sql`expires_at > created_at`),
+    check('collect_moves_told', sql`told_at IS NULL OR status = 'done'`),
   ],
 );
 

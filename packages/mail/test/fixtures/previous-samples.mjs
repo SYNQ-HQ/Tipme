@@ -201,6 +201,9 @@ export const PREVIOUS_SAMPLES = {
   business_accountant_code: MAIL_TYPES.business_accountant_code.sample,
   // A business's new name (1 Jan 2027): a new type.
   business_name_decided: MAIL_TYPES.business_name_decided.sample,
+  // Moving an older account to You collect (1 Jan 2027): new types.
+  collect_move_offer: MAIL_TYPES.collect_move_offer.sample,
+  collect_move_done: MAIL_TYPES.collect_move_done.sample,
   // The website's lock (31 Dec 2026): a new type.
   browser_unlock_code: MAIL_TYPES.browser_unlock_code.sample,
   // The code for inviting an owner (25 Dec 2026): a new type.

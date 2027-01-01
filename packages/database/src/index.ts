@@ -114,6 +114,7 @@ export * from './operations/avatars.js';
 export * from './operations/business-logos.js';
 export * from './operations/business-look.js';
 export * from './operations/business-name.js';
+export * from './operations/collect-moves.js';
 export * from './operations/giving-access.js';
 export * from './operations/giving-audit.js';
 export * from './operations/giving-organisations.js';

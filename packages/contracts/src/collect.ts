@@ -143,6 +143,8 @@ export const collectBankLookupSchema = z
     legalName: collectLegalNameSchema,
     bankCode: bankCodeSchema,
     accountNumber: accountNumberSchema,
+    /** The offer this takes up, for someone moving from an older account (`collect-move.ts`). */
+    moveId: z.uuid().optional(),
   })
   .strict();
 export type CollectBankLookupRequest = z.infer<typeof collectBankLookupSchema>;

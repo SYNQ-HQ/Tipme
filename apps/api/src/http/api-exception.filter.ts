@@ -440,6 +440,11 @@ const messages: Record<ApiErrorCode, string> = {
   NAME_NOT_LOCKED: 'This person has no verified name to change.',
   BANK_RECHECK_LATER:
     'We can’t check this account again right now. Use another account, or contact support@usetipme.xyz.',
+  COLLECT_MOVE_HAS_TIPS:
+    'Your page has had a tip since this was offered, so it can’t move yet. Nothing has changed.',
+  COLLECT_MOVE_UNAVAILABLE: 'Moving isn’t open right now. Nothing has changed.',
+  COLLECT_MOVE_OFFERED: 'They already have an offer that hasn’t ended.',
+  COLLECT_MOVE_ENDED: 'This offer has ended. Nothing has changed.',
   // Staff only (Task 15).
   COLLECT_ACTION_REFUSED:
     'This can’t be done now: the money has moved on since this screen was read. Reload to see where it stands.',
@@ -602,6 +607,10 @@ const operationErrors: Partial<
   NAME_LOCKED: { status: 409, code: 'NAME_LOCKED' },
   NAME_NOT_LOCKED: { status: 409, code: 'NAME_NOT_LOCKED' },
   BANK_RECHECK_LATER: { status: 409, code: 'BANK_RECHECK_LATER' },
+  COLLECT_MOVE_HAS_TIPS: { status: 409, code: 'COLLECT_MOVE_HAS_TIPS' },
+  COLLECT_MOVE_UNAVAILABLE: { status: 409, code: 'COLLECT_MOVE_UNAVAILABLE' },
+  COLLECT_MOVE_OFFERED: { status: 409, code: 'COLLECT_MOVE_OFFERED' },
+  COLLECT_MOVE_ENDED: { status: 409, code: 'COLLECT_MOVE_ENDED' },
   COLLECT_ACTION_REFUSED: { status: 409, code: 'COLLECT_ACTION_REFUSED' },
   COLLECT_EVIDENCE_LATE: { status: 409, code: 'COLLECT_EVIDENCE_LATE' },
   COLLECT_READ_BACK_UNCONFIRMED: {

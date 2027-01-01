@@ -281,6 +281,7 @@ test('You collect needs collect.view, and its tabs include the reserve screen (T
     '/ops',
     '/ops/approvals',
     '/ops/collect',
+    '/ops/older-accounts',
     '/ops/staff',
   ]);
   assert.ok(!hrefs(['collect.manage']).includes('/ops/collect'));
@@ -310,7 +311,12 @@ test('Split accounts sits in Work, for issues.view only', () => {
   const work = opsMenuGroups(['issues.view', 'collect.view'])
     .find((group) => group.label === 'Work')
     .links.map((link) => link.label);
-  assert.deepEqual(work, ['Issues', 'You collect', 'Split accounts']);
+  assert.deepEqual(work, [
+    'Issues',
+    'You collect',
+    'Older accounts',
+    'Split accounts',
+  ]);
 });
 
 test('Giving Pro price shows for pro.price only while the giving feature is on', () => {

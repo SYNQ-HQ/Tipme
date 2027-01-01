@@ -205,6 +205,7 @@ const GROUPS: Record<
     ['/ops/collect/unclaimed', 'collect-unclaimed'],
     ['/ops/collect/settings', 'collect-settings'],
     ['/ops/collect/bank-names', 'collect-bank-names'],
+    ['/ops/older-accounts', 'older-accounts'],
     ['/ops/split-accounts', 'split-accounts'],
     ['/ops/developers', 'developers'],
     ['/ops/developers/apps', 'developer-apps'],

@@ -218,6 +218,16 @@
   font-weight: 600;
   font-size: 17px;
 }
+/* A phone's chosen bank keeps the room its badge stands in, and every phone's its arrow. */
+.dr :is(.dr-panel, .dr-wdsheet) .bank-picker__trigger {
+  padding-right: 44px;
+}
+.dr
+  :is(.dr-panel, .dr-wdsheet)
+  .bank-picker__field[data-chosen]
+  .bank-picker__trigger {
+  padding-left: 58px;
+}
 .dr[data-look='dark'] :is(.dr-panel, .dr-wdsheet) .tm-input {
   background: #0b0b0b;
   color: #ffffff;

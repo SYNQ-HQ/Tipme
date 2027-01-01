@@ -369,3 +369,28 @@ test('a direct page’s bank counts as added only when the answer says so', () =
   ])
     assert.equal(directBank(kind), null, kind);
 });
+
+test('a move to You collect finished in this visit is said last, and says whether the bank is ready', () => {
+  const said = (moved) =>
+    homeNotices({
+      withdrawals: [],
+      attention: null,
+      first: true,
+      now: new Date('2027-01-01T12:00:00.000Z'),
+      disputeHeldMinor: '0',
+      pauseOn: null,
+      moved,
+    }).map(({ id, title, body }) => [id, title, body]);
+  assert.deepEqual(said('verified'), [
+    ['moved', 'You’re all set', 'New tips are collected by TipMe.'],
+  ]);
+  assert.deepEqual(said('checking'), [
+    [
+      'moved',
+      'We’re checking your details',
+      'New tips are collected by TipMe already.',
+    ],
+  ]);
+  assert.deepEqual(said(null), []);
+  assert.deepEqual(said(undefined), []);
+});

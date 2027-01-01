@@ -114,6 +114,13 @@ const LINKS: {
     needs: ['collect.view'],
   },
   {
+    // Moving older accounts to You collect (board batch 50): who can be offered it, and who was.
+    href: '/ops/older-accounts',
+    label: 'Older accounts',
+    group: 'Work',
+    needs: ['collect.view'],
+  },
+  {
     // Per-provider balances (spec §7): owners whose money is at more than one payment provider.
     href: '/ops/split-accounts',
     label: 'Split accounts',

@@ -67,8 +67,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `businesses.manage` | POST `/v1/ops/businesses/{id}/daily-limit`<br>POST `/v1/ops/businesses/{id}/name-changes/{changeId}/approve`<br>POST `/v1/ops/businesses/{id}/name-changes/{changeId}/refuse`<br>POST `/v1/ops/businesses/{id}/owners/{managerId}/remove`<br>POST `/v1/ops/businesses/{id}/restore`<br>POST `/v1/ops/businesses/{id}/suspend`<br>POST `/v1/ops/businesses/{id}/verify` |
 | `changelog.edit` | GET `/v1/ops/changelog`<br>GET `/v1/ops/changelog/{number}`<br>PUT `/v1/ops/changelog/{number}`<br>POST `/v1/ops/changelog/{number}/ask`<br>POST `/v1/ops/changelog/{number}/withdraw` |
 | `changelog.publish` | GET `/v1/ops/changelog`<br>GET `/v1/ops/changelog/{number}`<br>PUT `/v1/ops/changelog/{number}`<br>POST `/v1/ops/changelog/{number}/approve`<br>POST `/v1/ops/changelog/{number}/withdraw` |
-| `collect.manage` | POST `/v1/ops/collect/disputes/{id}/evidence`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files/{index}/remove`<br>POST `/v1/ops/collect/disputes/{id}/release-hold`<br>POST `/v1/ops/collect/refunds/{tipId}/record-paid`<br>POST `/v1/ops/collect/same-bank/{profileId}/clear`<br>POST `/v1/ops/collect/transfers/{id}/record-paid`<br>POST `/v1/ops/collect/transfers/{id}/retry`<br>POST `/v1/ops/collect/transfers/{id}/review` |
-| `collect.view` | GET `/v1/ops/collect/disputes`<br>GET `/v1/ops/collect/disputes/{id}`<br>GET `/v1/ops/collect/held`<br>GET `/v1/ops/collect/reserve`<br>GET `/v1/ops/collect/same-bank`<br>GET `/v1/ops/collect/transfers`<br>GET `/v1/ops/collect/unclaimed` |
+| `collect.manage` | POST `/v1/ops/collect/disputes/{id}/evidence`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files/{index}/remove`<br>POST `/v1/ops/collect/disputes/{id}/release-hold`<br>POST `/v1/ops/collect/refunds/{tipId}/record-paid`<br>POST `/v1/ops/collect/same-bank/{profileId}/clear`<br>POST `/v1/ops/collect/transfers/{id}/record-paid`<br>POST `/v1/ops/collect/transfers/{id}/retry`<br>POST `/v1/ops/collect/transfers/{id}/review`<br>POST `/v1/ops/older-accounts/{profileId}/offer`<br>POST `/v1/ops/older-accounts/{profileId}/offer/{moveId}/withdraw` |
+| `collect.view` | GET `/v1/ops/collect/disputes`<br>GET `/v1/ops/collect/disputes/{id}`<br>GET `/v1/ops/collect/held`<br>GET `/v1/ops/collect/reserve`<br>GET `/v1/ops/collect/same-bank`<br>GET `/v1/ops/collect/transfers`<br>GET `/v1/ops/collect/unclaimed`<br>GET `/v1/ops/older-accounts` |
 | `developers.manage` | GET `/v1/ops/developers/alerts`<br>POST `/v1/ops/developers/alerts/{id}/handled`<br>GET `/v1/ops/developers/app-fees`<br>GET `/v1/ops/developers/app-fees/{appId}`<br>GET `/v1/ops/developers/apps`<br>GET `/v1/ops/developers/apps/{clientId}`<br>POST `/v1/ops/developers/apps/{clientId}/approve`<br>POST `/v1/ops/developers/apps/{clientId}/reject`<br>POST `/v1/ops/developers/apps/{clientId}/restore`<br>POST `/v1/ops/developers/apps/{clientId}/suspend`<br>GET `/v1/ops/developers/apps/{clientId}/url-check`<br>GET `/v1/ops/developers/keys`<br>POST `/v1/ops/developers/keys/{keyId}/revoke`<br>GET `/v1/ops/developers/limits`<br>POST `/v1/ops/developers/limits`<br>GET `/v1/ops/developers/overview` |
 | `developers.view` | GET `/v1/ops/developers/alerts`<br>GET `/v1/ops/developers/app-fees`<br>GET `/v1/ops/developers/app-fees/{appId}`<br>GET `/v1/ops/developers/apps`<br>GET `/v1/ops/developers/apps/{clientId}`<br>GET `/v1/ops/developers/apps/{clientId}/url-check`<br>GET `/v1/ops/developers/keys`<br>GET `/v1/ops/developers/limits`<br>GET `/v1/ops/developers/overview` |
 | `email.export` | GET `/v1/ops/email/export.csv`<br>GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary` |
@@ -333,6 +333,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/collect` | n/a (read) | `bank_read` | – |
 | POST | `/v1/me/collect/bank` | yes | `auth_verify` | – |
 | POST | `/v1/me/collect/bank/lookup` | yes | `bank_resolve` | – |
+| GET | `/v1/me/collect/move` | n/a (read) | `bank_read` | – |
 | GET | `/v1/me/connected-apps` | n/a (read) | – | – |
 | POST | `/v1/me/connected-apps/{grant}/remove` | yes | `developer_apps` | – |
 | POST | `/v1/me/connected-apps/{grant}/revoke` | yes | `developer_apps` | – |
@@ -699,6 +700,9 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/ops/market/series` | `analytics.view` | n/a (read) | – | – |
 | GET | `/v1/ops/metrics/health` | `analytics.view` | n/a (read) | – | – |
 | GET | `/v1/ops/metrics/visibility` | `analytics.view` | n/a (read) | – | – |
+| GET | `/v1/ops/older-accounts` | `collect.view` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/older-accounts/{profileId}/offer` | `collect.manage` | yes | `ops_request` | – |
+| POST | `/v1/ops/older-accounts/{profileId}/offer/{moveId}/withdraw` | `collect.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/pages/{handle}/handle-changes` | `pages.plan` | yes | – | – |
 | POST | `/v1/ops/pages/{profileId}/fee` | `fees.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/pages/{profileId}/fee-free` | `fees.manage` | yes | `ops_request` | – |
