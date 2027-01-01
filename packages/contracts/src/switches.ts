@@ -114,6 +114,8 @@ export const FEATURE_SWITCHES = [
   'business_pro_extras',
   // Moving older accounts to You collect (ADR-0016's amendment; owner, 1 Jan 2027). Off everywhere.
   'collect_moves',
+  // The same for an account that has taken money: its balance follows its owner (1 Jan 2027). Off everywhere.
+  'collect_move_balances',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -612,12 +614,21 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
   collect_moves: {
     label: 'Moving older accounts to You collect',
     description:
-      'Staff can offer someone on an older account a move to You collect, on the Older accounts page, with a second person. Nothing changes until that person adds their bank account. It can’t be undone for them. Only accounts that never took money can move. It also needs You collect on. Off, offers can’t be made or taken up, and everyone who has moved stays moved.',
+      'Staff can offer someone on an older account a move to You collect, on the Older accounts page, with a second person. Nothing changes until that person adds their bank account. It can’t be undone for them. An account that has had tips needs its own switch too. It also needs You collect on. Off, offers can’t be made or taken up, and everyone who has moved stays moved.',
     money: true,
     default: false,
     env: null,
     // The offer shows only on the redesigned screens.
     needs: 'dashboard_redesign',
+  },
+  collect_move_balances: {
+    label: 'Moving accounts that have had tips',
+    description:
+      'Lets an older account that has taken tips move to You collect too. Its balance goes to TipMe’s account and then to the person’s new one, by itself, once their bank account is checked. It needs Moving older accounts to You collect on. Off, accounts that have had tips can’t move. Money already on its way still arrives.',
+    money: true,
+    default: false,
+    env: null,
+    needs: 'collect_moves',
   },
 };
 

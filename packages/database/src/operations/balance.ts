@@ -18,6 +18,15 @@ export const HELD_ACCOUNTS = sql.raw(
 );
 
 /**
+ * What is still on the account a person had before they moved to You collect (`on_old_account`). Only
+ * its own sweep and a tip on it taken back lower it, so it is never below zero.
+ */
+export const onOldAccountSql = (profileId: string): SQL =>
+  sql`(SELECT COALESCE(SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
+         FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
+        WHERE a.code = 'on_old_account' AND a.profile_id = ${profileId})`;
+
+/**
  * RM7 (Task 10): the part of a person's `held_for_recipients` waiting on a refund of a tip, never
  * "on its way" to them: a share still held for its refund (in review, reason `refund`), and what a
  * tip's refunds took back (paid transfers back, net of returns) until the refund is booked or a
@@ -245,6 +254,7 @@ export function balanceQuery(
       (SELECT COALESCE(SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
          FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
         WHERE a.code IN ${HELD_ACCOUNTS} AND a.profile_id = ${profileId}) AS held,
+      ${onOldAccountSql(profileId)} AS moving,
       ${collect ? refundHeldSql(sql`${profileId}`) : sql`0`} AS refund_held,
       ${collect ? disputeReviewSql(sql`${profileId}`) : sql`0`} AS dispute_review,
       -- Fix round 1 (I4): the dispute term above on its own, so the recipient sees it (On hold, in
@@ -296,6 +306,11 @@ export function balanceQuery(
 export interface Balance {
   availableMinor: bigint;
   confirmingMinor: bigint;
+  /**
+   * They moved to You collect with money on their old account (ADR-0016's amendment): what is still on
+   * it, on its way to their new one. Theirs, and never in `availableMinor`.
+   */
+  movingMinor: bigint;
   keptMinor: bigint;
   onItsWayMinor: bigint;
   /** RM7: held while a refund of one of their tips is settled (shown under "On hold"). */
@@ -324,6 +339,7 @@ export async function balanceWithModeIn(
     payable: string | null;
     reserved: string | null;
     held: string | null;
+    moving: string | null;
     refund_held: string | null;
     dispute_review: string | null;
     dispute_held: string | null;
@@ -342,6 +358,7 @@ export async function balanceWithModeIn(
     result = await tx.execute<BalanceRow>(balanceQuery(profileId));
   const row = result.rows[0];
   const held = BigInt(row?.held ?? '0');
+  const moving = BigInt(row?.moving ?? '0');
   // RM11: a share in review for a dispute is neither kept nor on its way: it is held for the dispute.
   const { keptMinor, onItsWayMinor, refundHeldMinor, disputeReviewMinor } =
     heldParts(
@@ -352,8 +369,12 @@ export async function balanceWithModeIn(
     );
   return {
     availableMinor:
-      BigInt(row?.payable ?? '0') - BigInt(row?.reserved ?? '0') - held,
+      BigInt(row?.payable ?? '0') -
+      BigInt(row?.reserved ?? '0') -
+      held -
+      moving,
     confirmingMinor: BigInt(row?.confirming ?? '0'),
+    movingMinor: moving,
     keptMinor,
     onItsWayMinor,
     refundHeldMinor,
@@ -366,7 +387,8 @@ export async function balanceWithModeIn(
 /**
  * Final review M1: whether TipMe still holds any You collect money for this person or for a dispute
  * on their tips: any part of `held_for_recipients` (kept, on its way, held for a refund, or a share
- * in review for a dispute, RM11), or an unsettled dispute's hold on their balance. A dispute won
+ * in review for a dispute, RM11), or an unsettled dispute's hold on their balance, or money of theirs
+ * still on the account they had before moving to You collect. A dispute won
  * gives that money back to them, so an account with any of it can't be deleted.
  */
 export async function collectMoneyHeld(
@@ -377,6 +399,7 @@ export async function collectMoneyHeld(
     SELECT (SELECT COALESCE(SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
               FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
              WHERE a.code IN ${HELD_ACCOUNTS} AND a.profile_id = ${profileId}) > 0
+        OR ${onOldAccountSql(profileId)} > 0
         OR EXISTS (SELECT 1 FROM disputes x JOIN tips t ON t.id = x.tip_id
                     WHERE t.profile_id = ${profileId} AND x.settled_at IS NULL
                       AND x.held_minor > 0) AS held`);

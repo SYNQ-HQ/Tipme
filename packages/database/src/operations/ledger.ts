@@ -33,6 +33,8 @@ const KIND: Record<AccountCode, 'asset' | 'liability' | 'revenue' | 'expense'> =
     // Tips from abroad (ADR-0018; codes illustrative pending finance sign-off, ADR-0006).
     currency_exchange: 'asset',
     awaiting_exchange: 'asset',
+    // Money left on the account someone had before moving to You collect (ADR-0016's amendment).
+    on_old_account: 'asset',
     exchange_difference: 'expense',
     dispute_fee_expense: 'expense',
     dispute_loss_expense: 'expense',
@@ -111,7 +113,10 @@ export async function postLedgerTransaction(
       // batch of dollars exchanged (one transaction in each currency).
       | 'dollar_payment'
       | 'dollar_reversal'
-      | 'currency_exchange';
+      | 'currency_exchange'
+      // You collect (ADR-0016's amendment): what someone who moved had on their old account, a tip
+      // paid into it after, and what a refund or chargeback took from it.
+      | 'collect_move';
     operationKey: string;
     currency: string;
     tipId?: string;

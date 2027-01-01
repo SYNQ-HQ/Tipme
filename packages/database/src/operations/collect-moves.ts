@@ -7,7 +7,18 @@ import {
   type OpsOlderAccount,
   type OpsOlderAccounts,
 } from '@tipme/contracts';
-import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { Database, Tx } from '../client.js';
 import {
   approvalRequests,
@@ -25,6 +36,7 @@ import {
   refuseReset,
 } from './account-reset.js';
 import { recordAudit } from './audit.js';
+import { balanceIn } from './balance.js';
 import { collectSettingsInForce } from './collect-settings.js';
 import {
   mayAssignCollect,
@@ -35,12 +47,14 @@ import { guarded, OperationError } from './errors.js';
 import { readFeatureSwitch } from './feature-switches.js';
 import { newId } from './ids.js';
 import type { MailSealing } from './mail-queue.js';
+import { bookOldBalance } from './old-account-money.js';
 import { checkedReason, withAuditChange } from './staff.js';
 
 // Moving an older account to You collect (board batch 50, owner 1 Jan 2027; ADR-0016's amendment). Staff
-// offer it with a second person, and the person decides by adding their bank account. Only an account that
-// never took money moves: it is retired as a reset retires it, and the page is left exactly as it is.
-// Nothing here moves money.
+// offer it with a second person, and the person decides by adding their bank account. The account they had
+// is retired as a reset retires it, and the page is left exactly as it is. One that took money moves only
+// with `collect_move_balances` on: what is on it is written down here as still there, and follows them later
+// (`old-account-money.ts`). Nothing here moves money.
 
 /** The serious action that makes the offer. */
 export const COLLECT_MOVE_ACTION = 'collect.move';
@@ -101,31 +115,82 @@ const onOlderAccount = async (
 };
 
 /**
+ * The one account that took money, when its money can follow them: theirs at the provider tips are taken
+ * with now, and no other. Money at two providers has no one way through TipMe's account.
+ */
+async function accountWithMoney(
+  tx: Database | Tx,
+  input: Where & { profileId: string; used: Map<string, boolean> },
+): Promise<{ canSend: boolean } | null> {
+  const ids = [...input.used].filter(([, used]) => used).map(([id]) => id);
+  const [only, ...others] = ids;
+  if (!only || others.length > 0) return null;
+  const [account] = await tx
+    .select({
+      status: paymentAccounts.status,
+      manualPayoutsAt: paymentAccounts.manualPayoutsAt,
+    })
+    .from(paymentAccounts)
+    .where(
+      and(
+        eq(paymentAccounts.id, only),
+        eq(paymentAccounts.provider, input.provider),
+        eq(paymentAccounts.environment, input.environment),
+        isNotNull(paymentAccounts.providerAccountReference),
+      ),
+    );
+  // As a withdrawal judges it (`routeBlock`). `payouts_enabled` is never written for a person's account.
+  return account
+    ? {
+        canSend:
+          account.status === 'ACTIVE' && account.manualPayoutsAt !== null,
+      }
+    : null;
+}
+
+/**
  * What stops a move, at the offer and again when it is taken up. First whether the account ever took money
- * (`paymentSetupUsed`, the reset's strict test), then everything that stops a reset: money that is theirs,
- * anything still moving, a hold, a recovery, a suspended or closed page. A bank change under way doesn't:
- * taking it up is one, and a save for the retired account is refused (`accountReference`).
+ * (`paymentSetupUsed`, the reset's strict test): then it needs `collect_move_balances`, and a balance needs
+ * an account that can send it. Then everything that stops a reset: anything still moving, a hold, a
+ * recovery, a suspended or closed page, and (unless it follows them) money that is theirs. A bank change
+ * under way doesn't: taking it up is one, and a save for the retired account is refused
+ * (`accountReference`).
  */
 async function refuseMove(
   tx: Database | Tx,
   input: Where & { profileId: string; userId: string; now: Date },
-): Promise<{ handle: string; used: Map<string, boolean> }> {
+): Promise<{
+  handle: string;
+  used: Map<string, boolean>;
+  /** What is theirs on the account that took money; null for one that never did. */
+  balanceMinor: bigint | null;
+}> {
   const { profileId, userId, now } = input;
   if (!(await movesOpen(tx)) || !(await onOlderAccount(tx, profileId, input)))
     throw new OperationError('COLLECT_MOVE_UNAVAILABLE');
   const used = await paymentSetupUsed(tx, profileId);
-  if (paymentSetupSummary(used) !== 'clear')
-    throw new OperationError('COLLECT_MOVE_HAS_TIPS');
+  const moneyFollows = paymentSetupSummary(used) !== 'clear';
+  const from = moneyFollows
+    ? (await readFeatureSwitch(tx, 'collect_move_balances')) &&
+      (await accountWithMoney(tx, { ...input, used }))
+    : null;
+  if (moneyFollows && !from) throw new OperationError('COLLECT_MOVE_HAS_TIPS');
   const { handle } = await refuseReset(tx as Tx, {
     profileId,
     userId,
     staffUserId: null,
     now,
     allowBankChange: true,
+    moneyFollows,
   });
+  const balanceMinor = from
+    ? (await balanceIn(tx, profileId)).availableMinor
+    : null;
+  if (from && !from.canSend && balanceMinor !== 0n)
+    throw new OperationError('COLLECT_MOVE_CANNOT_SEND');
   if (!(await mayAssignCollect(tx)))
     throw new OperationError('COLLECT_MOVE_UNAVAILABLE');
-  return { handle, used };
+  return { handle, used, balanceMinor };
 }
 
 const isBlock = (code: string): code is CollectMoveBlock =>
@@ -309,7 +374,8 @@ export function withdrawCollectMove(
  * The person takes it up, once the code from their email was right and the bank's name for the account isn't
  * somebody else's. One transaction under the page's lock, which a new payment's row needs: the account that
  * never took money is retired, their tips are collected by TipMe from now on, and a quote taken before can't
- * start a payment after. Their name, page, link and codes are not touched. The caller adds the bank next, as
+ * start a payment after. What was on an account that took money is booked as still there, and never part of
+ * what they can withdraw until it has reached the new one. Their name, page, link and codes are not touched. The caller adds the bank next, as
  * for anyone on You collect, and drops the cached provider quotes.
  */
 export function acceptCollectMove(
@@ -336,13 +402,25 @@ export function acceptCollectMove(
         .for('update');
       if (owner.userId !== userId || !offer || !isOpen(offer, now))
         throw new OperationError('COLLECT_MOVE_ENDED');
-      const { handle, used } = await refuseMove(tx, {
+      const { handle, used, balanceMinor } = await refuseMove(tx, {
         ...input,
         profileId,
         now,
       });
       const { archivedAccountIds, replacedDestinationIds } =
-        await archiveUnusedPaymentSetup(tx, { profileId, moveId, now, used });
+        await archiveUnusedPaymentSetup(tx, {
+          profileId,
+          moveId,
+          now,
+          used,
+          ...(balanceMinor === null ? {} : { sweepFrom: now }),
+        });
+      if (balanceMinor)
+        await bookOldBalance(tx, {
+          profileId,
+          amountMinor: balanceMinor,
+          key: moveId,
+        });
       await moveToCollect(tx, profileId);
       await tx
         .update(tipQuotes)
@@ -363,6 +441,9 @@ export function acceptCollectMove(
           moveId,
           archivedAccountIds,
           replacedDestinationIds,
+          ...(balanceMinor === null
+            ? {}
+            : { balanceMinor: balanceMinor.toString() }),
         }),
         now,
       });
