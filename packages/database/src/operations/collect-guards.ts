@@ -8,6 +8,7 @@ import {
   disputeReviewSql,
   HELD_ACCOUNTS,
   heldParts,
+  onOldAccountSql,
   refundHeldSql,
 } from './balance.js';
 import { collectSettingsInForce } from './collect-settings.js';
@@ -40,7 +41,7 @@ export interface CollectStatusResult {
   heldMinor: bigint;
   /** Held while they have no verified bank account: "Kept for you until you add your bank account". */
   keptMinor: bigint;
-  /** Held once verified, its transfers still to arrive: "On its way to you". */
+  /** Held once verified, or still on the account they moved from: "On its way to you". */
   onItsWayMinor: bigint;
   /** RM7: held while a refund of one of their tips is settled (neither of the two above). */
   refundHeldMinor: bigint;
@@ -90,6 +91,14 @@ interface Facts {
   waitingSince: Date | null;
   /** Withdrawals asked for and not failed, since verification (all of them before it). */
   withdrawals: number;
+  /**
+   * What followed them from an older account and hasn't been withdrawn since, as of the start of the day.
+   * It was theirs to withdraw without these limits before they moved, so it stands on top of them; it is
+   * counted as the first to leave.
+   */
+  carriedMinor: bigint;
+  /** Still on the account they moved from: never held by TipMe, so never in `heldMinor`. */
+  movingMinor: bigint;
 }
 
 /**
@@ -103,7 +112,11 @@ const ownPayouts = (profile: SQL): SQL => sql`(o.profile_id = ${profile}
 
 const msOf = (text: string | null) => (text ? new Date(Number(text)) : null);
 
-async function factsOf(db: Database | Tx, profileId: string): Promise<Facts> {
+async function factsOf(
+  db: Database | Tx,
+  profileId: string,
+  now: Date,
+): Promise<Facts> {
   const result = await db.execute<{
     mode: string | null;
     verified_ms: string | null;
@@ -113,6 +126,8 @@ async function factsOf(db: Database | Tx, profileId: string): Promise<Facts> {
     first_ms: string | null;
     waiting_ms: string | null;
     withdrawals: number;
+    carried: string;
+    moving: string;
   }>(sql`
     SELECT ${profiles.collectionMode} AS mode,
            (extract(epoch FROM profiles.collect_verified_at) * 1000)::bigint::text AS verified_ms,
@@ -134,7 +149,15 @@ async function factsOf(db: Database | Tx, profileId: string): Promise<Facts> {
            (SELECT count(*)::int FROM payouts o
              WHERE ${ownPayouts(sql`profiles.id`)} AND o.status <> 'FAILED'
                AND (profiles.collect_verified_at IS NULL
-                    OR o.created_at >= profiles.collect_verified_at)) AS withdrawals
+                    OR o.created_at >= profiles.collect_verified_at)) AS withdrawals,
+           (SELECT GREATEST(COALESCE(SUM(m.amount_minor), 0) - COALESCE((
+                     SELECT SUM(o.amount_minor + o.user_fee_minor) FROM payouts o
+                      WHERE ${ownPayouts(sql`profiles.id`)} AND o.status <> 'FAILED'
+                        AND o.created_at >= min(m.created_at)
+                        AND o.created_at < ${lagosDayStart(now).toISOString()}::timestamptz), 0), 0)
+              FROM collect_transfers m
+             WHERE m.profile_id = profiles.id AND m.kind = 'moved' AND m.status = 'paid')::text AS carried,
+           ${onOldAccountSql(sql`profiles.id`)}::text AS moving
       FROM profiles
      WHERE profiles.id = ${profileId}`);
   const row = result.rows[0];
@@ -148,6 +171,8 @@ async function factsOf(db: Database | Tx, profileId: string): Promise<Facts> {
     firstWaitingAt: msOf(row.first_ms),
     waitingSince: msOf(row.waiting_ms),
     withdrawals: row.withdrawals,
+    carriedMinor: BigInt(row.carried),
+    movingMinor: BigInt(row.moving),
   };
 }
 
@@ -162,7 +187,7 @@ export async function collectStatus(
   now: Date,
 ): Promise<CollectStatusResult> {
   const [facts, settings] = await Promise.all([
-    factsOf(db, profileId),
+    factsOf(db, profileId, now),
     collectSettingsInForce(db, now),
   ]);
   const collecting = facts.mode === 'collect';
@@ -186,16 +211,18 @@ export async function collectStatus(
           (await collectAllowanceUsedMinor(db, profileId)),
       )
     : 0n;
+  const parts = heldParts(
+    facts.heldMinor,
+    facts.refundHeldMinor,
+    verified,
+    facts.disputeReviewMinor,
+  );
   return {
     mode: facts.mode,
     verified,
     heldMinor: facts.heldMinor,
-    ...heldParts(
-      facts.heldMinor,
-      facts.refundHeldMinor,
-      verified,
-      facts.disputeReviewMinor,
-    ),
+    ...parts,
+    onItsWayMinor: parts.onItsWayMinor + facts.movingMinor,
     firstWaitingAt: facts.firstWaitingAt,
     waitingSince: capped ? facts.waitingSince : null,
     paused: pausedReason !== null,
@@ -203,9 +230,11 @@ export async function collectStatus(
     pauseOn,
     firstWithdrawalCapMinor:
       collecting && facts.withdrawals === 0
-        ? settings.firstWithdrawalCapMinor
+        ? settings.firstWithdrawalCapMinor + facts.carriedMinor
         : null,
-    dailyLimitMinor: collecting ? settings.newDailyLimitMinor : null,
+    dailyLimitMinor: collecting
+      ? settings.newDailyLimitMinor + facts.carriedMinor
+      : null,
     allowanceMinor: collecting ? settings.allowanceMinor : 0n,
     allowanceLeftMinor,
     newAccountDelay:

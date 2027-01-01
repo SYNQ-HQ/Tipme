@@ -1450,6 +1450,13 @@
       "when": 1798796573389,
       "tag": "0206_collect_moves",
       "breakpoints": true
+    },
+    {
+      "idx": 207,
+      "version": "7",
+      "when": 1798828995618,
+      "tag": "0207_old_account_money",
+      "breakpoints": true
     }
   ]
 }

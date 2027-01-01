@@ -1,4 +1,12 @@
-# Current task: the phone apps are coming, on the website (1 January 2027)
+# Current task: the money on an older account (1 January 2027)
+
+- The owner asked for the people who have had tips to move to You collect too, with their old balance. Branch `feat/collect-moves-old-money` from `dev` (after #714). Not merged until the owner says so.
+- The old balance goes to TipMe's account at the partner and then to the person's new one, by itself. ADR-0016's second amendment has the rules.
+- Behind `collect_move_balances`, off, which needs `collect_moves`. One migration, 0207.
+- No new screens or words, on the website or in the phone apps: the owner dropped review board batch 53, because "Arriving" and the offer's own page already say enough.
+- What is left: the owner's sandbox check (`docs/runbooks/old-money-sandbox-check.md`), before the switch goes on where payments are real.
+
+# Earlier task: the phone apps are coming, on the website (1 January 2027)
 
 - The owner approved option B of review board batch 52. Branch `feat/apps-coming-soon` from `dev` (after #713). Not merged until the owner says so.
 - A card on Home above "Get your link.", and a line in the footer of Home and the website pages. No date, store badge or button until there is an app to get.

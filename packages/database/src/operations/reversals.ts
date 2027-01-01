@@ -21,6 +21,7 @@ import { guarded, OperationError } from './errors.js';
 import { recordTipEvent } from './api-events.js';
 import { activeTraceId } from './ids.js';
 import { openIssue } from './issues.js';
+import { takeBackOldBalance } from './old-account-money.js';
 import { postLedgerTransaction } from './ledger.js';
 import { planRefundTransfers, scheduleFeeReturn } from './share-transfers.js';
 
@@ -62,6 +63,12 @@ export const reversalKey = (partnerReversalId: string) =>
 const TIPME_SIDE: ReadonlySet<string> = new Set([
   'provider_clearing',
   'provider_fee_expense',
+]);
+
+/** Where a tip TipMe collected waits for its person: a payment booked there never reached their account. */
+const HELD_BY_TIPME: ReadonlySet<string> = new Set([
+  'held_for_recipients',
+  'awaiting_exchange',
 ]);
 
 const ownerKey = (line: LedgerLine) =>
@@ -260,6 +267,18 @@ export async function reverseTip(
   });
 
   const now = input.now ?? new Date();
+  // Paid into an account of their own (nothing of it was held by TipMe), which they may have moved from.
+  const paidToTipMe = rows.some(
+    (row) => row.transactionId === payment.id && HELD_BY_TIPME.has(row.account),
+  );
+  if (posted.created && !paidToTipMe)
+    for (const line of lines)
+      if (line.account === 'recipient_payable' && line.profileId)
+        await takeBackOldBalance(tx, {
+          profileId: line.profileId,
+          amountMinor: line.amountMinor,
+          reversalKey: operationKey,
+        });
   // Option B: a shared tip's money is put right between the partner accounts too (on a chargeback, TipMe's fee back
   // to the staff member; the business's share back from it, or held back from its next shares).
   // Only a tip with a share has anything to move, so every other reversal is exactly as before.

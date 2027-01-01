@@ -45,6 +45,7 @@ import {
   legalNameDigest,
   markPaymentAccountCreationFailed,
   markPaymentAccountCreationUnknown,
+  oldAccountToEmpty,
   OperationError,
   payoutBankChangesFrom,
   recordCollectLegalName,
@@ -712,6 +713,17 @@ export class CollectBankController {
       if (offer.state !== 'offered' || offer.id !== moveId)
         throw new CodedHttpException(409, 'COLLECT_MOVE_ENDED');
       if (offer.blocked) throw new OperationError(offer.blocked);
+      const old = await oldAccountToEmpty(this.database.db, {
+        profileId: recipient.profileId,
+        ...configuredRouting(this.config.PAYMENT_PROVIDER),
+      });
+      if (old) {
+        const { status } = await this.calling('old_account', () =>
+          this.provider.payoutCapability(old),
+        );
+        if (status !== 'active')
+          throw new OperationError('COLLECT_MOVE_CANNOT_SEND');
+      }
     }
     return {
       profileId: recipient.profileId,

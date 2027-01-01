@@ -631,6 +631,7 @@ export async function takeBackFacts(
       balance.confirmingMinor > 0n ||
       balance.keptMinor > 0n ||
       balance.onItsWayMinor > 0n ||
+      balance.movingMinor > 0n ||
       balance.refundHeldMinor > 0n,
     withdrawalInFlight: inFlight !== undefined,
     verifiedEmail: Boolean(

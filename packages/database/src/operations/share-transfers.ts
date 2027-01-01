@@ -21,6 +21,7 @@ import { guarded } from './errors.js';
 import { newId } from './ids.js';
 import { openIssue } from './issues.js';
 import { postLedgerTransaction } from './ledger.js';
+import { movedAccountOfTip } from './old-account-money.js';
 import {
   reportOwnMoneyWait,
   reportProviderKeyRefused,
@@ -462,13 +463,22 @@ export async function scheduleFeeReturn(
 /** The partner account of a staff member or a business, or (the pretend partner) their own id. */
 async function accountOf(
   db: Database,
-  owner: { profileId: string } | { businessId: string },
+  owner: { profileId: string; tipId: string } | { businessId: string },
   provider: ShareTransferProvider,
 ): Promise<string | null> {
   if (provider.capabilities?.connectedAccounts === false)
     return 'businessId' in owner ? owner.businessId : owner.profileId;
   const environment = bachsEnvironment(provider.name);
   if (!environment) return null;
+  if ('tipId' in owner) {
+    // They have moved since: what is settled about a tip stays with the account it was paid into.
+    const paidInto = await movedAccountOfTip(db, {
+      provider: recordedProviderName(provider.name),
+      environment,
+      tipId: owner.tipId,
+    });
+    if (paidInto) return paidInto;
+  }
   const [account] = await db
     .select({ reference: paymentAccounts.providerAccountReference })
     .from(paymentAccounts)
@@ -490,7 +500,7 @@ async function accountOf(
 
 const sideOf = (row: Row, side: 'staff' | 'business') =>
   side === 'staff'
-    ? { profileId: row.profileId }
+    ? { profileId: row.profileId, tipId: row.tipId }
     : { businessId: businessOf(row) };
 
 /** A conditional move: only from `from`, so of two workers exactly one gets it. */

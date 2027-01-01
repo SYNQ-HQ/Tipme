@@ -6,6 +6,7 @@ import type {
 import {
   releaseWaitingTransfers,
   runCollectTransfers,
+  scheduleOldAccountSweeps,
   runDisputeSteps,
   sendDisputeEvidence,
   type DisputeEvidenceProvider,
@@ -25,6 +26,8 @@ type MaybeCollectProvider = {
   payoutCapability?: (
     accountRef: string,
   ) => ReturnType<CollectTransferProvider['payoutCapability']>;
+  /** What an account can send now: read before an old account is asked for its money. */
+  payoutBalance?: CollectTransferProvider['payoutBalance'];
   /** Task 9: a lost dispute's transfer back, as the recipient's account (`destination: "self"`). */
   collectToPlatform?: (input: {
     accountRef: string;
@@ -51,6 +54,7 @@ export function collectTransferProviders(
       listAccountTransfers,
       payoutCapability,
       collectToPlatform,
+      payoutBalance,
     } = provider;
     return [
       {
@@ -64,8 +68,14 @@ export function collectTransferProviders(
               ) =>
                 collectToPlatform.call(provider, {
                   ...input,
-                  description: 'TipMe dispute',
+                  description: input.description ?? 'TipMe dispute',
                 }),
+            }
+          : {}),
+        ...(payoutBalance
+          ? {
+              payoutBalance: (accountRef: string, currency: 'NGN') =>
+                payoutBalance.call(provider, accountRef, currency),
             }
           : {}),
         sendCollectTransfer: (input) =>
@@ -90,6 +100,8 @@ export interface CollectTransfersOutcome extends Omit<
   'stopped'
 > {
   released: number;
+  /** Transfers written down for the money on old accounts (a move to You collect). */
+  scheduled: number;
   failed: number;
   stopped?: CollectTransferRun['stopped'];
 }
@@ -107,14 +119,17 @@ export async function handleCollectTransfers(deps: {
   log: CollectTransfersLog;
   now?: Date;
   /** Replaced in tests. */
+  sweep?: typeof scheduleOldAccountSweeps;
   release?: typeof releaseWaitingTransfers;
   run?: typeof runCollectTransfers;
 }): Promise<CollectTransfersOutcome> {
   const now = deps.now ?? new Date();
   const release = deps.release ?? releaseWaitingTransfers;
   const run = deps.run ?? runCollectTransfers;
+  const sweep = deps.sweep ?? scheduleOldAccountSweeps;
   const outcome: CollectTransfersOutcome = {
     released: 0,
+    scheduled: 0,
     sent: 0,
     paid: 0,
     retried: 0,
@@ -123,6 +138,20 @@ export async function handleCollectTransfers(deps: {
   };
   const errorName = (error: unknown) =>
     error instanceof Error ? error.name : 'unknown';
+  for (const provider of deps.providers) {
+    try {
+      const { scheduled, failed } = await sweep(deps.db, { provider, now });
+      outcome.scheduled += scheduled;
+      outcome.failed += failed;
+    } catch (error) {
+      outcome.failed += 1;
+      deps.log({
+        event: 'collect_transfers.old_accounts_failed',
+        provider: provider.name,
+        error: errorName(error),
+      });
+    }
+  }
   try {
     outcome.released = await release(deps.db, { now });
   } catch (error) {

@@ -1456,6 +1456,14 @@ const organisationNameOf = async (
   return organisation?.name ?? 'an organisation';
 };
 
+const TRANSFER_WORDS: Record<string, string> = {
+  share: 'transfer to',
+  back: 'transfer back to',
+  return: 'return to',
+  sweep: 'transfer from the old account of',
+  moved: 'old balance sent on to',
+};
+
 const transferWords = async (db: Database | Tx, transferId: string) => {
   const row = await collectTransferForStaff(db, transferId);
   if (!row) return 'a transfer that no longer exists';
@@ -1465,7 +1473,7 @@ const transferWords = async (db: Database | Tx, transferId: string) => {
       : row.giftId === null
         ? `@${await handleOf(db, row.profileId)}`
         : await organisationNameOf(db, row.organisationId);
-  return `the ${naira(row.amountMinor)} ${row.kind === 'share' ? 'transfer' : row.kind === 'back' ? 'transfer back' : 'return'} to ${who} (group ${row.idempotencyKey})`;
+  return `the ${naira(row.amountMinor)} ${TRANSFER_WORDS[row.kind] ?? 'transfer to'} ${who} (group ${row.idempotencyKey})`;
 };
 
 const disputeOwner = async (db: Database | Tx, disputeId: string) => {

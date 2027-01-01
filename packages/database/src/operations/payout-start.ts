@@ -10,7 +10,6 @@ import {
   givingOrganisations,
   issues,
   oauthApps,
-  paymentAccounts,
   payoutDestinations,
   payouts,
   profiles,
@@ -20,6 +19,7 @@ import {
 import { markPayoutInitiated } from './attempts.js';
 import { guarded, safeError } from './errors.js';
 import { newId } from './ids.js';
+import { accountsEverTipped } from './old-account-money.js';
 import { enqueueOutbox } from './outbox.js';
 import { withdrawalsSwitchState } from './withdrawals-switch.js';
 import { RESERVE_REALERT_MS } from './payment-reserve.js';
@@ -1092,16 +1092,14 @@ export function openUnexpectedPayout(
   );
   return guarded(() =>
     db.transaction(async (tx) => {
+      const accounts = accountsEverTipped(tx);
       const [account] = await tx
-        .select({ profileId: paymentAccounts.profileId })
-        .from(paymentAccounts)
+        .select({ profileId: accounts.profileId })
+        .from(accounts)
         .where(
           and(
-            eq(paymentAccounts.provider, recordedProviderName(input.provider)),
-            eq(
-              paymentAccounts.providerAccountReference,
-              input.accountReference,
-            ),
+            eq(accounts.provider, recordedProviderName(input.provider)),
+            eq(accounts.reference, input.accountReference),
           ),
         );
       if (!account) return;

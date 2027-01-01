@@ -20,14 +20,22 @@ import { deleteStudioData } from './studio.js';
  * table's order (account reset spec §5.3), each with its own code; rows that are final never block.
  *
  * The caller holds the page's row lock, which conflicts with a new intent's `FOR KEY SHARE`.
+ *
+ * `moneyFollows` is a move to You collect, which takes what they can withdraw with it: that alone doesn't
+ * refuse, but a debt does. Nor does a checkout page somebody opened and left: every page that is tipped has
+ * some, and one paid later is booked to the old account (`bookOldAccountTip`).
  */
 export async function refuseWhileMoneyIsTheirs(
   tx: Tx,
   profileId: string,
+  options: { moneyFollows?: boolean } = {},
 ): Promise<void> {
+  const moneyFollows = options.moneyFollows ?? false;
   const balance = await balanceIn(tx, profileId);
+  if (moneyFollows && balance.availableMinor < 0n)
+    throw new OperationError('BALANCE_BELOW_ZERO');
   if (
-    balance.availableMinor > 0n ||
+    (balance.availableMinor > 0n && !moneyFollows) ||
     balance.confirmingMinor > 0n ||
     // You collect: money TipMe still holds for them is theirs too.
     balance.keptMinor > 0n ||
@@ -41,7 +49,8 @@ export async function refuseWhileMoneyIsTheirs(
     SELECT CASE
       WHEN EXISTS (SELECT 1 FROM payment_attempts a JOIN payment_intents i ON i.id = a.intent_id
                     WHERE i.profile_id = ${profileId}
-                      AND a.status IN ('CREATED', 'STARTING', 'INITIATED', 'PENDING', 'UNKNOWN'))
+                      AND (a.status IN ('CREATED', 'STARTING', 'PENDING', 'UNKNOWN')
+                           OR (a.status = 'INITIATED' AND NOT ${moneyFollows}::boolean)))
         THEN 'PAYMENT_IN_PROGRESS'
       WHEN EXISTS (SELECT 1 FROM payouts p
                     WHERE p.profile_id = ${profileId} AND p.status IN ('REQUESTED', 'PROCESSING'))

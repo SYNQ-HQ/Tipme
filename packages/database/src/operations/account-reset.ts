@@ -138,10 +138,14 @@ export async function refuseWhileResetBlocked(
     now: Date;
     /** A move to You collect is itself a bank change, so the code just spent on it doesn't refuse it. */
     allowBankChange?: boolean;
+    /** A move to You collect that takes their money with it (`refuseWhileMoneyIsTheirs`). */
+    moneyFollows?: boolean;
   },
 ): Promise<void> {
   const { profileId, email, now } = input;
-  await refuseWhileMoneyIsTheirs(tx, profileId);
+  await refuseWhileMoneyIsTheirs(tx, profileId, {
+    moneyFollows: input.moneyFollows ?? false,
+  });
   const bankChangeSince = new Date(now.getTime() - BANK_CHANGE_WINDOW_MS);
   const result = await tx.execute<{ code: OperationErrorCode | null }>(sql`
     SELECT CASE
@@ -183,7 +187,8 @@ const archivedSetupNote = (by: string) =>
  * digest), once no account at that provider remains, so a kept account's bank is never touched. The
  * account's open setup issue is closed by the system. Step 4 (the partner-quote cache) is the
  * caller's, after commit. Nothing references `payment_accounts.id`, and a used account is never
- * touched.
+ * touched, unless a move to You collect takes its money too (`sweepFrom`): then it is retired the same
+ * way, and asked what it holds from that time on (`next_sweep_at`).
  */
 export async function archiveUnusedPaymentSetup(
   tx: Tx,
@@ -192,17 +197,18 @@ export async function archiveUnusedPaymentSetup(
     now: Date;
     used: Map<string, boolean>;
     /** What retires it: the reset, or the move to You collect. */
-  } & ({ resetId: string } | { moveId: string }),
+  } & ({ resetId: string } | { moveId: string; sweepFrom?: Date }),
 ): Promise<{ archivedAccountIds: string[]; replacedDestinationIds: string[] }> {
   const { profileId, now } = input;
   const reset = 'resetId' in input;
-  const note = archivedSetupNote(
-    reset ? 'Account reset' : 'Moved to You collect',
-  );
+  const sweepFrom = reset ? undefined : input.sweepFrom;
   const archivedAccountIds: string[] = [];
   const replacedDestinationIds: string[] = [];
   for (const [accountId, used] of input.used) {
-    if (used) continue;
+    if (used && !sweepFrom) continue;
+    const note = used
+      ? 'Moved to You collect: this account is retired, and what is on it goes to their new one.'
+      : archivedSetupNote(reset ? 'Account reset' : 'Moved to You collect');
     const [account] = await tx
       .select()
       .from(paymentAccounts)
@@ -226,6 +232,7 @@ export async function archiveUnusedPaymentSetup(
       createdAt: account.createdAt,
       archivedAt: now,
       ...(reset ? { resetId: input.resetId } : { moveId: input.moveId }),
+      ...(used && sweepFrom ? { nextSweepAt: sweepFrom } : {}),
     });
     await tx.delete(paymentAccounts).where(eq(paymentAccounts.id, account.id));
     archivedAccountIds.push(account.id);
@@ -382,6 +389,7 @@ export async function refuseReset(
     staffUserId: string | null;
     now: Date;
     allowBankChange?: boolean;
+    moneyFollows?: boolean;
   },
 ): Promise<{ email: string; handle: string }> {
   const { profileId, userId } = input;
@@ -427,6 +435,7 @@ export async function refuseReset(
     email,
     now: input.now,
     allowBankChange: input.allowBankChange ?? false,
+    moneyFollows: input.moneyFollows ?? false,
   });
   return { email, handle: page.handle };
 }

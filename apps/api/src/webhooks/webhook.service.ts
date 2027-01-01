@@ -37,6 +37,7 @@ import {
   findBachsAttemptByOperationReference,
   ensurePayoutSetup,
   featureOn,
+  askOldAccountNow,
   findPaymentAccountByReference,
   getPayoutDestination,
   isArchivedAccountReference,
@@ -853,6 +854,7 @@ export class WebhookService {
       provider: 'bachs',
       environment: bachs.environment,
       providerAccountReference: event.accountReference,
+      moved: true,
     });
     if (!account) return this.unmatchedBachs(event);
     const payoutId = await findPayoutByReference(
@@ -1017,6 +1019,17 @@ export class WebhookService {
       providerAccountReference: event.accountReference,
     });
     if (!known) {
+      // An account someone moved from with money on it: nothing here is theirs to set up any more, but
+      // it may be able to send now, so it is asked again at the next run.
+      if (
+        await askOldAccountNow(db, {
+          provider: 'bachs',
+          environment,
+          reference: event.accountReference,
+          now: new Date(),
+        })
+      )
+        return 'ignored';
       // A never-used account a reset archived (spec 2026-11-27 §4.3): the partner may still send
       // updates for it. They change nothing and are not parked; the log leaves the reference out.
       if (
@@ -1236,6 +1249,7 @@ export class WebhookService {
           provider: 'bachs',
           environment,
           providerAccountReference: event.accountReference,
+          moved: true,
         })
       : null;
     await openIssue(db, {

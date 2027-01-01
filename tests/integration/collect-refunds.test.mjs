@@ -2172,6 +2172,7 @@ async function onlyRefundHeld(profile) {
   assert.deepEqual(balance, {
     availableMinor: 0n,
     confirmingMinor: 0n,
+    movingMinor: 0n,
     keptMinor: 0n,
     onItsWayMinor: 0n,
     refundHeldMinor: NET,

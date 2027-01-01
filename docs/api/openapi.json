@@ -40535,6 +40535,7 @@
                   "COLLECT_EVIDENCE_LATE",
                   "COLLECT_READ_BACK_UNCONFIRMED",
                   "COLLECT_MOVE_HAS_TIPS",
+                  "COLLECT_MOVE_CANNOT_SEND",
                   "COLLECT_MOVE_UNAVAILABLE",
                   "COLLECT_MOVE_OFFERED",
                   "COLLECT_MOVE_ENDED",

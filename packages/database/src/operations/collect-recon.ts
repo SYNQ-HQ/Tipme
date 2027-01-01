@@ -218,7 +218,12 @@ export function reconcileCollect(
                 organisation_id: string | null;
               }>(sql`
                 SELECT profile_id, organisation_id FROM payment_accounts
-                 WHERE provider_account_reference = ${account} LIMIT 1`)
+                 WHERE provider_account_reference = ${account}
+                -- Or the account its owner moved to You collect from.
+                UNION ALL
+                SELECT profile_id, NULL::uuid FROM payment_account_archive
+                 WHERE provider_account_reference = ${account}
+                 LIMIT 1`)
             ).rows[0];
         await raise(
           `transfer.${theirs.group}.extra`,

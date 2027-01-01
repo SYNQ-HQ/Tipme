@@ -1,5 +1,6 @@
 // Moving an older account to You collect (board batch 50, owner 1 Jan 2027; ADR-0016's amendment). Staff
-// offer it, a second person approves, and the person decides. Only accounts that never took money, for now.
+// offer it, a second person approves, and the person decides. An account that has taken money moves only with
+// `collect_move_balances` on, and its money follows.
 
 /** How long an offer stays open. */
 export const COLLECT_MOVE_DAYS = 14;
@@ -28,10 +29,12 @@ export const collectMoveLastDay = (endsAt: Date): string =>
 /** Why someone can't be offered a move, or can't take it up yet. Each is also an API error code. */
 export const COLLECT_MOVE_BLOCKS = [
   'COLLECT_MOVE_HAS_TIPS',
+  'COLLECT_MOVE_CANNOT_SEND',
   'COLLECT_MOVE_UNAVAILABLE',
   'COLLECT_MOVE_OFFERED',
   'COLLECT_MOVE_ENDED',
   'HAS_BALANCE',
+  'BALANCE_BELOW_ZERO',
   'PAYMENT_IN_PROGRESS',
   'PAYOUT_IN_PROGRESS',
   'SHARE_IN_PROGRESS',
@@ -47,10 +50,13 @@ export type CollectMoveBlock = (typeof COLLECT_MOVE_BLOCKS)[number];
 
 const BLOCK_WORDS: Record<CollectMoveBlock, string> = {
   COLLECT_MOVE_HAS_TIPS: 'They have had tips on it, and that can’t move yet',
+  COLLECT_MOVE_CANNOT_SEND:
+    'They have money on it, and that account can’t send money yet',
   COLLECT_MOVE_UNAVAILABLE: 'Moves are closed right now',
   COLLECT_MOVE_OFFERED: 'They already have an offer',
   COLLECT_MOVE_ENDED: 'The offer has ended',
   HAS_BALANCE: 'They have money waiting',
+  BALANCE_BELOW_ZERO: 'Their balance is below zero',
   PAYMENT_IN_PROGRESS: 'A tip to them is still being paid',
   PAYOUT_IN_PROGRESS: 'A withdrawal is on its way',
   SHARE_IN_PROGRESS: 'A business share is still moving',

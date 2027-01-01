@@ -1,4 +1,13 @@
-# Current handoff: the phone apps are coming, on the website (1 January 2027)
+# Current handoff: the money on an older account (1 January 2027)
+
+- `feat/collect-moves-old-money`. Start with ADR-0016's second amendment of 1 January, then `packages/database/src/operations/old-account-money.ts` (the books) and `old-account-sweeps.ts` (what to ask for, and when).
+- **The transfer machine is the one that was there.** `collect-transfers.ts` sends `sweep` and `moved` as it sends a share; `finishOldSweep` writes the second leg in the transaction that books the first.
+- **`on_old_account` is never withdrawable.** Home, Withdraw and the phone apps read it inside "arriving", so copies of the apps already out need nothing new.
+- **Old code can't read the two new kinds.** Every API and worker copy must be on this release before the switch goes on, and the switch must stay on a release that has it.
+- A tip paid on the old account after the move is booked there and brings the next look forward (`askOldAccountAt`).
+- The pretend bank for the tests is `tests/integration/collect-move-bench.mjs`. Keep its one fixed `database` object: the tracing loader copies exports when a file loads.
+
+# Handoff: the phone apps are coming, on the website (1 January 2027)
 
 - `feat/apps-coming-soon`. The card is `apps/web/src/components/landing/apps-soon.tsx`; the line is in `landing/footer.tsx`, which the website pages share.
 - **When an app is in a store:** the card gets its link, and both "Coming soon" tags go. `landing-sections.test.mjs` refuses a store's name or a button until then.

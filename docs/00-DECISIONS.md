@@ -67,6 +67,8 @@
 
 > **Moving older accounts to You collect: the owner's decision, 1 Jan 2027.** TipMe may offer the people still paid straight to an account of their own a move to You collect. Two staff make the offer and the person decides, by adding their bank account; it can't be undone after that. Only people whose account never took money, for now. Behind the money switch `collect_moves`, off everywhere. Details: ADR-0016's amendment. This is a product decision, not a legal, regulatory or payment-partner approval: **D-04 and D-06 stay OPEN.**
 >
+> **The money on an older account: the owner's decision, 1 Jan 2027.** Someone who has had tips may move too. What is on their old account goes to TipMe's account at the partner and then to their new one, by itself. Behind the money switch `collect_move_balances`, off everywhere, until the owner has tested it with sandbox money and turned it on. Details: ADR-0016's second amendment of that day. **D-04 and D-06 stay OPEN.**
+>
 > **Locking TipMe in a browser: the owner's decision, 31 Dec 2026.** A person can lock a browser when they leave it for 15 minutes; the withdrawal PIN or an emailed code opens it. The server holds the lock. Built as a pull request behind `browser_lock`, off; turning it on needs the owner's yes (ADR-0026).
 >
 > **Businesses' daily withdrawal limit: the owner's decision, 28 Dec 2026.** A business can withdraw up to ₦2,000,000 in a Lagos day, all its owners together, the transfer fee included, as an organisation can. TipMe staff can give one business a higher limit (up to ₦50,000,000) or put it back, with a reason and a second person. No switch: it applies once released. This is a product and risk decision, not a legal, regulatory or payment-partner approval: **D-04 and D-06 stay OPEN.**

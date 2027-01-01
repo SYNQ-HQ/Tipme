@@ -73,12 +73,74 @@ test('waiting shares are released first, then each provider runs, and the totals
   assert.deepEqual(order, ['release', 'run mock', 'run bachs-sandbox']);
   assert.deepEqual(outcome, {
     released: 3,
+    scheduled: 0,
     sent: 3,
     paid: 2,
     retried: 1,
     review: 1,
     failed: 0,
   });
+});
+
+test('old accounts are asked for their money first, each by its own provider, and a failure there stops nothing', async () => {
+  const order = [];
+  const outcome = await handleCollectTransfers({
+    db,
+    providers: [capable('mock'), capable('bachs-sandbox')],
+    now: NOW,
+    log: (entry) => order.push(entry),
+    sweep: async (database, input) => {
+      assert.equal(database, db);
+      assert.equal(input.now, NOW);
+      order.push(`sweep ${input.provider.name}`);
+      if (input.provider.name === 'mock') throw new TypeError('acct_secret');
+      return { scheduled: 2, failed: 1 };
+    },
+    release: async () => 0,
+    run: async (_, input) => {
+      order.push(`run ${input.provider.name}`);
+      return zero;
+    },
+  });
+  assert.deepEqual(order, [
+    'sweep mock',
+    {
+      event: 'collect_transfers.old_accounts_failed',
+      provider: 'mock',
+      error: 'TypeError',
+    },
+    'sweep bachs-sandbox',
+    'run mock',
+    'run bachs-sandbox',
+  ]);
+  assert.equal(outcome.failed, 2);
+  assert.equal(outcome.scheduled, 2);
+});
+
+test('an old account’s balance and its transfer are the adapter’s own, each named for what it is', async () => {
+  const calls = [];
+  const bachs = {
+    ...capable('bachs-sandbox'),
+    async payoutBalance(...input) {
+      calls.push([this === bachs, ...input]);
+      return { availableMinor: 5n };
+    },
+    async collectToPlatform(input) {
+      calls.push([this === bachs, input.description]);
+      return { transferRef: 'tr_1', status: 'paid' };
+    },
+  };
+  const [{ payoutBalance, collectBack }] = collectTransferProviders([bachs]);
+  assert.deepEqual(await payoutBalance('acct_old', 'NGN'), {
+    availableMinor: 5n,
+  });
+  await collectBack({ description: 'TipMe account move' });
+  await collectBack({});
+  assert.deepEqual(calls, [
+    [true, 'acct_old', 'NGN'],
+    [true, 'TipMe account move'],
+    [true, 'TipMe dispute'],
+  ]);
 });
 
 test("staff's pause or TipMe's debt stops every provider; TipMe's key stops only its own", async () => {

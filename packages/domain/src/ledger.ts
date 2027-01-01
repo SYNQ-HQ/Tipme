@@ -32,6 +32,9 @@ export type AccountCode =
   | 'currency_exchange'
   // A person's share of a dollar tip while it is still dollars: owed to them, not yet held.
   | 'awaiting_exchange'
+  // A person's money still on the account of their own they had before moving to You collect
+  // (ADR-0016's amendment): theirs, and on its way through TipMe's account to their new one.
+  | 'on_old_account'
   // What an exchange gave above or below the naira the tips were quoted at.
   | 'exchange_difference'
   | 'dispute_fee_expense'
@@ -657,6 +660,46 @@ export function buildCollectTransferPosting(
   return [
     line('provider_clearing', 'debit', input.amountMinor),
     heldLine('credit', input.amountMinor, input),
+  ];
+}
+
+/**
+ * Someone moves to You collect with money on their old account (or a tip started before the move is paid
+ * into it after): it is theirs as before, but not where a withdrawal starts.
+ */
+export function buildOldBalancePosting(input: {
+  profileId: string;
+  amountMinor: bigint;
+}): LedgerLine[] {
+  requirePositive(input.amountMinor, 'an old balance');
+  return [
+    line('on_old_account', 'debit', input.amountMinor, input.profileId),
+    line('provider_clearing', 'credit', input.amountMinor),
+  ];
+}
+
+/** A tip on the old account is refunded or charged back: the partner took it from there. */
+export function buildOldBalanceTakenBackPosting(input: {
+  profileId: string;
+  amountMinor: bigint;
+}): LedgerLine[] {
+  requirePositive(input.amountMinor, 'an old balance');
+  return [
+    line('provider_clearing', 'debit', input.amountMinor),
+    line('on_old_account', 'credit', input.amountMinor, input.profileId),
+  ];
+}
+
+/** The old account's money arrived on TipMe's: held for them, as a tip's share is, until it moves on. */
+export function buildOldBalanceSweptPosting(input: {
+  profileId: string;
+  amountMinor: bigint;
+}): LedgerLine[] {
+  const { profileId, amountMinor } = input;
+  requirePositive(amountMinor, 'an old balance');
+  return [
+    heldLine('debit', amountMinor, { profileId }),
+    line('on_old_account', 'credit', amountMinor, profileId),
   ];
 }
 

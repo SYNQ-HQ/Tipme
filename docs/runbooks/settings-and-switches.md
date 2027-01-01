@@ -279,6 +279,7 @@ takes one. The website reads it from `/health/release` (`publicRedesign`) and ke
 
 The two switches don't need each other and can go on or off in any order. `withdrawal_pin`, `business_free_limits`,
 `pro_suggestions`, `browser_lock`, `business_pro_extras` and `collect_moves` need `dashboard_redesign`.
+`collect_move_balances` needs `collect_moves`; run [the sandbox check](old-money-sandbox-check.md) before it goes on where payments are real.
 
 The rebuilt screens are listed in `apps/web/src/lib/dashboard-redesign.ts` (`REBUILT`). A screen joins the list in the
 pull request that builds it, once the owner has approved it on the review board. **Keep it off in production until every

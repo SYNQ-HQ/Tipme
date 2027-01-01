@@ -710,6 +710,7 @@ export const DIRECT_CASES = [
       assert.deepEqual(balance, {
         availableMinor: 8_000_000n,
         confirmingMinor: 0n,
+        movingMinor: 0n,
         keptMinor: 0n,
         onItsWayMinor: 0n,
         refundHeldMinor: 0n,
