@@ -63,6 +63,7 @@ import {
   storeSubscriptionOf,
 } from './store-pro.js';
 import { recordTransition } from './transitions.js';
+import type { PaidMethodName } from './paid-method.js';
 
 /*
  * Paid Pro purchases by checkout on TipMe's own partner account (ADR-0015). The server is the only
@@ -79,7 +80,7 @@ export interface ProVerified {
   feeMinor: bigint;
   /** Taken, but its evidence (the fee) isn't final yet: never expire it. */
   collected?: true;
-  method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER';
+  method?: PaidMethodName;
   /** The partner's payment (charge) id: what a refund names (plan Task 9). */
   chargeReference?: string;
   /** Pretend provider only: the card saved while paying (the partner says so by webhook). */

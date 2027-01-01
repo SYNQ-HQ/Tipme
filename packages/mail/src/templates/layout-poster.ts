@@ -213,7 +213,7 @@ export function posterHtml(
   card += whiteCard(open);
 
   const settings = ctx.unsubscribeUrl
-    ? ` <a href="${e(ctx.unsubscribeUrl)}" style="color:${MUTED};">Email settings</a>.`
+    ? ` <a href="${e(ctx.unsubscribeUrl)}" style="color:${MUTED};">${e(input.settings ?? 'Email settings')}</a>.`
     : '';
   const footer = `<tr><td style="padding:30px 4px 0;">${table(`<tr><td class="tm-muted tm-rule" style="padding-top:18px;border-top:1px solid ${LINE};font-family:${SANS};font-size:13px;line-height:1.6;color:${MUTED};">${e(input.reason)}${settings} Questions? <a href="mailto:${SUPPORT}" style="color:${MUTED};">${SUPPORT}</a></td></tr>`)}</td></tr>`;
 

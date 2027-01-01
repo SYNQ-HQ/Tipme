@@ -277,8 +277,8 @@ takes one. The website reads it from `/health/release` (`publicRedesign`) and ke
 - **Where `dashboard_redesign` is already on:** before 25 Dec 2026 that one switch covered public pages too. After the
   release that splits them, public pages go back to today's look until `public_redesign` is turned on.
 
-The two switches don't need each other and can go on or off in any order. `withdrawal_pin`, `business_free_limits`
-and `pro_suggestions` need `dashboard_redesign`.
+The two switches don't need each other and can go on or off in any order. `withdrawal_pin`, `business_free_limits`,
+`pro_suggestions`, `browser_lock` and `business_pro_extras` need `dashboard_redesign`.
 
 The rebuilt screens are listed in `apps/web/src/lib/dashboard-redesign.ts` (`REBUILT`). A screen joins the list in the
 pull request that builds it, once the owner has approved it on the review board. **Keep it off in production until every
@@ -369,6 +369,35 @@ on takes a second person; turning it off takes one.
   address of the sent email. Its log line `tip_invites.swept` holds counts only.
 - **"I don't know this person"** closes the invite and opens one `invite_reported` issue (issues-inbox.md).
 
+#### Tips from abroad, in dollars (28 Dec 2026)
+
+`dollar_tips` (money, off by default, no variable) lets a supporter with a card from another country tip in dollars, on
+`/pay/<tip>`, card only. The supporter pays the card cost on top. The person tipped is owed naira, fixed when the tip is
+quoted. Turning it on, and off, takes two people. Design: `docs/superpowers/specs/2026-12-28-tips-from-abroad-design.md`;
+decision: `docs/adr/ADR-0018-tips-from-abroad.md`. **It stays off in production** until that design's last section is done.
+
+- **It needs `own_checkout` on**, and `own_checkout` can't be turned off while this is on: turn this off first.
+- **It needs its settings** (Ops, `dollar_tips.change`, a second person): the card cost, the smallest tip and an optional
+  cushion. None are in the code. Without them it can't be turned on (`DOLLAR_TIPS_NOT_SET`).
+- **It can't be turned on where payments are real** (`DOLLAR_EXCHANGE_NOT_READY`) until the owner says the exchange has been
+  tried and may be used.
+- **The dollars are exchanged by the worker**, once an hour (`dollars.exchange`), oldest tips first, as soon as they are
+  available at the partner. It carries on when the switch is off. Its log lines are `dollar_exchange.step` and
+  `dollar_exchange.failed`. One exchange is made at a time: `dollar_exchange_requests` has each, `asked` until its outcome is
+  known. Never change or remove a row there.
+- **A page offers dollars** only with `public_redesign` on as well, and only when TipMe collects its tips.
+- **The rate** is read from our payment partner as a tip is quoted, never typed in. If it can't be read, or it is more than
+  10% away from the last good one of the past day, dollar tips answer "closed right now".
+- **Off:** no new dollar tip can be quoted. One already quoted or opened finishes.
+- **The books** keep dollars and naira apart: a paid dollar tip has two entries, `payment.<attempt>` in naira and the same
+  with `.usd` in dollars. Its share waits in `awaiting_exchange`, which is not money TipMe holds, and shows to the creator as
+  on its way. It can be sent and withdrawn only after its exchange.
+- **A refund** gives back the tip less TipMe's fee, in dollars; the card fee is kept. It needs that many dollars in TipMe's
+  own balance at the partner. A refund or dispute the partner reports in another currency than the payment is never booked:
+  a money issue asks staff to look.
+- **One tip's dollars** (staff with `payments.repair`): `GET /v1/ops/tips/<tip>/dollars` says what the card was charged, the
+  rate, and whether it was exchanged.
+
 #### Pro suggestions (31 Dec 2026)
 
 `pro_suggestions` (not money, off by default, no variable) shows one small card at a time on the redesigned Home: a free
@@ -400,6 +429,44 @@ in one order:
   sign-in email changed they can't replace a PIN. Staff can't see, set or clear one.
 - **Before changing `AUTH_CODE_SECRET`**, turn this off: every stored PIN stops matching, so people would be locked out
   one by one. Clear `withdrawal_pins` as part of that change, before turning it on again.
+
+#### Website lock (31 Dec 2026)
+
+`browser_lock` (not money, off by default, no variable, needs `dashboard_redesign`) adds "Lock this browser" to Settings,
+Sign-in and security (ADR-0026). A browser that turns it on locks 15 minutes after it was last used, and opens with the
+withdrawal PIN or a code sent to the account's email. The server refuses everything else until then.
+
+- **Turn it on** only after every API copy runs a release with the lock: an older copy would answer a locked browser.
+- **It works without `withdrawal_pin`.** Then only the emailed code opens a browser.
+- **Wrong PINs count with a withdrawal's**: five in a row lock withdrawals too, until a new PIN is set.
+- **Someone locked out** presses "Email me a code", or signs out and signs in again. Staff can't open a browser for them.
+- **Off again**, every browser opens at once. Those that had the lock have it again if the switch goes back on.
+
+#### Business Pro extras (1 Jan 2027)
+
+`business_pro_extras` (not money, off by default, no variable, needs `dashboard_redesign`) gives businesses on Business
+Pro their reports: a month, three months or a year, on screen, as a PDF and as a spreadsheet (ADR-0027). The server also
+asks for `business_pro`.
+
+- **On the 1st at 07:00 Lagos**, after the personal recaps, each owner with a confirmed email gets "Your November report
+  is ready" for a business that was tipped that month. It has counts, never an amount. Each owner can turn it off in
+  Reports or from the email. Once per owner, business and month: running the job again sends nothing twice.
+- **Their accountant** (ADR-0028): an owner can name one email in Reports. That person gets a link each month, after the
+  owners' emails, and opens the reports with a code sent to them; they have no TipMe account. Staff can't see or open the
+  link. If the accountant says it stopped working, the owner removed or replaced them, the business left Business Pro or
+  is paused, or this switch is off: the owner adds them again, which makes a new link.
+- **The customers' page** (ADR-0029): an owner's cover, colour, welcome, place photos and hours. Customers see them only
+  with `public_redesign` on too. When Business Pro ends they get the plain page; what the owner saved is kept.
+- **More to print**: a folding table card and a sheet of six stickers, and a third colour, the customers' page's. On Free
+  they show as an example that can't be printed. The codes are the same ones, so anything already printed keeps working.
+- **A new name** (ADR-0030): an owner asks for one in Details, up to three approved in any 12 months, and staff decide it
+  on the business's page in Ops (`business.rename`, `admin-roles.md`). Customers see the old one until then.
+- **Turn it on** only after every API and worker copy runs a release with the reports, the accountant's access, the
+  customers' page and new names, and the Privacy page covers an accountant's email.
+- **Turning it on shows past months at once**, because a report is added up when it is opened. Nothing is stored.
+- **Off again**, the reports, the emails and accountants' links stop, and customers see the plain page within five minutes. Who turned the email off,
+  each accountant, and what each owner saved for the customers' page are kept. A name already approved stays; one still
+  waiting can be decided by staff, but its owners can't see or cancel it.
 
 #### Business Free's limits after Business Pro (24 Dec 2026)
 

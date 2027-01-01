@@ -36,6 +36,7 @@ import {
   withdrawalPaid,
 } from './types/account-events.js';
 import { businessInvitation } from './types/business-invitation.js';
+import { businessNameDecided } from './types/business-name.js';
 import { businessOwnerChange } from './types/business-owner-change.js';
 import {
   giftReceipt,
@@ -122,6 +123,11 @@ import {
   referralSummary,
 } from './types/referrals.js';
 import { weeklyReport } from './types/weekly-report.js';
+import {
+  accountantReportReady,
+  businessAccountantCode,
+} from './types/business-accountant.js';
+import { businessReportReady } from './types/business-report.js';
 import { monthlyRecap } from './types/monthly-recap.js';
 import {
   announcement,
@@ -136,6 +142,7 @@ import {
   withdrawalPinCode,
   withdrawalPinLocked,
 } from './types/withdrawal-pin.js';
+import { browserUnlockCode } from './types/browser-lock.js';
 import { developerLiveKeyMade } from './types/developer-live-key-made.js';
 import { developerAppReview } from './types/developer-app-review.js';
 import { apiKeyLeaked } from './types/api-key-leaked.js';
@@ -171,6 +178,9 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     businessTipsResumed,
     weeklyReport,
     monthlyRecap,
+    businessReportReady,
+    accountantReportReady,
+    businessAccountantCode,
     emailVerificationLink,
     recoveryLink,
     staffInvitation,
@@ -221,6 +231,7 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     usernameAssigned,
     businessInvitation,
     businessOwnerChange,
+    businessNameDecided,
     givingAdminInvitation,
     givingVerificationOutcome,
     giftReceipt,
@@ -252,6 +263,7 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     apiKeyUsedInBrowser,
     developerLiveKeyMade,
     withdrawalPinCode,
+    browserUnlockCode,
     withdrawalPinChanged,
     withdrawalPinLocked,
     developerAppReview,

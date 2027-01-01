@@ -150,6 +150,8 @@ test('every link a notification can have says where it goes', () => {
     'giving_bank_refused',
     'business_bank_approved',
     'business_bank_refused',
+    'business_name_approved',
+    'business_name_refused',
     'giving_withdrawal_paid',
     'giving_withdrawal_failed',
   ];

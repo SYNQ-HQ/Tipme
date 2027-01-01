@@ -62,6 +62,7 @@ import { HomeNoticeBox, HomeSub } from './home-words';
 import { Bone, LoadFailedCard } from './parts';
 import { RisingMoney } from './rising-money';
 import { SuggestionCard, useSuggestions } from './suggestion';
+import { useWide } from './use-wide';
 import { useMomentOnHome } from './tip-arrivals';
 import { TipSheet } from './tip-sheet';
 import { RedesignWithdraw } from './withdraw';
@@ -111,6 +112,7 @@ export function RedesignHome() {
     { live: ['tips.changed'] },
   );
   const suggestions = useSuggestions();
+  const wide = useWide();
   const trial = useContext(TrialCardContext);
   const hidden = useAmountsHidden();
   const online = useOnline();
@@ -422,6 +424,9 @@ export function RedesignHome() {
       suspended: Boolean(profile.suspended),
       pageOffline,
     });
+  const suggestion = roomToSuggest && (
+    <SuggestionCard suggestions={suggestions.data} />
+  );
   return (
     <>
       <UsernameTakeBackBanner />
@@ -461,6 +466,8 @@ export function RedesignHome() {
       {actions}
       {said}
       {setupCard}
+      {/* On a phone it comes before the tips, where nobody has to scroll to it (owner, 1 Jan 2027). */}
+      {!wide && suggestion}
       <div className="dr-grid">
         <div className="dr-col dr-col--left">
           {note && (
@@ -476,7 +483,7 @@ export function RedesignHome() {
           />
         </div>
         <div className="dr-col dr-col--right">
-          {roomToSuggest && <SuggestionCard suggestions={suggestions.data} />}
+          {wide && suggestion}
           <WeekCard summary={summary} now={openedAt} />
           <LiveCard profile={profile} />
         </div>

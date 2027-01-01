@@ -1394,6 +1394,55 @@
       "when": 1798711302010,
       "tag": "0198_trial_app",
       "breakpoints": true
+    },
+    {
+      "idx": 199,
+      "version": "7",
+      "when": 1798750738740,
+      "tag": "0199_tips_from_abroad",
+      "breakpoints": true
+    },
+    {
+      "idx": 200,
+      "version": "7",
+      "when": 1798751717031,
+      "tag": "0200_dollar_exchange_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 201,
+      "version": "7",
+      "when": 1798755949457,
+      "tag": "0201_browser_lock",
+      "breakpoints": true
+    },
+    {
+      "idx": 202,
+      "version": "7",
+      "when": 1798765203452,
+      "tag": "0202_business_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 203,
+      "version": "7",
+      "when": 1798768267668,
+      "tag": "0203_business_accountants",
+      "breakpoints": true
+    },
+    {
+      "idx": 204,
+      "version": "7",
+      "when": 1798777988560,
+      "tag": "0204_business_look",
+      "breakpoints": true
+    },
+    {
+      "idx": 205,
+      "version": "7",
+      "when": 1798780523551,
+      "tag": "0205_business_names",
+      "breakpoints": true
     }
   ]
 }

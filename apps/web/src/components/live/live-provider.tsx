@@ -20,6 +20,7 @@ import {
   type LiveTimingOverrides,
   type LiveStatus,
 } from '@/lib/live-client';
+import { noteLocked } from '@/lib/browser-lock';
 import {
   createRefetchScheduler,
   withdrawalsSignalDelay,
@@ -74,6 +75,8 @@ async function probe(url: string, stream: 'me' | 'ops'): Promise<LiveProbe> {
     // password page, and the stream stops for good on 'preview' (live-client.ts).
     const preview = await leaveIfPreviewRefused(response);
     abort.abort();
+    // The website's lock ended the stream: the page locks, and is not signed out.
+    if (response.status === 423) noteLocked();
     return probeAnswer(
       response.status,
       stream,

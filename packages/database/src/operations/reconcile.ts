@@ -14,6 +14,7 @@ import {
   paymentAttempts,
   paymentIntents,
   payouts,
+  tipDollarCharges,
   tipQuotes,
   unmatchedProviderEvents,
 } from '../schema.js';
@@ -39,6 +40,7 @@ import {
 } from './payout-start.js';
 import { recordPayoutOutcome, type PayoutFailure } from './payouts.js';
 import { recordProviderEvent } from './provider-events.js';
+import type { PaidMethodName } from './paid-method.js';
 
 /**
  * What reconciliation needs from a provider: an authoritative, server-to-server status check.
@@ -69,7 +71,7 @@ export interface TransactionVerifier {
     /** TipMe's own account: the partner's charge, which a collect tip's refund or dispute names. */
     chargeReference?: string;
     /** How it was paid, when the provider says. */
-    method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER';
+    method?: PaidMethodName;
   }>;
 }
 
@@ -103,6 +105,8 @@ export async function findAttemptsToReconcile(
     createdAt: Date;
     /** Undefined for a collect tip: its checkout is TipMe's own, with no platform fee. */
     expectation: { platformFeeMinor: bigint } | undefined;
+    /** A tip from abroad: its card is charged in dollars. */
+    inDollars: boolean;
   }[]
 > {
   const rows = await db
@@ -115,10 +119,12 @@ export async function findAttemptsToReconcile(
       platformFeeMinor: tipQuotes.platformFeeMinor,
       providerFeeMinor: tipQuotes.providerFeeMinor,
       collectionMode: tipQuotes.collectionMode,
+      inDollars: sql<boolean>`${tipDollarCharges.quoteId} IS NOT NULL`,
     })
     .from(paymentAttempts)
     .innerJoin(paymentIntents, eq(paymentIntents.id, paymentAttempts.intentId))
     .innerJoin(tipQuotes, eq(tipQuotes.id, paymentIntents.quoteId))
+    .leftJoin(tipDollarCharges, eq(tipDollarCharges.quoteId, tipQuotes.id))
     .where(
       and(
         inArray(paymentAttempts.status, ['INITIATED', 'PENDING', 'UNKNOWN']),
@@ -241,6 +247,11 @@ export async function reconcileAttempts(input: {
             kind: 'payment_settlement_currency',
             subject: { attemptId: attempt.attemptId },
             now: input.now,
+            ...(attempt.inDollars
+              ? {
+                  summary: `A tip from abroad was paid in dollars, but our payment partner turned them into ${answer.settlementCurrency} on TipMe's own account. Nothing was booked: TipMe books only dollars it holds. Turn off dollar tips, turn on USD under Currencies held for TipMe's account at the partner, and settle this payment with them.`,
+                }
+              : {}),
           });
       } else if (
         answer.status === 'not_found' &&

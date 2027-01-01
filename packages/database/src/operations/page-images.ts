@@ -9,7 +9,9 @@ import { randomUUID } from 'node:crypto';
 import type { Database, Tx } from '../client.js';
 import type { PhotoStore } from '../photo-store.js';
 import {
+  businessCovers,
   businessLogos,
+  businessPlacePhotos,
   profileAvatars,
   profileCoverRenditions,
   profileCovers,
@@ -69,11 +71,19 @@ export async function lockLivePage(tx: Tx, profileId: string) {
   if (!page) throw new OperationError('NO_PAGE');
 }
 
-/** A table of stored images: one row per owner (a page or a business), bytes or an object key. */
+/** A table of stored images: one row per owner (a page, a business or a place), bytes or an object key. */
 type ImageTable =
-  typeof profileAvatars | typeof profileCovers | typeof businessLogos;
+  | typeof profileAvatars
+  | typeof profileCovers
+  | typeof businessLogos
+  | typeof businessCovers
+  | typeof businessPlacePhotos;
 const ownerOf = (table: ImageTable) =>
-  'businessId' in table ? table.businessId : table.profileId;
+  'businessId' in table
+    ? table.businessId
+    : 'locationId' in table
+      ? table.locationId
+      : table.profileId;
 
 /**
  * Copies one table's images from Postgres to the object store and clears them from the table,
@@ -84,7 +94,7 @@ export async function moveRowsToStore(
   db: Database,
   store: PhotoStore,
   table: ImageTable,
-  prefix: 'avatars' | 'covers' | 'logos',
+  prefix: 'avatars' | 'covers' | 'logos' | 'business-covers' | 'place-photos',
 ): Promise<number> {
   const owner = ownerOf(table);
   const owners = await db

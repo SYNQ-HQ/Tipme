@@ -4,8 +4,13 @@ import type { StudioStyleId } from '@tipme/contracts';
 import { pillFits, type TipWords } from '@tipme/contracts/tip-pill';
 // The extension lets `node --test` import this file directly (test/tip-skin-label.test.mjs).
 import { formatNaira } from '../lib/demo-amount.ts';
+import { formatDollars, type TipCurrency } from '../lib/dollars.ts';
 
 type TipSkin = Exclude<StudioStyleId, 'classic'>;
+
+/** The amount as the button shows it: dollars only on a tip from abroad (ADR-0018). */
+const written = (minor: string | number | bigint, currency: TipCurrency) =>
+  currency === 'USD' ? formatDollars(minor) : formatNaira(minor);
 
 /** Creator's two decided lines (addendum 2026-11-27-studio-creator-professional §6.5). */
 const CREATOR_LINES = ['Support my work', 'Give, tip or appreciate'] as const;
@@ -34,8 +39,10 @@ export function skinTipLabel(
   skin: TipSkin,
   amountMinor: string | number | bigint | null,
   words?: TipWords,
+  currency: TipCurrency = 'NGN',
 ): { name: string; lines?: readonly [string, string]; text?: string } | null {
-  const formatted = amountMinor === null ? null : formatNaira(amountMinor);
+  const formatted =
+    amountMinor === null ? null : written(amountMinor, currency);
   const amount = formatted === null ? [] : [formatted];
   if (skin === 'professional' && words) {
     const { line, before, after, frame } = words;
@@ -65,9 +72,10 @@ export function skinTipLabel(
 export function aroundAmount(
   text: string,
   amountMinor: string | number | bigint | null,
+  currency: TipCurrency = 'NGN',
 ): readonly [string, string] | null {
   if (amountMinor === null) return null;
-  const amount = formatNaira(amountMinor);
+  const amount = written(amountMinor, currency);
   const at = text.indexOf(amount);
   return at < 0 ? null : [text.slice(0, at), text.slice(at + amount.length)];
 }

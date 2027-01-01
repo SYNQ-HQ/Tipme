@@ -1,6 +1,7 @@
 'use client';
 import { useId, type ReactNode } from 'react';
 import type { TipPaymentView } from '@tipme/contracts';
+import { PaidTotal } from '@/components/charged';
 import { Money } from '@/components/money';
 import { Icon } from '@/components/tip-receipt-poster/tip-receipt-parts';
 import { useReceiptLook } from '@/components/tip-receipt-poster/use-receipt-look';
@@ -149,7 +150,9 @@ function Paying({
   const { stage, method, note, emailSent, boxes } = state;
   const { own, email, field, setTyped } = usePayEmail(state);
   const id = useId();
-  const total = <Money minor={view.totalMinor} />;
+  const total = <PaidTotal tip={view} />;
+  // From abroad: card only, in the partner's one box.
+  const abroad = Boolean(view.charge);
   const form = stage === 'form';
   const step = stage === 'step';
   const byCard = method === 'card';
@@ -160,8 +163,9 @@ function Paying({
       <div className="tpr-plive" aria-live="polite">
         {form && note === 'declined' && (
           <Note tone="bad" title="This payment was declined">
-            Your tip wasn’t sent. Try again, use another card, or pay by bank
-            transfer.
+            Your tip wasn’t sent.
+            {!abroad &&
+              ' Try again, use another card, or pay by bank transfer.'}
           </Note>
         )}
         {step && state.refused && (
@@ -214,6 +218,7 @@ function Paying({
         </div>
       )}
       {form &&
+        !abroad &&
         (both ? (
           <Methods method={method} choose={flow.choose} />
         ) : (
@@ -241,17 +246,25 @@ function Paying({
       {step && (
         <div className="pay-step">
           <h3 tabIndex={-1} data-pay-heading>
-            {state.step === 'pin'
-              ? 'Enter your card PIN'
-              : 'Enter the code from your bank'}
+            {abroad
+              ? 'Approve it with your bank'
+              : state.step === 'pin'
+                ? 'Enter your card PIN'
+                : 'Enter the code from your bank'}
           </h3>
           <p>
-            {state.step === 'pin' ? (
-              <>Your bank asks for it to approve {total}.</>
+            {abroad ? (
+              'Your bank wants to check it’s you. Follow what it asks here.'
             ) : (
-              'Your bank sends it to the phone number or email it has for you.'
-            )}{' '}
-            It goes straight to our payment partner. TipMe never sees it.
+              <>
+                {state.step === 'pin' ? (
+                  <>Your bank asks for it to approve {total}.</>
+                ) : (
+                  'Your bank sends it to the phone number or email it has for you.'
+                )}{' '}
+                It goes straight to our payment partner. TipMe never sees it.
+              </>
+            )}
           </p>
         </div>
       )}
@@ -271,9 +284,15 @@ function Paying({
             Loading the card boxes
           </span>
         )}
-        <div data-place="cardNumber" />
-        <div data-place="cardExpiry" />
-        <div data-place="cardCvc" />
+        {abroad ? (
+          <div data-place="card" />
+        ) : (
+          <>
+            <div data-place="cardNumber" />
+            <div data-place="cardExpiry" />
+            <div data-place="cardCvc" />
+          </>
+        )}
       </div>
       {!step && stage !== 'getting' && (
         <div className="tpr-plive" aria-live="polite">

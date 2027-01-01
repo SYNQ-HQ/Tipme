@@ -357,10 +357,10 @@ function Names() {
   return (
     <View style={styles.side} accessibilityElementsHidden>
       <View style={styles.what} />
-      <Txt kind="small" weight={600} color={t.cardQuiet} style={styles.cell}>
+      <Txt weight={600} color={t.cardInk} style={styles.cell}>
         Free
       </Txt>
-      <Txt kind="small" weight={600} color={t.link} style={styles.cell}>
+      <Txt weight={600} color={t.link} style={styles.cell}>
         Pro
       </Txt>
     </View>
@@ -387,7 +387,7 @@ function Sides({
       <Txt color={t.cardInk} style={under ? null : styles.what}>
         <Words of={what} />
       </Txt>
-      <Txt color={t.cardQuiet} style={under ? null : styles.cell}>
+      <Txt color={t.cardInk} style={under ? null : styles.cell}>
         {under && 'Free: '}
         <Words of={free} />
       </Txt>
@@ -519,7 +519,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   under: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 },
-  what: { flex: 1.7 },
+  // Wide enough for "Running campaigns" on one line of a 360 wide phone.
+  what: { flex: 2.3 },
   cell: { flex: 1, textAlign: 'right' },
   links: { flexDirection: 'row', justifyContent: 'center', gap: 24 },
 });

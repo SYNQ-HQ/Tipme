@@ -165,9 +165,14 @@ export const SAME_BANK_CLEAR_POINTER =
 export const BANK_NAME_DECIDE_POINTER =
   'Approve or refuse this from You collect → Bank names. Approving needs a second person.';
 
+/** ADR-0030: a business's new name closes only by a decision on it. */
+export const BUSINESS_NAME_DECIDE_POINTER =
+  'Approve or refuse this on the business’s own page. Approving needs a second person.';
+
 const REFUSALS: Record<string, string> = {
   ISSUE_SAME_BANK_CLEAR: SAME_BANK_CLEAR_POINTER,
   ISSUE_BANK_NAME_DECIDE: BANK_NAME_DECIDE_POINTER,
+  ISSUE_BUSINESS_NAME_DECIDE: BUSINESS_NAME_DECIDE_POINTER,
   FRESH_CODE_REQUIRED:
     'This needs a fresh authenticator code. Nothing changed.',
   FORBIDDEN: 'Your role doesn’t allow this. Nothing changed.',
@@ -228,9 +233,13 @@ const REFUSALS: Record<string, string> = {
   SWITCH_NOT_BUILT:
     'Nothing is built behind this switch yet, so it can’t be turned on. Nothing changed.',
   SWITCH_NEEDS_ANOTHER_ON:
-    '“Withdrawal PIN”, “Business Free limits after Business Pro” and “Pro suggestions” need the redesigned dashboard on for everyone: only its screens can ask for a PIN, let an owner choose who takes tips, or suggest Pro. Turn it on first. Nothing changed.',
+    '“Withdrawal PIN”, “Business Free limits after Business Pro”, “Pro suggestions”, “Website lock” and “Business Pro extras” need the redesigned dashboard on for everyone: only its screens can ask for a PIN, let an owner choose who takes tips, suggest Pro, lock a browser, or show a business its reports. “Tips from abroad, in dollars” needs “Paying on TipMe’s own page” on. Turn that on first. Nothing changed.',
   SWITCH_NEEDED_BY_ANOTHER:
-    'Something that is on needs the redesigned dashboard. Turn off “Withdrawal PIN”, “Business Free limits after Business Pro” and “Pro suggestions” first. Nothing changed.',
+    'Something that is on needs this. For the redesigned dashboard, turn off “Withdrawal PIN”, “Business Free limits after Business Pro”, “Pro suggestions”, “Website lock” and “Business Pro extras” first; for paying on TipMe’s own page, turn off “Tips from abroad, in dollars” first. Nothing changed.',
+  DOLLAR_TIPS_NOT_SET:
+    'Dollar tips have no settings yet, so this can’t be turned on. Set them on the Dollar tips page first. Nothing changed.',
+  DOLLAR_EXCHANGE_NOT_READY:
+    'Exchanging dollars into naira hasn’t been approved for real money yet, so this can’t be turned on. Nothing changed.',
   APPROVAL_NO_APPROVER:
     'Nobody who can approve this is set up yet. Nothing changed; ask an owner to give someone changelog.publish.',
 };

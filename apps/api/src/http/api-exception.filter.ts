@@ -88,6 +88,7 @@ const messages: Record<ApiErrorCode, string> = {
   EARNINGS_PRO_REQUIRED:
     'Past periods, your average tip, best day and notes are part of TipMe Pro.',
   RECAP_PRO_REQUIRED: 'The monthly recap is part of TipMe Pro.',
+  BUSINESS_PRO_REQUIRED: 'Reports come with Business Pro.',
   // Page Studio (plan 2026-11-12-page-studio).
   STUDIO_DRAFT_STALE:
     'Your page was changed somewhere else. Load the latest version, then save again.',
@@ -116,6 +117,8 @@ const messages: Record<ApiErrorCode, string> = {
     'The address can’t change once the business is verified, because printed codes use it.',
   BUSINESS_NAME_LOCKED:
     'Your name was checked by TipMe. To change it, contact TipMe.',
+  BUSINESS_NAME_WAITING: 'We’re still checking the last name you sent.',
+  BUSINESS_NAME_LIMIT: 'You’ve used all 3 name changes this year.',
   OWNER_REQUIRED: 'Only an owner of this business can do that.',
   // For whoever calls the API. A web page left open from before shows its own words instead:
   // "We couldn't send that. Please try again."
@@ -174,6 +177,8 @@ const messages: Record<ApiErrorCode, string> = {
     'Clear this from You collect → Transfers. It needs a second person.',
   ISSUE_BANK_NAME_DECIDE:
     'Approve or refuse this from You collect → Bank names.',
+  ISSUE_BUSINESS_NAME_DECIDE:
+    'Approve or refuse this on the business’s own page in Ops.',
   ISSUE_OWN_ALERT:
     'Someone else has to close this one, because it records your own action. With nobody else, it closes by itself after 30 days.',
   PAYOUT_CHANGED:
@@ -248,9 +253,9 @@ const messages: Record<ApiErrorCode, string> = {
   SWITCH_NOT_BUILT:
     'Nothing is built behind this switch yet, so it can’t be turned on.',
   SWITCH_NEEDS_ANOTHER_ON:
-    '“Withdrawal PIN”, “Business Free limits after Business Pro” and “Pro suggestions” need the redesigned dashboard on for everyone. Turn that on first.',
+    '“Withdrawal PIN”, “Business Free limits after Business Pro”, “Pro suggestions”, “Website lock” and “Business Pro extras” need the redesigned dashboard on for everyone. Turn that on first.',
   SWITCH_NEEDED_BY_ANOTHER:
-    'Something that is on needs the redesigned dashboard. Turn off “Withdrawal PIN”, “Business Free limits after Business Pro” and “Pro suggestions” first.',
+    'Something that is on needs the redesigned dashboard. Turn off “Withdrawal PIN”, “Business Free limits after Business Pro”, “Pro suggestions”, “Website lock” and “Business Pro extras” first.',
   TIP_REFUNDS_OFF: 'Tip refunds aren’t switched on.',
   PRO_AUTO_RENEW_OFF: 'Auto-renew isn’t available.',
   PRO_AUTO_RENEW_NEEDS_EMAIL:
@@ -354,6 +359,7 @@ const messages: Record<ApiErrorCode, string> = {
   WITHDRAWAL_PIN_HELD:
     'Your sign-in email changed recently, so your PIN can’t be changed yet.',
   WITHDRAWAL_PIN_TOO_EASY: 'That PIN is too easy to guess. Try another.',
+  BROWSER_LOCKED: 'TipMe is locked in this browser. Unlock it to carry on.',
   PAYOUT_SETUP_NEEDED: 'Finish setting up how you get paid to withdraw.',
   PAYOUT_DESTINATION_NEEDED: 'Add the bank account you want to be paid to.',
   PAYOUT_DESTINATION_REFUSED:
@@ -528,6 +534,13 @@ const messages: Record<ApiErrorCode, string> = {
     'Move to You collect to add a fee. Ask us from Get help and we’ll move your account.',
   APP_FEE_SANDBOX_NOT_PASSED:
     'In production, app fees can’t be turned on until the sandbox test is recorded as passed in Ops → Developers → App fees.',
+  // Tips from abroad (ADR-0018).
+  DOLLAR_TIPS_CLOSED:
+    'Dollar tips are closed right now. You can still tip in naira.',
+  DOLLAR_TIPS_NOT_SET:
+    'Dollar tips can’t be turned on until their settings are stored in Ops → Dollar tips.',
+  DOLLAR_EXCHANGE_NOT_READY:
+    'Dollar tips can’t be turned on where payments are real until exchanging the dollars into naira has been approved there.',
 };
 
 /** Body-parser errors use the `http-errors` shape: a numeric status plus `expose` for client errors. */
@@ -790,6 +803,8 @@ const operationErrors: Partial<
   LOCATION_SLUG_TAKEN: { status: 409, code: 'LOCATION_SLUG_TAKEN' },
   SLUG_LOCKED: { status: 409, code: 'SLUG_LOCKED' },
   BUSINESS_NAME_LOCKED: { status: 409, code: 'BUSINESS_NAME_LOCKED' },
+  BUSINESS_NAME_WAITING: { status: 409, code: 'BUSINESS_NAME_WAITING' },
+  BUSINESS_NAME_LIMIT: { status: 409, code: 'BUSINESS_NAME_LIMIT' },
   // TipMe Giving (Task 3). Not an admin reads exactly like an unknown organisation.
   NOT_A_GIVING_ADMIN: { status: 404, code: 'GIVING_ORGANISATION_NOT_FOUND' },
   GIVING_ORGANISATION_NOT_FOUND: {
@@ -894,6 +909,7 @@ const operationErrors: Partial<
   OWNER_REMOVAL_NEEDS_TIPME: { status: 403, code: 'OWNER_REMOVAL_NEEDS_TIPME' },
   // Business Pro (plan Task A4): a state to change (a plan, a seat), not bad input.
   BUSINESS_STAFF_LIMIT: { status: 409, code: 'BUSINESS_STAFF_LIMIT' },
+  BUSINESS_PRO_REQUIRED: { status: 403, code: 'BUSINESS_PRO_REQUIRED' },
   BUSINESS_LOCATION_LIMIT: { status: 409, code: 'BUSINESS_LOCATION_LIMIT' },
   TIPS_PAUSED_HERE: { status: 409, code: 'TIPS_PAUSED_HERE' },
   FREE_CHOICE_INVALID: { status: 400, code: 'FREE_CHOICE_INVALID' },
@@ -1026,6 +1042,10 @@ const operationErrors: Partial<
     status: 409,
     code: 'APP_FEE_SANDBOX_NOT_PASSED',
   },
+  // Tips from abroad (ADR-0018).
+  DOLLAR_TIPS_CLOSED: { status: 409, code: 'DOLLAR_TIPS_CLOSED' },
+  DOLLAR_TIPS_NOT_SET: { status: 409, code: 'DOLLAR_TIPS_NOT_SET' },
+  DOLLAR_EXCHANGE_NOT_READY: { status: 409, code: 'DOLLAR_EXCHANGE_NOT_READY' },
 };
 
 function classify(exception: unknown): {
@@ -1049,6 +1069,12 @@ function classify(exception: unknown): {
       exception.detail === 'use_bank_name_decide'
     )
       return { status: 409, code: 'ISSUE_BANK_NAME_DECIDE' };
+    // ADR-0030: and a business's new name, decided on the business's own page.
+    if (
+      exception.code === 'INVALID_INPUT' &&
+      exception.detail === 'use_business_name_decide'
+    )
+      return { status: 409, code: 'ISSUE_BUSINESS_NAME_DECIDE' };
     const mapped = operationErrors[exception.code];
     if (mapped) return mapped;
     return { status: 500, code: 'INTERNAL_ERROR' };

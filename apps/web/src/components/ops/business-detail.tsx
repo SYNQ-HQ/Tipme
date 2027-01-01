@@ -15,9 +15,14 @@ import {
 } from '@/components/ops/action-outcome';
 import { AccountFeeWaivers } from '@/components/ops/account-fee-waivers';
 import { BusinessDailyLimit } from '@/components/ops/business-daily-limit';
+import {
+  BusinessNewName,
+  type NameDecision,
+} from '@/components/ops/business-new-name';
 import { ReasonAction } from '@/components/ops/reason-action';
 import {
   changeBusiness,
+  decideBusinessName,
   loadBusiness,
   OPS_BUSINESS_STATUS_WORDS,
   removeBusinessOwner,
@@ -222,6 +227,31 @@ export function BusinessDetail({
     onOutcome?.(next);
     return null;
   };
+  const decideName = async (decision: NameDecision, reason: string) => {
+    const { name, nameChange } = business;
+    if (!nameChange) return null;
+    const answer = await decideBusinessName(
+      businessId,
+      nameChange.id,
+      decision,
+      reason,
+    );
+    if (answer.kind === 'refused') {
+      if (outcomeIsUnknown(answer)) await load();
+      return refusal(answer, 'decide its name');
+    }
+    if (answer.kind === 'done') setBusiness(answer.data);
+    const next = outcomeOf(
+      answer,
+      decision.approve
+        ? `It is now called ${nameChange.name}. Its owners were told.`
+        : `It is still called ${name}. Its owners were told why.`,
+      `Customers see ${name} until then.`,
+    );
+    setOutcome(next);
+    onOutcome?.(next);
+    return null;
+  };
   const revealWith = async (reason: string) => {
     const result = await revealContact(businessId, reason);
     if (!result.ok) return refusal(result);
@@ -243,6 +273,7 @@ export function BusinessDetail({
         onChange={change}
         onRemoveOwner={removeOwner}
         onChangeLimit={changeLimit}
+        onDecideName={decideName}
       />
     );
   return (
@@ -268,6 +299,16 @@ export function BusinessDetail({
         <span className="tm-hint">usetipme.xyz/b/{business.slug}</span>
       </p>
       {outcome && <ActionOutcome outcome={outcome} />}
+
+      {business.nameChange && (
+        <Section title="New name">
+          <BusinessNewName
+            business={business}
+            manage={manage}
+            onDecide={decideName}
+          />
+        </Section>
+      )}
 
       <Section title="Details">
         <Facts
@@ -527,6 +568,7 @@ function SheetView({
   onChange,
   onRemoveOwner,
   onChangeLimit,
+  onDecideName,
 }: {
   business: OpsBusinessDetail;
   logo: string | null;
@@ -545,6 +587,10 @@ function SheetView({
   onRemoveOwner: (managerId: string, reason: string) => Promise<string | null>;
   onChangeLimit: (
     dailyLimitMinor: string | null,
+    reason: string,
+  ) => Promise<string | null>;
+  onDecideName: (
+    decision: NameDecision,
     reason: string,
   ) => Promise<string | null>;
 }) {
@@ -573,6 +619,16 @@ function SheetView({
         <span className={opsTagClass(status)}>{status}</span>
       </div>
       {outcome && <ActionOutcome outcome={outcome} />}
+      {business.nameChange && (
+        <div className="ops-confirm">
+          <h3>New name</h3>
+          <BusinessNewName
+            business={business}
+            manage={manage}
+            onDecide={onDecideName}
+          />
+        </div>
+      )}
       <Row label="Address on TipMe">usetipme.xyz/b/{business.slug}</Row>
       {contact ? (
         <>

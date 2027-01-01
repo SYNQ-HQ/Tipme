@@ -206,6 +206,9 @@ function searchSql(raw: string | undefined) {
     ${q.length >= 4 && q.length <= 6 ? sql`OR EXISTS (SELECT 1 FROM payment_attempts a WHERE a.intent_id = t.intent_id AND right(a.provider_reference, 6) ILIKE ${`%${text}`} ESCAPE '\\')` : sql``})`;
 }
 
+/** Paid by card from abroad, in dollars (ADR-0018). Never the dollars or the rate: theirs is in naira. */
+const fromAbroadSql = sql`EXISTS (SELECT 1 FROM tip_dollar_charges dc WHERE dc.quote_id = q.id)`;
+
 /** A tip has a note the recipient can read: a message that is neither hidden nor reported. */
 const hasNoteSql = sql`EXISTS (SELECT 1 FROM tip_messages m WHERE m.tip_id = t.id
                       AND NOT EXISTS (SELECT 1 FROM message_flags f WHERE f.tip_id = t.id))`;
@@ -226,6 +229,7 @@ export function myTipTotals(
       all_count: number;
       with_note: number;
       anonymous: number;
+      abroad: number;
       confirming: number;
       today_count: number;
       today_net: string;
@@ -241,6 +245,7 @@ export function myTipTotals(
              COUNT(*)::int AS all_count,
              (COUNT(*) FILTER (WHERE t.status = 'SUCCEEDED' AND ${hasNoteSql}))::int AS with_note,
              (COUNT(*) FILTER (WHERE t.payer_display_label IS NULL))::int AS anonymous,
+             (COUNT(*) FILTER (WHERE ${fromAbroadSql}))::int AS abroad,
              (COUNT(*) FILTER (WHERE t.status <> 'SUCCEEDED'))::int AS confirming,
              (COUNT(*) FILTER (WHERE t.status = 'SUCCEEDED' AND t.completed_at IS NOT NULL
                 AND (t.completed_at AT TIME ZONE ${DASHBOARD_TIME_ZONE})::date = period.today))::int AS today_count,
@@ -264,6 +269,8 @@ export function myTipTotals(
       allCount: row?.all_count ?? 0,
       withNoteCount: row?.with_note ?? 0,
       anonymousCount: row?.anonymous ?? 0,
+      // Sent only when there are some: everyone else's answer is as it was.
+      ...(row?.abroad ? { abroadCount: row.abroad, hasAbroad: true } : {}),
       confirmingCount: row?.confirming ?? 0,
       today: { count: row?.today_count ?? 0, keptMinor: row?.today_net ?? '0' },
       thisWeek: {
@@ -288,6 +295,8 @@ export function listMyTips(
     note?: 'with';
     /** Only tips without a supporter name. */
     who?: 'anonymous';
+    /** Only tips paid by card from abroad. */
+    from?: 'abroad';
   },
 ): Promise<{ items: MyTipRow[]; nextCursor: string | null }> {
   const limit = Math.min(Math.max(input.limit ?? 20, 1), 50);
@@ -304,6 +313,7 @@ export function listMyTips(
       note: string | null;
       gross: string;
       net: string;
+      abroad: boolean;
       state: TipState;
     }>(sql`
       SELECT t.id AS tip_id, to_char(COALESCE(t.completed_at, t.created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
@@ -312,7 +322,7 @@ export function listMyTips(
              ${hasNoteSql} AS has_message,
              CASE WHEN t.status = 'SUCCEEDED' AND NOT EXISTS (SELECT 1 FROM message_flags f WHERE f.tip_id = t.id)
                   THEN (SELECT m.body FROM tip_messages m WHERE m.tip_id = t.id LIMIT 1) END AS note,
-             t.gross_minor::text AS gross, q.recipient_net_minor::text AS net, ${stateSql} AS state
+             t.gross_minor::text AS gross, q.recipient_net_minor::text AS net, ${fromAbroadSql} AS abroad, ${stateSql} AS state
         FROM tips t
         JOIN payment_intents i ON i.id = t.intent_id
         JOIN tip_quotes q ON q.id = i.quote_id
@@ -322,6 +332,7 @@ export function listMyTips(
          ${search}
          ${input.note === 'with' ? sql`AND ${hasNoteSql}` : sql``}
          ${input.who === 'anonymous' ? sql`AND t.payer_display_label IS NULL` : sql``}
+         ${input.from === 'abroad' ? sql`AND ${fromAbroadSql}` : sql``}
          ${after ? sql`AND (COALESCE(t.completed_at, t.created_at), t.id) < (${after.at}::timestamptz, ${after.id}::uuid)` : sql``}
        ORDER BY COALESCE(t.completed_at, t.created_at) DESC, t.id DESC
        LIMIT ${limit + 1}`);
@@ -335,6 +346,7 @@ export function listMyTips(
       grossMinor: row.gross,
       netMinor: row.net,
       state: row.state,
+      ...(row.abroad ? { fromAbroad: true as const } : {}),
     }));
     // The cursor keeps microseconds; `at` stays in milliseconds for display.
     const last = page[page.length - 1];
@@ -374,6 +386,7 @@ export function myTipDetail(
       provider: string | null;
       app_name: string | null;
       app_fee: string;
+      abroad: boolean;
       lost_minor: string | null;
       lost_at: string | null;
       refund_minor: string | null;
@@ -392,7 +405,7 @@ export function myTipDetail(
              q.provider_fee_minor::text AS provider_fee, q.recipient_net_minor::text AS net,
              q.fee_policy_version AS policy, q.fee_waiver_id IS NOT NULL AS waived,
              (SELECT o.name FROM oauth_apps o WHERE o.id = q.app_id) AS app_name,
-             q.app_fee_minor::text AS app_fee,
+             q.app_fee_minor::text AS app_fee, ${fromAbroadSql} AS abroad,
              (SELECT d.amount_minor::text FROM disputes d
                WHERE d.tip_id = t.id AND d.status = 'lost' ORDER BY d.settled_at LIMIT 1) AS lost_minor,
              (SELECT to_char(d.settled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') FROM disputes d
@@ -432,6 +445,7 @@ export function myTipDetail(
       netMinor: row.net,
       feePolicyVersion: row.policy,
       feeCoveredByTipMe: Boolean(row.waived),
+      ...(row.abroad ? { fromAbroad: true as const } : {}),
       app: row.app_name
         ? {
             name: row.app_name,

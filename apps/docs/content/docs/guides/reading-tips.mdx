@@ -92,6 +92,35 @@ async function allTips() {
 }
 ```
 
+```ts tab="TypeScript" tab-group="language"
+// Node 18 or later, on your server.
+type Tip = { id: string; amount: string; currency: string; status: string };
+type TipsAnswer = {
+  data?: Tip[];
+  next_cursor?: string | null;
+  error?: { code: string };
+};
+
+async function allTips(): Promise<Tip[]> {
+  const tips: Tip[] = [];
+  let cursor: string | null | undefined;
+  do {
+    const url = new URL('https://open.usetipme.xyz/v1/tips');
+    url.searchParams.set('limit', '100');
+    if (cursor) url.searchParams.set('cursor', cursor);
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${process.env.TIPME_SECRET_KEY}` },
+    });
+    const body = (await response.json()) as TipsAnswer;
+    if (!response.ok || !body.data)
+      throw new Error(body.error?.code ?? `HTTP ${response.status}`);
+    tips.push(...body.data);
+    cursor = body.next_cursor;
+  } while (cursor);
+  return tips;
+}
+```
+
 ```python tab="Python" tab-group="language"
 import os
 

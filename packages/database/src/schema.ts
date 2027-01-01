@@ -1,4 +1,6 @@
 import {
+  BUSINESS_COLOUR_IDS,
+  BUSINESS_NAME_REFUSAL_IDS,
   BUSINESS_NOTE_TAGS,
   GIVING_AUDIT_ACTIONS,
   GIVING_NOTIFICATION_KINDS,
@@ -45,6 +47,7 @@ import type {
   TrialEase,
   TrialEasier,
   TrialHard,
+  WeekHours,
 } from '@tipme/contracts';
 import { sql } from 'drizzle-orm';
 import {
@@ -143,6 +146,13 @@ export const operationType = pgEnum('operation_type', [
   // Giving phase 2 (slice 1, C2): a You collect gift booked as held for, and owed to, its
   // organisation. Names its gift (`gift_id`), never a tip.
   'gift_payment',
+  // Tips from abroad (ADR-0018). A paid dollar tip posts its own money in USD (`dollar_payment`)
+  // beside its `payment` in NGN; dollars given back by a refund or lost dispute are `dollar_reversal`.
+  // Kept apart from `payment` and `reversal`, which every reader takes as the tip's naira.
+  'dollar_payment',
+  'dollar_reversal',
+  // A batch of dollar tips exchanged: one posting in USD, one in NGN. Names no tip.
+  'currency_exchange',
 ]);
 
 /** Auth subject and contact details arrive with ADR-0003. */
@@ -231,7 +241,7 @@ export const emailCodes = pgTable(
   (table) => [
     check(
       'email_codes_purpose',
-      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite')`,
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite', 'browser_unlock', 'business_accountant')`,
     ),
     index('email_codes_email_created').on(table.email, table.createdAt),
     index('email_codes_inbox_created').on(table.inbox, table.createdAt),
@@ -267,7 +277,7 @@ export const emailCodeLockouts = pgTable(
     primaryKey({ columns: [table.email, table.purpose] }),
     check(
       'email_code_purpose_lockouts_purpose',
-      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite')`,
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite', 'browser_unlock', 'business_accountant')`,
     ),
   ],
 );
@@ -347,6 +357,9 @@ export const sessions = pgTable(
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    // The website's lock (ADR-0026): null while this browser hasn't turned it on; otherwise it is
+    // locked from this moment, which using it keeps moving on.
+    openUntil: timestamp('open_until', { withTimezone: true }),
   },
   (table) => [index('sessions_user').on(table.userId)],
 );
@@ -545,6 +558,8 @@ export const mailPreferences = pgTable('mail_preferences', {
   referralSummary: boolean('referral_summary').notNull().default(true),
   // Greetings, tips and updates from TipMe (owner, 25 Dec 2026): everyone, until they turn it off.
   updates: boolean('updates').notNull().default(true),
+  // "Your report is ready", to a business's owners on the 1st (owner, 1 Jan 2027; ADR-0027).
+  businessReports: boolean('business_reports').notNull().default(true),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -2358,6 +2373,11 @@ export const ledgerAccounts = pgTable(
       'ledger_accounts_organisation',
       sql`(code <> 'organisation_payable' OR organisation_id IS NOT NULL) AND (organisation_id IS NULL OR code IN ('organisation_payable', 'held_for_recipients'))`,
     ),
+    // Tips from abroad: a person's share while it is still dollars, always theirs and always naira.
+    check(
+      'ledger_accounts_awaiting_exchange',
+      sql`code <> 'awaiting_exchange' OR (profile_id IS NOT NULL AND currency = 'NGN')`,
+    ),
   ],
 );
 
@@ -2409,6 +2429,12 @@ export const ledgerTransactions = pgTable(
     check(
       'ledger_transactions_gift',
       sql`operation_type::text <> 'gift_payment' OR (gift_id IS NOT NULL AND tip_id IS NULL)`,
+    ),
+    // Tips from abroad: a dollar posting is in dollars and names its tip; an exchange names none.
+    check(
+      'ledger_transactions_dollars',
+      sql`(operation_type::text NOT IN ('dollar_payment', 'dollar_reversal') OR (currency = 'USD' AND tip_id IS NOT NULL))
+        AND (operation_type::text <> 'currency_exchange' OR (currency IN ('USD', 'NGN') AND tip_id IS NULL))`,
     ),
   ],
 );
@@ -3607,6 +3633,90 @@ export const businessLocations = pgTable(
   ],
 );
 
+/**
+ * How a business's public pages look (Business Pro, ADR-0029): kept when Business Pro ends, shown only
+ * while it runs. `cover_version` only goes up, so a new cover is a new address.
+ */
+export const businessLooks = pgTable(
+  'business_looks',
+  {
+    businessId: uuid('business_id')
+      .primaryKey()
+      .references(() => businesses.id),
+    colour: text('colour'),
+    welcome: text('welcome'),
+    coverVersion: integer('cover_version').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  () => [
+    check(
+      'business_looks_colour',
+      sql.raw(
+        `colour IN (${BUSINESS_COLOUR_IDS.map((id) => `'${id}'`).join(', ')})`,
+      ),
+    ),
+    check(
+      'business_looks_welcome',
+      sql`char_length(welcome) BETWEEN 1 AND 120`,
+    ),
+  ],
+);
+
+/** A place's own opening hours (seven days, Monday first, null for closed) and photo counter. */
+export const businessPlaceLooks = pgTable('business_place_looks', {
+  locationId: uuid('location_id')
+    .primaryKey()
+    .references(() => businessLocations.id),
+  hours: jsonb('hours').$type<WeekHours>(),
+  photoVersion: integer('photo_version').notNull().default(0),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+// Their pictures, re-encoded on the server and kept like `business_logos`. `small` is the copy for the
+// list of places: a few kilobytes, always here.
+export const businessCovers = pgTable(
+  'business_covers',
+  {
+    businessId: uuid('business_id')
+      .primaryKey()
+      .references(() => businesses.id),
+    version: integer('version').notNull(),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    small: bytea('small').notNull(),
+    createdAt: createdAt(),
+  },
+  () => [
+    check(
+      'business_covers_one_place',
+      sql`(bytes IS NULL) <> (object_key IS NULL)`,
+    ),
+  ],
+);
+export const businessPlacePhotos = pgTable(
+  'business_place_photos',
+  {
+    locationId: uuid('location_id')
+      .primaryKey()
+      .references(() => businessLocations.id),
+    version: integer('version').notNull(),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    small: bytea('small').notNull(),
+    createdAt: createdAt(),
+  },
+  () => [
+    check(
+      'business_place_photos_one_place',
+      sql`(bytes IS NULL) <> (object_key IS NULL)`,
+    ),
+  ],
+);
+
 /** Owners manage every location; a location manager one. Removal keeps the row. */
 export const businessManagers = pgTable(
   'business_managers',
@@ -3646,6 +3756,90 @@ export const businessManagers = pgTable(
       .on(table.userId)
       .where(sql`removed_at IS NULL`),
   ],
+);
+
+/**
+ * A verified business's new names (ADR-0030): what it was called, what its owner asked for and what staff
+ * decided. Customers see `businesses.name`, which changes only on approval. Who decided is in the audit log.
+ */
+export const businessNameChanges = pgTable(
+  'business_name_changes',
+  {
+    id: uuid('id').primaryKey(),
+    businessId: uuid('business_id')
+      .notNull()
+      .references(() => businesses.id),
+    fromName: text('from_name').notNull(),
+    toName: text('to_name').notNull(),
+    status: text('status').notNull().default('waiting'),
+    askedBy: uuid('asked_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    /** One of BUSINESS_NAME_REFUSALS, as the owners read it. */
+    refusal: text('refusal'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+  },
+  (table) => [
+    // One at a time.
+    uniqueIndex('business_name_changes_waiting')
+      .on(table.businessId)
+      .where(sql`status = 'waiting'`),
+    index('business_name_changes_business').on(
+      table.businessId,
+      table.createdAt,
+    ),
+    check(
+      'business_name_changes_to_name',
+      sql`char_length(to_name) BETWEEN 1 AND 80`,
+    ),
+    check(
+      'business_name_changes_status',
+      sql`status IN ('waiting', 'approved', 'refused', 'cancelled')`,
+    ),
+    check(
+      'business_name_changes_decided',
+      sql`(status = 'waiting') = (decided_at IS NULL)`,
+    ),
+    check(
+      'business_name_changes_refusal',
+      sql.raw(
+        `(status = 'refused') = (refusal IS NOT NULL) AND refusal IN (${BUSINESS_NAME_REFUSAL_IDS.map((id) => `'${id}'`).join(', ')})`,
+      ),
+    ),
+  ],
+);
+
+/**
+ * Who does a business's books (ADR-0028): one email, which opens its reports and nothing else. `link_id`
+ * is what the address in their email carries: random, and new whenever the email changes, so an old link
+ * stops at once. `stopped_at`: they turned the monthly email off; only they can have done that.
+ */
+export const businessAccountants = pgTable('business_accountants', {
+  businessId: uuid('business_id')
+    .primaryKey()
+    .references(() => businesses.id),
+  linkId: uuid('link_id').notNull().unique(),
+  email: text('email').notNull(),
+  addedBy: uuid('added_by')
+    .notNull()
+    .references(() => users.id),
+  createdAt: createdAt(),
+  stoppedAt: timestamp('stopped_at', { withTimezone: true }),
+});
+
+/**
+ * A browser whose holder proved an accountant's email with a code, for 12 hours. Only a hash of what the
+ * browser keeps. It opens nothing by itself: a link's email must still be this one each time.
+ */
+export const businessAccountantVisits = pgTable(
+  'business_accountant_visits',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    email: text('email').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [index('business_accountant_visits_expires').on(table.expiresAt)],
 );
 
 /** A staff member: one TipMe page at one location. A new row each time someone rejoins. */
@@ -4592,6 +4786,252 @@ export const appFeeCapSettings = pgTable(
 );
 
 /**
+ * Tips from abroad (ADR-0018): what the partner takes from a dollar card, the smallest dollar tip and
+ * the cushion taken off its exchange rate. Append-only like `app_fee_cap_settings`, with NO seed row
+ * and NO coded default: with none in force no page offers dollars and `dollar_tips` can't turn on.
+ * The rate itself is never typed in (`dollar_rate_readings`).
+ */
+export const dollarTipSettings = pgTable(
+  'dollar_tip_settings',
+  {
+    id: uuid('id').primaryKey(),
+    cardRateBps: integer('card_rate_bps').notNull(),
+    // Cents.
+    cardFixedMinor: minor('card_fixed_minor').notNull(),
+    minMinor: minor('min_minor').notNull(),
+    cushionBps: integer('cushion_bps').notNull(),
+    effectiveFrom: timestamp('effective_from', {
+      withTimezone: true,
+    }).notNull(),
+    setBy: uuid('set_by').references(() => users.id),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    reason: text('reason').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('dollar_tip_settings_effective_from').on(table.effectiveFrom),
+    check(
+      'dollar_tip_settings_card',
+      sql`card_rate_bps BETWEEN 0 AND 3000 AND card_fixed_minor >= 0`,
+    ),
+    check('dollar_tip_settings_min', sql`min_minor > 0`),
+    check('dollar_tip_settings_cushion', sql`cushion_bps BETWEEN 0 AND 500`),
+    check('dollar_tip_settings_reason', sql`char_length(reason) > 0`),
+  ],
+);
+
+/**
+ * The partner's own rate, read by TipMe as a dollar tip is quoted: kobo for one dollar. Append-only.
+ * `used` is false for a reading too far from the last good one to price anything with: kept as
+ * evidence, never compared against and never named by a charge.
+ */
+export const dollarRateReadings = pgTable(
+  'dollar_rate_readings',
+  {
+    id: uuid('id').primaryKey(),
+    provider: text('provider').notNull(),
+    environment: providerEnvironment('environment').notNull(),
+    rateMinor: minor('rate_minor').notNull(),
+    used: boolean('used').notNull(),
+    readAt: timestamp('read_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('dollar_rate_readings_provider', sql`provider ~ '^[a-z][a-z0-9_]*$'`),
+    check('dollar_rate_readings_rate', sql`rate_minor > 0`),
+    index('dollar_rate_readings_latest').on(
+      table.provider,
+      table.environment,
+      table.readAt.desc(),
+    ),
+  ],
+);
+
+/**
+ * The dollar side of a naira quote (ADR-0018): what the supporter's card is charged, in cents, and
+ * the rate it was converted at. One per quote, append-only. A trigger (migration 0199) refuses a row
+ * whose quote is not a plain collect tip in NGN worth exactly the converted amount.
+ */
+export const tipDollarCharges = pgTable(
+  'tip_dollar_charges',
+  {
+    quoteId: uuid('quote_id')
+      .primaryKey()
+      .references(() => tipQuotes.id),
+    currency: currency(),
+    tipMinor: minor('tip_minor').notNull(),
+    cardFeeMinor: minor('card_fee_minor').notNull(),
+    totalMinor: minor('total_minor').notNull(),
+    // Kobo for one dollar: the reading less the settings' cushion.
+    rateMinor: minor('rate_minor').notNull(),
+    settingId: uuid('setting_id')
+      .notNull()
+      .references(() => dollarTipSettings.id),
+    readingId: uuid('reading_id')
+      .notNull()
+      .references(() => dollarRateReadings.id),
+    createdAt: createdAt(),
+  },
+  () => [
+    check('tip_dollar_charges_currency', sql`currency = 'USD'`),
+    check(
+      'tip_dollar_charges_amounts',
+      sql`tip_minor > 0 AND card_fee_minor >= 0 AND rate_minor > 0`,
+    ),
+    check(
+      'tip_dollar_charges_total',
+      sql`total_minor = tip_minor + card_fee_minor`,
+    ),
+  ],
+);
+
+/**
+ * A paid dollar tip: written with its two postings. It keeps what the tip's share transfer needs once
+ * the dollars are exchanged (there is no `collect_transfers` row before that), and the partner's
+ * charge, which its refund or dispute names. Append-only.
+ */
+export const tipDollarPayments = pgTable(
+  'tip_dollar_payments',
+  {
+    tipId: uuid('tip_id')
+      .primaryKey()
+      .references(() => tips.id),
+    attemptId: uuid('attempt_id')
+      .notNull()
+      .unique()
+      .references(() => paymentAttempts.id),
+    provider: text('provider').notNull(),
+    environment: providerEnvironment('environment').notNull(),
+    chargeReference: text('charge_reference'),
+    // What the partner took, in cents.
+    feeMinor: minor('fee_minor').notNull(),
+    paidAt: timestamp('paid_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check('tip_dollar_payments_provider', sql`provider ~ '^[a-z][a-z0-9_]*$'`),
+    check('tip_dollar_payments_fee', sql`fee_minor >= 0`),
+    index('tip_dollar_payments_paid').on(table.paidAt),
+    index('tip_dollar_payments_charge')
+      .on(table.chargeReference)
+      .where(sql`charge_reference IS NOT NULL`),
+  ],
+);
+
+/**
+ * One exchange of dollars for naira, for a batch of whole tips: once per partner reference.
+ * Append-only.
+ */
+export const dollarExchanges = pgTable(
+  'dollar_exchanges',
+  {
+    id: uuid('id').primaryKey(),
+    provider: text('provider').notNull(),
+    environment: providerEnvironment('environment').notNull(),
+    reference: text('reference').notNull(),
+    dollarsMinor: minor('dollars_minor').notNull(),
+    nairaMinor: minor('naira_minor').notNull(),
+    // The naira promised for the batch when its tips were quoted, less what already went back.
+    promisedMinor: minor('promised_minor').notNull(),
+    exchangedAt: timestamp('exchanged_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique('dollar_exchanges_reference').on(table.provider, table.reference),
+    check('dollar_exchanges_provider', sql`provider ~ '^[a-z][a-z0-9_]*$'`),
+    check(
+      'dollar_exchanges_reference_text',
+      sql`char_length(reference) BETWEEN 1 AND 200`,
+    ),
+    check(
+      'dollar_exchanges_amounts',
+      sql`dollars_minor > 0 AND naira_minor > 0 AND promised_minor >= 0`,
+    ),
+  ],
+);
+
+/**
+ * What the partner is asked to exchange, written down before it is asked. At most one is open per partner:
+ * `asked` until its outcome is known, then `done` (booked in dollar_exchanges) or `refused` (nothing was
+ * exchanged, so its tips can go in another).
+ */
+export const dollarExchangeRequests = pgTable(
+  'dollar_exchange_requests',
+  {
+    id: uuid('id').primaryKey(),
+    provider: text('provider').notNull(),
+    environment: providerEnvironment('environment').notNull(),
+    quoteReference: text('quote_reference').notNull(),
+    dollarsMinor: minor('dollars_minor').notNull(),
+    /** The partner's own id for it, once it said one. */
+    exchangeReference: text('exchange_reference'),
+    status: text('status').notNull(),
+    askedAt: timestamp('asked_at', { withTimezone: true }).notNull(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique('dollar_exchange_requests_quote').on(
+      table.provider,
+      table.quoteReference,
+    ),
+    uniqueIndex('dollar_exchange_requests_open')
+      .on(table.provider, table.environment)
+      .where(sql`status = 'asked'`),
+    check(
+      'dollar_exchange_requests_status',
+      sql`status IN ('asked', 'done', 'refused') AND (status = 'asked') = (finished_at IS NULL)
+        AND (status <> 'done' OR exchange_reference IS NOT NULL)`,
+    ),
+    check('dollar_exchange_requests_amount', sql`dollars_minor > 0`),
+  ],
+);
+
+/** The whole tips a request is for, and the cents each held then. Append-only. */
+export const dollarExchangeRequestTips = pgTable(
+  'dollar_exchange_request_tips',
+  {
+    requestId: uuid('request_id')
+      .notNull()
+      .references(() => dollarExchangeRequests.id),
+    tipId: uuid('tip_id')
+      .notNull()
+      .references(() => tips.id),
+    dollarsMinor: minor('dollars_minor').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.requestId, table.tipId] }),
+    index('dollar_exchange_request_tips_tip').on(table.tipId),
+    check('dollar_exchange_request_tips_amount', sql`dollars_minor > 0`),
+  ],
+);
+
+/** The tips in an exchange: a tip is exchanged once. Append-only. */
+export const dollarExchangeTips = pgTable(
+  'dollar_exchange_tips',
+  {
+    tipId: uuid('tip_id')
+      .primaryKey()
+      .references(() => tips.id),
+    exchangeId: uuid('exchange_id')
+      .notNull()
+      .references(() => dollarExchanges.id),
+    // The dollars it still held, the naira still promised for them and its creator's part of that.
+    dollarsMinor: minor('dollars_minor').notNull(),
+    promisedMinor: minor('promised_minor').notNull(),
+    shareMinor: minor('share_minor').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('dollar_exchange_tips_exchange').on(table.exchangeId),
+    check(
+      'dollar_exchange_tips_amounts',
+      sql`dollars_minor > 0 AND share_minor >= 0 AND promised_minor >= share_minor`,
+    ),
+  ],
+);
+
+/**
  * Approved default 9 (public API step 9): the record that the app fees sandbox test passed, a
  * two-person serious action (`app_fee_sandbox.confirm`): who recorded it, who approved, when, and a
  * note of what was checked. `developer_app_fees` can't turn on while none exists. Staff only.
@@ -5083,6 +5523,11 @@ export const tipRefunds = pgTable(
     providerRefundReference: text('provider_refund_reference'),
     refundedMinor: minor('refunded_minor'),
     refundFeeMinor: minor('refund_fee_minor'),
+    // Tips from abroad: what goes back in cents, what the partner said it refunded and the fee it
+    // took, on a tip charged in dollars; null on every other. Every other amount here stays naira.
+    dollarMinor: minor('dollar_minor'),
+    dollarRefundedMinor: minor('dollar_refunded_minor'),
+    dollarFeeMinor: minor('dollar_fee_minor'),
     requestedBy: uuid('requested_by')
       .notNull()
       .references(() => users.id),
@@ -5131,6 +5576,14 @@ export const tipRefunds = pgTable(
       sql`${table.failure} IS NULL OR (${table.status} = 'FAILED' AND ${table.failure} IN ('bank_transfer', 'not_refundable', 'refused', 'partner_failed', 'balance', 'not_recovered', 'disputed'))`,
     ),
     check('tip_refunds_amount_positive', sql`${table.amountMinor} > 0`),
+    // Dollars only on a collect refund kept in naira, and never less than one cent.
+    check(
+      'tip_refunds_dollars',
+      sql`(${table.dollarMinor} IS NULL AND ${table.dollarRefundedMinor} IS NULL AND ${table.dollarFeeMinor} IS NULL)
+        OR (${table.dollarMinor} IS NOT NULL AND ${table.dollarMinor} > 0 AND ${table.currency} = 'NGN' AND ${table.collectPlan} IS NOT NULL
+          AND (${table.dollarRefundedMinor} IS NULL OR ${table.dollarRefundedMinor} > 0)
+          AND (${table.dollarFeeMinor} IS NULL OR ${table.dollarFeeMinor} >= 0))`,
+    ),
     check(
       'tip_refunds_collect_plan',
       sql`(${table.collectPlan} IS NULL OR ${table.collectPlan} IN ('cancel_held', 'take_back', 'absorb'))
@@ -5490,6 +5943,9 @@ export const disputes = pgTable(
       .references(() => tips.id),
     amountMinor: minor('amount_minor').notNull(),
     currency: currency(),
+    // Tips from abroad: what is disputed in cents, on a tip charged in dollars. `amount_minor` is then
+    // the naira that puts at stake (the creator's part of it), so no reader adds cents to kobo.
+    dollarMinor: minor('dollar_minor'),
     // The partner's reason code only.
     reason: text('reason'),
     status: text('status').notNull(),
@@ -5540,6 +5996,10 @@ export const disputes = pgTable(
     check('disputes_provider', sql`provider ~ '^[a-z][a-z0-9_]*$'`),
     check('disputes_amount', sql`amount_minor > 0`),
     check(
+      'disputes_dollars',
+      sql`dollar_minor IS NULL OR (dollar_minor > 0 AND currency = 'NGN')`,
+    ),
+    check(
       'disputes_status',
       sql`status IN (${sql.raw(DISPUTE_STATUSES.map((k) => `'${k}'`).join(', '))})`,
     ),
@@ -5563,7 +6023,7 @@ export const disputes = pgTable(
       'disputes_set_aside',
       sql`set_aside_minor IS NULL OR set_aside_minor >= 0`,
     ),
-    // Never more than is disputed; in another currency that number says nothing about naira held.
+    // What is held is naira: it can't be compared with an amount in another currency.
     check(
       'disputes_held',
       sql`held_minor >= 0 AND (currency <> 'NGN' OR held_minor <= amount_minor)`,

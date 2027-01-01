@@ -2,6 +2,11 @@ import { z } from 'zod';
 import { opsReasonSchema } from './ops.js';
 import type { PublicProfile } from './profiles.js';
 import { cleanThanksLine, hasLink } from './thanks.js';
+import type { BusinessColour, PublicLook, WeekHours } from './business-look.js';
+import type {
+  BusinessNameState,
+  OpsBusinessNameChange,
+} from './business-name.js';
 import { hasContactDetails } from './text-rules.js';
 
 /**
@@ -81,6 +86,9 @@ export const BUSINESS_NOTIFICATION_KINDS = [
   // The bank-name check (27 Dec 2026), to its owners: staff approved or refused the business's bank.
   'business_bank_approved',
   'business_bank_refused',
+  // A new name (1 Jan 2027), to its owners: staff approved or refused it.
+  'business_name_approved',
+  'business_name_refused',
 ] as const;
 
 /** What staff decided about a business's bank account, to each of its owners. */
@@ -396,7 +404,15 @@ export type NotTakingTips = 'paused_here';
 export interface PublicLocation {
   /** `logoPath`: the uploaded logo (`/v1/business-logos/…`); without one, the tile shows the initial. */
   business: { slug: string; name: string; verified: true; logoPath?: string };
-  location: { slug: string; name: string };
+  location: {
+    slug: string;
+    name: string;
+    /** Business Pro's own photo of the place, and its opening hours. */
+    photoPath?: string;
+    hours?: WeekHours;
+  };
+  /** Business Pro's cover, colour and welcome. */
+  look?: PublicLook;
   /** On shift first (by started_at), then everyone else (by shownName). */
   people: StaffCard[];
   /** Nobody can be tipped at this place right now: `people` is empty. */
@@ -408,7 +424,13 @@ export interface PublicLocation {
  */
 export interface PublicBusiness {
   business: PublicLocation['business'];
-  locations: { slug: string; name: string; address: string }[];
+  look?: PublicLook;
+  locations: {
+    slug: string;
+    name: string;
+    address: string;
+    photoPath?: string;
+  }[];
 }
 export interface PublicStaffTipPage {
   business: PublicLocation['business'];
@@ -538,6 +560,10 @@ export interface BusinessDetail {
    * Business Pro.
    */
   freeLimits?: BusinessFreeLimits;
+  /** Business Pro's extras (reports and more) are there to see: only with business_pro_extras on. */
+  extras?: true;
+  /** A new name: owners of a verified business only, with business_pro_extras on. */
+  nameChange?: BusinessNameState;
 }
 /** Business Free or Business Pro. */
 export type BusinessPlanName = 'free' | 'pro';
@@ -768,6 +794,11 @@ export interface OpsBusinessNote {
     reviewedAt?: string;
   };
 }
+/** Business Pro's prints (board batch 49). `colour` is null until an owner picks one. */
+export interface PrintExtras {
+  pro: boolean;
+  colour: BusinessColour | null;
+}
 /**
  * The codes a manager may print (PR B8), only once the business is verified (M12). Each `path`
  * already carries `?src=qr`; the web puts its own origin in front. The names are what the printed
@@ -778,7 +809,13 @@ export interface BusinessCodes {
    * `logoPath`: the uploaded logo (`/v1/business-logos/…`), drawn in the sign's tile; without one,
    * the tile shows the initial. Optional: older APIs send none.
    */
-  business: { name: string; slug: string; logoPath?: string };
+  business: {
+    name: string;
+    slug: string;
+    logoPath?: string;
+    /** Only with business_pro_extras on: whether the new shapes print, and the owner's colour. */
+    extras?: PrintExtras;
+  };
   /** Open locations in the manager's scope, by name. */
   location: { locationId: string; slug: string; name: string; path: string }[];
   /** Active members at those locations whose page is live, by location then shown name. */
@@ -822,6 +859,8 @@ export interface OpsBusinessDetail extends OpsBusinessRow {
     mostMinor: string;
     own: boolean;
   };
+  /** A new name its owners asked for, waiting for staff. */
+  nameChange: OpsBusinessNameChange | null;
   /** Whether the owners uploaded a logo; staff read it through their own route, whatever the status. */
   hasLogo?: boolean;
 }

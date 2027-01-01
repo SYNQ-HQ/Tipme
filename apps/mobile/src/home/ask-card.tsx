@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Icon, type IconName } from '~/ui/icon';
 import { Button, Pair } from '~/ui/press';
 import { RADIUS, useTheme } from '~/ui/theme';
@@ -32,10 +32,17 @@ export function AskCard({
         <Txt kind="small" color={t.cardQuiet}>
           {body}
         </Txt>
-        <Pair style={styles.two}>
-          <Button full label="Not now" kind="quiet" onPress={onNotNow} />
-          <Button full {...yes} />
-        </Pair>
+        {Platform.OS === 'android' ? (
+          <View style={styles.acts}>
+            <Button small label="Not now" kind="plain" onPress={onNotNow} />
+            <Button small {...yes} />
+          </View>
+        ) : (
+          <Pair style={styles.two}>
+            <Button full label="Not now" kind="quiet" onPress={onNotNow} />
+            <Button full {...yes} />
+          </Pair>
+        )}
       </View>
     </View>
   );
@@ -53,4 +60,12 @@ const styles = StyleSheet.create({
   },
   grow: { flex: 1, minWidth: 0 },
   two: { marginTop: 12 },
+  // Android's cards keep their answers at the end, each as wide as its words.
+  acts: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: 8,
+    marginTop: 12,
+  },
 });

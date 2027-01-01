@@ -106,6 +106,8 @@ export interface Letter {
   blocks: Block[];
   /** Why the person got this email (always shown in the footer). */
   reason: string;
+  /** What the footer's link to turn it off is called: "Email settings" unless said. */
+  settings?: string;
   /**
    * Hidden preview text, shown on lock screens and in inbox lists. Defaults to the first text
    * block. Never a code, a link or anyone's details.
@@ -406,7 +408,7 @@ export function letter(input: Letter, ctx: MailContext): RenderedMail {
       : `<tr><td class="tm-card" bgcolor="${CARD}" style="background:${CARD};border:1px solid ${LINE};border-radius:24px;padding:28px;font-family:${SANS};color:${INK};">${tag}<h1 class="tm-ink" style="margin:0;font-family:${SERIF};font-size:31px;font-weight:400;line-height:1.1;color:${INK};">${e(input.heading)}</h1>${input.blocks.length ? blocksTable(input.blocks, null) : ''}</td></tr>`;
 
   const settings = ctx.unsubscribeUrl
-    ? ` <a href="${e(ctx.unsubscribeUrl)}" style="color:${MUTED};">Email settings</a>.`
+    ? ` <a href="${e(ctx.unsubscribeUrl)}" style="color:${MUTED};">${e(input.settings ?? 'Email settings')}</a>.`
     : '';
   const footer = `<tr><td style="padding:32px 4px 0;">${table(`<tr><td class="tm-muted tm-rule" style="padding-top:18px;border-top:1px solid ${LINE};font-family:${SANS};font-size:12.5px;line-height:1.6;color:${MUTED};">${e(input.reason)}${settings} Questions? <a href="mailto:${SUPPORT}" style="color:${MUTED};">${SUPPORT}</a></td></tr>`)}</td></tr>`;
 
@@ -430,7 +432,9 @@ export function letter(input: Letter, ctx: MailContext): RenderedMail {
     ...input.blocks.map(blockText).flatMap((line) => [line, '']),
     '—',
     input.reason,
-    ...(ctx.unsubscribeUrl ? [`Email settings: ${ctx.unsubscribeUrl}`] : []),
+    ...(ctx.unsubscribeUrl
+      ? [`${input.settings ?? 'Email settings'}: ${ctx.unsubscribeUrl}`]
+      : []),
     `Questions? ${SUPPORT}`,
   ].join('\n');
   return { subject: input.subject, text, html };

@@ -85,9 +85,7 @@ export default function MonthlyRecapPage() {
       <Card>
         <ul className="report-facts">
           {shareable.bestWeek && <li>Best week: {shareable.bestWeek}</li>}
-          {shareable.bestDay && (
-            <li>Most of your tips came on {shareable.bestDay}</li>
-          )}
+          {shareable.bestDay && <li>Your best day was {shareable.bestDay}</li>}
           <li>
             {recap.notes} {recap.notes === 1 ? 'note' : 'notes'} from supporters
           </li>

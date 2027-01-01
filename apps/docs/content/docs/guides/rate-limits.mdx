@@ -20,8 +20,6 @@ These are the standard limits for live keys. TipMe staff can change them, for ev
 | Live webhook endpoints | 1     | 5      | 10           |
 | Apps you own           | 1     | 5      | 10           |
 
-Connect with TipMe isn't open yet, so the apps row applies once it opens.
-
 - **Requests** are counted for each mode and each kind of key apart: your secret keys share one count, and your publishable keys (which anyone can copy from a web page) have their own, so a busy web page can't use up your server's requests. Refused requests count too.
 - **The day** starts at midnight UTC (1:00 am in Lagos).
 - **Open checkouts** are checkouts that are not yet paid and have not expired. A rolled key keeps its old key's open checkouts.
@@ -38,7 +36,7 @@ Before any key is looked up, one internet address may make 1,200 requests a minu
 
 ### Connect with TipMe apps
 
-Connect with TipMe isn't open yet. When it opens, an app's calls have their own count, across every account it is connected to: 60 requests a minute in test mode or until the app is reviewed, then 600. They don't use up the connected account's own requests.
+An app's calls have their own count, across every account it is connected to: 60 requests a minute in test mode or until the app is reviewed, then 600. They don't use up the connected account's own requests.
 
 ## Where you stand: the headers
 
@@ -78,6 +76,30 @@ async function callTipMe(url, init, tries = 3) {
     const response = await fetch(url, init);
     if (response.status !== 429 || attempt === tries) return response;
     const { error } = await response.clone().json();
+    if (error?.code !== 'RATE_LIMITED') return response;
+    const wait = Number(response.headers.get('Retry-After') ?? '1');
+    if (wait > maxWait) return response;
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.min(wait, maxWait) * 1000),
+    );
+  }
+}
+```
+
+```ts tab="TypeScript" tab-group="language"
+const maxWait = 60; // seconds: longer than this, try later from a queue
+
+async function callTipMe(
+  url: string,
+  init: RequestInit,
+  tries = 3,
+): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch(url, init);
+    if (response.status !== 429 || attempt === tries) return response;
+    const { error } = (await response.clone().json()) as {
+      error?: { code: string };
+    };
     if (error?.code !== 'RATE_LIMITED') return response;
     const wait = Number(response.headers.get('Retry-After') ?? '1');
     if (wait > maxWait) return response;

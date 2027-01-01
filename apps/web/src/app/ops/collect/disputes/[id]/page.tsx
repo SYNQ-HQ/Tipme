@@ -14,6 +14,7 @@ import {
 } from '@/components/ops/action-outcome';
 import { CollectAct } from '@/components/ops/collect-act';
 import { LoadFailed } from '@/components/dashboard/load-failed';
+import { formatDollars } from '@/lib/dollars';
 import { Money } from '@/components/money';
 import {
   DISPUTE_STATUS_WORDS,
@@ -84,7 +85,12 @@ export default function CollectDisputePage() {
           <div>
             <dt>Amount</dt>
             <dd>
+              {/* A tip from abroad: the card's dollars, and the naira the recipient could lose. */}
+              {state.dollarMinor
+                ? `${formatDollars(state.dollarMinor)} from the card, up to `
+                : null}
               <Money minor={state.amountMinor} />
+              {state.dollarMinor ? ' from the recipient' : null}
             </dd>
           </div>
           <div>

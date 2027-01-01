@@ -106,6 +106,12 @@ export const FEATURE_SWITCHES = [
   // One suggestion at a time on Home, the honest Pro page, and the full-team card (owner, 31 Dec 2026).
   // Off everywhere.
   'pro_suggestions',
+  // Tips from abroad, paid in dollars (ADR-0018; owner, 28 Dec 2026). Off everywhere.
+  'dollar_tips',
+  // A browser that locks when it is left (ADR-0026; owner, 31 Dec 2026). Off everywhere.
+  'browser_lock',
+  // What Business Pro adds besides room (ADR-0027; owner, 1 Jan 2027): the reports first. Off everywhere.
+  'business_pro_extras',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -538,6 +544,16 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     default: false,
     env: null,
   },
+  dollar_tips: {
+    label: 'Tips from abroad, in dollars',
+    description:
+      'Supporters with a card from another country can tip in dollars, on TipMe’s own payment page, on pages TipMe collects for. They pay the card cost on top. The person tipped is always paid in naira. It can’t be turned on until the dollar tip settings are stored in Ops. Off, no new dollar tip starts; one already started finishes.',
+    money: true,
+    default: false,
+    env: null,
+    // Card only, and only on that page: the partner's own page would offer other ways to pay.
+    needs: 'own_checkout',
+  },
   withdrawal_pin: {
     label: 'Withdrawal PIN',
     description:
@@ -569,6 +585,26 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     default: false,
     env: null,
     // Only the redesigned screens draw it.
+    needs: 'dashboard_redesign',
+  },
+  browser_lock: {
+    label: 'Website lock',
+    description:
+      'Sign-in and security gets “Lock this browser”, which each person turns on for themselves. A browser with it on locks after 15 minutes away, and opens with the withdrawal PIN or a code from their email. Off, nobody can turn it on, and browsers that are locked open.',
+    money: false,
+    default: false,
+    env: null,
+    // Its setting is only on the redesigned screens.
+    needs: 'dashboard_redesign',
+  },
+  business_pro_extras: {
+    label: 'Business Pro extras',
+    description:
+      'Businesses on Business Pro get a report each month, three months and year, to read, download or open as a spreadsheet, and their owners an email on the 1st. An owner can name an accountant, who opens the reports with a code sent to them. An owner can also give the page customers open a cover, a colour and a welcome, and each place a photo and hours, and print folding cards, stickers and everything in that colour. An owner can ask for a new name too, which staff check before customers see it. It also needs Business Pro on. Off, none of it shows and no email goes out.',
+    money: false,
+    default: false,
+    env: null,
+    // Only the redesigned Business has it. The server asks for business_pro too.
     needs: 'dashboard_redesign',
   },
 };

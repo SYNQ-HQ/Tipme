@@ -25,7 +25,7 @@ Status: the code can move real money once the owner works through `docs/runbooks
 4. **State-changing requests with a session need the CSRF check:** the web app's exact `Origin` and the `x-tipme-csrf: 1` header, which a cross-site form cannot send. Reads never change anything.
 5. **Public routes that change state are rate-limited** per client address (a /64 for IPv6), in Redis. The exceptions are the pretend-only routes (mock checkout, diagnostics, the weekly-report trigger), which are refused in production; the test lists them so a new one is reviewed too. If Redis is down the limiter lets requests through and logs the failure (availability over throttling; see the threat model).
 6. **No route returns phone numbers, emails or supporter messages to staff by default.** A message is revealed only through the `private.view` permission with a written reason, and every reveal is audited. The same reveal also shows the recipient's full phone number and email.
-7. **CORS** allows only the web app's origin. Credentials are allowed only on `/v1/auth/`, `/v1/me/`, `/v1/ops/`, `/v1/handles/`, `/v1/dev/`, `/v1/referrals/`, `/v1/tip-invites` (the session, or the secret a signed-out supporter's browser holds) and `/v1/oauth/authorize/` (the consent page) (and on every route in a private preview, where the preview cookie must travel). Checkout never sends them.
+7. **CORS** allows only the web app's origin. Credentials are allowed only on `/v1/auth/`, `/v1/me/`, `/v1/ops/`, `/v1/handles/`, `/v1/dev/`, `/v1/referrals/`, `/v1/tip-invites` (the session, or the secret a signed-out supporter's browser holds), `/v1/report-links/` (the cookie a right code gave an accountant's browser) and `/v1/oauth/authorize/` (the consent page) (and on every route in a private preview, where the preview cookie must travel). Checkout never sends them.
 8. **Private previews** (staging) put a password gate in front of the web app and the API; only health, release info, backup health, payment reserve health and signed webhooks pass without it.
 9. **Every privileged change is audited** (who, what, when, why) in an append-only table. Most admin actions move no money, and there are no refunds or ledger adjustments in the admin. Three can affect money leaving: the takeover freeze and the withdrawals switch stop withdrawals, and Resume queues a payout that was never tried, which then sends real money on a live copy.
 
@@ -64,7 +64,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `announcements.send` | GET `/v1/ops/announcements`<br>POST `/v1/ops/announcements`<br>GET `/v1/ops/announcements/{id}`<br>PUT `/v1/ops/announcements/{id}`<br>POST `/v1/ops/announcements/{id}/cancel`<br>POST `/v1/ops/announcements/{id}/send`<br>POST `/v1/ops/announcements/{id}/test`<br>POST `/v1/ops/announcements/preview` |
 | `audit.view` | GET `/v1/ops/audit`<br>GET `/v1/ops/staff-activity` |
 | `bank_names.review` | POST `/v1/ops/businesses/bank-name-reviews/{reviewId}/approve`<br>POST `/v1/ops/businesses/bank-name-reviews/{reviewId}/refuse`<br>GET `/v1/ops/collect/bank-names`<br>POST `/v1/ops/collect/bank-names/{reviewId}/approve`<br>POST `/v1/ops/collect/bank-names/{reviewId}/refuse`<br>POST `/v1/ops/giving/bank-name-reviews/{reviewId}/approve`<br>POST `/v1/ops/giving/bank-name-reviews/{reviewId}/refuse` |
-| `businesses.manage` | POST `/v1/ops/businesses/{id}/daily-limit`<br>POST `/v1/ops/businesses/{id}/owners/{managerId}/remove`<br>POST `/v1/ops/businesses/{id}/restore`<br>POST `/v1/ops/businesses/{id}/suspend`<br>POST `/v1/ops/businesses/{id}/verify` |
+| `businesses.manage` | POST `/v1/ops/businesses/{id}/daily-limit`<br>POST `/v1/ops/businesses/{id}/name-changes/{changeId}/approve`<br>POST `/v1/ops/businesses/{id}/name-changes/{changeId}/refuse`<br>POST `/v1/ops/businesses/{id}/owners/{managerId}/remove`<br>POST `/v1/ops/businesses/{id}/restore`<br>POST `/v1/ops/businesses/{id}/suspend`<br>POST `/v1/ops/businesses/{id}/verify` |
 | `changelog.edit` | GET `/v1/ops/changelog`<br>GET `/v1/ops/changelog/{number}`<br>PUT `/v1/ops/changelog/{number}`<br>POST `/v1/ops/changelog/{number}/ask`<br>POST `/v1/ops/changelog/{number}/withdraw` |
 | `changelog.publish` | GET `/v1/ops/changelog`<br>GET `/v1/ops/changelog/{number}`<br>PUT `/v1/ops/changelog/{number}`<br>POST `/v1/ops/changelog/{number}/approve`<br>POST `/v1/ops/changelog/{number}/withdraw` |
 | `collect.manage` | POST `/v1/ops/collect/disputes/{id}/evidence`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files/{index}/remove`<br>POST `/v1/ops/collect/disputes/{id}/release-hold`<br>POST `/v1/ops/collect/refunds/{tipId}/record-paid`<br>POST `/v1/ops/collect/same-bank/{profileId}/clear`<br>POST `/v1/ops/collect/transfers/{id}/record-paid`<br>POST `/v1/ops/collect/transfers/{id}/retry`<br>POST `/v1/ops/collect/transfers/{id}/review` |
@@ -73,7 +73,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `developers.view` | GET `/v1/ops/developers/alerts`<br>GET `/v1/ops/developers/app-fees`<br>GET `/v1/ops/developers/app-fees/{appId}`<br>GET `/v1/ops/developers/apps`<br>GET `/v1/ops/developers/apps/{clientId}`<br>GET `/v1/ops/developers/apps/{clientId}/url-check`<br>GET `/v1/ops/developers/keys`<br>GET `/v1/ops/developers/limits`<br>GET `/v1/ops/developers/overview` |
 | `email.export` | GET `/v1/ops/email/export.csv`<br>GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary` |
 | `email.read` | GET `/v1/ops/email/messages`<br>GET `/v1/ops/email/messages/{id}/content`<br>GET `/v1/ops/email/messages/{id}/timeline`<br>GET `/v1/ops/email/series`<br>GET `/v1/ops/email/summary` |
-| `fees.manage` | GET `/v1/ops/card-costs`<br>POST `/v1/ops/card-costs`<br>GET `/v1/ops/collect-settings`<br>POST `/v1/ops/collect-settings`<br>POST `/v1/ops/developers/app-fees/cap`<br>POST `/v1/ops/developers/app-fees/sandbox`<br>POST `/v1/ops/developers/apps/{appId}/rate`<br>GET `/v1/ops/fee-waivers`<br>POST `/v1/ops/fee-waivers`<br>GET `/v1/ops/fee-waivers/businesses/{businessId}`<br>GET `/v1/ops/fee-waivers/organisations/{organisationId}`<br>GET `/v1/ops/fee-waivers/profiles/{profileId}`<br>GET `/v1/ops/giving/settings`<br>POST `/v1/ops/giving/settings`<br>POST `/v1/ops/pages/{profileId}/fee`<br>POST `/v1/ops/pages/{profileId}/fee-free`<br>GET `/v1/ops/pages/{profileId}/pricing`<br>GET `/v1/ops/plan-fees`<br>POST `/v1/ops/plan-fees` |
+| `fees.manage` | GET `/v1/ops/card-costs`<br>POST `/v1/ops/card-costs`<br>GET `/v1/ops/collect-settings`<br>POST `/v1/ops/collect-settings`<br>POST `/v1/ops/developers/app-fees/cap`<br>POST `/v1/ops/developers/app-fees/sandbox`<br>POST `/v1/ops/developers/apps/{appId}/rate`<br>GET `/v1/ops/dollar-tips`<br>POST `/v1/ops/dollar-tips`<br>GET `/v1/ops/fee-waivers`<br>POST `/v1/ops/fee-waivers`<br>GET `/v1/ops/fee-waivers/businesses/{businessId}`<br>GET `/v1/ops/fee-waivers/organisations/{organisationId}`<br>GET `/v1/ops/fee-waivers/profiles/{profileId}`<br>GET `/v1/ops/giving/settings`<br>POST `/v1/ops/giving/settings`<br>POST `/v1/ops/pages/{profileId}/fee`<br>POST `/v1/ops/pages/{profileId}/fee-free`<br>GET `/v1/ops/pages/{profileId}/pricing`<br>GET `/v1/ops/plan-fees`<br>POST `/v1/ops/plan-fees` |
 | `giving.fees` | GET `/v1/ops/giving/fees`<br>POST `/v1/ops/giving/fees`<br>GET `/v1/ops/giving/limits`<br>POST `/v1/ops/giving/limits`<br>POST `/v1/ops/giving/organisations/{organisationId}/fee` |
 | `giving.manage` | GET `/v1/ops/giving/default-route`<br>POST `/v1/ops/giving/organisations/{id}/request-more`<br>POST `/v1/ops/giving/organisations/{id}/restore`<br>GET `/v1/ops/giving/organisations/{id}/route`<br>POST `/v1/ops/giving/organisations/{id}/route/direct-account/refresh`<br>POST `/v1/ops/giving/organisations/{id}/suspend`<br>POST `/v1/ops/giving/organisations/{id}/verify`<br>GET `/v1/ops/giving/organisations/{organisationId}/money` |
 | `giving.route` | POST `/v1/ops/giving/default-route`<br>POST `/v1/ops/giving/organisations/{id}/route/direct-account`<br>POST `/v1/ops/giving/organisations/{id}/route/switch` |
@@ -83,7 +83,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `pages.plan` | POST `/v1/ops/pages/{handle}/handle-changes`<br>POST `/v1/ops/pages/{profileId}/plan`<br>GET `/v1/ops/pages/{profileId}/pro` |
 | `pages.suspend` | GET `/v1/ops/pages/{profileId}/images/{image}`<br>POST `/v1/ops/pages/{profileId}/images/{image}/remove`<br>GET `/v1/ops/pages/{profileId}/studio-images/{imageId}`<br>POST `/v1/ops/pages/{profileId}/studio-images/{imageId}/remove`<br>POST `/v1/ops/pages/{profileId}/suspend`<br>POST `/v1/ops/pages/{profileId}/unsuspend` |
 | `payments.recheck` | POST `/v1/ops/recheck` |
-| `payments.repair` | POST `/v1/ops/bachs/account-recovery`<br>POST `/v1/ops/bachs/checkout-recovery`<br>POST `/v1/ops/bachs/fee-bearer-confirmation`<br>POST `/v1/ops/collect-transfers/pause`<br>POST `/v1/ops/collect-transfers/resume`<br>POST `/v1/ops/issues/{id}/reverse-tip`<br>GET `/v1/ops/pro/businesses/{businessId}/payments`<br>GET `/v1/ops/pro/pages/{profileId}/payments`<br>POST `/v1/ops/pro/purchases/{purchaseId}/refund`<br>GET `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund/absorb-gap`<br>POST `/v1/ops/tips/{tipId}/refund/return` |
+| `payments.repair` | POST `/v1/ops/bachs/account-recovery`<br>POST `/v1/ops/bachs/checkout-recovery`<br>POST `/v1/ops/bachs/fee-bearer-confirmation`<br>POST `/v1/ops/collect-transfers/pause`<br>POST `/v1/ops/collect-transfers/resume`<br>POST `/v1/ops/issues/{id}/reverse-tip`<br>GET `/v1/ops/pro/businesses/{businessId}/payments`<br>GET `/v1/ops/pro/pages/{profileId}/payments`<br>POST `/v1/ops/pro/purchases/{purchaseId}/refund`<br>GET `/v1/ops/tips/{tipId}/dollars`<br>GET `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund`<br>POST `/v1/ops/tips/{tipId}/refund/absorb-gap`<br>POST `/v1/ops/tips/{tipId}/refund/return` |
 | `payouts.resolve` | POST `/v1/ops/issues/{id}/payout-apply`<br>POST `/v1/ops/issues/{id}/payout-mark-failed`<br>POST `/v1/ops/issues/{id}/payout-read`<br>POST `/v1/ops/issues/{id}/payout-resume`<br>GET `/v1/ops/pages/{profileId}/withdrawal-freeze`<br>POST `/v1/ops/pages/{profileId}/withdrawal-freeze`<br>GET `/v1/ops/users/{id}/withdrawal-freeze`<br>POST `/v1/ops/users/{id}/withdrawal-freeze`<br>GET `/v1/ops/withdrawals-switch`<br>POST `/v1/ops/withdrawals-switch` |
 | `private.view` | POST `/v1/ops/business-notes/{tipId}/reveal`<br>POST `/v1/ops/businesses/{id}/reveal`<br>POST `/v1/ops/email/messages/{id}/reveal-recipient`<br>POST `/v1/ops/giving/organisations/{id}/documents/{docId}/open`<br>POST `/v1/ops/giving/organisations/{id}/reveal`<br>POST `/v1/ops/issues/{id}/reveal`<br>POST `/v1/ops/providers/suppressions/lookup`<br>POST `/v1/ops/users/{id}/reveal` |
 | `pro.price` | GET `/v1/ops/business-pro-price`<br>POST `/v1/ops/business-pro-price`<br>GET `/v1/ops/giving-pro-price`<br>POST `/v1/ops/giving-pro-price`<br>GET `/v1/ops/pro-price`<br>POST `/v1/ops/pro-price` |
@@ -130,6 +130,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/b/{business}/{location}` | n/a (read) | – | – |
 | GET | `/v1/b/{business}/{location}/{handle}` | n/a (read) | – | – |
 | GET | `/v1/b/{business}/people` | n/a (read) | `business_public` | – |
+| GET | `/v1/business-covers/{businessId}/{file}` | n/a (read) | – | – |
 | GET | `/v1/business-logos/{businessId}/{file}` | n/a (read) | – | – |
 | GET | `/v1/changelog/developers` | n/a (read) | `changelog_feed` | – |
 | GET | `/v1/covers/{profileId}/{file}` | n/a (read) | – | – |
@@ -164,6 +165,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/mock-provider/checkout/{reference}` | n/a (read) | – | yes |
 | POST | `/v1/mock-provider/checkout/{reference}` | – | – | yes |
 | GET | `/v1/oauth/authorize/check` | n/a (read) | `oauth_authorize` | – |
+| GET | `/v1/place-photos/{locationId}/{file}` | n/a (read) | – | – |
 | GET | `/v1/plan-fees` | n/a (read) | `plan_fees` | – |
 | GET | `/v1/pro/business-price` | n/a (read) | – | – |
 | GET | `/v1/pro/price` | n/a (read) | – | – |
@@ -177,6 +179,10 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/referrals/pending` | yes | `referral_pending` | – |
 | GET | `/v1/referrals/r/{code}` | n/a (read) | `referral_visits (page loads only)` | – |
 | POST | `/v1/referrals/visit` | yes | `referral_visits` | – |
+| GET | `/v1/report-links/{link}` | n/a (read) | `report_links` | – |
+| POST | `/v1/report-links/{link}/code` | yes | `auth_code` | – |
+| POST | `/v1/report-links/{link}/open` | yes | `auth_verify` | – |
+| GET | `/v1/report-links/{link}/report.pdf` | n/a (read) | `report_link_files` | – |
 | GET | `/v1/studio-images/{profileId}/{imageId}/{version}/{file}` | n/a (read) | – | – |
 | GET | `/v1/test-checkouts/{id}` | n/a (read) | `test_checkouts` | – |
 | POST | `/v1/test-checkouts/{id}` | – | `test_checkouts` | – |
@@ -251,6 +257,11 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/me/activity` | n/a (read) | – | – |
 | DELETE | `/v1/me/avatar` | yes | – | – |
 | PUT | `/v1/me/avatar` | yes | `avatars` | – |
+| GET | `/v1/me/browser-lock` | n/a (read) | – | – |
+| PUT | `/v1/me/browser-lock` | yes | – | – |
+| POST | `/v1/me/browser-lock/active` | yes | – | – |
+| POST | `/v1/me/browser-lock/code` | yes | `auth_code` | – |
+| POST | `/v1/me/browser-lock/open` | yes | – | – |
 | GET | `/v1/me/business-roles` | n/a (read) | – | – |
 | POST | `/v1/me/businesses` | yes | `business_apply` | – |
 | GET | `/v1/me/businesses/{businessId}/balance` | n/a (read) | – | – |
@@ -278,18 +289,35 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | DELETE | `/v1/me/businesses/{id}/logo` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/logo` | n/a (read) | – | – |
 | PUT | `/v1/me/businesses/{id}/logo` | yes | `avatars` | – |
+| GET | `/v1/me/businesses/{id}/look` | n/a (read) | – | – |
+| PUT | `/v1/me/businesses/{id}/look` | yes | – | – |
+| DELETE | `/v1/me/businesses/{id}/look/cover` | yes | – | – |
+| GET | `/v1/me/businesses/{id}/look/cover` | n/a (read) | – | – |
+| PUT | `/v1/me/businesses/{id}/look/cover` | yes | `avatars` | – |
+| PUT | `/v1/me/businesses/{id}/look/places/{locationId}/hours` | yes | – | – |
+| DELETE | `/v1/me/businesses/{id}/look/places/{locationId}/photo` | yes | – | – |
+| GET | `/v1/me/businesses/{id}/look/places/{locationId}/photo` | n/a (read) | – | – |
+| PUT | `/v1/me/businesses/{id}/look/places/{locationId}/photo` | yes | `avatars` | – |
 | GET | `/v1/me/businesses/{id}/managers` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{id}/managers/{managerId}/remove` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/members` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{id}/members/{memberId}/remove` | yes | – | – |
 | POST | `/v1/me/businesses/{id}/members/{memberId}/shift/end` | yes | – | – |
 | POST | `/v1/me/businesses/{id}/members/{memberId}/shift/start` | yes | – | – |
+| POST | `/v1/me/businesses/{id}/name-changes` | yes | `handles` | – |
+| POST | `/v1/me/businesses/{id}/name-changes/{changeId}/cancel` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/notes` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{id}/notes/{tipId}/report` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/pro` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{id}/pro/auto-renew/off` | yes | – | – |
 | POST | `/v1/me/businesses/{id}/pro/purchases` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/pro/purchases/{purchaseId}` | n/a (read) | – | – |
+| GET | `/v1/me/businesses/{id}/report` | n/a (read) | – | – |
+| GET | `/v1/me/businesses/{id}/report.pdf` | n/a (read) | `business_report_files` | – |
+| GET | `/v1/me/businesses/{id}/report.xlsx` | n/a (read) | `business_report_files` | – |
+| DELETE | `/v1/me/businesses/{id}/report/accountant` | yes | – | – |
+| PUT | `/v1/me/businesses/{id}/report/accountant` | yes | `auth_code` | – |
+| PATCH | `/v1/me/businesses/{id}/report/email` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/shares` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{id}/shares` | yes | – | – |
 | POST | `/v1/me/businesses/{id}/shares/{agreementId}/accept` | yes | – | – |
@@ -550,6 +578,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/ops/businesses/{id}` | `search.view` | n/a (read) | – | – |
 | POST | `/v1/ops/businesses/{id}/daily-limit` | `businesses.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/businesses/{id}/logo` | `search.view` | n/a (read) | – | – |
+| POST | `/v1/ops/businesses/{id}/name-changes/{changeId}/approve` | `businesses.manage` | yes | `ops_request` | – |
+| POST | `/v1/ops/businesses/{id}/name-changes/{changeId}/refuse` | `businesses.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/businesses/{id}/owners/{managerId}/remove` | `businesses.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/businesses/{id}/restore` | `businesses.manage` | yes | – | – |
 | POST | `/v1/ops/businesses/{id}/reveal` | `private.view` | yes | – | – |
@@ -609,6 +639,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/ops/developers/limits` | `developers.view,developers.manage` | n/a (read) | – | – |
 | POST | `/v1/ops/developers/limits` | `developers.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/developers/overview` | `developers.view,developers.manage` | n/a (read) | – | – |
+| GET | `/v1/ops/dollar-tips` | `fees.manage` | n/a (read) | `ops_read` | – |
+| POST | `/v1/ops/dollar-tips` | `fees.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/email/export.csv` | `email.export` | n/a (read) | – | – |
 | GET | `/v1/ops/email/messages` | `issues.view,email.read,email.export` | n/a (read) | – | – |
 | GET | `/v1/ops/email/messages/{id}/content` | `email.read` | n/a (read) | – | – |
@@ -742,6 +774,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/ops/switches/dashboard-trial/people/{id}/move` | `switches.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/switches/dashboard-trial/people/{id}/remove` | `switches.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/switches/display/{key}` | `switches.manage` | yes | `ops_request` | – |
+| GET | `/v1/ops/tips/{tipId}/dollars` | `payments.repair` | n/a (read) | `ops_read` | – |
 | GET | `/v1/ops/tips/{tipId}/refund` | `payments.repair` | n/a (read) | `ops_read` | – |
 | POST | `/v1/ops/tips/{tipId}/refund` | `payments.repair` | yes | `ops_request` | – |
 | POST | `/v1/ops/tips/{tipId}/refund/absorb-gap` | `payments.repair` | yes | `ops_request` | – |
@@ -799,7 +832,9 @@ Reviewed one by one; the test lists them and fails when one is added.
 | `GET /v1/studio-images/{profileId}/{imageId}/{version}/{file}`                         | Page Studio photos on public pages                                                                                                                                           | Only a crop (never the master) that the published design of a live, active Pro page uses, at its current version; 404 while Page Studio is off                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `GET /v1/b/{business}/{location}`, `GET /v1/b/{business}/{location}/{handle}`          | A printed business code opens these pages for a supporter without an account (PR B4)                                                                                         | Only verified, not paused businesses and open locations; only people whose page is live and can take a tip; a chosen first name and photo, never a full name, bio, contact or link; 404 while `BUSINESS_ENABLED` is off                                                                                                                                                                                                                                                                                                                              |
 | `GET /v1/b/{business}`                                                                 | The business page: the places a supporter can pick from                                                                                                                      | Only verified, not paused businesses; open locations' name and address, never a person; 404 while `BUSINESS_ENABLED` is off                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `GET /v1/business-covers/{businessId}/{file}`                                          | A business's own cover on its public pages (Business Pro, ADR-0029)                                                                                                          | Only the current cover of a verified, not paused business on Business Pro; 404 while `BUSINESS_ENABLED`, `business_pro` or `business_pro_extras` is off                                                                                                                                                                                                                                                                                                                                                                                              |
 | `GET /v1/business-logos/{businessId}/{file}`                                           | A business's logo in the header of its public pages                                                                                                                          | Only the current logo of a verified, not paused business; 404 while `BUSINESS_ENABLED` is off                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `GET /v1/place-photos/{locationId}/{file}`                                             | A place's own photo on a business's public pages (Business Pro, ADR-0029)                                                                                                    | The same, for an open place                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `GET /v1/b/{business}/people`                                                          | "I don't see them": find someone at another location of the business                                                                                                         | The same limits; at least 2 letters, at most 20 people; rate-limited (`business_public`), since a roster is what it could leak                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `GET /v1/qr-art/previews/{file}`                                                       | The marked preview of a Pro QR design, the same for every Free page                                                                                                          | Encodes only the TipMe home page and carries the Preview mark; fixed list of designs; drawn once and kept                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `POST /v1/tip-quotes`, `POST /v1/tip-intents`                                          | A supporter tips without an account                                                                                                                                          | Rate-limited; amounts and fees computed on the server; idempotency key                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |

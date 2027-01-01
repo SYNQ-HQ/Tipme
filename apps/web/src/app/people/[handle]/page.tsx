@@ -225,6 +225,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
               handle={profile.handle}
               recognition={profile.recognition === true}
               refundFeeBps={profile.refundFeeBps}
+              {...(profile.dollars ? { dollars: profile.dollars } : {})}
               {...(profile.tipAmounts
                 ? { tipAmounts: profile.tipAmounts }
                 : {})}
@@ -324,6 +325,7 @@ function TipBlock({
           {...(skin ? { skin } : {})}
           {...(tipWords ? { tipWords } : {})}
           recognition={profile.recognition === true}
+          {...(profile.dollars ? { dollars: profile.dollars } : {})}
           {...(profile.tipAmounts ? { tipAmounts: profile.tipAmounts } : {})}
           {...(profile.celebration ? { celebration: profile.celebration } : {})}
         />

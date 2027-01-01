@@ -1,9 +1,72 @@
+# Current handoff: a new name for a business (1 January 2027)
+
+- `feat/business-names`. Start with ADR-0030, then `packages/database/src/operations/business-name.ts`.
+- **Only `approveBusinessName` changes a verified business's name.** It runs inside `business.rename`, so never call it from a route.
+- **The bank rule was already there.** `businessBankBlock` answers `name_changed` when a bank was checked against another name; this only tells the owners.
+- The email package can't read contracts, so `business_name_decided` has its own words. `packages/database/test/business-name-mail.test.mjs` holds them to the bell's.
+- What is left opens as its day starts in Lagos, because the screen says a day (`nextNameChange`).
+
+# Handoff: more for a business to print (1 January 2027)
+
+- `feat/business-prints`. The drawings are in `apps/web/src/lib/redesign-sign.ts`; `printShapes`, `printInks` and `proPrint` say what a business gets, from `business.extras` in the codes answer.
+- **Keep a code on whole dots.** Drawn across part of one it gets hairlines and won't scan, so a folding card's sides start on a rounded one. The browser test reads every code back.
+- The phone apps read the same answer and ignore `extras`; their own list of shapes is `SheetShape`.
+
+# Handoff: a business's own look for customers (1 January 2027)
+
+- `feat/business-look`. Start with ADR-0029, then `packages/contracts/src/business-look.ts` (the colours, the hours and their words) and `packages/database/src/operations/business-look.ts`.
+- **What is kept and what customers see are two reads.** `businessLook` is the owner's, on any plan. `publicLooks` gives nothing unless the business is on Business Pro, verified and not paused; the public routes also pass `extrasOn`.
+- **A picture's small copy is always in Postgres**, even with R2 on. The full one moves as logos do (`docs/runbooks/photos.md`).
+- The owner's screen is `business-look.tsx`. Its picker is the shared one with `band`, which keeps 12:5. The public band is `place-band.tsx`.
+- The browser test turns the real switches on, so it runs with `E2E_ALONE=1`.
+
+# Handoff: an accountant for a business (1 January 2027)
+
+- `feat/business-accountant`. Start with ADR-0028, then `packages/database/src/operations/business-accountants.ts` and `apps/api/src/business/report-links.controller.ts`.
+- **Anyone can call `/v1/report-links/…`.** Every refusal about the link itself is the same 404; don't add one that says why. The code always goes to the saved email.
+- `accountant_report_ready` and `business_accountant_code` are emails to someone with no account. The "stop" token in the first holds the link's id, not a user's (`business-accountant-mail.ts`), and the sender asks again before it sends.
+- The page is `apps/web/src/components/pub/report-link.tsx`, at `/report/{link}`. It is not indexed.
+- **A new address the website calls must be listed in `app.factory.ts`**, or the browser can't read its answer. Only a test that uses the real API finds that.
+
+# Handoff: Business Pro's monthly reports (1 January 2027)
+
+- `feat/business-reports`. Start with ADR-0027, then `packages/database/src/operations/business-reports.ts`.
+- **Never add naira to a report from the tips themselves.** It may only add up amounts `BusinessWeek` already gives; `packages/database/test/business-report.test.mjs` looks for anything that could be worked out.
+- `missing` says which tips an amount leaves out, and every screen, file and email must say so. `shared` means the amount is from before an agreed share: say "after TipMe's fee", never "your staff kept".
+- The words the screen and the files share are in `packages/contracts/src/business-reports.ts`. The files are in `apps/api/src/business/report/`.
+- `business_pro_extras` is asked through `BusinessProExtrasGuard` (404 when off) and `BusinessDetail.extras`. The parts that come next use the same two.
+- The email goes with the monthly job at 07:00 on the 1st, Lagos (`apps/worker/src/handlers/business-reports.ts`). Its switch is on the Reports part, not in Settings: it belongs to a business.
+
+# Handoff: a lock for the website (31 December 2026)
+
+- `feat/website-lock`. Start with ADR-0026, then `packages/database/src/operations/browser-lock.ts` and `apps/web/src/lib/browser-lock.ts`.
+- **A new signed-in route is locked by default** (`SessionGuard`, 423 `BROWSER_LOCKED`). `@AllowWhenLocked()` lets a locked browser use it: only the lock's own state, code and open routes, and signing out.
+- **Outside the guard ask `resolveSession`**, which answers a locked browser as signed out. Only the guard uses `resolveSessionOrLocked`.
+- `isLocked` reads the switch from the database, never `featureOn`, which says "off" when it can't read.
+- In the browser every API answer passes `noteLockedAnswer`; `BrowserLock` wraps the dashboard's and the admin's layouts and takes the page away. The page's own clock runs a second behind the server's, never ahead.
+- `localStorage['tipme:lock']` holds only when this browser was last known to be open. Without it nothing is asked.
+
+# Handoff: tips from abroad (31 December 2026)
+
+- **Kobo columns never hold cents.** Dollars live in `tip_dollar_charges`, `tip_dollar_payments`, `dollar_exchanges`, and the `dollar_*` columns of `tip_refunds` and `disputes`. On a dollar tip `tips`, `tip_quotes`, `tip_refunds.amount_minor` and `disputes.amount_minor` stay in naira.
+- **Dollar postings have their own types** (`dollar_payment`, `dollar_reversal`, `currency_exchange`), so a reader of `payment` or `reversal` sees naira only. Keep it so in any new ledger reader.
+- **The exchange** is `runDollarExchange` (`dollar-exchange.ts`), run hourly by the worker (`handlers/dollar-exchange.ts`). It writes a request down before it asks, and an unknown outcome is only ever looked up. `dollar_tips` still can't go on where payments are real (`setFeatureSwitch`, `dollarTipsOpen`): that is the owner's to change, after the sandbox check.
+- **Anything new that gives a dollar tip's money back** must ask `dollarExchangeOpen` under the tip's lock and wait, as refunds and lost disputes do.
+- A refund after a tip's exchange is paid from TipMe's dollar balance, so a small amount of dollars is kept there.
+- The rate is read from the partner when a tip is quoted (`dollar-rate.ts`, `apps/api/src/checkout/dollar-tips.ts`). That call has only been tested against a stand-in: the owner's sandbox check (`docs/runbooks/abroad-sandbox-check.md`) comes first.
+- Everything shows only when the server says so: `dollars` on a tip page, `charge` on an intent, a payment page or a receipt, `hasAbroad` in the tip totals. Without them each screen is as it was.
+- No price, fee or rate is worked out in the browser. `lib/dollars.ts` only writes and reads dollar amounts.
+- A supporter is charged in dollars; a creator sees naira only, and that the tip came from abroad. No screen shows a rate, except Dollar tips in Ops.
+- Dollar cards use one box for the number, date and code. The pretend partner's box is `apps/api/src/checkout/mock-payment-script.ts`; compare it with the real one on staging.
+- Ops has its own page, `/ops/plan-fees/dollar-tips` (`fees.manage`): card cost, smallest tip and what comes off the rate; two people for each change.
+- Page Studio tip pages offer dollars in all 11 styles (`appreciation-form.tsx`, `abroad-studio.spec.ts`).
+
 # Handoff: a lock for the phone apps (31 December 2026)
 
 - `feat/app-lock`. Start with `apps/mobile/src/lock/lock.ts`. Rebuild the native app: `modules/face-pin` has a second module, and its first now takes what it keeps something for.
 - An iPhone calls the app inactive while its own Face ID box is up. Only `background` counts as leaving, or a refused look would be asked again for ever.
 - The picture for the list of open apps is taken before JavaScript could cover the page: `AppPinModule` does that itself.
-- `useWhiteClock` hears of the lock: the page under the cover still says what colour the clock is. On Android a window over the page copies that colour as it opens, and nothing changes it after.
+- `useWhiteClock` hears of the lock: the page under the cover still says what colour the clock is. On Android a window over the page copies that colour as it opens, so the cover tells its own window afterwards (`appPin.clock`).
 - **Android: one `KeyboardProvider`, at the root** (`test/pad-follower.test.mjs`). A second one inside a Modal silences it for good once that closes. A Modal that was typed in closes through `afterPad` (`src/ui/pad-gone.ts`), and a sheet stands on the pad (`PadUnder` in `src/ui/sheet.tsx`).
 - The keyboard of a practice phone floats and covers nothing. Try these with one that is fixed to the foot of the screen.
 
@@ -50,7 +113,7 @@
 - Open, small: with one app's inner page (`?tab=`) under the list of apps, a link from outside the app to that same app shows the inner page. Nothing inside the app does it.
 - Checks on 30 December: types and lint clean; tests on iPhone, on Android and the file checks pass. Seen in the simulator only (iPhone 18 Pro, iOS 27.3), against made-up data; never on a real iPhone.
 
-# Current handoff: the phone app without its demo (29 December 2026)
+# Earlier handoff: the phone app without its demo (29 December 2026)
 
 - Branch `feat/app-links`. `src/demo` is now `test/made-up`: the server, live stream, store and phone the tests use, put in place by `test/setup.ts`. A test that wants the real store or phone asks for it (`store.ios.test.tsx`, `store.android.test.ts`, `phone-alerts.test.tsx`).
 - The app needs `TIPME_API` when it is built; `app.config.ts` stops without it.

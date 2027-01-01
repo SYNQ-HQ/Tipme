@@ -133,6 +133,12 @@ import {
   handleCollectRecon,
   handleCollectReserve,
 } from './handlers/collect-reserve.js';
+import {
+  DOLLAR_EXCHANGE_JOB,
+  dollarExchangeProvider,
+  ensureDollarExchangeSchedule,
+  runDollarExchanges,
+} from './handlers/dollar-exchange.js';
 import { handleWithdrawalFreezeOpened } from './handlers/withdrawal-freeze.js';
 import { handlePayoutStart } from './handlers/payout-start.js';
 import { handlePayoutSetup } from './handlers/payout-setup.js';
@@ -164,6 +170,7 @@ import {
   latestRun,
   type PeriodJob,
 } from './catch-up.js';
+import { handleBusinessReports } from './handlers/business-reports.js';
 import { handleGivingWeekly } from './handlers/giving-weekly.js';
 import { handleReferralNotices } from './handlers/referral-notices.js';
 import { handleGivingRetention } from './handlers/giving-retention.js';
@@ -1013,6 +1020,13 @@ export async function startJobWorker(
   // flagged once a day.
   const splitCheckProviders = workerPayoutProviderSet(paymentProviders);
   const splitCheckSchedule = ensureSplitCheckSchedule({ queue, logger });
+  // Tips from abroad: hourly, at the provider TipMe's own money is at (as the reserve check).
+  const dollarExchange = payoutSetupProvider
+    ? dollarExchangeProvider(payoutSetupProvider)
+    : null;
+  const dollarExchangeSchedule = dollarExchange
+    ? ensureDollarExchangeSchedule({ queue, logger })
+    : null;
   // Fee waivers (W13, W14): account notices, the staff day-before issue and the pause alert.
   const feeWaiversSchedule = ensureFeeWaiversSchedule({ queue, logger });
   // Developer webhooks (public API step 5): every 30 seconds; WEBHOOK_DELIVERY_INTERVAL_MS=0 removes it.
@@ -1391,6 +1405,16 @@ export async function startJobWorker(
                 event: 'recaps.monthly.completed',
                 created: recaps.created,
               });
+              // And the businesses' reports for the same month.
+              await handleBusinessReports({
+                db: database.db,
+                sealing,
+                month: previousMonth(now),
+                now,
+                on: (key) => featureOn(database.db, key),
+                log: (entry) => logger.info({ ...entry, ...fields }),
+                onFailure: skipPage,
+              });
             });
             if (!result.ran) {
               processed.add(1, { outcome: 'recaps_skipped' });
@@ -1716,6 +1740,23 @@ export async function startJobWorker(
             });
             processed.add(1, { outcome: `reserve_${result.value}` });
             return result.value;
+          }
+          if (job.name === DOLLAR_EXCHANGE_JOB) {
+            // A schedule left from an earlier configuration exchanges nothing.
+            if (!dollarExchange || !payoutSetupProvider) return 'skipped';
+            const result = await runDollarExchanges(
+              markers,
+              `${config.QUEUE_PREFIX}:lock:${DOLLAR_EXCHANGE_JOB}`,
+              {
+                db: database.db,
+                provider: dollarExchange,
+                providerName: recordedProviderName(payoutSetupProvider.name),
+                log: (entry) => logger.info({ ...entry, ...fields }),
+              },
+            );
+            const outcome = result.ran ? result.value : 'skipped';
+            processed.add(1, { outcome: `dollar_exchange_${outcome}` });
+            return outcome;
           }
           if (job.name === SPLIT_CHECK_JOB) {
             const result = await runProviderSplitCheck(
@@ -2179,6 +2220,7 @@ export async function startJobWorker(
         await reserveSchedule.stop();
       await collectTransfersSchedule.stop();
       await splitCheckSchedule.stop();
+      await dollarExchangeSchedule?.stop();
       await feeWaiversSchedule.stop();
       await developerWebhooksSchedule.stop();
       await collectReconSchedule?.stop();

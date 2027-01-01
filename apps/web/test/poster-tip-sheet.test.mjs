@@ -59,6 +59,19 @@ test('sheetRows: You keep, the fee, When and Came from, in that order', () => {
   ]);
 });
 
+test('sheetRows: a tip from abroad says so beside where it came from, and only in naira', () => {
+  const from = (over) =>
+    sheetRows({ ...tip, fromAbroad: true, ...over }, fee, now).find(
+      (r) => r.label === 'Came from',
+    ).value;
+  assert.equal(from({}), 'Your page, abroad');
+  assert.equal(from({ campaignName: 'New shoes' }), 'New shoes, abroad');
+  assert.doesNotMatch(
+    JSON.stringify(sheetRows({ ...tip, fromAbroad: true }, fee, now)),
+    /\$/,
+  );
+});
+
 test('sheetRows: a campaign tip names the campaign', () => {
   const rows = sheetRows({ ...tip, campaignName: 'New shoes' }, fee, now);
   assert.equal(rows.find((r) => r.label === 'Came from').value, 'New shoes');

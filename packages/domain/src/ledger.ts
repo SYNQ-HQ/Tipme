@@ -27,6 +27,13 @@ export type AccountCode =
   // Public API step 9: what TipMe owes an OAuth app for its fees on tips (App earnings), on the
   // app's own account. Illustrative pending finance sign-off (ADR-0006), as the codes above.
   | 'app_payable'
+  // Tips from abroad (ADR-0018). TipMe's own, one per currency: dollars owed to the exchange, and
+  // the naira expected from it.
+  | 'currency_exchange'
+  // A person's share of a dollar tip while it is still dollars: owed to them, not yet held.
+  | 'awaiting_exchange'
+  // What an exchange gave above or below the naira the tips were quoted at.
+  | 'exchange_difference'
   | 'dispute_fee_expense'
   | 'dispute_loss_expense'
   | 'refund_loss_expense';

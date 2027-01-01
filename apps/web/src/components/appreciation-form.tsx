@@ -1,5 +1,5 @@
 'use client';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import {
   AmountChoice,
   Badge,
@@ -11,6 +11,7 @@ import {
 } from '@tipme/ui';
 import { purposeOptions } from '@/lib/tip-purpose';
 import { CONNECTION_COPY } from '@/lib/connection-copy';
+import { DOLLARS_CLOSED } from '@/lib/tip-form-words';
 import { TippingOpensSoon } from './tipping-opens-soon';
 import { Arrow } from './brand';
 import { TipAction } from './tip-action';
@@ -22,8 +23,11 @@ import {
   type AppreciationFormOptions,
 } from './use-appreciation-form';
 import { Money } from '@/components/money';
+import { TipAbroadStyles } from './tip-abroad-styles';
 
 export type { TipSkin } from './use-appreciation-form';
+
+const DOLLARS_CLOSED_WORDS = `${DOLLARS_CLOSED}. You can still tip in naira.`;
 
 export function AppreciationForm({
   compact = false,
@@ -95,6 +99,8 @@ export function AppreciationForm({
     tapTyped,
     typedChoiceGroup,
     typeAmount,
+    currency,
+    chooseCurrency,
     choosePurpose,
     typeMessage,
     typeName,
@@ -104,6 +110,26 @@ export function AppreciationForm({
     disclosed,
   } = useAppreciationForm(settings);
   const busy = submitting;
+  const abroad = currency === 'USD';
+  // Refused because dollar tips closed since the page loaded: trying again can't help, naira can.
+  const failed =
+    shown.kind !== 'failed'
+      ? ''
+      : shown.message === DOLLARS_CLOSED
+        ? DOLLARS_CLOSED_WORDS
+        : shown.message;
+  const nairaInstead = failed === DOLLARS_CLOSED_WORDS;
+  const tipInNaira = (event: MouseEvent) => {
+    // The bar's button turns into the naira tip's own: this press must not also send that tip.
+    event.preventDefault();
+    const inBar = (event.currentTarget as Element).closest('.tip-bar');
+    chooseCurrency('NGN');
+    // Pressed anywhere else the button goes with its message, so the keys move to Tip.
+    if (!inBar)
+      form.current
+        ?.querySelector<HTMLElement>('.composer-submit')
+        ?.focus({ preventScroll: true });
+  };
   const extras = (
     <>
       <div className="tm-field">
@@ -220,17 +246,19 @@ export function AppreciationForm({
           % and {disclosed.businessPercent}% goes to {disclosed.businessName}.
         </p>
       )}
-      {shown.kind === 'failed' && (
+      {failed && (
         <div className="tip-quote__failed">
           <p className="tm-field-error" {...shownOnly}>
-            {shown.message}
+            {failed}
           </p>
           <Button
             variant="secondary"
             disabled={submitting}
-            onClick={() => form.current?.requestSubmit()}
+            onClick={
+              nairaInstead ? tipInNaira : () => form.current?.requestSubmit()
+            }
           >
-            Try again
+            {nairaInstead ? 'Tip in naira' : 'Try again'}
           </Button>
         </div>
       )}
@@ -258,7 +286,11 @@ export function AppreciationForm({
       onChange={(event) => typeAmount(event.target.value)}
       aria-describedby={minimumHint ? `${id}-minimum` : undefined}
       error={selection === 'other' && error ? error : undefined}
-      flag={belowMinimum ? `below ${options.minLabel}` : ''}
+      flag={
+        belowMinimum
+          ? `below ${abroad ? options.symbol : ''}${options.minLabel}`
+          : ''
+      }
     />
   );
   return (
@@ -300,7 +332,7 @@ export function AppreciationForm({
         >
           <legend className="sr-only">Choose an amount</legend>
           <p id={`${id}-currency`} className="sr-only">
-            Amounts are in NGN.
+            Amounts are in {abroad ? 'US dollars' : 'NGN'}.
           </p>
           <div className="amount-fit">
             <div
@@ -321,7 +353,7 @@ export function AppreciationForm({
                   ref={index === 0 ? firstChoice : undefined}
                   name={`amount-${id}`}
                   value={String(preset.minor)}
-                  aria-label={`${preset.label} NGN`}
+                  aria-label={abroad ? undefined : `${preset.label} NGN`}
                   checked={selection === String(preset.minor)}
                   suggested={
                     belowMinimum && preset.minor === options.suggestedMinor
@@ -329,7 +361,8 @@ export function AppreciationForm({
                   onChange={() => choosePreset(preset.minor)}
                   onClick={() => tapPreset(preset.minor)}
                 >
-                  ₦{preset.label}
+                  {options.symbol}
+                  {preset.label}
                 </AmountChoice>
               ))}
               {/* A style's fourth choice (§9): it reveals today's Other-amount field. */}
@@ -364,9 +397,25 @@ export function AppreciationForm({
             {minimumRule}
           </p>
         )}
+        {settings.dollars && (
+          <>
+            <TipAbroadStyles />
+            <p className="tip-abroad">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => chooseCurrency(abroad ? 'NGN' : 'USD')}
+              >
+                {abroad
+                  ? 'Pay in naira instead'
+                  : 'Card from another country? Pay in dollars'}
+              </button>
+            </p>
+          </>
+        )}
         {onProfile ? (
           <p className="tip-quote-live sr-only" aria-live="polite">
-            {shown.kind === 'failed' ? shown.message : ''}
+            {failed}
           </p>
         ) : (
           quoteArea
@@ -400,7 +449,8 @@ export function AppreciationForm({
         </details>
         {/* A fixed bar on a phone's public page (CSS): still this form's one submit button. */}
         <TipAction
-          partner={copy.formPartner}
+          // "You pay exactly this" isn't so in dollars: the payment page adds the card's cost, and says it.
+          partner={abroad ? null : copy.formPartner}
           {...(onProfile
             ? {
                 quote: quoteArea,
@@ -452,6 +502,7 @@ export function AppreciationForm({
                   {amount ? (
                     <Money
                       minor={amount}
+                      currency={currency}
                       code={!onProfile}
                       className="tip-skin__amount"
                       breakAtGroups
@@ -482,6 +533,7 @@ export function AppreciationForm({
                         {pillAround[0]}
                         <Money
                           minor={amount}
+                          currency={currency}
                           code={!onProfile}
                           className="tip-skin__amount"
                           breakAtGroups
@@ -498,6 +550,7 @@ export function AppreciationForm({
                         <>
                           <Money
                             minor={amount}
+                            currency={currency}
                             code={!onProfile}
                             className="tip-skin__amount"
                             breakAtGroups
@@ -521,7 +574,8 @@ export function AppreciationForm({
               </>
             ) : amount ? (
               <span>
-                Tip <Money minor={amount} code={!onProfile} />
+                Tip{' '}
+                <Money minor={amount} currency={currency} code={!onProfile} />
               </span>
             ) : (
               'Tip'
@@ -536,9 +590,9 @@ export function AppreciationForm({
             as on Classic's bar. */}
         {skin && (
           <div className="tip-bar">
-            {shown.kind === 'failed' && (
+            {failed && (
               <p className="tip-bar__failed" aria-hidden="true">
-                {shown.message}
+                {failed}
               </p>
             )}
             {(barNotice ?? copy.formDisclaimer) && (
@@ -551,14 +605,17 @@ export function AppreciationForm({
               className="tip-bar__button"
               disabled={busy}
               aria-busy={busy}
+              onClick={nairaInstead ? tipInNaira : undefined}
             >
               {submitting ? (
                 'Starting your tip…'
-              ) : shown.kind === 'failed' ? (
+              ) : nairaInstead ? (
+                'Tip in naira'
+              ) : failed ? (
                 'Try again'
               ) : amount ? (
                 <span>
-                  Tip <Money minor={amount} />
+                  Tip <Money minor={amount} currency={currency} />
                 </span>
               ) : (
                 'Tip'
@@ -579,16 +636,22 @@ export function AppreciationForm({
                 : 'You haven’t paid anything.'
             }
             actions={
-              <Button
-                variant="continue"
-                disabled={busy}
-                onClick={() => form.current?.requestSubmit()}
-              >
-                Try again
-              </Button>
+              notice === DOLLARS_CLOSED ? (
+                <Button variant="continue" disabled={busy} onClick={tipInNaira}>
+                  Tip in naira
+                </Button>
+              ) : (
+                <Button
+                  variant="continue"
+                  disabled={busy}
+                  onClick={() => form.current?.requestSubmit()}
+                >
+                  Try again
+                </Button>
+              )
             }
           >
-            {notice}
+            {notice === DOLLARS_CLOSED ? DOLLARS_CLOSED_WORDS : notice}
           </Slip>
         )}
         {(pilotNotice || copy.formDisclaimer) && (
@@ -602,7 +665,7 @@ export function AppreciationForm({
             </span>
           </p>
         )}
-        {onProfile && copy.formTrust && (
+        {onProfile && !abroad && copy.formTrust && (
           <p className="composer-trust">{copy.formTrust}</p>
         )}
       </form>

@@ -1,5 +1,6 @@
 'use client';
 import type { StudioIssue } from '@tipme/contracts';
+import { noteLockedAnswer } from './browser-lock.ts';
 import { PREVIEW_REQUIRED, previewRefused } from './preview-expired.ts';
 import { hintFromAnswer, writeSignedInHint } from './signed-in-hint.ts';
 
@@ -294,6 +295,7 @@ async function readAnswer<T>(
       result: { ok: false, status: 0, code: PREVIEW_REQUIRED },
       coded: true,
     };
+  noteLockedAnswer(response.status, body?.error?.code);
   const signedIn = hintFromAnswer(path, response.status);
   if (signedIn !== undefined) writeSignedInHint(signedIn);
   if (response.status === 204)
@@ -376,6 +378,7 @@ async function refusalOf(
   } | null;
   if (previewRefused(response.status, body))
     return { ok: false, status: 0, code: PREVIEW_REQUIRED };
+  noteLockedAnswer(response.status, body?.error?.code);
   return {
     ok: false,
     status: response.status,

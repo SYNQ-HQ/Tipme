@@ -264,6 +264,8 @@ export const ISSUE_KINDS = [
   'business_note_reported',
   // A business's bank account name didn't match the business's name (27 Dec 2026): staff decide.
   'business_bank_name',
+  // A verified business asked for a new name (1 Jan 2027): customers see the old one until staff decide.
+  'business_rename',
   // Business release 2 (R2-0): a staff member reported their business over a share (never shown
   // to the business), and a reversal left a person's or a business's balance below zero (Q8).
   'share_report',
@@ -330,6 +332,10 @@ export const ISSUE_KINDS = [
   // Public API step 8, fix round 1 (review of #558, I-4): an app was paused for 24 hours on one
   // connected account, for the same reason.
   'developer_app_paused',
+  // Tips from abroad (ADR-0018): a paid dollar tip has waited over 5 days for its exchange, and the
+  // partner's rate jumped, so nobody can pay in dollars until staff look.
+  'dollars_waiting',
+  'dollar_rate_jump',
   // Giving phase 2: each slice adds its kinds in its own file, never in this list.
   ...GIVING_ROUTE_ISSUE_KINDS,
   ...GIVING_SETTLEMENT_ISSUE_KINDS,

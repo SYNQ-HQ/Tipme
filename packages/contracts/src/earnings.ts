@@ -73,7 +73,7 @@ export interface EarningsPeriodView {
   changePct: number | null;
   /** Paid tips by weekday, Monday first (7 numbers). */
   byWeekday: number[];
-  /** 0 = Monday; shown only with 5+ tips that are a quarter or more of the period's. */
+  /** 0 = Monday; shown only with 30+ tips, when the day stands out from the week (`dayStandsOut`). */
   bestDay: { weekday: number; tips: number } | null;
   /** Opted-in supporters with 2+ paid tips in the period. Never names. */
   repeatSupporters: number;

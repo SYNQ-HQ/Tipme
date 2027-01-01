@@ -43,6 +43,9 @@ export function onPage(part: string): string | null {
 /** Where each part of a business on the website is here. */
 const BUSINESS: Record<BusinessPart, string> = {
   week: '/week',
+  // Not in the apps yet (behind `business_pro_extras`, off): the business itself.
+  reports: '',
+  look: '',
   today: '/team',
   team: '/team',
   places: '/codes',

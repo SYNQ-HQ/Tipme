@@ -280,6 +280,9 @@ function disputeView(
     handle,
     amountMinor: String(row.amountMinor),
     currency: row.currency,
+    ...(row.dollarMinor === null
+      ? {}
+      : { dollarMinor: String(row.dollarMinor) }),
     status: row.status as OpsCollectDispute['status'],
     reason: row.reason,
     respondBy: iso(row.respondBy),

@@ -26,6 +26,8 @@ before(async () => {
   database = await openTestDatabase();
   await database.reset();
   await seedDemoProfiles(database.db);
+  // Paid before the worker starts: it cancels unpaid tips whose quote is days old.
+  for (const day of [3, 2, 1]) await tip(day);
   stack = await startStack({
     databaseUrl: database.url,
     apiEnv: {
@@ -93,7 +95,6 @@ async function tip(daysAgo) {
 }
 
 test('switched off: nothing is said, nothing is remembered, and the Pro page is as it was', async () => {
-  for (const day of [3, 2, 1]) await tip(day);
   assert.deepEqual((await read()).body.data, {
     home: null,
     priceMinor: null,

@@ -400,6 +400,11 @@ export interface OpsCollectDispute {
   handle: string | null;
   amountMinor: string;
   currency: string;
+  /**
+   * A tip from abroad (ADR-0018): what the partner says is disputed, in cents. `amountMinor` is then
+   * the most the recipient could lose, in naira. Absent on any other dispute.
+   */
+  dollarMinor?: string;
   status: 'open' | 'responded' | 'won' | 'lost' | 'closed';
   /** The partner's reason code. */
   reason: string | null;

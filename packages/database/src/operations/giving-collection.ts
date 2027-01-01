@@ -1,6 +1,7 @@
 import type { GivingRoute } from '@tipme/domain';
 import { bachsEnvironment, recordedProviderName } from '@tipme/contracts';
 import { OperationError } from './errors.js';
+import type { PaidMethodName } from './paid-method.js';
 
 // TipMe Giving, Task 18 (spec §4.2, §5.3): the collection boundary, one per route. Everything Giving
 // knows about a payment provider is this interface. The pretend provider takes gifts on both routes;
@@ -18,7 +19,7 @@ export interface GiftVerified {
   currency: string;
   /** What the partner took for the payment (zero until it says). */
   feeMinor: bigint;
-  method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER';
+  method?: PaidMethodName;
   /** Pending, but the money is taken: the settlement evidence is not final yet. */
   collected?: true;
   /** TipMe's own account: the partner's charge, which a refund names. */
@@ -96,7 +97,7 @@ export interface PretendGiftProvider {
     amountMinor: bigint;
     currency: string;
     feeMinor: bigint;
-    method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER';
+    method?: PaidMethodName;
   }>;
 }
 
@@ -153,7 +154,7 @@ export interface CollectGiftProvider {
     amountMinor: bigint;
     currency: string;
     feeMinor: bigint;
-    method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER';
+    method?: PaidMethodName;
     collected?: true;
     chargeReference?: string;
   }>;

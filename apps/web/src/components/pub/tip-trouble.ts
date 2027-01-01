@@ -2,6 +2,7 @@ import { CONNECTION_COPY } from '@/lib/connection-copy';
 import {
   AMOUNT_MISMATCH,
   CHECK_UNREACHED,
+  DOLLARS_CLOSED,
   QUOTE_STALE,
   START_ENDED,
   START_UNKNOWN,
@@ -11,13 +12,16 @@ import {
 export type TipTrouble = {
   title: string;
   words: string;
-  /** `warn` only when paying again now could pay twice; every other tip never started. */
+  /**
+   * `warn` when paying again now could pay twice, or only dollars are closed; every other tip never
+   * started.
+   */
   tone: 'bad' | 'warn';
   /**
-   * The one button's job: send it again, load the page again, tap Tip again, nothing yet, or ask about
-   * the same tip (`check`). At `wait` and `check` the tip can't be changed: it may have started.
+   * The one button's job: send it again, load the page again, tap Tip again, tip in naira instead,
+   * nothing yet, or ask about the same tip (`check`). At `wait` and `check` the tip can't be changed: it may have started.
    */
-  next: 'again' | 'refresh' | 'tip' | 'wait' | 'check';
+  next: 'again' | 'refresh' | 'tip' | 'naira' | 'wait' | 'check';
 };
 
 const NOT_SENT = 'Not sent yet';
@@ -76,6 +80,13 @@ export function tipTrouble({
         words: 'Nothing was charged. Refresh the page to see the new ones.',
         tone: 'bad',
         next: 'refresh',
+      };
+    case DOLLARS_CLOSED:
+      return {
+        title: DOLLARS_CLOSED,
+        words: 'You can still tip in naira.',
+        tone: 'warn',
+        next: 'naira',
       };
     case AMOUNT_MISMATCH:
       return { ...notSent, words: answer, next: 'refresh' };

@@ -4,6 +4,7 @@ import type { Database } from '../client.js';
 import type { IssueSubject } from '../schema.js';
 import { matchCollectAttempt } from './collect-transfers.js';
 import { moneyText } from './collect-reserve.js';
+import { dollarTipState, refundBookedSql } from './dollar-state.js';
 import { guarded } from './errors.js';
 import { matchCollectGift } from './giving-gifts.js';
 import { openIssue } from './issues.js';
@@ -262,7 +263,9 @@ export function reconcileCollect(
           currency: string;
           status: string;
         }>(sql`
-          SELECT id, tip_id, amount_minor::text AS amount_minor, currency, status
+          -- A tip from abroad was charged, and is disputed, in dollars; amount_minor is its naira at stake.
+          SELECT id, tip_id, COALESCE(dollar_minor, amount_minor)::text AS amount_minor,
+                 CASE WHEN dollar_minor IS NULL THEN currency ELSE 'USD' END AS currency, status
             FROM disputes WHERE partner_dispute_id = ${theirs.partnerDisputeId}`)
       ).rows;
       if (!ours) {
@@ -338,12 +341,13 @@ export function reconcileCollect(
         currency: string;
         reference: string | null;
       }>(sql`
-        SELECT r.id, r.tip_id, r.status, r.refunded_minor::text AS refunded, r.currency,
+        SELECT r.id, r.tip_id, r.status,
+               COALESCE(r.dollar_refunded_minor, r.refunded_minor)::text AS refunded,
+               CASE WHEN r.dollar_refunded_minor IS NULL THEN r.currency ELSE 'USD' END AS currency,
                r.provider_refund_reference AS reference
           FROM tip_refunds r
          WHERE r.collect_plan IS NOT NULL AND r.refunded_minor IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM ledger_transactions lt
-                            WHERE lt.operation_key = 'collect_refund.' || r.id::text)`)
+           AND NOT ${refundBookedSql(sql`r.id`)}`)
     ).rows;
     for (const r of unbookedRefunds)
       await raise(
@@ -379,11 +383,13 @@ export function reconcileCollect(
         amount: string;
         currency: string;
       }>(sql`
-        SELECT d.id, d.tip_id, d.partner_dispute_id, d.amount_minor::text AS amount, d.currency
+        SELECT d.id, d.tip_id, d.partner_dispute_id,
+               COALESCE(d.dollar_minor, d.amount_minor)::text AS amount,
+               CASE WHEN d.dollar_minor IS NULL THEN d.currency ELSE 'USD' END AS currency
           FROM disputes d
          WHERE d.status = 'lost' AND d.settled_at IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM ledger_transactions lt
-                            WHERE lt.operation_key = 'dispute_loss.' || d.id::text)`)
+                            WHERE lt.operation_key IN ('dispute_loss.' || d.id::text, 'dispute_loss.' || d.id::text || '.usd'))`)
     ).rows;
     for (const d of unbookedLosses)
       await raise(
@@ -457,7 +463,10 @@ export function collectTipReconciliation(
     ).rows;
     const waiting: CollectTipWaiting[] = [];
     if (!row?.payment) waiting.push('payment');
-    if (!row?.share) waiting.push('share');
+    // A tip from abroad has no share until its dollars are exchanged: that is still to come.
+    const dollars = await dollarTipState(db, tipId);
+    if (!row?.share || (dollars && !dollars.exchanged && dollars.awaitingMinor))
+      waiting.push('share');
     if (row?.disputed) waiting.push('dispute');
     return { reconciled: waiting.length === 0, waiting };
   });

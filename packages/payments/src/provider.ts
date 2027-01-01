@@ -192,6 +192,12 @@ export type WebhookVerification<TEvent = NormalizedProviderEvent> =
  */
 export type CheckoutMethod = 'card' | 'bank_transfer';
 
+/**
+ * How a payment on TipMe's own account was made. `USD_CARD`: a tip from abroad (ADR-0018), charged
+ * in dollars; the tip itself stays naira.
+ */
+export type PaidMethod = 'NGN_CARD' | 'NGN_BANK_TRANSFER' | 'USD_CARD';
+
 export interface CollectCheckoutInput {
   attemptId: string;
   amountMinor: bigint;
@@ -206,6 +212,15 @@ export interface CollectCheckoutInput {
    */
   paymentMethods?: readonly CheckoutMethod[];
 }
+
+/**
+ * A tip from abroad (ADR-0018): `amountMinor` is cents, card only, and only on TipMe's own page. The
+ * provider's page would offer other ways to pay, so there is no hosted form of it.
+ */
+export type DollarCheckoutInput = Omit<
+  CollectCheckoutInput,
+  'currency' | 'paymentMethods'
+> & { currency: 'USD'; paymentMethods: readonly ['international_card'] };
 
 export interface HostedCollectCheckout {
   providerReference: `platform:${string}`;
@@ -230,7 +245,7 @@ export interface OpenCollectCheckout {
     input: CollectCheckoutInput & { ui?: 'hosted' },
   ): Promise<HostedCollectCheckout>;
   (
-    input: CollectCheckoutInput & { ui: 'embedded' },
+    input: (CollectCheckoutInput | DollarCheckoutInput) & { ui: 'embedded' },
   ): Promise<EmbeddedCollectCheckout>;
 }
 
@@ -245,6 +260,29 @@ export type CheckoutSession = { expiresAt: Date | null } & (
  * What every payment provider adapter must offer (subset of PRD 6.5). Provider-specific formats
  * (signatures, status names, references) stay inside each adapter.
  */
+export interface ExchangeQuote {
+  quoteReference: string;
+  /** Cents given, kobo received. */
+  dollarsMinor: bigint;
+  nairaMinor: bigint;
+  expiresAt: Date;
+}
+export interface ExchangeAnswer {
+  exchangeReference: string;
+  /** Only `completed` means the naira arrived. */
+  status: 'pending' | 'completed' | 'failed';
+  dollarsMinor: bigint;
+  nairaMinor: bigint;
+  exchangedAt: Date;
+}
+/** The provider refused to exchange: no dollars left. */
+export class ExchangeRefusedError extends Error {
+  constructor(readonly providerCode?: string) {
+    super('The payment provider refused the exchange');
+    this.name = 'ExchangeRefusedError';
+  }
+}
+
 export interface PaymentProvider<
   TWebhookEvent = NormalizedProviderEvent,
 > extends Partial<PayoutPort> {
@@ -327,7 +365,7 @@ export interface PaymentProvider<
     /** Set when the provider settled the money in another currency than it was paid in. */
     settlementCurrency?: string;
     /** How it was paid, when the provider says (TipMe's own checkouts: card or bank transfer). */
-    method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER';
+    method?: PaidMethod;
     /** TipMe's own account: the partner's payment (charge) id, which a refund names. */
     chargeReference?: string;
     /** Pretend provider only: the card it saved while paying (the real one says so by webhook). */
@@ -340,7 +378,9 @@ export interface PaymentProvider<
    */
   refundPlatformCharge?(input: {
     chargeReference: string;
+    /** In the charge's own currency: naira, or dollars for a tip from abroad. */
     amountMinor: bigint;
+    currency?: 'NGN' | 'USD';
     reference: string;
     idempotencyKey: string;
   }): Promise<{
@@ -370,6 +410,38 @@ export interface PaymentProvider<
     refundReference: string;
     status: 'processing' | 'paid' | 'failed';
   }>;
+  /**
+   * Tips from abroad (ADR-0018): what the provider would give for a dollar now, in kobo, rounded
+   * down. Asks only: nothing is exchanged or paid out. Any answer that isn't plainly this pair's
+   * current rate throws, and so does no answer.
+   */
+  readExchangeRate?(input: {
+    from: 'USD';
+    to: 'NGN';
+  }): Promise<{ rateMinor: bigint }>;
+  /** What the provider would give for exactly these dollars, until `expiresAt`. Exchanges nothing. */
+  quoteExchange?(input: { dollarsMinor: bigint }): Promise<ExchangeQuote>;
+  /**
+   * Exchanges TipMe's own dollars for naira at a quote. Raises ExchangeRefusedError when the provider
+   * plainly refused (nothing moved) and UncertainProviderOutcomeError when it may have been made: look
+   * with `findExchange` before anything else, and never ask again meanwhile.
+   */
+  makeExchange?(input: {
+    quoteReference: string;
+    dollarsMinor: bigint;
+    idempotencyKey: string;
+  }): Promise<ExchangeAnswer>;
+  /**
+   * The exchange made from a quote, by its own id when known. Null: the provider's whole list was read
+   * and has none. Anything short of that throws.
+   */
+  findExchange?(input: {
+    quoteReference: string;
+    dollarsMinor: bigint;
+    /** When TipMe asked for it. */
+    askedAt: Date;
+    exchangeReference?: string | null;
+  }): Promise<ExchangeAnswer | null>;
   /** Auto-renew: a customer on TipMe's own account, to save a card on. */
   createPlatformCustomer?(input: {
     email: string;

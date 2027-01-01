@@ -45,6 +45,18 @@ test('the app PIN’s key stays on this phone, and is never made by a try', () =
   for (const words of [swift, kotlin])
     assert.doesNotMatch(words, /\bLog\.|println|print\(|NSLog/);
 });
+// The locked page is a window over the app's own: only that one's clock is changed.
+test('Android colours the clock of the window in front, and leaves the app’s own', () => {
+  const kotlin = source(
+    'android/src/main/java/xyz/usetipme/facepin/AppPinModule.kt',
+  );
+  const clock = /AsyncFunction\("clock"\)[\s\S]*?\n    \}\n/.exec(kotlin)?.[0];
+  assert.ok(clock);
+  assert.match(clock, /getGlobalWindowViews\(\)/);
+  assert.match(clock, /!== activity\.window\.decorView/);
+  assert.match(clock, /APPEARANCE_LIGHT_STATUS_BARS/);
+  assert.match(clock, /Build\.VERSION_CODES\.R/);
+});
 test('the withdrawal PIN and the app’s lock are kept apart', () => {
   for (const [file, places] of [
     ['ios/FacePinModule.swift', /"withdrawal-pin"[\s\S]*"app-lock"/],

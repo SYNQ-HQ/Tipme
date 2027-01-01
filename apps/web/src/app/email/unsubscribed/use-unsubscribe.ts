@@ -2,6 +2,7 @@
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch } from '@/lib/session-client';
+import { isAccountantsEmail } from '@/lib/unsubscribe-link';
 
 // Named as the settings page names them.
 export const UNSUBSCRIBE_NAMES: Record<string, string> = {
@@ -10,6 +11,7 @@ export const UNSUBSCRIBE_NAMES: Record<string, string> = {
   milestone: 'milestone emails',
   announcement: 'news and announcements',
   member_update: 'greetings, tips and updates',
+  accountant_report_ready: 'the email on the 1st',
 };
 
 /** What a kind of email is called, or the words for any other kind. */
@@ -52,5 +54,6 @@ export function useUnsubscribe(key: UnsubscribeKey) {
       setState('invalid');
     } else key.failed();
   };
-  return { state, type, turnOff };
+  /** Sent to a business's accountant, who has no TipMe account or settings. */
+  return { state, type, turnOff, accountant: isAccountantsEmail(token) };
 }

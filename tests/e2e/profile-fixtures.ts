@@ -551,10 +551,16 @@ export async function startStack(
     pilotNotice?: boolean;
     /** The public_redesign switch, as the API's release answer says it. */
     redesign?: boolean;
+    /** Pages of one spec's own, beside PAGES. */
+    pages?: PublicProfile[];
   } = {},
 ): Promise<Stack> {
   let state: ApiState = 'up';
-  const pages = [...PAGES, ...(await studioFixtures()).pages];
+  const pages = [
+    ...PAGES,
+    ...(options.pages ?? []),
+    ...(await studioFixtures()).pages,
+  ];
   const api = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://stand-in');
     const handle = /^\/v1\/profiles\/(\w+)$/.exec(url.pathname)?.[1];

@@ -25,6 +25,7 @@ import {
   SetSheet,
   Switch,
 } from './settings-parts';
+import { useWebsiteLock } from '@/components/browser-lock/use-website-lock';
 import { useWithdrawalPin, type WithdrawalPin } from './use-withdrawal-pin';
 import { DigitsField, PinPanel } from './withdraw-pin';
 
@@ -98,6 +99,7 @@ export function SettingsSecurity({
           )}
         </div>
         {profile && <Pin say={say} />}
+        <WebsiteLock say={say} />
       </div>
       <div className="dr-setcol">
         <Devices say={say} />
@@ -496,6 +498,31 @@ function Pin({ say }: { say: Say }) {
           <PinJob pin={pin} onSaved={() => say('PIN saved')} onClose={close} />
         </SetSheet>
       )}
+    </div>
+  );
+}
+
+/** This browser's own lock (board batch 48). Nothing here while its switch is off. */
+function WebsiteLock({ say }: { say: Say }) {
+  const { on, turn } = useWebsiteLock();
+  if (on === null) return null;
+  return (
+    <div className="dr-panel dr-setlist">
+      <h2>Lock when you’re away</h2>
+      <Switch
+        title="Lock this browser"
+        small="After 15 minutes. Your PIN or a code from your email opens it"
+        on={on}
+        onChange={async (next) =>
+          say(
+            (await turn(next))
+              ? next
+                ? 'This browser locks when you’re away'
+                : 'This browser stays open'
+              : 'We couldn’t save that. Please try again.',
+          )
+        }
+      />
     </div>
   );
 }

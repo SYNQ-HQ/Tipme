@@ -1,4 +1,5 @@
 import type {
+  DollarTipQuoteRequest,
   GiftPaymentOpened,
   GiftPaymentView,
   GiftReceipt,
@@ -95,6 +96,17 @@ export const quoteTip = (
       // A tip at a business: its share, if one is agreed, comes back on the quote.
       ...(businessMemberId ? { businessMemberId } : {}),
     }),
+  );
+
+/** A tip from abroad (ADR-0018), in cents: the answer says what the card is charged (`charge`). */
+export const quoteDollarTip = (handle: string, amountMinor: number) =>
+  call<TipQuote>(
+    '/v1/tip-quotes',
+    json({
+      handle,
+      chargeCurrency: 'USD',
+      amountMinor: String(amountMinor),
+    } satisfies DollarTipQuoteRequest),
   );
 
 /** One idempotency key per draft: a retry or double tap with it can never create a second tip. */

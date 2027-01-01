@@ -144,6 +144,10 @@ test('the serious actions are the agreed forty-one', () => {
       // The business bank name check (27 Dec 2026): business_bank_name.approve.
       1 +
       // One business's daily withdrawal limit (28 Dec 2026): business.daily_limit.
+      1 +
+      // Tips from abroad (28 Dec 2026): dollar_tips.change.
+      1 +
+      // A new name for a business (1 Jan 2027): business.rename.
       1,
   );
   // Fee waivers (spec 2026-11-23 §6) added `fee_waiver.set`; profit guards added `card_costs.change`.
@@ -216,6 +220,11 @@ test('the serious actions are the agreed forty-one', () => {
   // Owner, 28 Dec 2026: more money can leave a business in a day, so a second person decides.
   assert.equal(
     SERIOUS_ACTION_PERMISSIONS['business.daily_limit'],
+    'businesses.manage',
+  );
+  // A verified business's name carries TipMe's word, so a new one is decided as verifying is.
+  assert.equal(
+    SERIOUS_ACTION_PERMISSIONS['business.rename'],
     'businesses.manage',
   );
   // Business Pro, plan Task A5: its own price, decided like the personal one.

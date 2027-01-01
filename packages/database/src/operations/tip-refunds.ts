@@ -43,6 +43,13 @@ import {
   type SharePosition,
 } from './collect-transfers.js';
 import { creditDisputeHolds } from './dispute-hold.js';
+import { dollarsText } from './dollar-charge.js';
+import {
+  paidDollars,
+  postDollarRefund,
+  type PaidDollars,
+} from './dollar-money-back.js';
+import { dollarExchangeOpen, refundBookedSql } from './dollar-state.js';
 import { guarded, OperationError } from './errors.js';
 import { activeTraceId, newId } from './ids.js';
 import { ownMoneyAllows } from './collect-reserve.js';
@@ -58,6 +65,7 @@ import { scheduleCollectRecover } from './share-transfers.js';
 import { recordTipEvent } from './api-events.js';
 import { recordTransition } from './transitions.js';
 import { queueReferralCheck } from './referral-check.js';
+import type { PaidMethodName } from './paid-method.js';
 
 /*
  * Staff "Refund tip" (owner, 14 Nov 2026), behind the `tip_refunds` switch (off by default). TipMe keeps its fee:
@@ -90,6 +98,13 @@ import { queueReferralCheck } from './referral-check.js';
  * the tip was paid (a bank transfer can't be refunded) and TipMe's balance (one too low to refund
  * fails it, nothing moved). The booking (`collect_refund.<refundId>`, a reversal of the payment)
  * also consumes a closed dispute's hold kept for this refund (P28).
+ *
+ * Tips from abroad (ADR-0018): the same, for a tip charged in dollars. The partner is asked for the cents
+ * that match the tip less TipMe's fee (`dollar_minor`), and only a paid refund in dollars, of exactly
+ * those, books itself; `amount_minor` and `refunded_minor` stay the creator's kobo. Before its dollars
+ * are exchanged there is no share to hold or take back (`cancel_held`, nothing to cancel).
+ *
+ * Any refund: one the partner says it paid in another currency than the tip was paid in is never booked.
  */
 
 /** The partner answers the same key with the same refund; after 24 hours TipMe never resends. */
@@ -173,8 +188,12 @@ export interface TipRefundFacts {
   heldMinor: bigint;
   /** RI3: what the partner refunded that TipMe didn't book (an unexpected refund.paid). */
   unbookedMinor: bigint;
+  /** The same in cents, for a tip from abroad (`unbookedMinor` is then the creator's part of it). */
+  unbookedDollarMinor: bigint | null;
   /** Task 11 (RI2): what a failed refund pulled back from the business, held by TipMe for the tip. */
   businessHeldMinor: bigint;
+  /** A tip from abroad: cents of the tip, and what its supporter gets back. Null for a naira tip. */
+  dollars: { tipMinor: bigint; refundMinor: bigint } | null;
 }
 
 /**
@@ -225,9 +244,9 @@ export async function tipRefundFacts(
       status: tipRefunds.status,
       failure: tipRefunds.failure,
       refundedMinor: tipRefunds.refundedMinor,
+      dollarRefundedMinor: tipRefunds.dollarRefundedMinor,
       // Task 15: staff booked it since (`tip_refund.record_paid`), under the refund's own key.
-      booked: sql<boolean>`EXISTS (SELECT 1 FROM ledger_transactions l
-        WHERE l.operation_key = 'collect_refund.' || tip_refunds.id::text)`,
+      booked: sql<boolean>`${refundBookedSql(sql`tip_refunds.id`)}`,
       // Paid in another currency than the tip: the amount can't be stored, so its open issue stands for it.
       otherCurrency: sql<boolean>`EXISTS (SELECT 1 FROM issues i
         WHERE i.dedupe_key = 'tip_refund_currency.' || tip_refunds.id::text AND i.status = 'open')`,
@@ -269,6 +288,7 @@ export async function tipRefundFacts(
     netMinor > 0n
       ? await readCollect(db, row.tip_id, row.profile_id, parts)
       : null;
+  const dollars = collect ? await paidDollars(db, row.tip_id) : null;
   const refusal: TipRefundRefusal | null =
     row.status !== 'SUCCEEDED'
       ? 'not_paid'
@@ -299,7 +319,9 @@ export async function tipRefundFacts(
     refusal,
     words: refusal
       ? REFUSAL_WORDS[refusal]
-      : 'This tip can be refunded. TipMe keeps its fee.',
+      : dollars
+        ? `This tip from abroad can be refunded: the supporter gets ${dollarsText(dollars.refundMinor)} back. TipMe keeps its fee.`
+        : 'This tip can be refunded. TipMe keeps its fee.',
     tipId: row.tip_id,
     handle: row.handle,
     profileId: row.profile_id,
@@ -317,9 +339,14 @@ export async function tipRefundFacts(
       : null,
     heldMinor: collect?.heldForTipMinor ?? 0n,
     unbookedMinor: unbooked?.refundedMinor ?? 0n,
+    unbookedDollarMinor: unbooked?.dollarRefundedMinor ?? null,
     businessHeldMinor: collect
       ? (await refundPullBackHeld(db, row.tip_id)).heldMinor
       : 0n,
+    dollars: dollars && {
+      tipMinor: dollars.charge.tipMinor,
+      refundMinor: dollars.refundMinor,
+    },
     lastFailure:
       !open && latest?.status === 'FAILED'
         ? (FAILURE_WORDS[latest.failure ?? ''] ?? FAILURE_WORDS['refused']!)
@@ -337,14 +364,19 @@ export async function tellRefundAndDispute(
     tipId: string;
     refundMinor: bigint;
     disputeMinor: bigint;
+    /** A tip from abroad: the same two in cents, which is what the supporter got. */
+    dollars?: { refundMinor: bigint; disputeMinor: bigint } | null;
     now: Date;
   },
 ): Promise<void> {
+  const [refund, dispute] = input.dollars
+    ? [input.dollars.refundMinor, input.dollars.disputeMinor].map(dollarsText)
+    : [input.refundMinor, input.disputeMinor].map(naira);
   await openIssue(tx, {
     dedupeKey: `tip_refund_and_dispute.${input.tipId}`,
     kind: 'collect_recon_mismatch',
     subject: { tipId: input.tipId },
-    note: `The supporter got this tip's money back twice: a refund of ${naira(input.refundMinor)} was paid and a dispute of ${naira(input.disputeMinor)} was lost. Both are booked as they happened. Ask our payment partner (Bachs) to reverse one, or record the loss.`,
+    note: `The supporter got this tip's money back twice: a refund of ${refund} was paid and a dispute of ${dispute} was lost. Both are booked as they happened. Ask our payment partner (Bachs) to reverse one, or record the loss.`,
     now: input.now,
   });
 }
@@ -376,6 +408,16 @@ async function quotedMode(
     .innerJoin(tipQuotes, eq(tipQuotes.id, paymentIntents.quoteId))
     .where(eq(tips.id, tipId));
   return quoted?.mode ?? null;
+}
+
+/** The partner's charge a refund names: on the tip's share, or for a tip from abroad, its payment. */
+async function chargeOf(
+  db: Database | Tx,
+  tipId: string,
+  share: { chargeReference: string | null } | null,
+): Promise<string | null> {
+  if (share?.chargeReference) return share.chargeReference;
+  return (await paidDollars(db, tipId))?.chargeReference ?? null;
 }
 
 /** What a collect tip's refund would do with the recipient's part, read now (see the header). */
@@ -601,7 +643,7 @@ async function readCollect(
     share,
     backMinor: 0n,
     holdMinor: 0n,
-    chargeReference: share.row?.chargeReference ?? null,
+    chargeReference: await chargeOf(db, tipId, share.row),
     // RM3, N4 (re-review 2): once the tip's money went back (a lost dispute used it), only what the
     // tip's own ledger lines still hold for the person is held: the return pays exactly this, so the
     // dialog and the staff API offer what can be returned (0 when the loss used all of it).
@@ -630,8 +672,9 @@ async function readCollect(
     else if (share.state === 'gone')
       return { ...base, plan: 'wait', refusal: 'already' };
     // Held by TipMe already (held_for_recipients, Task 12): never part of what they can withdraw,
-    // so nothing more to reserve.
-    else if (share.state === 'held') holdMinor = 0n;
+    // so nothing more to reserve. Still dollars (a tip from abroad): the same, nothing can move yet.
+    else if (share.state === 'held' || share.state === 'awaiting')
+      holdMinor = 0n;
     else {
       moved = true;
       // What an earlier refund already took back is used, never taken again (C1).
@@ -832,6 +875,7 @@ async function askCollectRefund(
     status: 'REQUESTED',
     amountMinor: facts.refundMinor,
     currency: 'NGN',
+    dollarMinor: facts.dollars?.refundMinor ?? null,
     provider: facts.provider!,
     providerReference: facts.providerReference!,
     requestedBy: input.staffUserId,
@@ -1222,7 +1266,9 @@ export interface TipRefundProvider {
   /** You collect: refunds a charge on TipMe's own account, from TipMe's balance (Task 10). */
   refundPlatformCharge?(input: {
     chargeReference: string;
+    /** In the charge's currency: naira unless `currency` says dollars (a tip from abroad). */
     amountMinor: bigint;
+    currency?: 'USD';
     reference: string;
     idempotencyKey: string;
   }): Promise<{
@@ -1231,7 +1277,7 @@ export interface TipRefundProvider {
   }>;
   /** How a collect tip was paid, read from TipMe's own account (a bank transfer can't be refunded). */
   verifyTransaction?(providerReference: string): Promise<{
-    method?: 'NGN_CARD' | 'NGN_BANK_TRANSFER';
+    method?: PaidMethodName;
     chargeReference?: string;
   }>;
   /** TipMe's own balances, signed, every currency. */
@@ -1579,11 +1625,14 @@ async function recoverCollectRefund(
       refuse = 'balance';
     if (!refuse && provider.platformBalances) {
       try {
-        const naira = (await provider.platformBalances()).find(
-          (b) => b.currency === given.currency,
+        // The balance the refund is paid from: dollars for a tip from abroad.
+        const [currency, needed] = given.dollarMinor
+          ? ['USD', given.dollarMinor]
+          : [given.currency, given.amountMinor];
+        const balance = (await provider.platformBalances()).find(
+          (b) => b.currency === currency,
         );
-        if (naira && naira.availableMinor < given.amountMinor)
-          refuse = 'balance';
+        if (balance && balance.availableMinor < needed) refuse = 'balance';
       } catch {
         // As above: the partner refuses a refund it can't fund.
       }
@@ -1597,6 +1646,9 @@ async function recoverCollectRefund(
       .where(eq(tipRefunds.id, given.id))
       .for('update');
     if (!row || row.status !== 'REQUESTED' || row.recoveredAt) return 'waiting';
+    // Its dollars are being exchanged: what they became is booked first, for exactly what it held.
+    if (row.dollarMinor && (await dollarExchangeOpen(tx, row.tipId)))
+      return 'waiting';
     const { back, pullBack } = await recoveryRows(tx, row);
     if (refuse && (!back || back.status === 'waiting') && !pullBack) {
       await failCollectRefund(tx, row, refuse, now, 'system');
@@ -1921,7 +1973,9 @@ async function sendCollectRefunds(
           ),
         ),
     );
-    const chargeReference = share?.chargeReference ?? null;
+    const chargeReference = await guarded(() =>
+      chargeOf(db, row.tipId, share ?? null),
+    );
     const claimed = await guarded(() => claimRow(db, row, now));
     if (!claimed) continue;
     let outcome:
@@ -1935,7 +1989,9 @@ async function sendCollectRefunds(
       try {
         const answer = await refund.call(provider, {
           chargeReference,
-          amountMinor: row.amountMinor,
+          ...(row.dollarMinor
+            ? { amountMinor: row.dollarMinor, currency: 'USD' as const }
+            : { amountMinor: row.amountMinor }),
           reference: tipRefundKey(row.id),
           idempotencyKey: tipRefundKey(row.id),
         });
@@ -2054,6 +2110,8 @@ async function bookCollectRefund(
   now: Date,
   /** Task 15: staff decided it (`tip_refund.record_paid`): what TipMe absorbs needs no new issue. */
   staffDecided = false,
+  /** A tip from abroad: the cents that went back. The two amounts above are then kobo, and nothing. */
+  dollars: { refundedMinor: bigint; feeMinor: bigint } | null = null,
 ): Promise<{ absorbedMinor: bigint }> {
   const facts = await tipRefundFacts(tx, row.tipId);
   const profileId = facts.profileId!;
@@ -2070,7 +2128,9 @@ async function bookCollectRefund(
       });
       if (!took) throw new Error('a share held for a refund moved under it');
       parts.push({ amountMinor: position.row.amountMinor, profileId });
-    } else {
+    } else if (position.state === 'awaiting')
+      parts.push({ amountMinor: position.awaitingMinor, profileId });
+    else {
       // Every transfer back this tip's refunds took (an earlier failed ask's included, C1).
       const { personMinor } = await recoveredOnTip(tx, row.tipId);
       if (personMinor > 0n)
@@ -2141,12 +2201,13 @@ async function bookCollectRefund(
       now,
     });
   const recovered = parts.reduce((sum, p) => sum + p.amountMinor, 0n);
-  if (recovered > refundedMinor)
+  // Nothing was taken from a share still in dollars: what wasn't refunded goes on waiting there.
+  if (recovered > refundedMinor && position.state !== 'awaiting')
     await openIssue(tx, {
       dedupeKey: `tip_refund_short.${row.id}`,
       kind: 'collect_recon_mismatch',
       subject: { tipId: row.tipId, profileId },
-      note: `The partner refunded ${naira(refundedMinor)} of this collect tip, less than the ${naira(recovered)} taken back for it. The rest is held by TipMe for the recipients.`,
+      note: `The partner refunded ${dollars ? `${dollarsText(dollars.refundedMinor)} (${naira(refundedMinor)} of the share)` : naira(refundedMinor)} of this collect tip, less than the ${naira(recovered)} taken back for it. The rest is held by TipMe for the recipients.`,
       now,
     });
   const lines: LedgerLine[] = [
@@ -2170,7 +2231,17 @@ async function bookCollectRefund(
       ),
     );
   if (!payment) throw new Error('a collect tip has its payment posting');
-  if (lines.length > 0) {
+  if (dollars) {
+    await postDollarRefund(tx, {
+      refundId: row.id,
+      tipId: row.tipId,
+      refundedMinor: dollars.refundedMinor,
+      refundFeeMinor: dollars.feeMinor,
+      netMinor: refundedMinor - absorbed,
+      absorbedMinor: absorbed,
+    });
+    await recordTipEvent(tx, { tipId: row.tipId, type: 'tip.refunded', now });
+  } else if (lines.length > 0) {
     await postLedgerTransaction(tx, {
       operationType: 'reversal',
       operationKey: `collect_refund.${row.id}`,
@@ -2185,7 +2256,10 @@ async function bookCollectRefund(
   }
   // RC2: a lost dispute on the tip as well: both went out.
   const [lost] = await tx
-    .select({ amountMinor: disputes.amountMinor })
+    .select({
+      amountMinor: disputes.amountMinor,
+      dollarMinor: disputes.dollarMinor,
+    })
     .from(disputes)
     .where(and(eq(disputes.tipId, row.tipId), eq(disputes.status, 'lost')));
   if (lost)
@@ -2193,6 +2267,13 @@ async function bookCollectRefund(
       tipId: row.tipId,
       refundMinor: refundedMinor,
       disputeMinor: lost.amountMinor,
+      dollars:
+        dollars && lost.dollarMinor
+          ? {
+              refundMinor: dollars.refundedMinor,
+              disputeMinor: lost.dollarMinor,
+            }
+          : null,
       now,
     });
   // P28: the hold a closed dispute kept for this refund is consumed now, once.
@@ -2242,7 +2323,12 @@ export async function recordUnbookedRefund(
   const [booked] = await tx
     .select({ id: ledgerTransactions.id })
     .from(ledgerTransactions)
-    .where(eq(ledgerTransactions.operationKey, `collect_refund.${row.id}`));
+    .where(
+      inArray(ledgerTransactions.operationKey, [
+        `collect_refund.${row.id}`,
+        `collect_refund.${row.id}.usd`,
+      ]),
+    );
   if (booked) throw new OperationError('COLLECT_ACTION_REFUSED', 'booked');
   // Fix round 1 (I2): a return of the held money to the recipient is moving: booking from that money
   // now would use it twice. Once it is paid it no longer counts as held, and TipMe absorbs the rest.
@@ -2250,8 +2336,26 @@ export async function recordUnbookedRefund(
     throw new OperationError('COLLECT_ACTION_REFUSED', 'in_flight');
   const refunded = row.refundedMinor!;
   const fee = row.refundFeeMinor ?? 0n;
+  const dollars = row.dollarRefundedMinor
+    ? {
+        refundedMinor: row.dollarRefundedMinor,
+        feeMinor: row.dollarFeeMinor ?? 0n,
+      }
+    : null;
   let absorbed: bigint;
-  if (await tipReversed(tx, input.tipId)) {
+  if (dollars && (await tipReversed(tx, input.tipId))) {
+    // The tip's money had all gone back already: these dollars are TipMe's own loss.
+    await postDollarRefund(tx, {
+      refundId: row.id,
+      tipId: row.tipId,
+      refundedMinor: dollars.refundedMinor,
+      refundFeeMinor: dollars.feeMinor,
+      netMinor: 0n,
+      absorbedMinor: 0n,
+    });
+    await recordTipEvent(tx, { tipId: row.tipId, type: 'tip.refunded', now });
+    absorbed = refunded;
+  } else if (await tipReversed(tx, input.tipId)) {
     const [payment] = await tx
       .select({ id: ledgerTransactions.id })
       .from(ledgerTransactions)
@@ -2285,6 +2389,7 @@ export async function recordUnbookedRefund(
       fee,
       now,
       true,
+      dollars,
     ));
   }
   // What the refund held from the recipient is spent now.
@@ -2331,10 +2436,30 @@ export async function recordUnbookedRefund(
 }
 
 /**
+ * Whether a paid refund's event is in another currency than its tip was paid in. Naira refund events have
+ * always named none, so for a naira tip that reads as naira. A tip charged in dollars needs the word, and
+ * an amount: its number must never be taken for another currency's.
+ */
+const otherCurrency = (
+  event: { currency: string | null; refundedMinor: bigint | null },
+  row: RefundRow,
+  charged: PaidDollars | null,
+): boolean =>
+  charged
+    ? event.currency !== charged.charge.currency || !event.refundedMinor
+    : (event.currency ?? row.currency) !== row.currency;
+
+/** The creator's kobo that `cents` given back stand for, at most what the refund was for. */
+const shareOfCents = (row: RefundRow, cents: bigint): bigint =>
+  row.dollarMinor && cents < row.dollarMinor
+    ? (row.amountMinor * cents) / row.dollarMinor
+    : row.amountMinor;
+
+/**
  * A partner refund event about a tip refund TipMe asked for (it repeats `tipme-tip-refund-<id>`).
  * Pending: noted. Paid: booked once by `reverseTip` under the refund rule (each side gives back what
  * it received; TipMe keeps its fee), then PAID. Failed: nothing moved, staff told. Paid in another
- * currency than the tip: nothing is booked, what is held stays held, and staff are told.
+ * currency than the tip was (or, for a tip charged in dollars, in no named one): never booked, staff told.
  */
 export async function applyTipRefundEvent(
   db: Database,
@@ -2343,7 +2468,7 @@ export async function applyTipRefundEvent(
     refundState: 'pending' | 'paid' | 'failed';
     /** The partner's refund, as `refund.<id>`. */
     partnerReversalId: string | null;
-    /** The currency a paid refund's event names; null when it names none: the tip's own. */
+    /** The currency a paid refund's event names; null when it names none. */
     currency: string | null;
     refundedMinor: bigint | null;
     refundFeeMinor: bigint | null;
@@ -2368,17 +2493,17 @@ export async function applyTipRefundEvent(
       const partnerRef = input.partnerReversalId?.startsWith('refund.')
         ? input.partnerReversalId.slice('refund.'.length)
         : null;
+      const charged = row.dollarMinor ? await paidDollars(tx, row.tipId) : null;
       if (
         input.refundState === 'paid' &&
         row.status !== 'PAID' &&
-        input.currency &&
-        input.currency !== row.currency
+        otherCurrency(input, row, charged)
       ) {
         await openIssue(tx, {
           dedupeKey: `tip_refund_currency.${row.id}`,
           kind: 'collect_recon_mismatch',
           subject: { tipId: row.tipId },
-          note: `Our payment partner (Bachs) reports refund ${tipRefundKey(row.id)} paid in ${input.currency}, but this tip was paid in ${row.currency}. Nothing was booked, and what is held for it stays held. Check the refund at the partner.`,
+          note: `Our payment partner (Bachs) reports refund ${tipRefundKey(row.id)} paid in ${input.currency ?? 'a currency it did not name'}, but this tip was paid in ${charged ? 'dollars' : 'naira'}. Nothing was booked, and what is held for it stays held. Check the refund at the partner.`,
           now,
         });
         return 'noted';
@@ -2391,20 +2516,33 @@ export async function applyTipRefundEvent(
         row.collectPlan &&
         input.refundState === 'paid' &&
         row.status !== 'PAID' &&
-        (row.status === 'FAILED' || (await tipReversed(tx, row.tipId)))
+        (row.status === 'FAILED' ||
+          (charged && input.refundedMinor !== row.dollarMinor) ||
+          (await tipReversed(tx, row.tipId)))
       ) {
+        // Of a tip from abroad: the cents that went back, and the creator's kobo they stand for.
+        const cents = charged ? input.refundedMinor : null;
+        const refundedMinor = cents
+          ? shareOfCents(row, cents)
+          : (input.refundedMinor ?? row.amountMinor);
         await openIssue(tx, {
           dedupeKey: `tip_refund_unexpected.${row.id}`,
           kind: 'collect_recon_mismatch',
           subject: { tipId: row.tipId },
-          note: `Our payment partner (Bachs) reports refund ${tipRefundKey(row.id)} of ${naira(input.refundedMinor ?? row.amountMinor)} paid, but TipMe had stopped it, or the tip's money had already gone back (a lost dispute). Nothing was booked: settle it by hand. ${naira(row.heldMinor)} is still held from the recipient for it.`,
+          note: `Our payment partner (Bachs) reports refund ${tipRefundKey(row.id)} of ${cents ? dollarsText(cents) : naira(refundedMinor)} paid, but ${cents && cents !== row.dollarMinor ? `TipMe asked for ${dollarsText(row.dollarMinor!)}` : "TipMe had stopped it, or the tip's money had already gone back (a lost dispute)"}. Nothing was booked: settle it by hand. ${naira(row.heldMinor)} is still held from the recipient for it.`,
           now,
         });
         // RI3: the tip can't be refunded again; staff see what wasn't booked.
         await tx
           .update(tipRefunds)
           .set({
-            refundedMinor: input.refundedMinor ?? row.amountMinor,
+            refundedMinor,
+            ...(cents
+              ? {
+                  dollarRefundedMinor: cents,
+                  dollarFeeMinor: input.refundFeeMinor ?? 0n,
+                }
+              : {}),
             ...(partnerRef ? { providerRefundReference: partnerRef } : {}),
             updatedAt: now,
           })
@@ -2435,10 +2573,19 @@ export async function applyTipRefundEvent(
         else await failRefund(tx, row, 'partner_failed', now, 'provider_event');
         return 'failed';
       }
-      const refunded = input.refundedMinor ?? row.amountMinor;
-      const fee = input.refundFeeMinor ?? 0n;
+      const cents =
+        charged && input.refundedMinor
+          ? {
+              refundedMinor: input.refundedMinor,
+              feeMinor: input.refundFeeMinor ?? 0n,
+            }
+          : null;
+      const refunded = cents
+        ? row.amountMinor
+        : (input.refundedMinor ?? row.amountMinor);
+      const fee = cents ? 0n : (input.refundFeeMinor ?? 0n);
       if (row.collectPlan) {
-        await bookCollectRefund(tx, row, refunded, fee, now);
+        await bookCollectRefund(tx, row, refunded, fee, now, false, cents);
         await moveRefund(tx, row, 'PAID', {
           now,
           cause: 'provider_event',
@@ -2446,6 +2593,12 @@ export async function applyTipRefundEvent(
             refundedMinor: refunded,
             refundFeeMinor: fee,
             heldMinor: 0n,
+            ...(cents
+              ? {
+                  dollarRefundedMinor: cents.refundedMinor,
+                  dollarFeeMinor: cents.feeMinor,
+                }
+              : {}),
             ...(partnerRef ? { providerRefundReference: partnerRef } : {}),
           },
         });
@@ -2475,21 +2628,30 @@ export async function applyTipRefundEvent(
   );
 }
 
-/** A paid tip refund, for the supporter's receipt: what they got back. Null when none. */
+/**
+ * A paid tip refund, for the supporter's receipt: what they got back, and in cents on a tip from abroad.
+ * Null when none.
+ */
 export async function paidTipRefund(
   db: Database | Tx,
   tipId: string,
-): Promise<{ refundedMinor: bigint } | null> {
+): Promise<{ refundedMinor: bigint; dollarMinor: bigint | null } | null> {
   const [row] = await guarded(() =>
     db
       .select({
         refundedMinor: tipRefunds.refundedMinor,
         amountMinor: tipRefunds.amountMinor,
+        dollarMinor: tipRefunds.dollarRefundedMinor,
       })
       .from(tipRefunds)
       .where(and(eq(tipRefunds.tipId, tipId), eq(tipRefunds.status, 'PAID'))),
   );
-  return row ? { refundedMinor: row.refundedMinor ?? row.amountMinor } : null;
+  return row
+    ? {
+        refundedMinor: row.refundedMinor ?? row.amountMinor,
+        dollarMinor: row.dollarMinor,
+      }
+    : null;
 }
 
 /** Keeps the page lookup local: who the tip's page is (for the serious action's subjects). */

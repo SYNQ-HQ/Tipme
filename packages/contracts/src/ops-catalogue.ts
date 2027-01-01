@@ -394,6 +394,13 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'What a tip refund would give back and who gives it, for deciding it: amounts and a handle, no supporter details; changes nothing.',
   },
+  // Tips from abroad (ADR-0018): the two reads. Changing the settings asks for a code.
+  'OpsTipRefundsController.dollars': {
+    verb: 'GET',
+    permission: 'payments.repair',
+    reason:
+      'What a tip from abroad charged in dollars, its rate and what went back: amounts only, no supporter details; changes nothing.',
+  },
   // People (14 Nov 2026): a search.view list that adds tip totals for private.view holders.
   'OpsPeopleController.list': {
     verb: 'GET',
@@ -419,6 +426,12 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     permission: 'fees.manage',
     reason:
       'TipMe’s fee per plan and its history: rates, reasons and staff ids, nobody’s private details.',
+  },
+  'OpsDollarTipsController.state': {
+    verb: 'GET',
+    permission: 'fees.manage',
+    reason:
+      'What dollar tips cost and their history: rates, reasons and staff ids, nobody’s private details.',
   },
   // Fee waivers (spec 2026-11-23 §6): "Who pays the fees" and one account's settings.
   'OpsFeeWaiversController.state': {
@@ -647,6 +660,8 @@ export const SERIOUS_ACTIONS = [
   'business.owner_remove',
   // Owner, 28 Dec 2026: one business's daily withdrawal limit raised, or put back.
   'business.daily_limit',
+  // Owner, 1 Jan 2027: a verified business's new name, checked as verifying is.
+  'business.rename',
   'tip.reverse',
   'changelog.publish',
   'pro_price.change',
@@ -702,6 +717,8 @@ export const SERIOUS_ACTIONS = [
   ...DEVELOPER_OPS_SERIOUS_ACTIONS,
   // Public API step 9: the app fee cap and an app's custom TipMe rate (Ops → Developers → App fees).
   ...APP_FEE_SERIOUS_ACTIONS,
+  // Tips from abroad (ADR-0018): the card cost, the smallest dollar tip and the cushion on the rate.
+  'dollar_tips.change',
 ] as const;
 export type SeriousAction = (typeof SERIOUS_ACTIONS)[number];
 
@@ -721,6 +738,7 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'business.verify': 'Verify a business',
   'business.owner_remove': 'Remove a business owner',
   'business.daily_limit': 'Change a business’s daily withdrawal limit',
+  'business.rename': 'Give a business a new name',
   'tip.reverse': 'Reverse a refunded or charged-back tip',
   'changelog.publish': 'Show users a What’s new entry',
   'pro_price.change': 'Change the Pro price',
@@ -759,6 +777,7 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   ...GIVING_SETTLEMENT_SERIOUS_ACTION_WORDS,
   ...DEVELOPER_OPS_SERIOUS_ACTION_WORDS,
   ...APP_FEE_SERIOUS_ACTION_WORDS,
+  'dollar_tips.change': 'Change the settings for tips in dollars',
 };
 
 /** The permission each action needs, and so who can be the second person (spec 6.9). */
@@ -778,6 +797,7 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'business.verify': 'businesses.manage',
     'business.owner_remove': 'businesses.manage',
     'business.daily_limit': 'businesses.manage',
+    'business.rename': 'businesses.manage',
     'tip.reverse': 'payments.repair',
     'changelog.publish': 'changelog.publish',
     'pro_price.change': 'pro.price',
@@ -811,4 +831,5 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     ...GIVING_SETTLEMENT_SERIOUS_ACTION_PERMISSIONS,
     ...DEVELOPER_OPS_SERIOUS_ACTION_PERMISSIONS,
     ...APP_FEE_SERIOUS_ACTION_PERMISSIONS,
+    'dollar_tips.change': 'fees.manage',
   };

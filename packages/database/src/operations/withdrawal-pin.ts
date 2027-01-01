@@ -136,11 +136,17 @@ async function matchesPin(
   return hash.length === made.length && timingSafeEqual(hash, made);
 }
 
+/** Why no PIN is judged at all, or null: none set, or locked. */
+function closedOf(row: PinRow | undefined): OperationError | null {
+  if (!row) return new OperationError('WITHDRAWAL_PIN_NOT_SET');
+  return row.lockedAt ? new OperationError('WITHDRAWAL_PIN_LOCKED') : null;
+}
+
 /** Why nothing can be withdrawn whatever PIN is typed, or null. */
 function refusalOf(row: PinRow | undefined, now: Date): OperationError | null {
-  if (!row) return new OperationError('WITHDRAWAL_PIN_NOT_SET');
-  if (row.lockedAt) return new OperationError('WITHDRAWAL_PIN_LOCKED');
-  if (row.waitUntil && row.waitUntil > now)
+  const closed = closedOf(row);
+  if (closed) return closed;
+  if (row?.waitUntil && row.waitUntil > now)
     return new OperationError(
       'WITHDRAWAL_PIN_WAIT',
       row.waitUntil.toISOString(),
@@ -199,6 +205,64 @@ export async function checkWithdrawalPin(
   const entered = input.pin?.entered;
   if (!row || !input.pin || entered === undefined)
     throw new OperationError('WITHDRAWAL_PIN_REQUIRED');
+  await judgePin(db, {
+    row,
+    entered,
+    pin: input.pin,
+    now,
+    refusal: (current) => refusalOf(current, now),
+  });
+  return row.version;
+}
+
+/**
+ * Whether the PIN is right, for opening a locked browser (ADR-0026). The same tries as withdrawing:
+ * five wrong ones, in either place, lock both. The 24 hours after a new PIN hold money, not the
+ * screen, so they don't matter here. Throws the refusal; with the PIN's switch off no PIN opens it.
+ */
+export async function assertPinIsRight(
+  db: Database,
+  input: { userId: string; pin: WithdrawalPinEntry; now: Date },
+): Promise<void> {
+  const { asked, row } = await guarded(async () => {
+    const pin = await pinOf(db, input);
+    return { asked: await pinAsked(db, pin !== undefined), row: pin };
+  });
+  if (!asked || !row) throw new OperationError('WITHDRAWAL_PIN_NOT_SET');
+  const closed = closedOf(row);
+  if (closed) throw closed;
+  await judgePin(db, {
+    row,
+    entered: input.pin.entered ?? '',
+    pin: input.pin,
+    now: input.now,
+    refusal: closedOf,
+  });
+}
+
+/** Whether a PIN could open this person's locked browser. */
+export async function pinOpens(
+  db: Reader,
+  userId: string,
+): Promise<'ready' | 'locked' | 'none'> {
+  const row = await pinOf(db, { userId });
+  if (!row || !(await pinAsked(db, true))) return 'none';
+  return row.lockedAt ? 'locked' : 'ready';
+}
+
+/** Judges what was typed against `row` and counts it. Throws the refusal; see checkWithdrawalPin. */
+async function judgePin(
+  db: Database,
+  input: {
+    row: PinRow;
+    entered: string;
+    pin: WithdrawalPinEntry;
+    now: Date;
+    /** Why the PIN as it is now, under its lock, is not to be judged. */
+    refusal: (row: PinRow | undefined) => OperationError | null;
+  },
+): Promise<void> {
+  const { row, entered, now } = input;
   const { secret, sealing } = input.pin;
   const { userId } = row;
   const right =
@@ -218,7 +282,7 @@ export async function checkWithdrawalPin(
         .from(withdrawalPins)
         .where(eq(withdrawalPins.userId, userId))
         .for('update');
-      const closed = refusalOf(current, now);
+      const closed = input.refusal(current);
       if (closed || !current) return closed;
       // Replaced since it was read: what was typed was never compared with the new one.
       if (current.version !== row.version)
@@ -254,7 +318,6 @@ export async function checkWithdrawalPin(
     }),
   );
   if (failure) throw failure;
-  return row.version;
 }
 
 /**

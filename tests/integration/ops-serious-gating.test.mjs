@@ -689,6 +689,21 @@ const wired = {
       happened: async () => (await now()) === next,
     };
   },
+  // Tips from abroad: the smallest dollar tip, one cent more each time.
+  'dollar_tips.change': async () => {
+    const now = async () =>
+      (await ops.dollarTipSettingsInForce(database.db))?.minMinor ?? null;
+    const next = ((await now()) ?? 500n) + 1n;
+    return {
+      payload: {
+        cardRateBps: 650,
+        cardFixedMinor: '43',
+        minMinor: next.toString(),
+        cushionBps: 0,
+      },
+      happened: async () => (await now()) === next,
+    };
+  },
   // Public API step 9 (approved default 9): the sandbox test record, one more each time.
   'app_fee_sandbox.confirm': async () => {
     const count = async () =>
@@ -1328,6 +1343,22 @@ const wired = {
             [businessId],
           )
         )[0].own === '500000000',
+    };
+  },
+  'business.rename': async () => {
+    const owner = await ownerOf();
+    const { businessId } = await seedBusiness(database, { owner });
+    await q(`UPDATE businesses SET plan = 'pro' WHERE id = $1`, [businessId]);
+    const { waiting } = await ops.askBusinessName(database.db, {
+      userId: owner,
+      businessId,
+      name: 'Mama Put Kitchen',
+    });
+    return {
+      payload: { businessId, changeId: waiting.id },
+      happened: async () =>
+        (await q(`SELECT name FROM businesses WHERE id = $1`, [businessId]))[0]
+          .name === 'Mama Put Kitchen',
     };
   },
   'business.owner_remove': async () => {

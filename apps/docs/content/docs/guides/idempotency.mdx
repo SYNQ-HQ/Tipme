@@ -107,6 +107,45 @@ for (let attempt = 0; attempt < tries; attempt++) {
 throw new Error('TipMe did not answer: try again later with the same key');
 ```
 
+```ts tab="TypeScript" tab-group="language"
+import { randomUUID } from 'node:crypto';
+
+type Order = { id: number; idempotencyKey?: string };
+
+async function makeCheckout(order: Order, checkoutBody: object) {
+  // Make the key once and save it on the order before the first request.
+  if (!order.idempotencyKey) {
+    order.idempotencyKey = randomUUID();
+    await saveOrder(order);
+  }
+
+  const tries = 4;
+  for (let attempt = 0; attempt < tries; attempt++) {
+    let wait = 1000 * 2 ** attempt;
+    try {
+      const response = await fetch('https://open.usetipme.xyz/v1/checkouts', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.TIPME_SECRET_KEY}`,
+          'Idempotency-Key': order.idempotencyKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(checkoutBody),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (response.status < 500 && response.status !== 429) return response;
+      const retryAfter = Number(response.headers.get('Retry-After'));
+      if (retryAfter > 0) wait = Math.min(retryAfter, 60) * 1000;
+    } catch {
+      // Timed out or the connection dropped: try again with the same key.
+    }
+    if (attempt < tries - 1)
+      await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+  throw new Error('TipMe did not answer: try again later with the same key');
+}
+```
+
 ```python tab="Python" tab-group="language"
 import os
 import time

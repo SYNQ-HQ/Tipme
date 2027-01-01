@@ -53,6 +53,8 @@ export const apiErrorCodes = [
   'WITHDRAWAL_PIN_WAIT',
   'WITHDRAWAL_PIN_HELD',
   'WITHDRAWAL_PIN_TOO_EASY',
+  // The website's lock (31 Dec 2026, ADR-0026): this browser was left for 15 minutes (423).
+  'BROWSER_LOCKED',
   'PAYOUT_SETUP_NEEDED',
   'PAYOUT_DESTINATION_NEEDED',
   'PAYOUT_DESTINATION_REFUSED',
@@ -133,6 +135,8 @@ export const apiErrorCodes = [
   'ISSUE_SAME_BANK_CLEAR',
   // Spec 2026-12-09 §3.4: a bank-name review closes only by staff approving or refusing it.
   'ISSUE_BANK_NAME_DECIDE',
+  // ADR-0030: a business's new name closes only by staff approving or refusing it.
+  'ISSUE_BUSINESS_NAME_DECIDE',
   'APPROVAL_OWN_REQUEST',
   'APPROVAL_NOT_YOURS',
   'APPROVAL_SUBJECT',
@@ -223,6 +227,9 @@ export const apiErrorCodes = [
   'SLUG_LOCKED',
   // A verified business's name was checked by TipMe: it is locked like its slugs.
   'BUSINESS_NAME_LOCKED',
+  // Its new names (Business Pro, 1 Jan 2027): one is with staff; all of the year's are used.
+  'BUSINESS_NAME_WAITING',
+  'BUSINESS_NAME_LIMIT',
   'OWNER_REQUIRED',
   'INVITATION_INVALID',
   'INVITATIONS_BLOCKED',
@@ -257,6 +264,8 @@ export const apiErrorCodes = [
   // Pro insights (earnings, Campaign Studio, recap, support).
   'EARNINGS_PRO_REQUIRED',
   'RECAP_PRO_REQUIRED',
+  // What Business Pro adds (ADR-0027).
+  'BUSINESS_PRO_REQUIRED',
   'CAMPAIGN_LIMIT',
   'CAMPAIGN_SLUG_TAKEN',
   'CAMPAIGN_SLUG_UNAVAILABLE',
@@ -385,6 +394,12 @@ export const apiErrorCodes = [
   // I-3 (owner, 21 Dec 2026, option 1): saving a fee on an app whose owner isn't on You collect
   // (422): App earnings move to the owner's receive-only account, which only You collect has.
   'APP_FEE_OWNER_NOT_COLLECT',
+  // Tips from abroad (ADR-0018): not offered here now, or no rate that can be trusted (409); and
+  // turning `dollar_tips` on with no settings stored, or where real money moves and exchanging the
+  // dollars isn't approved yet (both 409).
+  'DOLLAR_TIPS_CLOSED',
+  'DOLLAR_TIPS_NOT_SET',
+  'DOLLAR_EXCHANGE_NOT_READY',
 ] as const;
 export type ApiErrorCode = (typeof apiErrorCodes)[number];
 

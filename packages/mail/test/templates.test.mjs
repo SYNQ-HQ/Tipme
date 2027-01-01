@@ -482,6 +482,8 @@ test('no sample value reaches a subject or preheader', () => {
     provider_test: ['providerLabel'],
     // The inviting business's public name (shown on its own TipMe pages), so the invitee knows who asks.
     business_invitation: ['businessName'],
+    // The business's public name, so its accountant knows whose report came (ADR-0028).
+    accountant_report_ready: ['businessName'],
     // TipMe Giving: the inviting organisation's public name, so the invitee knows who asks.
     giving_admin_invitation: ['organisationName'],
     // TipMe Giving (Task 5): the organisation's own name, so its owner knows which one.
@@ -556,6 +558,8 @@ const CODE_TYPES = [
   'giving_withdrawal_code',
   'developer_live_key_code',
   'withdrawal_pin_code',
+  'browser_unlock_code',
+  'business_accountant_code',
   'account_close_code',
   'business_owner_invite_code',
   'recovery_email_code',

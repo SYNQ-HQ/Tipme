@@ -100,7 +100,11 @@ export function Locked({ onOut }: { onOut: () => void }) {
     />
   );
   return (
-    <Cover onBack={back} onShown={() => setFront(true)}>
+    <Cover
+      onBack={back}
+      onShown={() => setFront(true)}
+      white={locked && showing && code !== null}
+    >
       <InFlow value={step}>
         {!locked ? (
           <Page testID="app-shade" middle />

@@ -122,7 +122,7 @@ function setup(o = {}) {
       };
     },
     mountBank: async () => void asked.push('bank'),
-    mountBoxes: async () => void asked.push('boxes'),
+    mountBoxes: async (_, one) => void asked.push(one ? 'one box' : 'boxes'),
     clearBoxes: () => void asked.push('clear'),
     go: (url) => went.push(url),
     replace: (url) => went.push(`replace:${url}`),
@@ -290,6 +290,7 @@ for (const [answer, stage] of [
 for (const [answer, stage] of [
   [refused(409, 'TIPPING_NOT_OPEN'), 'hold'],
   [refused(409, 'PAGE_PAUSED'), 'hold'],
+  [refused(409, 'DOLLAR_TIPS_CLOSED'), 'hold'],
   [refused(409, 'PAYMENT_ACCOUNT_REQUIRED'), 'hold'],
   [refused(502, 'PAYMENT_START_REJECTED'), 'hold'],
   [refused(409, 'QUOTE_EXPIRED'), 'old'],
@@ -775,6 +776,73 @@ test('coming back to the tab: paid in another one says so; while waiting it goes
   waiting.flow.visible();
   await settle();
   assert.deepEqual(waiting.went, [RECEIPT]);
+});
+
+// Tips from abroad (ADR-0018): charged in dollars, by card, and only on this page.
+const ABROAD = {
+  ...VIEW,
+  amountMinor: '1485000',
+  totalMinor: '1485000',
+  methods: ['card'],
+  charge: {
+    currency: 'USD',
+    tipMinor: '1000',
+    cardFeeMinor: '116',
+    totalMinor: '1116',
+  },
+};
+
+test('a dollar charge: dollars, the partner’s one card box, and today’s way to the receipt', async () => {
+  const t = await paying({ view: ok(ABROAD) });
+  assert.deepEqual(t.asked.slice(-3), ['bank', 'clear', 'one box']);
+  assert.deepEqual(t.checkout.calls, [
+    'currency:USD',
+    'method:card',
+    'email',
+    'confirm',
+  ]);
+  t.checkout.answer({ paymentIntent: { status: 'succeeded' } });
+  await settle();
+  assert.equal(t.stage(), 'confirming');
+  assert.deepEqual(t.went, []);
+  t.answers.status = ok({ state: 'paid' });
+  await t.advance(5_000);
+  assert.deepEqual(t.went, [RECEIPT]);
+});
+
+test('a dollar charge never leaves for the partner’s page', async () => {
+  const lost = await ready({
+    view: ok(ABROAD),
+    script: () => Promise.reject(new Error('blocked')),
+  });
+  assert.equal(lost.stage(), 'net');
+  assert.deepEqual(lost.asked, ['view', `script:${VIEW.scriptUrl}`]);
+  for (const o of [
+    { view: ok({ ...ABROAD, scriptUrl: null }) },
+    { view: ok({ ...ABROAD, methods: ['bank_transfer'] }) },
+    {
+      view: ok({
+        ...ABROAD,
+        payment: { open: true, ui: 'hosted', expiresAt: null },
+      }),
+    },
+    {
+      view: ok(ABROAD),
+      open: ok({ ui: 'hosted', checkoutUrl: 'https://partner.test/pay' }),
+    },
+  ]) {
+    const t = await ready(o);
+    assert.equal(t.stage(), 'hold');
+    assert.deepEqual(t.went, []);
+    assert.equal(t.asked.includes('open:hosted'), false);
+  }
+});
+
+test('a dollar charge is never shown an account to send naira to', async () => {
+  const t = await paying({ view: ok({ ...ABROAD, totalMinor: '500000' }) });
+  t.checkout.answer({ status: 'requires_action', instructions: DETAILS });
+  await settle();
+  assert.equal(t.stage(), 'hold');
 });
 
 test('stopped, it does nothing more', async () => {

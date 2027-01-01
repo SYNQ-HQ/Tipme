@@ -5,6 +5,7 @@ import {
   drawGivingReportPdf,
   renderGivingReportPdf,
 } from '../dist/giving/reports/pdf.js';
+import { pdfTextOf } from './pdf-text.mjs';
 
 // TipMe Giving, Task 15: the PDF report. pdfkit compresses and hex-encodes text, so a search of its
 // bytes for a string would always pass (ruling G-R18). What the PDF says is checked on its one
@@ -105,61 +106,6 @@ test('the PDF takes only a GivingReport, a type with no email or contact field',
   }
 });
 
-/**
- * The text an uncompressed PDF draws, page by page: each font's ToUnicode map read from its own
- * object, then every hex string in a TJ/Tj decoded with the font set by the last Tf.
- */
-function pdfTextOf(bytes) {
-  const raw = bytes.toString('latin1');
-  const objects = new Map();
-  for (const match of raw.matchAll(/(\d+) 0 obj\s*([\s\S]*?)endobj/g))
-    objects.set(match[1], match[2]);
-  const cmapOf = (ref) => {
-    const body = objects.get(ref) ?? '';
-    const map = new Map();
-    const units = (hex) =>
-      String.fromCharCode(...hex.match(/.{4}/g).map((u) => parseInt(u, 16)));
-    for (const block of body.matchAll(/beginbfrange([\s\S]*?)endbfrange/g))
-      for (const range of block[1].matchAll(
-        /<([0-9a-f]+)> <([0-9a-f]+)> \[([^\]]*)\]/gi,
-      )) {
-        const start = parseInt(range[1], 16);
-        [...range[3].matchAll(/<([0-9a-f]+)>/gi)].forEach((hex, index) =>
-          map.set(start + index, units(hex[1])),
-        );
-      }
-    for (const block of body.matchAll(/beginbfchar([\s\S]*?)endbfchar/g))
-      for (const one of block[1].matchAll(/<([0-9a-f]+)> <([0-9a-f]+)>/gi))
-        map.set(parseInt(one[1], 16), units(one[2]));
-    return map;
-  };
-  // /F2 12 0 R in a resource dictionary → the font object → its /ToUnicode object.
-  const fonts = new Map();
-  for (const match of raw.matchAll(/\/(F\d+) (\d+) 0 R/g)) {
-    const font = objects.get(match[2]) ?? '';
-    const unicode = /\/ToUnicode (\d+) 0 R/.exec(font);
-    if (unicode) fonts.set(match[1], cmapOf(unicode[1]));
-  }
-  let current = new Map();
-  let text = '';
-  for (const op of raw.matchAll(
-    /\/(F\d+) [\d.]+ Tf|\[([^\]]*)\] TJ|<([0-9a-f]+)> Tj|\bET\b/gi,
-  )) {
-    if (op[1]) current = fonts.get(op[1]) ?? new Map();
-    else if (op[0] === 'ET') text += '\n';
-    else {
-      const hexes =
-        op[2] !== undefined
-          ? [...op[2].matchAll(/<([0-9a-f]+)>/gi)].map((m) => m[1])
-          : [op[3]];
-      for (const hex of hexes)
-        for (const glyph of hex.match(/.{4}/g) ?? [])
-          text += current.get(parseInt(glyph, 16)) ?? '\uFFFD';
-    }
-  }
-  return text;
-}
-
 test('Nigerian names and the naira sign survive into the PDF text (G-R18, compress off)', async () => {
   const named = {
     ...REPORT,
@@ -173,7 +119,9 @@ test('Nigerian names and the naira sign survive into the PDF text (G-R18, compre
       name: 'Ɗanjuma Ƙofar Ɓauchi',
     })),
   };
-  const text = pdfTextOf(await drawGivingReportPdf(named, { compress: false }));
+  const text = pdfTextOf(
+    await drawGivingReportPdf(named, { compress: false }),
+  ).join('\n');
   assert.ok(text.includes('Ɗanjuma Ƙofar Ɓauchi'), 'Hausa hooked letters');
   assert.ok(text.includes('Ṣọla Adéwálé'), 'Yoruba under-dots and tones');
   assert.ok(text.includes('Ọrẹ Ìdúpẹ́'), 'stacked marks');
@@ -268,7 +216,7 @@ const SETTLEMENT = {
 test('the settlement PDF draws its notes, both Pending columns and the one-cell limit row', async () => {
   const text = pdfTextOf(
     await drawGivingReportPdf(SETTLEMENT, { compress: false }),
-  );
+  ).join('\n');
   assert.ok(text.includes('Given is confirmed gifts, with their fee.'));
   assert.ok(text.includes('Start of the period'));
   assert.ok(text.includes('End of the period'));

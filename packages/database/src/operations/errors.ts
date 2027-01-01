@@ -56,6 +56,10 @@ export type OperationErrorCode =
   | 'APP_FEE_SANDBOX_NOT_PASSED'
   // I-3 (owner, 21 Dec 2026, option 1): a fee saved on an app whose owner isn't on You collect.
   | 'APP_FEE_OWNER_NOT_COLLECT'
+  // Tips from abroad (ADR-0018): see the contracts' error list.
+  | 'DOLLAR_TIPS_CLOSED'
+  | 'DOLLAR_TIPS_NOT_SET'
+  | 'DOLLAR_EXCHANGE_NOT_READY'
   | 'FEE_WAIVER_CONFIRM_REQUIRED'
   | 'PRO_PRICE_NOT_SET'
   | 'PRO_PRICE_CHANGED'
@@ -188,6 +192,8 @@ export type OperationErrorCode =
   | 'LOCATION_SLUG_TAKEN'
   | 'SLUG_LOCKED'
   | 'BUSINESS_NAME_LOCKED'
+  | 'BUSINESS_NAME_WAITING'
+  | 'BUSINESS_NAME_LIMIT'
   // Invites to get a tip (28 Dec 2026): not theirs or unknown; already used, over or cancelled; their
   // own; ten waiting; no name to put on it; a paused or closed account.
   | 'TIP_INVITE_NOT_FOUND'
@@ -263,6 +269,8 @@ export type OperationErrorCode =
   | 'BUSINESS_SUSPENDED'
   // Business Pro (plan Task A4).
   | 'BUSINESS_STAFF_LIMIT'
+  // What Business Pro adds (ADR-0027).
+  | 'BUSINESS_PRO_REQUIRED'
   | 'BUSINESS_LOCATION_LIMIT'
   // Business Free's limits after Business Pro: tips or a shift where they are paused; a choice of
   // who takes tips that can't be saved, too soon (`detail`: when), or for a business without one.

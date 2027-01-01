@@ -27,6 +27,7 @@ export const PRIVATE_PATHS = [
   '/sign-in',
   '/sign-up',
   '/recover',
+  '/report/',
   '/verify-email',
 ];
 

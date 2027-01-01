@@ -124,6 +124,10 @@ Decision: ADOPTED (pinned exact).
 - **Loading:** read by the API from disk for each report; each PDF embeds only the glyphs it uses. Inter's name is not reserved.
 - **Tests:** `apps/api/test/giving-pdf.test.mjs` renders with `compress: false`, reads the text back through the PDF's ToUnicode maps, and checks "Ɗanjuma Ƙofar Ɓauchi", "Ṣọla Adéwálé" and ₦ (never "NGN").
 
+**Manrope for a business's report** (SIL Open Font License 1.1, 1 January 2027): `apps/api/assets/fonts/Manrope-SemiBold.ttf` and `Manrope-Bold.ttf`, with `OFL-Manrope.txt`. Byte-identical to the share cards' copies in `apps/web/src/fonts/og/` (entry above). Read from disk for each report; a PDF embeds only the letters it uses. A name with a letter Manrope lacks is set in Inter, and `apps/api/test/business-report-file.test.mjs` checks that the two agree on which letters those are.
+
+**The white TipMe logo in that report** (1 January 2027): `apps/api/assets/brand/tipme-wordmark-white.png`, made from the owner's `apps/web/public/brand/tipme-wordmark-light.png` with the API's existing `sharp`, in white on the report's purple. It has no see-through part on purpose: pdfkit handles one in its own time, and the same report then came out as different bytes.
+
 ## three.js for the home page hero (landing home port, Task 5)
 
 `three` 0.160.0 (MIT, https://github.com/mrdoob/three.js), a dependency of `@tipme/web`, with `@types/three` 0.160.0 (MIT, DefinitelyTyped) as a development dependency. Both pinned exact (no caret).

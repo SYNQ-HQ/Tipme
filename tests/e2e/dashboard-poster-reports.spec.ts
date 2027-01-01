@@ -35,7 +35,7 @@ const RECAP = {
   averageMinor: '821900',
   previousNetMinor: '23537100',
   bestWeek: { from: '2026-11-16', to: '2026-11-22', tips: 9 },
-  bestDay: { weekday: 4, tips: 8 },
+  bestDay: { weekday: 4, tips: 12 },
   notes: 21,
 };
 
@@ -415,7 +415,7 @@ test.describe('with the switch on', () => {
     await expect(stamps).toContainText('16–22 Nov');
     await expect(stamps).toContainText('21');
     await expect(root.getByTestId('report-facts')).toContainText(
-      'Most of your tips came on Fridays',
+      'Your best day was Friday',
     );
     // The purple stamps' small text is full white on #7a32f9 (about 5.7:1).
     const first = stamps.locator('.dp-stamp').first();

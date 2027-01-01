@@ -279,6 +279,15 @@ test('Home: a suggestion can be put away, and hides this person’s money but no
     'href',
     '/dashboard/pro',
   );
+  // On a phone it comes before the tips, where nobody has to scroll to it.
+  const phone = (page.viewportSize()?.width ?? 0) <= 860;
+  const tips = page.getByRole('heading', { name: /^(Latest|Earlier) tips$/ });
+  const top = async (one: typeof card) => (await one.boundingBox())!.y;
+  if (phone) expect(await top(card)).toBeLessThan(await top(tips));
+  if (process.env.SUG_SHOTS)
+    await page.screenshot({
+      path: `${process.env.SUG_SHOTS}/web-${testInfo.project.name}.png`,
+    });
 
   await page.getByRole('button', { name: 'Hide amounts' }).click();
   await expect(card).not.toContainText(/640|182,000/);
@@ -292,7 +301,12 @@ test('Home: a suggestion can be put away, and hides this person’s money but no
   await no.click();
   await expect(page.getByText('Hidden for a month')).toBeVisible();
   await expect(card).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Earnings' })).toBeFocused();
+  // The finger or the keyboard goes on to what is below it.
+  await expect(
+    phone
+      ? page.locator('.dr-grid :is(a, button)').first()
+      : page.getByRole('link', { name: 'Earnings' }),
+  ).toBeFocused();
   expect(refused).toEqual([{ kind: 'saving' }, { kind: 'saving' }]);
 });
 

@@ -225,7 +225,8 @@
     .composer-trust,
     .composer-action__partner,
     .composer-action__notice,
-    .tip-remember small
+    .tip-remember small,
+    .tip-abroad button
   ) {
   color: var(--studio-accLabel);
 }

@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { track } from '@/lib/analytics';
 import {
@@ -12,23 +12,23 @@ import {
 } from '@/lib/business/codes-api';
 import { codeUrl, printedLink, type SignLogo } from '@/lib/business-sign';
 import { posterCardFont } from '@/lib/poster-share-card';
-import { businessCodesQuery, type SheetShape } from '@/lib/redesign-business';
+import { businessCodesQuery } from '@/lib/redesign-business';
 import {
   drawBadge,
+  drawFoldingCard,
   drawPlaceSign,
-  SIGN_INKS,
+  drawStickers,
+  printInks,
+  printShapes,
+  proPrint,
+  stampExample,
+  type PrintShape,
   type SignInk,
 } from '@/lib/redesign-sign';
 import { Bone, LoadFailedCard } from './parts';
 
-const SHAPES: { id: SheetShape; name: string; size: string }[] = [
-  { id: 'sign', name: 'Wall sign', size: 'A5' },
-  { id: 'tent', name: 'Table card', size: 'A6' },
-  { id: 'badge', name: 'Staff badge', size: '85 × 55 mm' },
-];
-
 type Sheet = { key: string; url: string; business: string; place: string } & (
-  { kind: 'sign' } | { kind: 'badge'; name: string }
+  { kind: 'sign' | 'fold' | 'stick' } | { kind: 'badge'; name: string }
 );
 
 /**
@@ -62,8 +62,8 @@ function Codes({
 }: ReturnType<typeof businessCodesQuery>) {
   const origin = useWebOrigin();
   const [answer, setAnswer] = useState<CodesAnswer | null>(null);
-  const [shape, setShape] = useState<SheetShape>(start);
-  const [ink, setInk] = useState<SignInk>(SIGN_INKS[0]);
+  const [shape, setShape] = useState<PrintShape>(start);
+  const [inkId, setInk] = useState('black');
   const [font, setFont] = useState('');
   const read = () =>
     businessId
@@ -74,6 +74,9 @@ function Codes({
     void posterCardFont().then(setFont);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once: each address has its own key
   }, []);
+  const extras =
+    answer?.state === 'ready' ? answer.codes.business.extras : undefined;
+  const inks = useMemo(() => printInks(extras), [extras]);
   const logo = useSignLogo(
     answer?.state === 'ready' ? answer.codes.business.logoPath : undefined,
   );
@@ -153,12 +156,14 @@ function Codes({
       : places
           .filter((place) => !onlyPlace || place.locationId === onlyPlace)
           .map((place) => ({
-            kind: 'sign',
+            kind: shape === 'fold' || shape === 'stick' ? shape : 'sign',
             key: place.locationId,
             url: codeUrl(origin, place.path),
             business: business.name,
             place: place.name,
           }));
+  const ink = inks.find(({ id }) => id === inkId) ?? inks[0]!;
+  const example = proPrint(extras, shape, ink.id);
   const ready = font !== '' && logo !== undefined;
   return (
     <>
@@ -167,7 +172,7 @@ function Codes({
         <section className="dr-panel" aria-label="What to print">
           <fieldset className="dr-choices">
             <legend>What to print</legend>
-            {SHAPES.map((option) => (
+            {printShapes(extras).map((option) => (
               <label key={option.id}>
                 <input
                   type="radio"
@@ -186,18 +191,36 @@ function Codes({
             Colour
           </p>
           <div className="dr-seg" role="group" aria-labelledby="dr-codes-ink">
-            {SIGN_INKS.map((option) => (
+            {inks.map((option) => (
               <button
                 key={option.id}
                 type="button"
                 aria-pressed={ink.id === option.id}
-                onClick={() => setInk(option)}
+                onClick={() => setInk(option.id)}
               >
                 {option.name}
               </button>
             ))}
           </div>
-          {sheets.length > 0 && (
+          {ink.id === 'yours' && extras?.pro && !extras.colour && (
+            <p className="dr-hint">
+              Purple, until an owner picks a colour on the Customers’ page.
+            </p>
+          )}
+          {example && (
+            <>
+              <p className="dr-soft dr-codes__pro">
+                This one comes with Business Pro.
+              </p>
+              <Link
+                className="dr-btn dr-btn--purple"
+                href={`/dashboard/business?${new URLSearchParams({ business: businessId })}#plan`}
+              >
+                See Business Pro
+              </Link>
+            </>
+          )}
+          {sheets.length > 0 && !example && (
             <button
               type="button"
               className="dr-btn dr-btn--purple dr-codes__go"
@@ -225,6 +248,7 @@ function Codes({
                 <Drawn
                   sheet={sheet}
                   ink={ink}
+                  example={example}
                   font={font}
                   logo={ready ? logo : undefined}
                 />
@@ -237,14 +261,22 @@ function Codes({
   );
 }
 
+const WHAT = {
+  sign: 'Sign',
+  fold: 'Folding card',
+  stick: 'Six stickers',
+};
+
 function Drawn({
   sheet,
   ink,
+  example,
   font,
   logo,
 }: {
   sheet: Sheet;
   ink: SignInk;
+  example: boolean;
   font: string;
   /** Undefined until the logo and the typeface are here: nothing is drawn before. */
   logo: SignLogo | null | undefined;
@@ -264,6 +296,18 @@ function Drawn({
         font,
         width: 1020,
       });
+    else if (kind === 'fold')
+      drawFoldingCard(canvas.current, {
+        url,
+        place,
+        link: printedLink(url),
+        ink,
+        font,
+        // 200 dots an inch on A4.
+        width: 1654,
+      });
+    else if (kind === 'stick')
+      drawStickers(canvas.current, { url, ink, font, width: 1654 });
     else
       drawPlaceSign(canvas.current, {
         url,
@@ -276,7 +320,8 @@ function Drawn({
         // About 200 dots an inch on A5, more on A6.
         width: 1240,
       });
-  }, [kind, url, name, business, place, ink, font, logo]);
+    if (example) stampExample(canvas.current, font);
+  }, [kind, url, name, business, place, ink, example, font, logo]);
   return (
     <canvas
       ref={canvas}
@@ -284,7 +329,7 @@ function Drawn({
       aria-label={
         kind === 'badge'
           ? `Badge for ${name} at ${business}, ${place}: QR code for ${printedLink(url)}`
-          : `Sign for ${business}, ${place}: QR code for ${printedLink(url)}`
+          : `${WHAT[kind]} for ${business}, ${place}: QR code for ${printedLink(url)}`
       }
     />
   );

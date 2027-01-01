@@ -17,6 +17,8 @@ import {
   useWeekAcross,
 } from '@/components/dashboard-poster/business/use-business-poster';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
+import { useLook } from '@/lib/business/look-api';
+import { useReports } from '@/lib/business/reports-api';
 import { isBusinessHomePath } from '@/lib/poster-business';
 import { tipCountWord } from '@/lib/poster-tips';
 import {
@@ -25,12 +27,16 @@ import {
   partsFor,
   type BusinessPart,
 } from '@/lib/redesign-business';
+import { lookHub } from '@/lib/redesign-look';
+import { reportHub } from '@/lib/redesign-reports';
 import { BusinessDetails } from './business-details';
 import { FreeChoiceSheet } from './business-free';
+import { BusinessLookPart } from './business-look';
 import { BusinessMoney } from './business-money';
 import { BusinessNotices, OwnPageOffer } from './business-notices';
 import { BusinessPlaces } from './business-places';
 import { BuySheet, PlanPart, usePlan, type PlanModel } from './business-plan';
+import { BusinessReports } from './business-reports';
 import { BusinessShare } from './business-share';
 import { BusinessTeam } from './business-team';
 import { BusinessToday } from './business-today';
@@ -51,7 +57,7 @@ function onHash(tell: () => void) {
 }
 
 /**
- * The redesigned Business (approved on the review board, 24 Dec 2026): eight parts. A phone opens a
+ * The redesigned Business (approved on the review board, 24 Dec 2026): its parts. A phone opens a
  * list that says how each one stands; a computer keeps the list beside the part, on this week first.
  * Every read, rule and request is today's own. Next keeps a page you left hidden in the document:
  * draw nothing behind another screen.
@@ -198,7 +204,11 @@ function Open({
   if (hash !== '#main' && hash !== kept) setKept(hash);
   const wide = useWide();
   const owner = business.you.role === 'owner';
-  const parts = partsFor({ owner, plans: plan !== null });
+  const parts = partsFor({
+    owner,
+    plans: plan !== null,
+    extras: business.extras === true,
+  });
   const asked = partOf(hash === '#main' ? kept : hash);
   const part =
     parts.find(({ id }) => id === asked)?.id ?? (wide ? 'week' : null);
@@ -210,6 +220,13 @@ function Open({
   const totals = useBusinessWeek(business, across.attempt);
   const invitations = useInvitations(business.id);
   const balance = useBalance(business.id, owner);
+  const reports = useReports(
+    business.id,
+    business.extras === true &&
+      business.plan === 'pro' &&
+      (part === 'reports' || part === null),
+  );
+  const look = useLook(business.id, part === 'look');
 
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
@@ -237,19 +254,23 @@ function Open({
   const suggested = staff.shares?.find(
     (row) => row.state === 'pending' && row.proposedBy === 'member',
   );
-  const lines: Record<BusinessPart, ReactNode> = hubLines({
-    status: business.status,
-    free,
-    members,
-    waiting: invitations.rows?.length ?? null,
-    tips:
-      across.week.state === 'ready' && across.week.fewer === 0
-        ? across.week.total
-        : null,
-    places: openPlaces.map((place) => place.name),
-    suggested: suggested?.shownName ?? null,
-    plan: business.plan,
-  });
+  const lines: Record<BusinessPart, ReactNode> = {
+    reports: reportHub({ plan: business.plan, answer: reports.newest }),
+    look: lookHub(business.plan),
+    ...hubLines({
+      status: business.status,
+      free,
+      members,
+      waiting: invitations.rows?.length ?? null,
+      tips:
+        across.week.state === 'ready' && across.week.fewer === 0
+          ? across.week.total
+          : null,
+      places: openPlaces.map((place) => place.name),
+      suggested: suggested?.shownName ?? null,
+      plan: business.plan,
+    }),
+  };
   if (
     business.status === 'verified' &&
     across.week.state === 'ready' &&
@@ -291,6 +312,7 @@ function Open({
     week: () => (
       <BusinessWeekPart {...shared} across={across} totals={totals} />
     ),
+    reports: () => <BusinessReports {...shared} reports={reports} />,
     today: () => <BusinessToday business={business} staff={staff} />,
     team: () => (
       <BusinessTeam
@@ -303,6 +325,29 @@ function Open({
       />
     ),
     places: () => <BusinessPlaces {...shared} onChange={page.onChange} />,
+    look: () => (
+      <BusinessLookPart
+        {...shared}
+        read={look}
+        logo={page.logo}
+        staff={(members ?? []).map((person) => person.shownName)}
+        renew={
+          plan?.canBuy ? (
+            <button
+              type="button"
+              className="dr-btn dr-btn--black dr-btn--small"
+              onClick={() => setSheet('buy')}
+            >
+              Renew Business Pro
+            </button>
+          ) : (
+            <a className="dr-btn dr-btn--black dr-btn--small" href="#plan">
+              See your plan
+            </a>
+          )
+        }
+      />
+    ),
     share: () => <BusinessShare {...shared} shares={staff.shares} />,
     money: () => <BusinessMoney business={business} />,
     plan: () =>
@@ -316,7 +361,7 @@ function Open({
         />
       ),
     details: () => (
-      <BusinessDetails business={business} onChange={page.onChange} />
+      <BusinessDetails business={business} onChange={page.onChange} say={say} />
     ),
   };
   const title = (id: BusinessPart) =>

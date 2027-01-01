@@ -1,11 +1,58 @@
-# Current task: a lock for the phone apps (31 December 2026)
+# Current task: a new name for a business (1 January 2027)
+
+- The last pull request of review board batch 49. Branch `feat/business-names`, on top of `feat/business-prints`; not merged until the owner says so.
+- **Change name**, in a verified business's Details, for owners on Business Pro. Staff approve it with a second person or refuse it with a reason, on the business's page in Ops (ADR-0030). Three a year.
+- Behind `business_pro_extras`, off. One migration, 0205, which adds a table and widens two lists of kinds.
+- The phone apps have none of batch 49's screens yet.
+
+# Earlier task: more for a business to print (1 January 2027)
+
+- The fourth pull request of review board batch 49. Branch `feat/business-prints`, on top of `feat/business-look`; not merged until the owner says so.
+- **Print your codes** gains a folding table card (A4), six stickers on A4, and the business's own colour. On Free they are an example. **The plan page** lists the extras that are built.
+- Behind `business_pro_extras`, off. No migration.
+
+# Earlier task: a business's own look for customers (1 January 2027)
+
+- The third pull request of review board batch 49. Branch `feat/business-look`, on top of `feat/business-accountant`; not merged until the owner says so.
+- **Customers' page** on a business's page, for owners: a cover, one of six colours, a welcome, and each place's photo and hours. Customers see them at `/b/<business>` and `/b/<business>/<place>` (ADR-0029).
+- Behind `business_pro_extras`, off. One migration, 0204, which only adds tables.
+
+# Earlier task: an accountant for a business (1 January 2027)
+
+- The second pull request of review board batch 49. Branch `feat/business-accountant`, on top of `feat/business-reports`; not merged until the owner says so.
+- **Your accountant**, in Reports: an owner names one email. That person gets a link each month and opens the reports with a code sent to them. They have no TipMe account and see nothing else (ADR-0028).
+- Behind `business_pro_extras`, off. One migration, 0203, which only adds tables and a code purpose.
+- Before the switch goes on: the Privacy page must cover the accountant's email.
+
+# Earlier task: Business Pro's monthly reports (1 January 2027)
+
+- The owner approved review board batch 49 and asked for it to be built. Branch `feat/business-reports` from `dev` (after #702). This is the first of its pull requests; not merged until the owner says so.
+- **Reports** on a business's page: a month, three months or a year, each place, the busiest hours, what customers praised, and how many tips each person got. Saved as a PDF or a spreadsheet. An email on the 1st, which an owner can turn off.
+- Behind `business_pro_extras`, off. One migration, 0202, which only adds. The redesigned dashboard only.
+- Amounts come only from the week page's own (ADR-0027).
+
+# Earlier task: a lock for the website (31 December 2026)
+
+- The owner approved the drawing (review board, batch 48) and asked for it to be built and left as a pull request. Branch `feat/website-lock` from `dev` (after #700). Merged into `dev` as #702; not released.
+- A browser can lock when it is left for 15 minutes; the withdrawal PIN or an emailed code opens it (ADR-0026). The server holds it. Behind `browser_lock`, off.
+- One migration, 0201, which only adds.
+- What is left: a try on a real phone's browser, and turning the switch on.
+
+# Earlier task: tips from abroad (31 December 2026)
+
+- Branch `feat/tips-from-abroad` from `dev`, with the screens (`feat/tips-from-abroad-web`) joined in. One pull request into `dev`; not merged until the owner says so. The owner asked for it and approved the board. A supporter pays by card in dollars; the creator is always owed naira. Design: `docs/superpowers/specs/2026-12-28-tips-from-abroad-design.md`; ADR-0018. Migrations 0199 and 0200. Switch `dollar_tips`, off, and refused wherever payments are real.
+- Built: the tip page, payment page and receipt in dollars, From abroad in Tips and One tip, Dollar tips in Ops, and the books, refunds and disputes behind them. The worker exchanges the dollars into naira once an hour (31 December 2026).
+- What is left: the owner's sandbox check (`docs/runbooks/abroad-sandbox-check.md`, now with the exchange), and the design's last section before the switch goes on where payments are real.
+
+# Earlier task: a lock for the phone apps (31 December 2026)
 
 - The owner approved the drawings (review board, batch 48) and asked for the lock to be built in the iPhone, iPad and Android apps the same day. Branch `feat/app-lock`, from `dev` after #694. The owner asked for it to be pushed, and merged into `dev` once the checks pass, the same day. Not a release.
 - **An app PIN of six digits**, kept on the phone only, with Face ID or a fingerprint beside it if wanted (ADR-0025). Off until someone turns it on. No server change, no switch, no migration.
 - Not on the drawings, and needed: changing the PIN or turning the lock off asks for the PIN first.
 - In the same branch, Android's keyboard: a newer keyboard library (1.25.1); a page's button that stayed behind the number pad, or up in the middle of the page, after the lock, a question or a sheet had closed; and sheets that stayed behind the keyboard.
-- What is left: in the light look the clock over the locked page is sometimes white on Android. Lying down on an iPad, and a real iPhone and iPad, are not tried yet.
-- Not in it: the website's lock, which is drawn and not approved.
+- The clock over Android's locked page was sometimes white on white: fixed (#701, in `dev`).
+- What is left: lying down on an iPad, and a real iPhone and iPad, are not tried yet.
+- Not in it: the website's lock (above).
 
 # Earlier task: the Android app, drawn for Android, and what the apps still lacked (31 December 2026)
 

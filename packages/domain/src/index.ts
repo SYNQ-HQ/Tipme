@@ -28,4 +28,5 @@ export * from './pro-suggestion.js';
 export * from './lagos-day.js';
 export * from './app-fees.js';
 export * from './record-retention.js';
+export * from './dollar-tips.js';
 export * from './phone-alerts.js';

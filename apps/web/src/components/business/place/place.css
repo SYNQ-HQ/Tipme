@@ -170,6 +170,38 @@ html:has(
   font-weight: 700;
 }
 
+/* ---------- Business Pro's own look (ADR-0029) ---------- */
+.plc-band {
+  display: block;
+  overflow: hidden;
+}
+.plc-band :is(img, svg) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.plc-top .plc-band {
+  aspect-ratio: 12 / 5;
+  border-radius: 28px;
+}
+.plc-top .plc-band + .plc-tile {
+  position: relative;
+  margin: -32px 0 14px 18px;
+  box-shadow: 0 0 0 5px var(--plc-ground);
+}
+.plc-top .plc-open {
+  font-size: 15px;
+}
+.plc-top .plc-welcome {
+  margin-top: 12px;
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
 /* ---------- lists ---------- */
 .plc-list {
   margin-bottom: 10px;
@@ -190,7 +222,13 @@ html:has(
   line-height: 1.3;
   text-decoration: none;
 }
-.plc-row > span:not(.plc-face) {
+.plc-row .plc-band {
+  flex: none;
+  width: 64px;
+  height: 52px;
+  border-radius: 14px;
+}
+.plc-row > span:not(.plc-face, .plc-band) {
   flex: 1;
   min-width: 0;
 }
@@ -215,7 +253,7 @@ html:has(
   height: 52px;
   overflow: hidden;
   border-radius: 50%;
-  background: #7a32f9;
+  background: var(--plc-own, #7a32f9);
   color: #ffffff;
   font-weight: 700;
   font-size: 20px;
@@ -356,6 +394,10 @@ html:has(
     --plc-btn-ink: #0b0b0b;
     --logo-ink: #ffffff;
     --logo-accent: #b58cff;
+  }
+  /* Its darkest colours would sink into the card. */
+  .plc-in[style] .plc-face {
+    box-shadow: 0 0 0 1.5px #ffffff60;
   }
   .plc-tile {
     background: #ffffff;

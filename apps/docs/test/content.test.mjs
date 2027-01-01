@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
@@ -23,6 +24,7 @@ const page = (slug) => readFileSync(join(content, `${slug}.mdx`), 'utf8');
 export const PAGES = [
   'index',
   'quick-start',
+  'build-with-ai',
   'errors',
   'reference/index',
   'guides/button-and-widget',
@@ -50,13 +52,10 @@ for (const slug of PAGES) {
 
 // Open in production (owner, 22 Dec 2026: "remove 'Not open yet'"): the developer API, test mode,
 // keys, checkouts, reads, webhooks, the button and tip links. These pages carry no not-open wording.
-// Connect with TipMe (oauth_apps is off) and app fees (step 9, not released) keep their callouts; What's new is generated and says it with
-// its own line.
+// Connect with TipMe is open there too (its token address answered 400, not 404, on 31 Dec 2026). App fees keep
+// their callout; What's new is generated and says it with its own line.
 export const OPEN_PAGES = PAGES.filter(
-  (s) =>
-    s !== 'guides/connect-with-tipme' &&
-    s !== 'guides/app-fees' &&
-    s !== 'whats-new',
+  (s) => s !== 'guides/app-fees' && s !== 'whats-new',
 );
 
 for (const slug of OPEN_PAGES) {
@@ -65,11 +64,17 @@ for (const slug of OPEN_PAGES) {
   });
 }
 
-test('connect with TipMe still says it is not open yet', () => {
-  assert.match(
-    page('guides/connect-with-tipme'),
-    /<Callout title="Not open yet">/,
-  );
+test('only app fees say they are not open yet', () => {
+  assert.match(page('guides/app-fees'), /<Callout title="Not open yet">/);
+  for (const slug of ['errors', 'guides/rate-limits', 'index'])
+    assert.doesNotMatch(
+      page(slug),
+      /Connect with TipMe isn['’]t open|When it opens/,
+      slug,
+    );
+  const [today, coming] = page('index').split('## What is coming');
+  assert.match(today, /\*\*Connect with TipMe\*\*/);
+  assert.doesNotMatch(coming, /\*\*Connect with TipMe\*\*/);
 });
 
 // Step 7: ?amount= and ?src= are read by the tip page on main (packages/contracts/src/tip-link.ts,
@@ -97,10 +102,8 @@ test('the button guide checks the origin and is not proof of payment', () => {
   assert.match(text, /GET \/v1\/tips\/\{id\}/);
 });
 
-// Step 8: Connect with TipMe is built, behind a "Not open yet" callout until oauth_apps opens.
-test('connect with TipMe is not open yet and describes PKCE, refresh rotation and revoking', () => {
+test('connect with TipMe describes PKCE, refresh rotation and revoking', () => {
   const text = page('guides/connect-with-tipme');
-  assert.match(text, /<Callout title="Not open yet">/);
   assert.match(text, /code_challenge_method=S256/);
   assert.match(text, /grant_type=refresh_token/);
   assert.match(text, /\/oauth\/revoke/);
@@ -256,4 +259,37 @@ test('the first page lists what is open as open', () => {
   assert.match(today, /\(\/guides\/reading-tips\)/);
   assert.doesNotMatch(coming, /What's new/);
   assert.match(coming, /\(\/guides\/app-fees\)/);
+});
+
+test('Build with AI is in the menu after the quick start, and the front page leads to it', () => {
+  const menu = JSON.parse(readFileSync(join(content, 'meta.json'), 'utf8'));
+  assert.equal(
+    menu.pages[menu.pages.indexOf('quick-start') + 1],
+    'build-with-ai',
+  );
+  assert.match(
+    page('index'),
+    /<Card title="Build with AI" href="\/build-with-ai">/,
+  );
+});
+
+// A site with a Content-Security-Policy needs three things allowed. The styles' hash is worked out
+// from the frozen script itself, so the guide can't carry a wrong one.
+test('the button guide says what a Content-Security-Policy must allow', () => {
+  const script = readFileSync(
+    join(content, '../../../web/public/embed/v1.js'),
+    'utf8',
+  );
+  const [css] = /var CSS =[\s\S]*?;\n/.exec(script);
+  const styles = new Function(`${css} return CSS;`)();
+  const hash = createHash('sha256').update(styles).digest('base64');
+  const text = page('guides/button-and-widget');
+  assert.match(text, /^## If your site has a Content-Security-Policy$/m);
+  assert.ok(text.includes(`style-src 'sha256-${hash}'`), hash);
+  assert.match(text, /script-src https:\/\/www\.usetipme\.xyz/);
+  assert.match(text, /frame-src https:\/\/www\.usetipme\.xyz/);
+});
+
+test('the checkout guide names the scope a key needs', () => {
+  assert.match(page('guides/checkouts'), /`checkouts:write` scope/);
 });

@@ -79,6 +79,8 @@ export interface MyTipRow {
   grossMinor: string;
   netMinor: string;
   state: TipState;
+  /** Paid by card from abroad, in dollars (ADR-0018). Every amount here is in naira. */
+  fromAbroad?: true;
 }
 
 export interface MyTipDetail {
@@ -112,6 +114,8 @@ export interface MyTipDetail {
    * doesn't change it. A fee-free credit is not a waiver, so it is false for one.
    */
   feeCoveredByTipMe: boolean;
+  /** Paid by card from abroad, in dollars (ADR-0018). Every amount here is in naira. */
+  fromAbroad?: true;
   /**
    * Public API step 9 (F7): the app the tip came through (a connection's checkout), and its fee,
    * paid by the supporter on top: never from the tip. Null when it didn't come through an app.
@@ -208,6 +212,9 @@ export const myTipsNoteSchema = z.enum(['with']);
 /** Only tips without a supporter name. */
 export const myTipsWhoSchema = z.enum(['anonymous']);
 
+/** `from=abroad`: only tips paid by card from abroad. */
+export const myTipsFromSchema = z.enum(['abroad']);
+
 /** Paid tips in one period: how many, and what the recipient keeps (net). */
 export interface TipPeriodTotals {
   count: number;
@@ -227,6 +234,12 @@ export interface TipTotals {
   withNoteCount: number;
   /** Rows `status=all&who=anonymous` lists. */
   anonymousCount: number;
+  /**
+   * Rows `status=all&from=abroad` lists, and whether there are any (the chip shows only then). Neither
+   * is sent when there are none.
+   */
+  abroadCount?: number;
+  hasAbroad?: boolean;
   /** Rows `status=confirming` lists. */
   confirmingCount: number;
   /** Paid tips of today (Lagos day), at net. */

@@ -44,6 +44,11 @@ import {
   setBusinessDailyLimit,
 } from './business-daily-limit.js';
 import {
+  approveBusinessName,
+  BUSINESS_RENAME_ACTION,
+  businessNameFacts,
+} from './business-name.js';
+import {
   businessManagerUsers,
   businessOwnerSeatFacts,
   businessVerifyFacts,
@@ -51,6 +56,7 @@ import {
   removeBusinessOwner,
   verifyBusiness,
 } from './business-ops.js';
+import { dollarsText } from './dollar-charge.js';
 import { startStaffRecovery } from './email-recovery.js';
 import {
   describeGivingVerify,
@@ -106,6 +112,7 @@ import {
   recoveredOnTip,
   returnHeldRefundMoney,
   tipRefundFacts,
+  type TipRefundFacts,
 } from './tip-refunds.js';
 import {
   BUSINESS_DAILY_LIMIT_MINOR,
@@ -174,6 +181,7 @@ import { queueBusinessProPriceNotices } from './business-pro-renew.js';
 import { acting, servicesOf } from './serious-actions-acting.js';
 import { registerGivingRouteActions } from './serious-actions-giving-route.js';
 import { registerAppFeeActions } from './serious-actions-app-fees.js';
+import { registerDollarTipsActions } from './serious-actions-dollar-tips.js';
 import { registerDeveloperLimitActions } from './serious-actions-developer-limits.js';
 import { registerGivingSettlementActions } from './serious-actions-giving-settlement.js';
 import {
@@ -1258,6 +1266,12 @@ const proRefund = acting<{ purchaseId: string }>({
     }),
 });
 
+/** "₦9,500 of a ₦10,000 tip", or in the dollars it was charged in: what goes back to the supporter. */
+const refundWords = (facts: TipRefundFacts) =>
+  facts.dollars
+    ? `${dollarsText(facts.dollars.refundMinor)} of a ${dollarsText(facts.dollars.tipMinor)} tip from abroad (${naira(facts.grossMinor)})`
+    : `${naira(facts.refundMinor)} of a ${naira(facts.grossMinor)} tip`;
+
 /**
  * Staff "Refund tip" (owner, 14 Nov 2026): the supporter gets back the tip minus TipMe's fee, and
  * TipMe keeps its fee. A second person decides; neither the page's owner nor anyone behind its
@@ -1288,7 +1302,7 @@ const tipRefund = acting<{ tipId: string }>({
     const sides = facts.businessName
       ? ` ${page} gives back ${naira(facts.personMinor)} and ${facts.businessName} ${naira(facts.businessMinor)}.`
       : '';
-    return `Refund ${naira(facts.refundMinor)} of a ${naira(facts.grossMinor)} tip to ${page} (tip ending ${tipId.slice(-6)}): the tip minus TipMe's fee.${sides} TipMe keeps its ${naira(facts.feeMinor)} fee. Sent once a second person approves; booked when the payment partner confirms it.`;
+    return `Refund ${refundWords(facts)} to ${page} (tip ending ${tipId.slice(-6)}): the tip minus TipMe's fee.${facts.dollars ? ` ${page} gives back ${naira(facts.personMinor)}.` : sides} TipMe keeps its ${naira(facts.feeMinor)} fee. Sent once a second person approves; booked when the payment partner confirms it.`;
   },
   act: async (tx, { tipId }, context) => {
     // A money switch: approved after it was turned off, nothing is recorded (as tip.reverse).
@@ -1332,7 +1346,7 @@ const tipRefundAbsorbGap = acting<{ tipId: string }>({
     const facts = await tipRefundFacts(tx, tipId);
     const page = facts.handle ? `@${facts.handle}` : 'a page';
     const gap = facts.collect?.gapMinor ?? 0n;
-    return `Refund ${naira(facts.refundMinor)} of a ${naira(facts.grossMinor)} tip to ${page} (tip ending ${tipId.slice(-6)}) from TipMe's own balance, although up to ${naira(gap)} of it can't be taken back from the recipients first: TipMe absorbs that as a loss. What can still be taken back is, before the refund is sent. TipMe keeps its ${naira(facts.feeMinor)} fee.`;
+    return `Refund ${refundWords(facts)} to ${page} (tip ending ${tipId.slice(-6)}) from TipMe's own balance, although up to ${naira(gap)} of it can't be taken back from the recipients first: TipMe absorbs that as a loss. What can still be taken back is, before the refund is sent. TipMe keeps its ${naira(facts.feeMinor)} fee.`;
   },
   act: async (tx, { tipId }, context) => {
     if (!(await readFeatureSwitch(tx, 'tip_refunds')))
@@ -1462,6 +1476,7 @@ const disputeWords = async (db: Database | Tx, disputeId: string) => {
   const [row] = await db
     .select({
       amountMinor: disputes.amountMinor,
+      dollarMinor: disputes.dollarMinor,
       partnerDisputeId: disputes.partnerDisputeId,
       respondBy: disputes.respondBy,
       profileId: tips.profileId,
@@ -1471,7 +1486,7 @@ const disputeWords = async (db: Database | Tx, disputeId: string) => {
     .where(eq(disputes.id, disputeId));
   if (!row) return { what: 'a dispute that no longer exists', respondBy: null };
   return {
-    what: `the ${naira(row.amountMinor)} dispute ${row.partnerDisputeId} on a tip to @${row.profileId ? await handleOf(db, row.profileId) : 'a page'}`,
+    what: `the ${row.dollarMinor ? dollarsText(row.dollarMinor) : naira(row.amountMinor)} dispute ${row.partnerDisputeId} on a tip to @${row.profileId ? await handleOf(db, row.profileId) : 'a page'}`,
     respondBy: row.respondBy,
   };
 };
@@ -1664,7 +1679,7 @@ const tipRefundRecordPaid = acting<{ tipId: string }>({
   describe: async (tx, { tipId }) => {
     const facts = await tipRefundFacts(tx, tipId);
     const page = facts.handle ? `@${facts.handle}` : 'a page';
-    return `Book the ${naira(facts.unbookedMinor)} refund our payment partner (Bachs) paid on a tip to ${page} (tip ending ${tipId.slice(-6)}) that TipMe didn't book: from what TipMe still holds for the tip, and TipMe absorbs the rest. Booked once.`;
+    return `Book the ${facts.unbookedDollarMinor ? dollarsText(facts.unbookedDollarMinor) : naira(facts.unbookedMinor)} refund our payment partner (Bachs) paid on a tip to ${page} (tip ending ${tipId.slice(-6)}) that TipMe didn't book: from what TipMe still holds for the tip, and TipMe absorbs the rest. Booked once.`;
   },
   act: (tx, { tipId }, context) =>
     recordUnbookedRefund(tx, {
@@ -1767,6 +1782,35 @@ const businessDailyLimit = acting<{
       reason: context.reason,
       now: context.now,
     }),
+});
+
+/**
+ * Owner, 1 Jan 2027 (ADR-0030): a verified business's new name. Its badge says TipMe checked it, so a
+ * second person decides, as for verifying it. Pinned on both names and where the change stands: one taken
+ * back, or another name since, makes it stale. The business's own managers can't ask for or decide it.
+ */
+const businessRename = acting<{ businessId: string; changeId: string }>({
+  name: BUSINESS_RENAME_ACTION,
+  permission: 'businesses.manage',
+  subjects: ({ businessId }, db) => businessManagerUsers(db, businessId),
+  target: ({ changeId }) => changeId,
+  current: (tx, payload) => businessNameFacts(tx, payload),
+  describe: async (tx, payload) => {
+    const facts = await businessNameFacts(tx, payload);
+    if (!facts) throw new OperationError('INVALID_INPUT');
+    return `Give ${facts.from} its new name, ${facts.to}. Customers see it straight away.`;
+  },
+  act: (tx, { businessId, changeId }, context) => {
+    if (!context.services) throw new OperationError('INVALID_INPUT');
+    return approveBusinessName(tx, {
+      businessId,
+      changeId,
+      staffUserId: context.actorId,
+      reason: context.reason,
+      now: context.now,
+      sealing: context.services.sealing,
+    }).then(({ slug }) => ({ revalidateBusiness: slug }));
+  },
 });
 
 /**
@@ -2299,6 +2343,7 @@ const featureSwitchSet = acting<{ key: string; on: boolean }>({
       approvedBy: context.approverId ?? null,
       reason: context.reason,
       production: context.services?.production ?? true,
+      livePaymentsPossible: context.services?.livePaymentsPossible ?? true,
       now: context.now,
     }).then((set) => ({ ...set, featureSwitchChanged: true as const })),
 });
@@ -2324,6 +2369,7 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(businessBankNameApprove);
   registerSeriousAction(businessOwnerRemove);
   registerSeriousAction(businessDailyLimit);
+  registerSeriousAction(businessRename);
   registerSeriousAction(tipReverse);
   registerSeriousAction(changelogPublishAction);
   registerSeriousAction(proPriceChange);
@@ -2356,6 +2402,7 @@ export function registerRealSeriousActions(): void {
   registerGivingRouteActions();
   registerDeveloperLimitActions();
   registerAppFeeActions();
+  registerDollarTipsActions();
   registerGivingSettlementActions();
 }
 
