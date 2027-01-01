@@ -505,6 +505,8 @@ function Balances() {
       {above}
       <NowCard notices={notices} moving={moving} offer={offer} now={openedAt} />
       {setup}
+      {/* Where nobody has to scroll to it (owner, 1 Jan 2027): it only shows with nothing else here. */}
+      {roomToSuggest && <Suggestion suggested={suggested} />}
       {note && (
         <NoteCard
           tip={note}
@@ -543,7 +545,6 @@ function Balances() {
         )}
       </Section>
       {question}
-      {roomToSuggest && <Suggestion suggested={suggested} />}
     </HeroScreen>
   );
 }

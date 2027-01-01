@@ -56,7 +56,7 @@ export function SuggestionCard({
     if (!suggestion) return;
     // The button goes with the card: focus moves on to the card below it.
     const next = card.current?.parentElement?.querySelector<HTMLElement>(
-      '.dr-sug ~ section a, .dr-sug ~ section button',
+      '.dr-sug ~ :is(section, .dr-grid) :is(a, button)',
     );
     setAway(true);
     next?.focus({ preventScroll: true });
