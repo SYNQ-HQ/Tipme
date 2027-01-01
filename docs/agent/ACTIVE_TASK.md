@@ -1,4 +1,12 @@
-# Current task: moving older accounts to You collect (1 January 2027)
+# Current task: the phone apps are coming, on the website (1 January 2027)
+
+- The owner approved option B of review board batch 52. Branch `feat/apps-coming-soon` from `dev` (after #713). Not merged until the owner says so.
+- A card on Home above "Get your link.", and a line in the footer of Home and the website pages. No date, store badge or button until there is an app to get.
+- The footer names SYNQ REPUBLIC LIMITED. Both footers say 2027.
+- The pictures are the real apps with made-up people. They live in `public/brand`, one of the folders the staging password page lets through.
+- No switch: it is words and two pictures. No server change.
+
+# Earlier task: moving older accounts to You collect (1 January 2027)
 
 - The owner approved review board batch 50. Branch `feat/collect-moves` from `dev` (after #709), server and website together. Not merged until the owner says so.
 - Two staff offer a move to someone whose own account never took a tip; the person accepts by adding a bank. ADR-0016's amendment has the rules.

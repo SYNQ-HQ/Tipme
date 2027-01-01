@@ -1,6 +1,7 @@
 import { getPlanFees } from '@/lib/plan-fees-api';
 import { CREATORS, creatorsReady } from '@/lib/landing/creators';
 import { LANDING_HEAD_SCRIPT } from '@/lib/landing/head-script';
+import { AppsSoon } from './apps-soon';
 import { BusinessBand } from './business-band';
 import { BusinessCtaLink } from './business-cta';
 import { CreatorStrip } from './creator-strip';
@@ -63,6 +64,7 @@ export function LandingPage() {
           <BusinessBand businessCta={businessCta} />
           <Pricing businessCta={businessCta} fees={fees} />
           <Faq fees={fees} />
+          <AppsSoon />
           <FinalCta />
         </main>
         <Footer />

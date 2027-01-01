@@ -996,6 +996,133 @@ html:not(.js) .lp .menu:target .menul li {
   color: var(--p);
 }
 
+/* The phone apps are coming: a line in the footer on every page, and a card on Home. */
+.lp .footapps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding-bottom: 22px;
+  margin-bottom: 4px;
+  border-bottom: 1.5px solid var(--line);
+}
+.lp .footapps p {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lp .footapps svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.lp .soontag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: #e6d9ff;
+  color: #3d1687;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.lp .appsoon {
+  margin-bottom: 24px;
+  border-radius: 40px;
+  overflow: hidden;
+  background: #e6d9ff;
+  color: #0b0b0b;
+  display: grid;
+  grid-template-columns: 1fr 1.05fr;
+  gap: 24px;
+}
+.lp .appsoon .words {
+  padding: 56px 0 56px 56px;
+  align-self: center;
+}
+.lp .appsoon .soontag {
+  background: #0b0b0b;
+  color: #fff;
+}
+.lp .appsoon h2 {
+  margin: 16px 0 0;
+  font-size: clamp(38px, 4.6vw, 64px);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+.lp .appsoon p {
+  margin: 18px 0 0;
+  max-width: 25ch;
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.lp .appsoon .eg {
+  margin-top: 22px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #4b3a6e;
+}
+.lp .appsoon .phones {
+  align-self: end;
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  /* Never taller than the pictures, which narrow with the screen. */
+  height: min(400px, 34vw);
+  padding: 48px 40px 0 0;
+}
+.lp .appsoon .phones div {
+  width: min(250px, 46%);
+  border: 7px solid #0b0b0b;
+  border-bottom: 0;
+  border-radius: 38px 38px 0 0;
+  overflow: hidden;
+  background: #fff;
+}
+.lp .appsoon .phones div + div {
+  margin-top: 44px;
+  border-radius: 30px 30px 0 0;
+}
+.lp .appsoon img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+@media (max-width: 760px) {
+  .lp .appsoon {
+    grid-template-columns: 1fr;
+    gap: 0;
+    margin-bottom: 16px;
+    border-radius: 28px;
+  }
+  .lp .appsoon .words {
+    padding: 32px 24px 0;
+  }
+  .lp .appsoon .phones {
+    gap: 14px;
+    height: auto;
+    aspect-ratio: 350 / 240;
+    padding: 32px 20px 0;
+  }
+  .lp .appsoon .phones div {
+    width: 48%;
+    border-width: 5px;
+    border-radius: 26px 26px 0 0;
+  }
+  .lp .appsoon .phones div + div {
+    margin-top: 30px;
+    border-radius: 22px 22px 0 0;
+  }
+}
+
 /* Small details the prototype set inline */
 .lp .pill-sm {
   height: 46px;

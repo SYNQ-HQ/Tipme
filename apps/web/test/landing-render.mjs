@@ -69,6 +69,7 @@ const FILES = [
   'faq-accordion',
   'faq',
   'footer',
+  'apps-soon',
   'wordmark',
   'theme-toggle',
   'mobile-menu',
@@ -107,6 +108,7 @@ export const { BusinessBand } = await load('business-band');
 export const { Pricing } = await load('pricing');
 export const { Faq } = await load('faq');
 export const { Footer } = await load('footer');
+export const { AppsSoon } = await load('apps-soon');
 export const { Wordmark } = await load('wordmark');
 export const { Nav } = await load('nav');
 export const { ClaimForm } = await load('claim-form');
