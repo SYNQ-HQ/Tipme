@@ -7,13 +7,8 @@ import { test } from 'node:test';
 // pnpm-workspace.yaml under auditConfig.ignoreGhsas, and needs an entry here: why it is safe for
 // now, and the date it must be looked at again. From that date this test fails, so a skip can never
 // outlive its reason quietly. Remove both lines once a patched version resolves (`pnpm why <pkg>`).
-const EXCEPTIONS = {
-  // picomatch ReDoS (single-branch repeated extglobs). No patched release yet (<= 4.0.7, the
-  // latest). Only reached at build time: @sentry/nextjs > @rollup/plugin-commonjs > picomatch,
-  // which never sees visitor input. Owner approved a skip until 1 Dec 2026 (17 Nov 2026), then
-  // extended it to 1 Jan 2027 (1 Dec 2026): still no patched release.
-  'GHSA-fc5q-39xc-vjpf': { until: '2027-01-01' },
-};
+// None today: picomatch's GHSA-fc5q-39xc-vjpf, skipped since 17 Nov 2026, was withdrawn.
+const EXCEPTIONS = {};
 
 // The phone app is a workspace of its own (apps/mobile/pnpm-workspace.yaml), with its own audit.
 const APP_EXCEPTIONS = {
