@@ -145,6 +145,8 @@ beforeEach(async () => {
     'staff_enrolments',
     'staff_permission_overrides',
     'staff',
+    // An offer to move names the approval it came from.
+    'collect_moves',
     'approval_requests',
     'outbox_events',
     'provider_tests',

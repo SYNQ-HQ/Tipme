@@ -5,6 +5,9 @@
 - **The offer and the acceptance ask the same checks** (`refuseMove`), the second time under the page's lock. They are the account reset's, without its bank-change check.
 - The bank form's two routes take `moveId`. Nothing is moved until the code is spent and the names agree; the bank is added after the move has been saved.
 - `tellVerified` sends `collect_move_done` in place of `collect_verified`, once.
+- The screens' words and choices are in `apps/web/src/lib/collect-move.ts`. The bank form is the one on Withdraw, with `move`.
+- **The move happens when the bank is added, before our payment partner has checked it.** So the waiting words say new tips are collected by TipMe already.
+- The browser test's last part turns the real switches on, so it runs with `E2E_ALONE=1`.
 
 # Handoff: a new name for a business (1 January 2027)
 

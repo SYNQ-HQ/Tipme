@@ -7,7 +7,7 @@ import type {
   CollectBankState,
   CollectBankView,
 } from '@tipme/contracts';
-import { collectLegalNameSchema } from '@tipme/contracts';
+import { COLLECT_MOVE_BLOCKS, collectLegalNameSchema } from '@tipme/contracts';
 import { COLLECT_COPY } from '@tipme/contracts/copy';
 import { Button, InputField, Slip, Surface } from '@tipme/ui';
 import { BankListFailed } from '@/components/account/bank-list-failed';
@@ -25,7 +25,9 @@ type Step =
   | { kind: 'confirm'; bankName: string }
   | { kind: 'sending'; bankName: string }
   | { kind: 'code'; bankName: string }
-  | { kind: 'adding' };
+  | { kind: 'adding' }
+  /** Moving from an older account: the bank's name for it is somebody else's. */
+  | { kind: 'another_name'; bankName: string };
 
 /** A refusal whose words the server owns (Task 13): shown as it sends them. */
 const SERVER_WORDS = new Set([
@@ -48,6 +50,9 @@ const words = (result: { code: string; message?: string }) =>
     : SERVER_WORDS.has(result.code) && result.message
       ? result.message
       : messageFor(result.code);
+
+const isMoveBlock = (code: string) =>
+  (COLLECT_MOVE_BLOCKS as readonly string[]).includes(code);
 
 const validPart = (value: string) =>
   collectLegalNameSchema.shape.first.safeParse(value).success;
@@ -80,6 +85,7 @@ export function CollectBankForm({
   onCheckAgain,
   title = COLLECT_COPY.withdrawNoBank,
   hideTitle = false,
+  move,
 }: {
   bank: CollectBankView | null;
   /** The status read `bank` came from: a new object for each read, even when `bank` is unchanged. */
@@ -93,6 +99,11 @@ export function CollectBankForm({
   title?: string;
   /** Hide the heading when a sheet already shows the same title; it still names the form. */
   hideTitle?: boolean;
+  /**
+   * Someone on an older account takes up the offer to move here by adding the bank (batch 50).
+   * `onRefused` reads the offer again when something stops it.
+   */
+  move?: { id: string; onRefused: () => void };
 }) {
   const id = useId();
   const slot = bankListSlot(bankList);
@@ -134,7 +145,8 @@ export function CollectBankForm({
   // Continue to Confirm, Confirm to the code, a refusal to its field.
   useEffect(() => {
     if (step.kind === 'code') codeField.current?.focus();
-    if (step.kind === 'confirm') confirmKey.current?.focus();
+    if (step.kind === 'confirm' || step.kind === 'another_name')
+      confirmKey.current?.focus();
   }, [step.kind]);
   useEffect(() => {
     if (refused === 0) return;
@@ -232,6 +244,7 @@ export function CollectBankForm({
           legalName: { first: first.trim(), last: last.trim() },
           bankCode,
           accountNumber,
+          ...(move ? { moveId: move.id } : {}),
         },
       },
     );
@@ -247,7 +260,10 @@ export function CollectBankForm({
       setRefused((n) => n + 1);
     } else if (result.code === 'RATE_LIMITED')
       setError('You’ve used today’s account checks. Try again tomorrow.');
-    else setError(words(result));
+    else {
+      setError(words(result));
+      if (move && isMoveBlock(result.code)) move.onRefused();
+    }
   });
 
   const sendCode = once(async (bankName: string) => {
@@ -288,6 +304,7 @@ export function CollectBankForm({
           accountNumber,
           confirmed: true,
           emailCode: code,
+          ...(move ? { moveId: move.id } : {}),
         },
       },
     );
@@ -318,6 +335,11 @@ export function CollectBankForm({
     }
     setStep({ kind: 'details' });
     // Nothing is saved (spec §2.1 step 5): said at the account number, where the change is made.
+    if (result.code === 'NAME_MISMATCH' && move) {
+      setAccountNumber('');
+      setStep({ kind: 'another_name', bankName });
+      return;
+    }
     if (result.code === 'NAME_MISMATCH') {
       setFieldErrors({ number: COLLECT_COPY.nameMismatch });
       setRefused((n) => n + 1);
@@ -332,6 +354,7 @@ export function CollectBankForm({
     // reached or can't be told (addFailureWords). Not while the answer is still awaited: the
     // details may already be added, so nothing invites another try.
     setError(addFailureWords(result.code, words(result)));
+    if (move && isMoveBlock(result.code)) move.onRefused();
   });
 
   // Still waiting is no refusal: it may have been added, so the slip doesn't say "Not added".
@@ -354,6 +377,19 @@ export function CollectBankForm({
           {title}
         </h2>
         <Checking />
+      </section>
+    );
+
+  if (step.kind === 'another_name')
+    return (
+      <section className="collect-bank" aria-labelledby={`${id}-title`}>
+        <h2 id={`${id}-title`}>This account is in another name</h2>
+        <p className="tm-hint" role="alert">
+          It says {step.bankName}. Use a bank account in your own name.
+        </p>
+        <Button ref={confirmKey} variant="continue" onClick={toDetails}>
+          Try another account
+        </Button>
       </section>
     );
 
@@ -498,8 +534,14 @@ export function CollectBankForm({
                 setFieldErrors({});
               }}
             />
+            {move && (
+              <p className="tm-hint">
+                From then on, TipMe collects your new tips. It’s a one-way
+                change.
+              </p>
+            )}
             <Button type="submit" variant="continue">
-              Add bank account
+              {move ? 'Add bank and finish' : 'Add bank account'}
             </Button>
             {resent && <p role="status">We’ve sent a new code.</p>}
             <div className="collect-bank__keys">

@@ -1,9 +1,10 @@
 # Current task: moving older accounts to You collect (1 January 2027)
 
-- The owner approved review board batch 50. Branch `feat/collect-moves` from `dev` (after #708). This is the server half; the screens come next. Not merged until the owner says so.
+- The owner approved review board batch 50. Branch `feat/collect-moves` from `dev` (after #709), server and website together. Not merged until the owner says so.
 - Two staff offer a move to someone whose own account never took a tip; the person accepts by adding a bank. ADR-0016's amendment has the rules.
 - Behind `collect_moves`, off. One migration, 0206, which adds a table and lets an archived account name a move.
-- What is left: the dashboard's card and page, Ops → Older accounts, the phone apps, and people who have had tips.
+- The person sees a card on Home and the page `/dashboard/collecting`; staff see **Ops → Older accounts**. The redesigned dashboard only.
+- What is left: the phone apps, and people who have had tips.
 
 # Earlier task: a new name for a business (1 January 2027)
 

@@ -476,7 +476,7 @@ offers work only while `you_collect` is on. Turning it on takes a second person.
 
 - **Before turning it on:** every API and worker copy runs the release that has it. An older copy doesn't know the offer,
   and would refuse the bank form for someone taking it up.
-- **While it is on:** `GET /v1/ops/older-accounts` lists everyone it is for and what stops each one. An offer needs a
+- **While it is on:** **Ops → Older accounts** lists everyone it is for and what stops each one. An offer needs a
   second person (`collect.move`) and sends one email. It lasts 14 days, to the end of the last day in Lagos.
 - **Who can't be offered one:** anyone whose account ever had a tip, and anyone with something unsettled: a payment, a
   withdrawal, a hold, a recovery, a suspended page, no confirmed email.
