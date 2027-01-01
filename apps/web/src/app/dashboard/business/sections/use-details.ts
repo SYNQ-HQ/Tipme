@@ -81,11 +81,19 @@ export function useDetailsForm(business: BusinessDetail, onChange?: OnChange) {
     text: '',
   });
   const [busy, setBusy] = useState(false);
-  // A newer business from the page (a save here or elsewhere) resets the fields to it.
+  // A newer business from the page (a save here or elsewhere) resets the fields to it, unless what
+  // changed is something else, as its new name being sent: then what is typed stays.
   const [shown, setShown] = useState(business);
   if (shown !== business) {
     setShown(business);
-    setDraft(draftOf(business));
+    const [was, now] = [draftOf(shown), draftOf(business)];
+    if (
+      Object.keys(now).some(
+        (key) =>
+          now[key as keyof DetailsDraft] !== was[key as keyof DetailsDraft],
+      )
+    )
+      setDraft(now);
   }
 
   const save = async (event: FormEvent<HTMLFormElement>) => {

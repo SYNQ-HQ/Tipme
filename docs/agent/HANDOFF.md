@@ -1,4 +1,12 @@
-# Current handoff: more for a business to print (1 January 2027)
+# Current handoff: a new name for a business (1 January 2027)
+
+- `feat/business-names`. Start with ADR-0030, then `packages/database/src/operations/business-name.ts`.
+- **Only `approveBusinessName` changes a verified business's name.** It runs inside `business.rename`, so never call it from a route.
+- **The bank rule was already there.** `businessBankBlock` answers `name_changed` when a bank was checked against another name; this only tells the owners.
+- The email package can't read contracts, so `business_name_decided` has its own words. `packages/database/test/business-name-mail.test.mjs` holds them to the bell's.
+- What is left opens as its day starts in Lagos, because the screen says a day (`nextNameChange`).
+
+# Handoff: more for a business to print (1 January 2027)
 
 - `feat/business-prints`. The drawings are in `apps/web/src/lib/redesign-sign.ts`; `printShapes`, `printInks` and `proPrint` say what a business gets, from `business.extras` in the codes answer.
 - **Keep a code on whole dots.** Drawn across part of one it gets hairlines and won't scan, so a folding card's sides start on a rounded one. The browser test reads every code back.

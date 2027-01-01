@@ -16,6 +16,7 @@ import type { Response } from 'express';
 import {
   opsBusinessDailyLimitSchema,
   opsBusinessListQuerySchema,
+  opsNameRefusalSchema,
   opsReasonSchema,
   type ApiDataResponse,
   type OpsActedAlone,
@@ -25,6 +26,7 @@ import {
   type OpsBusinessListQuery,
   type OpsBusinessRow,
   type OpsCollectActed,
+  type OpsNameRefusalRequest,
   type OpsReasonRequest,
   type OpsSeriousPending,
 } from '@tipme/contracts';
@@ -32,8 +34,10 @@ import {
   listOpsBusinesses,
   BUSINESS_DAILY_LIMIT_ACTION,
   BUSINESS_BANK_NAME_APPROVE_ACTION,
+  BUSINESS_RENAME_ACTION,
   opsBusinessDetail,
   refuseBusinessBankNameReview,
+  refuseBusinessName,
   requestSeriousAction,
   restoreBusiness,
   revealBusinessContact,
@@ -69,7 +73,9 @@ const businessIdOf = (value: string) => {
  * with a reason (`private.view`), suspend and restore (`businesses.manage`, a reason, audited), and
  * verify one as a serious action (`business.verify`). Every change refreshes the public `/b/` pages.
  * Removing an owner is a serious action too (`business.owner_remove`), and so is raising one
- * business's daily withdrawal limit (`business.daily_limit`).
+ * business's daily withdrawal limit (`business.daily_limit`) and giving a verified business the new
+ * name its owner asked for (`business.rename`, ADR-0030). One person can refuse a name: customers see
+ * nothing change.
  *
  * A business's rows in the Bank names queue (listed by You collect's own route) are decided here, on
  * `bank_names.review` with a fresh code and a reason. Approving lets its withdrawals start, so it is a
@@ -291,6 +297,72 @@ export class OpsBusinessesController {
         ...(answer.result.actedAlone ? { actedAlone: true as const } : {}),
       },
     };
+  }
+
+  /** The new name its owner asked for (ADR-0030): a second person, as for verifying it. */
+  @Post(':id/name-changes/:changeId/approve')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('businesses.manage')
+  async approveName(
+    @CurrentOps() ops: OpsContext,
+    @Param('id') id: string,
+    @Param('changeId') changeId: string,
+    @Body(new ZodValidationPipe(opsReasonSchema)) body: OpsReasonRequest,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<
+    ApiDataResponse<(OpsBusinessDetail & OpsActedAlone) | OpsSeriousPending>
+  > {
+    const businessId = businessIdOf(id);
+    if (!UUID.test(changeId)) throw new CodedHttpException(404, 'NOT_FOUND');
+    const answer = pendingOr<{ revalidateBusiness: string }>(
+      await requestSeriousAction(this.database.db, {
+        name: BUSINESS_RENAME_ACTION,
+        payload: { businessId, changeId },
+        actorId: ops.userId,
+        grantId: ops.grantId,
+        reason: body.reason,
+        services: this.services,
+      }),
+      response,
+    );
+    if ('pending' in answer) return { data: answer.pending };
+    this.revalidator.revalidateBusiness(answer.result.revalidateBusiness);
+    signalBusiness(this.database.db, this.publishLive, { businessId });
+    return {
+      data: {
+        ...(await opsBusinessDetail(this.database.db, businessId)),
+        ...(answer.result.actedAlone ? { actedAlone: true as const } : {}),
+      },
+    };
+  }
+
+  /** Refuse it, with one of our reasons for the owners to read. Nothing customers see changes. */
+  @Post(':id/name-changes/:changeId/refuse')
+  @HttpCode(200)
+  @RateLimit('ops_request')
+  @FreshCode()
+  @OpsPermission('businesses.manage')
+  async refuseName(
+    @CurrentOps() ops: OpsContext,
+    @Param('id') id: string,
+    @Param('changeId') changeId: string,
+    @Body(new ZodValidationPipe(opsNameRefusalSchema))
+    body: OpsNameRefusalRequest,
+  ): Promise<ApiDataResponse<OpsBusinessDetail>> {
+    const businessId = businessIdOf(id);
+    if (!UUID.test(changeId)) throw new CodedHttpException(404, 'NOT_FOUND');
+    await refuseBusinessName(this.database.db, {
+      businessId,
+      changeId,
+      refusal: body.refusal,
+      staffUserId: ops.userId,
+      reason: body.reason,
+      sealing: this.services.sealing,
+    });
+    signalBusiness(this.database.db, this.publishLive, { businessId });
+    return { data: await opsBusinessDetail(this.database.db, businessId) };
   }
 
   /**

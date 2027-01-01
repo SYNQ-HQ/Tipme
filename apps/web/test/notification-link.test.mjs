@@ -145,6 +145,19 @@ test('a bank decision opens the bank section of that organisation', () => {
     });
 });
 
+test('a decision on a business’s new name opens that business’s details', () => {
+  for (const [kind, label] of [
+    ['business_name_approved', 'See your business'],
+    ['business_name_refused', 'Try another name'],
+  ]) {
+    assert.deepEqual(notificationLink(kind, null, 'biz-1'), {
+      href: '/dashboard/business?business=biz-1#details',
+      label,
+    });
+    assert.equal(notificationLink(kind, null, null), null);
+  }
+});
+
 test('a decision on a business’s bank opens that business’s bank account', () => {
   for (const kind of ['business_bank_approved', 'business_bank_refused']) {
     assert.deepEqual(notificationLink(kind, null, 'biz-1'), {

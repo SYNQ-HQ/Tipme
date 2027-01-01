@@ -1345,6 +1345,22 @@ const wired = {
         )[0].own === '500000000',
     };
   },
+  'business.rename': async () => {
+    const owner = await ownerOf();
+    const { businessId } = await seedBusiness(database, { owner });
+    await q(`UPDATE businesses SET plan = 'pro' WHERE id = $1`, [businessId]);
+    const { waiting } = await ops.askBusinessName(database.db, {
+      userId: owner,
+      businessId,
+      name: 'Mama Put Kitchen',
+    });
+    return {
+      payload: { businessId, changeId: waiting.id },
+      happened: async () =>
+        (await q(`SELECT name FROM businesses WHERE id = $1`, [businessId]))[0]
+          .name === 'Mama Put Kitchen',
+    };
+  },
   'business.owner_remove': async () => {
     const { businessId } = await seedBusiness(database);
     const second = await seedManager(database, {

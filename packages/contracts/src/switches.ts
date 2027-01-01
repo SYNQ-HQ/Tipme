@@ -600,7 +600,7 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
   business_pro_extras: {
     label: 'Business Pro extras',
     description:
-      'Businesses on Business Pro get a report each month, three months and year, to read, download or open as a spreadsheet, and their owners an email on the 1st. An owner can name an accountant, who opens the reports with a code sent to them. An owner can also give the page customers open a cover, a colour and a welcome, and each place a photo and hours, and print folding cards, stickers and everything in that colour. It also needs Business Pro on. Off, none of it shows and no email goes out.',
+      'Businesses on Business Pro get a report each month, three months and year, to read, download or open as a spreadsheet, and their owners an email on the 1st. An owner can name an accountant, who opens the reports with a code sent to them. An owner can also give the page customers open a cover, a colour and a welcome, and each place a photo and hours, and print folding cards, stickers and everything in that colour. An owner can ask for a new name too, which staff check before customers see it. It also needs Business Pro on. Off, none of it shows and no email goes out.',
     money: false,
     default: false,
     env: null,

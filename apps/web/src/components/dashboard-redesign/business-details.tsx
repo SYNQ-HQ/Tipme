@@ -1,4 +1,5 @@
 'use client';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import type { BusinessDetail } from '@tipme/contracts';
 import {
@@ -9,6 +10,11 @@ import {
 import { BusinessLogoTile } from '@/components/business/business-logo-tile';
 import { ImagePicker } from '@/components/image-picker/image-picker';
 import { useWebOrigin } from '@/lib/business/codes-api';
+import {
+  BusinessNameLine,
+  BusinessNameNews,
+  useNewName,
+} from './business-name';
 import { AddressField } from './business-parts';
 import { Pair } from './parts';
 import { Field, Problem } from './settings-parts';
@@ -17,10 +23,13 @@ import { Field, Problem } from './settings-parts';
 export function BusinessDetails({
   business,
   onChange,
+  say,
 }: {
   business: BusinessDetail;
   onChange: (next: BusinessDetail) => void;
+  say: (words: string) => void;
 }) {
+  const newName = useNewName(business, onChange, say);
   const host = useWebOrigin().replace(/^https?:\/\//, '');
   if (business.you.role !== 'owner')
     return (
@@ -35,10 +44,19 @@ export function BusinessDetails({
       </section>
     );
   return (
-    <section className="dr-panel">
-      <Logo business={business} onChange={onChange} />
-      <DetailsForm business={business} host={host} onChange={onChange} />
-    </section>
+    <>
+      <BusinessNameNews of={newName} />
+      <section className="dr-panel">
+        <Logo business={business} onChange={onChange} />
+        <DetailsForm
+          business={business}
+          host={host}
+          onChange={onChange}
+          underName={<BusinessNameLine of={newName} />}
+        />
+      </section>
+      {newName.sheet}
+    </>
   );
 }
 
@@ -79,10 +97,12 @@ function DetailsForm({
   business,
   host,
   onChange,
+  underName,
 }: {
   business: BusinessDetail;
   host: string;
   onChange: (next: BusinessDetail) => void;
+  underName: ReactNode;
 }) {
   const { draft, errors, line, busy, save, type } = useDetailsForm(
     business,
@@ -103,6 +123,7 @@ function DetailsForm({
         disabled={locked}
         {...field('name')}
       />
+      {underName}
       <AddressField
         label="Address on TipMe"
         before={`${host}/b/`}
@@ -115,7 +136,7 @@ function DetailsForm({
           <Link className="dr-inline" href="/dashboard/help">
             Ask TipMe
           </Link>{' '}
-          to change your name or address.
+          to change your {business.nameChange ? '' : 'name or '}address.
         </p>
       )}
       <h3 className="dr-seth">Contact for TipMe</h3>

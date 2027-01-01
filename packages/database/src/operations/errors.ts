@@ -192,6 +192,8 @@ export type OperationErrorCode =
   | 'LOCATION_SLUG_TAKEN'
   | 'SLUG_LOCKED'
   | 'BUSINESS_NAME_LOCKED'
+  | 'BUSINESS_NAME_WAITING'
+  | 'BUSINESS_NAME_LIMIT'
   // Invites to get a tip (28 Dec 2026): not theirs or unknown; already used, over or cancelled; their
   // own; ten waiting; no name to put on it; a paused or closed account.
   | 'TIP_INVITE_NOT_FOUND'

@@ -6382,6 +6382,129 @@
         ]
       }
     },
+    "/v1/me/businesses/{id}/name-changes": {
+      "post": {
+        "operationId": "BusinessName.ask",
+        "tags": [
+          "BusinessName"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 640
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "handles",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/me/businesses/{id}/name-changes/{changeId}/cancel": {
+      "post": {
+        "operationId": "BusinessName.cancel",
+        "tags": [
+          "BusinessName"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "changeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "recipient",
+        "x-tipme-csrf": true,
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/v1/me/businesses/{id}/notes": {
       "get": {
         "operationId": "BusinessInsights.notes",
@@ -23120,6 +23243,171 @@
         "x-tipme-permission": "search.view"
       }
     },
+    "/v1/ops/businesses/{id}/name-changes/{changeId}/approve": {
+      "post": {
+        "operationId": "OpsBusinesses.approveName",
+        "tags": [
+          "OpsBusinesses"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "changeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "businesses.manage"
+      }
+    },
+    "/v1/ops/businesses/{id}/name-changes/{changeId}/refuse": {
+      "post": {
+        "operationId": "OpsBusinesses.refuseName",
+        "tags": [
+          "OpsBusinesses"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "changeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500
+                  },
+                  "refusal": {
+                    "type": "string",
+                    "enum": [
+                      "other_business",
+                      "not_yours",
+                      "not_allowed"
+                    ]
+                  }
+                },
+                "required": [
+                  "reason",
+                  "refusal"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error with a stable code; never echoes request values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-tipme-access": "staff-grant",
+        "x-tipme-csrf": true,
+        "x-tipme-rate-limit": "ops_request",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-tipme-permission": "businesses.manage"
+      }
+    },
     "/v1/ops/businesses/{id}/owners/{managerId}/remove": {
       "post": {
         "operationId": "OpsBusinesses.removeOwner",
@@ -29749,6 +30037,7 @@
                 "business_waiting",
                 "business_note_reported",
                 "business_bank_name",
+                "business_rename",
                 "share_report",
                 "balance_below_zero",
                 "pro_amount_mismatch",
@@ -40028,6 +40317,7 @@
                   "ISSUE_OWN_ALERT",
                   "ISSUE_SAME_BANK_CLEAR",
                   "ISSUE_BANK_NAME_DECIDE",
+                  "ISSUE_BUSINESS_NAME_DECIDE",
                   "APPROVAL_OWN_REQUEST",
                   "APPROVAL_NOT_YOURS",
                   "APPROVAL_SUBJECT",
@@ -40110,6 +40400,8 @@
                   "LOCATION_SLUG_TAKEN",
                   "SLUG_LOCKED",
                   "BUSINESS_NAME_LOCKED",
+                  "BUSINESS_NAME_WAITING",
+                  "BUSINESS_NAME_LIMIT",
                   "OWNER_REQUIRED",
                   "INVITATION_INVALID",
                   "INVITATIONS_BLOCKED",

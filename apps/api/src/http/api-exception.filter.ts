@@ -117,6 +117,8 @@ const messages: Record<ApiErrorCode, string> = {
     'The address can’t change once the business is verified, because printed codes use it.',
   BUSINESS_NAME_LOCKED:
     'Your name was checked by TipMe. To change it, contact TipMe.',
+  BUSINESS_NAME_WAITING: 'We’re still checking the last name you sent.',
+  BUSINESS_NAME_LIMIT: 'You’ve used all 3 name changes this year.',
   OWNER_REQUIRED: 'Only an owner of this business can do that.',
   // For whoever calls the API. A web page left open from before shows its own words instead:
   // "We couldn't send that. Please try again."
@@ -175,6 +177,8 @@ const messages: Record<ApiErrorCode, string> = {
     'Clear this from You collect → Transfers. It needs a second person.',
   ISSUE_BANK_NAME_DECIDE:
     'Approve or refuse this from You collect → Bank names.',
+  ISSUE_BUSINESS_NAME_DECIDE:
+    'Approve or refuse this on the business’s own page in Ops.',
   ISSUE_OWN_ALERT:
     'Someone else has to close this one, because it records your own action. With nobody else, it closes by itself after 30 days.',
   PAYOUT_CHANGED:
@@ -799,6 +803,8 @@ const operationErrors: Partial<
   LOCATION_SLUG_TAKEN: { status: 409, code: 'LOCATION_SLUG_TAKEN' },
   SLUG_LOCKED: { status: 409, code: 'SLUG_LOCKED' },
   BUSINESS_NAME_LOCKED: { status: 409, code: 'BUSINESS_NAME_LOCKED' },
+  BUSINESS_NAME_WAITING: { status: 409, code: 'BUSINESS_NAME_WAITING' },
+  BUSINESS_NAME_LIMIT: { status: 409, code: 'BUSINESS_NAME_LIMIT' },
   // TipMe Giving (Task 3). Not an admin reads exactly like an unknown organisation.
   NOT_A_GIVING_ADMIN: { status: 404, code: 'GIVING_ORGANISATION_NOT_FOUND' },
   GIVING_ORGANISATION_NOT_FOUND: {
@@ -1063,6 +1069,12 @@ function classify(exception: unknown): {
       exception.detail === 'use_bank_name_decide'
     )
       return { status: 409, code: 'ISSUE_BANK_NAME_DECIDE' };
+    // ADR-0030: and a business's new name, decided on the business's own page.
+    if (
+      exception.code === 'INVALID_INPUT' &&
+      exception.detail === 'use_business_name_decide'
+    )
+      return { status: 409, code: 'ISSUE_BUSINESS_NAME_DECIDE' };
     const mapped = operationErrors[exception.code];
     if (mapped) return mapped;
     return { status: 500, code: 'INTERNAL_ERROR' };

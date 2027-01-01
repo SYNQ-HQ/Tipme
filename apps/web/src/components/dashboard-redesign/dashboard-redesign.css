@@ -90,6 +90,14 @@
   outline-offset: 3px;
 }
 
+/* The words beside a picture's button: the site's own grey can't be read on a black panel. */
+.dr
+  :is(.image-picker__or, .image-picker__limits):not(
+    .image-picker__controls--drop *
+  ) {
+  color: var(--dr-sheet-quiet);
+}
+
 /* The site's header and footer step aside while the frame is on screen. */
 html:has(
     .dr:not(

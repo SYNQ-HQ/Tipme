@@ -1436,6 +1436,13 @@
       "when": 1798777988560,
       "tag": "0204_business_look",
       "breakpoints": true
+    },
+    {
+      "idx": 205,
+      "version": "7",
+      "when": 1798780523551,
+      "tag": "0205_business_names",
+      "breakpoints": true
     }
   ]
 }

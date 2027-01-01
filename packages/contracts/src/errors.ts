@@ -135,6 +135,8 @@ export const apiErrorCodes = [
   'ISSUE_SAME_BANK_CLEAR',
   // Spec 2026-12-09 §3.4: a bank-name review closes only by staff approving or refusing it.
   'ISSUE_BANK_NAME_DECIDE',
+  // ADR-0030: a business's new name closes only by staff approving or refusing it.
+  'ISSUE_BUSINESS_NAME_DECIDE',
   'APPROVAL_OWN_REQUEST',
   'APPROVAL_NOT_YOURS',
   'APPROVAL_SUBJECT',
@@ -225,6 +227,9 @@ export const apiErrorCodes = [
   'SLUG_LOCKED',
   // A verified business's name was checked by TipMe: it is locked like its slugs.
   'BUSINESS_NAME_LOCKED',
+  // Its new names (Business Pro, 1 Jan 2027): one is with staff; all of the year's are used.
+  'BUSINESS_NAME_WAITING',
+  'BUSINESS_NAME_LIMIT',
   'OWNER_REQUIRED',
   'INVITATION_INVALID',
   'INVITATIONS_BLOCKED',

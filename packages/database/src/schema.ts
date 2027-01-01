@@ -1,5 +1,6 @@
 import {
   BUSINESS_COLOUR_IDS,
+  BUSINESS_NAME_REFUSAL_IDS,
   BUSINESS_NOTE_TAGS,
   GIVING_AUDIT_ACTIONS,
   GIVING_NOTIFICATION_KINDS,
@@ -3754,6 +3755,58 @@ export const businessManagers = pgTable(
     index('business_managers_user')
       .on(table.userId)
       .where(sql`removed_at IS NULL`),
+  ],
+);
+
+/**
+ * A verified business's new names (ADR-0030): what it was called, what its owner asked for and what staff
+ * decided. Customers see `businesses.name`, which changes only on approval. Who decided is in the audit log.
+ */
+export const businessNameChanges = pgTable(
+  'business_name_changes',
+  {
+    id: uuid('id').primaryKey(),
+    businessId: uuid('business_id')
+      .notNull()
+      .references(() => businesses.id),
+    fromName: text('from_name').notNull(),
+    toName: text('to_name').notNull(),
+    status: text('status').notNull().default('waiting'),
+    askedBy: uuid('asked_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    /** One of BUSINESS_NAME_REFUSALS, as the owners read it. */
+    refusal: text('refusal'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+  },
+  (table) => [
+    // One at a time.
+    uniqueIndex('business_name_changes_waiting')
+      .on(table.businessId)
+      .where(sql`status = 'waiting'`),
+    index('business_name_changes_business').on(
+      table.businessId,
+      table.createdAt,
+    ),
+    check(
+      'business_name_changes_to_name',
+      sql`char_length(to_name) BETWEEN 1 AND 80`,
+    ),
+    check(
+      'business_name_changes_status',
+      sql`status IN ('waiting', 'approved', 'refused', 'cancelled')`,
+    ),
+    check(
+      'business_name_changes_decided',
+      sql`(status = 'waiting') = (decided_at IS NULL)`,
+    ),
+    check(
+      'business_name_changes_refusal',
+      sql.raw(
+        `(status = 'refused') = (refusal IS NOT NULL) AND refusal IN (${BUSINESS_NAME_REFUSAL_IDS.map((id) => `'${id}'`).join(', ')})`,
+      ),
+    ),
   ],
 );
 

@@ -660,6 +660,8 @@ export const SERIOUS_ACTIONS = [
   'business.owner_remove',
   // Owner, 28 Dec 2026: one business's daily withdrawal limit raised, or put back.
   'business.daily_limit',
+  // Owner, 1 Jan 2027: a verified business's new name, checked as verifying is.
+  'business.rename',
   'tip.reverse',
   'changelog.publish',
   'pro_price.change',
@@ -736,6 +738,7 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   'business.verify': 'Verify a business',
   'business.owner_remove': 'Remove a business owner',
   'business.daily_limit': 'Change a business’s daily withdrawal limit',
+  'business.rename': 'Give a business a new name',
   'tip.reverse': 'Reverse a refunded or charged-back tip',
   'changelog.publish': 'Show users a What’s new entry',
   'pro_price.change': 'Change the Pro price',
@@ -794,6 +797,7 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     'business.verify': 'businesses.manage',
     'business.owner_remove': 'businesses.manage',
     'business.daily_limit': 'businesses.manage',
+    'business.rename': 'businesses.manage',
     'tip.reverse': 'payments.repair',
     'changelog.publish': 'changelog.publish',
     'pro_price.change': 'pro.price',

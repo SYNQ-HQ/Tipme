@@ -883,3 +883,18 @@
     outline-offset: 4px;
   }
 }
+
+/* ---------- Business Pro's new names (batch 49, ADR-0030) ---------- */
+/* Locked, as the address under it is. */
+.dr .dr-biz input.dr-input:disabled {
+  border-color: transparent;
+  background: var(--dr-sheet-tile);
+  opacity: 1;
+}
+/* The link keeps its height to press without pushing the lines apart. */
+.dr .dr-biz .dr-hint button.dr-inline {
+  margin: -12px 0;
+}
+.dr .dr-namesleft dt {
+  max-width: none;
+}
