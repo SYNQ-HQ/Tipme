@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { businessCodes, DEMO_PROFILES } from '../../dist/index.js';
+import {
+  businessCodes,
+  DEMO_PROFILES,
+  setBusinessLook,
+} from '../../dist/index.js';
 import {
   leaveMember,
   seedBusiness,
@@ -15,8 +19,8 @@ import { ADA, TOBI, useDatabase } from './helpers.mjs';
 const ADA_USER = DEMO_PROFILES[0].userId;
 const TOBI_USER = DEMO_PROFILES[1].userId;
 
-const codeOf = async (db, userId, businessId) =>
-  businessCodes(db, userId, businessId).then(
+const codeOf = async (db, userId, businessId, extrasOn) =>
+  businessCodes(db, userId, businessId, extrasOn).then(
     (codes) => ({ ok: true, codes }),
     (error) => ({ ok: false, code: error.code }),
   );
@@ -178,6 +182,32 @@ test('business codes', async (t) => {
       );
       // The location's own code never depends on who works there.
       assert.equal(codes.location.length, 1);
+    },
+  );
+
+  await t.test(
+    'with Business Pro’s extras on, the plan and the colour are there for the prints',
+    async () => {
+      await database.fresh();
+      const { businessId, locations } = await seedBusiness(database);
+      await seedManager(database, {
+        businessId,
+        userId: TOBI_USER,
+        locationId: locations[0].id,
+      });
+      const extras = async (userId = ADA_USER, on = true) =>
+        (await codeOf(database.db, userId, businessId, on)).codes.business
+          .extras;
+      assert.equal(await extras(ADA_USER, false), undefined);
+      assert.deepEqual(await extras(), { pro: false, colour: null });
+      await database.pool.query("UPDATE businesses SET plan = 'pro'");
+      await setBusinessLook(database.db, ADA_USER, businessId, {
+        colour: 'leaf',
+        welcome: null,
+      });
+      assert.deepEqual(await extras(), { pro: true, colour: 'leaf' });
+      // Someone who runs one place prints in it too.
+      assert.deepEqual(await extras(TOBI_USER), { pro: true, colour: 'leaf' });
     },
   );
 });
