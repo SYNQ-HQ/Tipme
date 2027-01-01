@@ -32,6 +32,8 @@ export * from './browser-lock.js';
 export * from './phone-alerts.js';
 export * from './supporters.js';
 export * from './business.js';
+export * from './business-reports.js';
+export * from './business-look.js';
 export * from './changelog.js';
 export * from './pro.js';
 export * from './store-pro.js';

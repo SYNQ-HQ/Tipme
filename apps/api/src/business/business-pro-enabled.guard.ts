@@ -22,3 +22,20 @@ export class BusinessProEnabledGuard implements CanActivate {
     return true;
   }
 }
+
+/** Business Pro's extras (ADR-0027): `business_pro_extras` on top of the two above. */
+@Injectable()
+export class BusinessProExtrasGuard extends BusinessProEnabledGuard {
+  constructor(
+    @Inject(FeatureSwitches) private readonly extras: FeatureSwitches,
+  ) {
+    super(extras);
+  }
+
+  override async canActivate(): Promise<boolean> {
+    await super.canActivate();
+    if (!(await this.extras.on('business_pro_extras')))
+      throw new CodedHttpException(404, 'NOT_FOUND');
+    return true;
+  }
+}

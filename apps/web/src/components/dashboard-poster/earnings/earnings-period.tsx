@@ -3,20 +3,16 @@ import Link from 'next/link';
 import type { EarningsPeriod } from '@tipme/contracts';
 import { useEarningsPeriod } from '@/app/dashboard/earnings/use-earnings';
 import { formatNaira } from '@/lib/demo-amount';
-import { periodTitle, previousWords, weekdayBars } from '@/lib/poster-earnings';
+import {
+  bestDayWords,
+  periodTitle,
+  previousWords,
+  weekdayBars,
+} from '@/lib/poster-earnings';
 import { Bars } from '../lower/bars';
 import { Pill } from '../pill';
 import { Amount, AmountText } from '../hidden-amount';
 
-const DAY_NAMES = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-];
 const PERIODS: [EarningsPeriod, string][] = [
   ['week', 'Week'],
   ['month', 'Month'],
@@ -151,11 +147,7 @@ export function EarningsPeriod() {
             </div>
             <div>
               <dt>Best day of the week</dt>
-              <dd className="dpe-word">
-                {view.bestDay
-                  ? DAY_NAMES[view.bestDay.weekday]
-                  : 'Not enough tips yet'}
-              </dd>
+              <dd className="dpe-word">{bestDayWords(view)}</dd>
               {view.bestDay && (
                 <dd className="dpe-sub">
                   {view.bestDay.tips} of {view.tips} tips

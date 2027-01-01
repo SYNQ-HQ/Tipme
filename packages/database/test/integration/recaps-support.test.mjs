@@ -101,6 +101,17 @@ test('monthly recap: Pro pages tipped in the month, once, with an email that nam
   // No name, label or message anywhere in what is kept.
   assert.doesNotMatch(JSON.stringify(recap), /Chidi|Thank you/);
   assert.equal(await getMonthlyRecap(db, TOBI.id, '2026-10'), null);
+  // A best day saved before it took 30 tips: looked at again as the recap is read.
+  const savedWith = async (tipCount, tips) => {
+    await database.pool.query(
+      `UPDATE monthly_recaps SET data = data || $2::jsonb WHERE profile_id = $1`,
+      [ADA.id, JSON.stringify({ tipCount, bestDay: { weekday: 4, tips } })],
+    );
+    return (await getMonthlyRecap(db, ADA.id, '2026-10')).bestDay;
+  };
+  assert.equal(await savedWith(20, 5), null);
+  assert.deepEqual(await savedWith(41, 13), { weekday: 4, tips: 13 });
+  await savedWith(5, 3);
   assert.deepEqual(
     (await listMonthlyRecaps(db, ADA.id)).map((r) => [r.month, r.tipCount]),
     [['2026-10', 5]],

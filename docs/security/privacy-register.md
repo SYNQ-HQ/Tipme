@@ -101,6 +101,22 @@ taken or held by an invite. Provisional until D-07 and a legal check; the period
 - **The job.** `tip_invites.sweep` runs every 15 minutes whether the switch is on or off.
 - **Not an approval.** D-07 stays open. The Privacy page must say all of this before the switch goes on.
 
+## A business's accountant
+
+A business on Business Pro can name an accountant who may open its monthly reports (owner, 1 Jan 2027; ADR-0028): switch
+`business_pro_extras`, off by default. Provisional until D-07 and a legal check; the periods were chosen by the builder, not a lawyer.
+
+| Data                                      | Why                                                                                             | Where                                                                                             | Who sees it                                                                              | Kept                                                                                                                          |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| The accountant's email                    | Sends them the code that opens the reports, and one email a month. Never used for anything else | `business_accountants.email`, plain text                                                          | The business's owners. Anyone with the link sees its first letter and what follows the @ | Until an owner removes or replaces them; the row also keeps which owner added them, when, and whether the emails were stopped |
+| That a browser proved the email           | Keeps the reports open there without a new code each time                                       | `business_accountant_visits`: the SHA-256 of a random secret, the email and when it ends          | Nobody                                                                                   | Works 12 hours. Deleted the next time anyone opens reports with a code                                                        |
+| Cookie `tipme_reports`                    | The random secret itself                                                                        | The accountant's browser only (HttpOnly, Secure, SameSite=Lax)                                    | Nobody; it is never stored on the server or logged                                       | 12 hours                                                                                                                      |
+| The code and the emails in the mail queue | Sending them, and the delivery record staff use to check they went                              | `email_codes` (a keyed hash of the code) and the mail queue's own sealed rows, with a masked hint | Staff who can see the mail queue see the masked hint                                     | As every other code and email                                                                                                 |
+
+- **They didn't give it themselves.** An owner types it. The email says who added them to what, and has its own way to stop.
+- **Nothing says what they opened.** Opening the list or a file is not recorded against the accountant or shown to the owner.
+- **Not an approval.** D-07 stays open. The Privacy page must say all of this before the switch goes on.
+
 ## New dashboard preview
 
 Preview emails for the new dashboard (owner, 13 Dec 2026): a few emails staff list on the `dashboard_poster` switch, so

@@ -16,7 +16,8 @@ const MONTHS = [
   'November',
   'December',
 ];
-const monthName = (month: string) =>
+/** "November 2026" */
+export const monthName = (month: string) =>
   `${MONTHS[Number(month.slice(5, 7)) - 1] ?? ''} ${month.slice(0, 4)}`;
 
 /**

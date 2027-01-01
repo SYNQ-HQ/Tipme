@@ -278,7 +278,7 @@ takes one. The website reads it from `/health/release` (`publicRedesign`) and ke
   release that splits them, public pages go back to today's look until `public_redesign` is turned on.
 
 The two switches don't need each other and can go on or off in any order. `withdrawal_pin`, `business_free_limits`,
-`pro_suggestions` and `browser_lock` need `dashboard_redesign`.
+`pro_suggestions`, `browser_lock` and `business_pro_extras` need `dashboard_redesign`.
 
 The rebuilt screens are listed in `apps/web/src/lib/dashboard-redesign.ts` (`REBUILT`). A screen joins the list in the
 pull request that builds it, once the owner has approved it on the review board. **Keep it off in production until every
@@ -441,6 +441,29 @@ withdrawal PIN or a code sent to the account's email. The server refuses everyth
 - **Wrong PINs count with a withdrawal's**: five in a row lock withdrawals too, until a new PIN is set.
 - **Someone locked out** presses "Email me a code", or signs out and signs in again. Staff can't open a browser for them.
 - **Off again**, every browser opens at once. Those that had the lock have it again if the switch goes back on.
+
+#### Business Pro extras (1 Jan 2027)
+
+`business_pro_extras` (not money, off by default, no variable, needs `dashboard_redesign`) gives businesses on Business
+Pro their reports: a month, three months or a year, on screen, as a PDF and as a spreadsheet (ADR-0027). The server also
+asks for `business_pro`.
+
+- **On the 1st at 07:00 Lagos**, after the personal recaps, each owner with a confirmed email gets "Your November report
+  is ready" for a business that was tipped that month. It has counts, never an amount. Each owner can turn it off in
+  Reports or from the email. Once per owner, business and month: running the job again sends nothing twice.
+- **Their accountant** (ADR-0028): an owner can name one email in Reports. That person gets a link each month, after the
+  owners' emails, and opens the reports with a code sent to them; they have no TipMe account. Staff can't see or open the
+  link. If the accountant says it stopped working, the owner removed or replaced them, the business left Business Pro or
+  is paused, or this switch is off: the owner adds them again, which makes a new link.
+- **The customers' page** (ADR-0029): an owner's cover, colour, welcome, place photos and hours. Customers see them only
+  with `public_redesign` on too. When Business Pro ends they get the plain page; what the owner saved is kept.
+- **More to print**: a folding table card and a sheet of six stickers, and a third colour, the customers' page's. On Free
+  they show as an example that can't be printed. The codes are the same ones, so anything already printed keeps working.
+- **Turn it on** only after every API and worker copy runs a release with the reports, the accountant's access and the
+  customers' page, and the Privacy page covers an accountant's email.
+- **Turning it on shows past months at once**, because a report is added up when it is opened. Nothing is stored.
+- **Off again**, the reports, the emails and accountants' links stop, and customers see the plain page within five minutes. Who turned the email off,
+  each accountant, and what each owner saved for the customers' page are kept.
 
 #### Business Free's limits after Business Pro (24 Dec 2026)
 

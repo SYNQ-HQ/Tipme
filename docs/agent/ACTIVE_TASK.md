@@ -1,9 +1,36 @@
-# Current task: a lock for the website (31 December 2026)
+# Current task: more for a business to print (1 January 2027)
 
-- The owner approved the drawing (review board, batch 48) and asked for it to be built and left as a pull request. Branch `feat/website-lock` from `dev` (after #700). Not merged until the owner says so.
+- The fourth pull request of review board batch 49. Branch `feat/business-prints`, on top of `feat/business-look`; not merged until the owner says so.
+- **Print your codes** gains a folding table card (A4), six stickers on A4, and the business's own colour. On Free they are an example. **The plan page** lists the extras that are built.
+- Behind `business_pro_extras`, off. No migration.
+- What is left: a new name, in its own pull request. The phone apps have none of it yet.
+
+# Earlier task: a business's own look for customers (1 January 2027)
+
+- The third pull request of review board batch 49. Branch `feat/business-look`, on top of `feat/business-accountant`; not merged until the owner says so.
+- **Customers' page** on a business's page, for owners: a cover, one of six colours, a welcome, and each place's photo and hours. Customers see them at `/b/<business>` and `/b/<business>/<place>` (ADR-0029).
+- Behind `business_pro_extras`, off. One migration, 0204, which only adds tables.
+
+# Earlier task: an accountant for a business (1 January 2027)
+
+- The second pull request of review board batch 49. Branch `feat/business-accountant`, on top of `feat/business-reports`; not merged until the owner says so.
+- **Your accountant**, in Reports: an owner names one email. That person gets a link each month and opens the reports with a code sent to them. They have no TipMe account and see nothing else (ADR-0028).
+- Behind `business_pro_extras`, off. One migration, 0203, which only adds tables and a code purpose.
+- Before the switch goes on: the Privacy page must cover the accountant's email.
+
+# Earlier task: Business Pro's monthly reports (1 January 2027)
+
+- The owner approved review board batch 49 and asked for it to be built. Branch `feat/business-reports` from `dev` (after #702). This is the first of its pull requests; not merged until the owner says so.
+- **Reports** on a business's page: a month, three months or a year, each place, the busiest hours, what customers praised, and how many tips each person got. Saved as a PDF or a spreadsheet. An email on the 1st, which an owner can turn off.
+- Behind `business_pro_extras`, off. One migration, 0202, which only adds. The redesigned dashboard only.
+- Amounts come only from the week page's own (ADR-0027).
+
+# Earlier task: a lock for the website (31 December 2026)
+
+- The owner approved the drawing (review board, batch 48) and asked for it to be built and left as a pull request. Branch `feat/website-lock` from `dev` (after #700). Merged into `dev` as #702; not released.
 - A browser can lock when it is left for 15 minutes; the withdrawal PIN or an emailed code opens it (ADR-0026). The server holds it. Behind `browser_lock`, off.
 - One migration, 0201, which only adds.
-- What is left: the owner's look, the merge, and turning the switch on.
+- What is left: a try on a real phone's browser, and turning the switch on.
 
 # Earlier task: tips from abroad (31 December 2026)
 

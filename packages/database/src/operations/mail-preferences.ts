@@ -3,6 +3,10 @@ import { MAIL_TYPES } from '@tipme/mail';
 import { eq } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import { mailPreferences, profiles } from '../schema.js';
+import {
+  ACCOUNTANT_MAIL,
+  stopAccountantEmails,
+} from './business-accountant-mail.js';
 import { guarded } from './errors.js';
 import type { MailSealing } from './mail-queue.js';
 
@@ -62,14 +66,20 @@ export function applyUnsubscribe(
   if (!mail || !canUnsubscribe(input.type))
     return Promise.resolve('not_applicable');
   return guarded(async () => {
+    if (input.type === ACCOUNTANT_MAIL) {
+      await stopAccountantEmails(db, input.userId);
+      return 'done' as const;
+    }
     if (
       mail.preference === 'referral_summary' ||
-      mail.preference === 'updates'
+      mail.preference === 'updates' ||
+      mail.preference === 'business_reports'
     ) {
       // Their switches live with the guides and marketing ones, not on the profile.
       const off = {
         referral_summary: { referralSummary: false },
         updates: { updates: false },
+        business_reports: { businessReports: false },
       }[mail.preference];
       await db
         .insert(mailPreferences)

@@ -10,16 +10,20 @@ const EMAILS = '/dashboard/settings#emails';
 /** The question, before the link has been read and while it is asked. */
 export function UnsubscribeQuestion({
   face = 'wonder',
+  accountant = false,
   children,
 }: {
   face?: 'wonder' | 'busy' | 'oops';
+  accountant?: boolean;
   children?: ReactNode;
 }) {
   return (
     <JoinCard peek={face}>
       <h1>Turn off this email?</h1>
       <p className="pub-lede">
-        Sign-in codes, security warnings and account emails always reach you.
+        {accountant
+          ? 'Your link keeps working, so you can still open the reports.'
+          : 'Sign-in codes, security warnings and account emails always reach you.'}
       </p>
       {children}
     </JoinCard>
@@ -33,7 +37,7 @@ export function UnsubscribeQuestion({
  */
 export function RedesignUnsubscribe() {
   const [press, setPress] = useState<'' | 'busy' | 'failed'>('');
-  const { state, type, turnOff } = useUnsubscribe({
+  const { state, type, turnOff, accountant } = useUnsubscribe({
     pending: press === 'busy',
     start: () => setPress('busy'),
     clear: () => setPress(''),
@@ -45,15 +49,19 @@ export function RedesignUnsubscribe() {
         <div role="status">
           <h1>You’re unsubscribed</h1>
           <p className="pub-lede">
-            You won’t get {unsubscribedName(type)} any more. Security emails
-            will still reach you, because they protect your account.
+            You won’t get {unsubscribedName(type)} any more.{' '}
+            {accountant
+              ? 'Your link still opens the reports.'
+              : 'Security emails will still reach you, because they protect your account.'}
           </p>
         </div>
-        <div className="pub-acts">
-          <Link className={pubButton()} href={EMAILS}>
-            Manage your emails
-          </Link>
-        </div>
+        {!accountant && (
+          <div className="pub-acts">
+            <Link className={pubButton()} href={EMAILS}>
+              Manage your emails
+            </Link>
+          </div>
+        )}
       </JoinCard>
     );
   if (state === 'invalid')
@@ -73,7 +81,10 @@ export function RedesignUnsubscribe() {
   const busy = press === 'busy';
   const failed = press === 'failed';
   return (
-    <UnsubscribeQuestion face={busy ? 'busy' : failed ? 'oops' : 'wonder'}>
+    <UnsubscribeQuestion
+      face={busy ? 'busy' : failed ? 'oops' : 'wonder'}
+      accountant={accountant}
+    >
       {failed && (
         <PubNote tone="bad" title="That didn’t go through">
           Please try again.
@@ -88,11 +99,13 @@ export function RedesignUnsubscribe() {
               : 'Turn off this email'}
         </PubButton>
       </div>
-      <p className="pub-switch">
-        <Link className="pub-link" href={EMAILS}>
-          Change any email in your settings
-        </Link>
-      </p>
+      {!accountant && (
+        <p className="pub-switch">
+          <Link className="pub-link" href={EMAILS}>
+            Change any email in your settings
+          </Link>
+        </p>
+      )}
     </UnsubscribeQuestion>
   );
 }

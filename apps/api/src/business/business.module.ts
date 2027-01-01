@@ -12,6 +12,7 @@ import { BusinessRolesController } from './business-roles.controller.js';
 import { BusinessManageController } from './business-manage.controller.js';
 import { BusinessFreeLimitsController } from './business-free-limits.controller.js';
 import { BusinessLogoController } from './business-logo.controller.js';
+import { BusinessLookController } from './business-look.controller.js';
 import { BusinessMembersController } from './business-members.controller.js';
 import { WorkController } from './work.controller.js';
 import { BusinessPublicController } from './business-public.controller.js';
@@ -23,7 +24,12 @@ import { ShareAgreementsController } from './share-agreements.controller.js';
 import { TeamTipsController } from './team-tips.controller.js';
 import { TableCardsController } from './table-cards.controller.js';
 import { BusinessProController } from './business-pro.controller.js';
-import { BusinessProEnabledGuard } from './business-pro-enabled.guard.js';
+import {
+  BusinessProEnabledGuard,
+  BusinessProExtrasGuard,
+} from './business-pro-enabled.guard.js';
+import { BusinessReportsController } from './business-reports.controller.js';
+import { ReportLinksController } from './report-links.controller.js';
 import { BusinessPayoutsController } from './business-payouts.controller.js';
 import {
   SharesEnabledGuard,
@@ -57,10 +63,14 @@ import {
     TableCardsController,
     BusinessPayoutsController,
     BusinessProController,
+    BusinessReportsController,
+    BusinessLookController,
+    ReportLinksController,
   ],
   providers: [
     BusinessEnabledGuard,
     BusinessProEnabledGuard,
+    BusinessProExtrasGuard,
     SharesEnabledGuard,
     TeamTipsEnabledGuard,
     SessionGuard,

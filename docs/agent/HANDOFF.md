@@ -1,4 +1,35 @@
-# Current handoff: a lock for the website (31 December 2026)
+# Current handoff: more for a business to print (1 January 2027)
+
+- `feat/business-prints`. The drawings are in `apps/web/src/lib/redesign-sign.ts`; `printShapes`, `printInks` and `proPrint` say what a business gets, from `business.extras` in the codes answer.
+- **Keep a code on whole dots.** Drawn across part of one it gets hairlines and won't scan, so a folding card's sides start on a rounded one. The browser test reads every code back.
+- The phone apps read the same answer and ignore `extras`; their own list of shapes is `SheetShape`.
+
+# Handoff: a business's own look for customers (1 January 2027)
+
+- `feat/business-look`. Start with ADR-0029, then `packages/contracts/src/business-look.ts` (the colours, the hours and their words) and `packages/database/src/operations/business-look.ts`.
+- **What is kept and what customers see are two reads.** `businessLook` is the owner's, on any plan. `publicLooks` gives nothing unless the business is on Business Pro, verified and not paused; the public routes also pass `extrasOn`.
+- **A picture's small copy is always in Postgres**, even with R2 on. The full one moves as logos do (`docs/runbooks/photos.md`).
+- The owner's screen is `business-look.tsx`. Its picker is the shared one with `band`, which keeps 12:5. The public band is `place-band.tsx`.
+- The browser test turns the real switches on, so it runs with `E2E_ALONE=1`.
+
+# Handoff: an accountant for a business (1 January 2027)
+
+- `feat/business-accountant`. Start with ADR-0028, then `packages/database/src/operations/business-accountants.ts` and `apps/api/src/business/report-links.controller.ts`.
+- **Anyone can call `/v1/report-links/…`.** Every refusal about the link itself is the same 404; don't add one that says why. The code always goes to the saved email.
+- `accountant_report_ready` and `business_accountant_code` are emails to someone with no account. The "stop" token in the first holds the link's id, not a user's (`business-accountant-mail.ts`), and the sender asks again before it sends.
+- The page is `apps/web/src/components/pub/report-link.tsx`, at `/report/{link}`. It is not indexed.
+- **A new address the website calls must be listed in `app.factory.ts`**, or the browser can't read its answer. Only a test that uses the real API finds that.
+
+# Handoff: Business Pro's monthly reports (1 January 2027)
+
+- `feat/business-reports`. Start with ADR-0027, then `packages/database/src/operations/business-reports.ts`.
+- **Never add naira to a report from the tips themselves.** It may only add up amounts `BusinessWeek` already gives; `packages/database/test/business-report.test.mjs` looks for anything that could be worked out.
+- `missing` says which tips an amount leaves out, and every screen, file and email must say so. `shared` means the amount is from before an agreed share: say "after TipMe's fee", never "your staff kept".
+- The words the screen and the files share are in `packages/contracts/src/business-reports.ts`. The files are in `apps/api/src/business/report/`.
+- `business_pro_extras` is asked through `BusinessProExtrasGuard` (404 when off) and `BusinessDetail.extras`. The parts that come next use the same two.
+- The email goes with the monthly job at 07:00 on the 1st, Lagos (`apps/worker/src/handlers/business-reports.ts`). Its switch is on the Reports part, not in Settings: it belongs to a business.
+
+# Handoff: a lock for the website (31 December 2026)
 
 - `feat/website-lock`. Start with ADR-0026, then `packages/database/src/operations/browser-lock.ts` and `apps/web/src/lib/browser-lock.ts`.
 - **A new signed-in route is locked by default** (`SessionGuard`, 423 `BROWSER_LOCKED`). `@AllowWhenLocked()` lets a locked browser use it: only the lock's own state, code and open routes, and signing out.

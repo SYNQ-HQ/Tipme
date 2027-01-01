@@ -194,6 +194,11 @@ export const PREVIOUS_SAMPLES = {
   withdrawal_pin_code: MAIL_TYPES.withdrawal_pin_code.sample,
   withdrawal_pin_changed: MAIL_TYPES.withdrawal_pin_changed.sample,
   withdrawal_pin_locked: MAIL_TYPES.withdrawal_pin_locked.sample,
+  // Business Pro's monthly report (1 Jan 2027): a new type.
+  business_report_ready: MAIL_TYPES.business_report_ready.sample,
+  // A business's accountant (1 Jan 2027): new types.
+  accountant_report_ready: MAIL_TYPES.accountant_report_ready.sample,
+  business_accountant_code: MAIL_TYPES.business_accountant_code.sample,
   // The website's lock (31 Dec 2026): a new type.
   browser_unlock_code: MAIL_TYPES.browser_unlock_code.sample,
   // The code for inviting an owner (25 Dec 2026): a new type.

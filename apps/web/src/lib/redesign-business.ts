@@ -13,9 +13,11 @@ import { longDateOf } from './lagos-time.ts';
 
 export const BUSINESS_PARTS = [
   { id: 'week', title: 'This week' },
+  { id: 'reports', title: 'Reports' },
   { id: 'today', title: 'On today' },
   { id: 'team', title: 'Team' },
   { id: 'places', title: 'Places and codes' },
+  { id: 'look', title: 'Customers’ page' },
   { id: 'share', title: 'Share of tips' },
   { id: 'money', title: 'Money' },
   { id: 'plan', title: 'Plan' },
@@ -46,16 +48,22 @@ export function partOf(hash: string): BusinessPart | null {
   );
 }
 
-/** Money is the owners'; the plan shows only where Business Pro is switched on. */
+/** Money and the customers' page are the owners'; the plan and the extras show only where they are on. */
 export const partsFor = ({
   owner,
   plans,
+  extras,
 }: {
   owner: boolean;
   plans: boolean;
+  extras: boolean;
 }) =>
   BUSINESS_PARTS.filter(
-    ({ id }) => (id !== 'money' || owner) && (id !== 'plan' || plans),
+    ({ id }) =>
+      (id !== 'money' || owner) &&
+      (id !== 'look' || (owner && extras)) &&
+      (id !== 'plan' || plans) &&
+      (id !== 'reports' || extras),
   );
 
 const places = (n: number) => (n === 1 ? 'one place' : `${n} places`);
@@ -218,7 +226,7 @@ export function hubLines({
   /** Whoever suggested a split first; null for nobody. */
   suggested: string | null;
   plan: BusinessPlanName | undefined;
-}): Record<BusinessPart, string> {
+}): Record<Exclude<BusinessPart, 'reports' | 'look'>, string> {
   const open = status === 'verified';
   const on = (members ?? []).filter((person) => person.onShift).length;
   const team = !members

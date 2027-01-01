@@ -207,10 +207,21 @@ const sharp = createRequire(resolve('apps/api/package.json'))('sharp') as (
 };
 
 /** What a phone's camera reads from the drawn sheet (sent as a PNG, at the size it prints). */
-async function scan(canvas: Locator): Promise<string | undefined> {
-  const png = await canvas.evaluate((element) =>
-    (element as HTMLCanvasElement).toDataURL('image/png'),
-  );
+async function scan(
+  canvas: Locator,
+  /** One part of it, in parts of its width and height; turned over for a folding card's back. */
+  part = { x: 0, y: 0, w: 1, h: 1 },
+): Promise<string | undefined> {
+  const png = await canvas.evaluate((element, { x, y, w, h }) => {
+    const all = element as HTMLCanvasElement;
+    const cut = document.createElement('canvas');
+    cut.width = all.width * w;
+    cut.height = all.height * h;
+    cut
+      .getContext('2d')!
+      .drawImage(all, -all.width * x, -all.height * y, all.width, all.height);
+    return cut.toDataURL('image/png');
+  }, part);
   const { data, info } = await sharp(
     Buffer.from(png.replace(/^data:image\/png;base64,/, ''), 'base64'),
   )
@@ -266,6 +277,100 @@ test('each sign, table card and badge opens its own page, one on each sheet of p
   await expect(at.getByRole('button', { name: 'Print 1 page' })).toBeEnabled();
   await expectPrinted(page, [PAPER.badge]);
   await expectAccessible(page);
+});
+
+test('Business Pro prints a folding card and stickers, in its own colour @mobile', async ({
+  page,
+}, testInfo) => {
+  const who = await signUpRecipient(page, testInfo);
+  const { userId } = await accountOf(who.email);
+  const { businessId, slug } = await seedBusiness({
+    owner: userId,
+    name: 'Mama Put',
+    locations: [
+      { slug: 'yaba', name: 'Yaba' },
+      { slug: 'ikeja', name: 'Ikeja' },
+    ],
+  });
+  // What the API says while the switch is on (the API's own tests cover when it does).
+  const extras = { pro: true, colour: 'leaf' as string | null };
+  await page.route('**/v1/me/businesses/*/codes', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as {
+      data: { business: Record<string, unknown> };
+    };
+    body.data.business.extras = extras;
+    await route.fulfill({ response, json: body });
+  });
+  await redesignOn(page);
+  const print = `/dashboard/business/codes/print?business=${businessId}`;
+  await page.goto(print);
+  const at = main(page);
+  const shot = async (name: string) => {
+    const dir = process.env.REPORT_SHOTS;
+    if (!dir) return;
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await fitsViewport(page), `${name} ${width}`).toBe(true);
+      await page.screenshot({
+        path: `${dir}/${name}-${testInfo.project.name}-${width}.png`,
+        fullPage: true,
+      });
+    }
+  };
+  const opens = (place: string) => `${WEB_ORIGIN}/b/${slug}/${place}?src=qr`;
+
+  await at.getByRole('radio', { name: /^Folding table card/ }).check();
+  await at.getByRole('button', { name: 'Yours' }).click();
+  const cards = at.getByRole('img', { name: /^Folding card for / });
+  await expect(cards).toHaveCount(2);
+  const side = 125 / 297;
+  await expect
+    .poll(() => scan(cards.last(), { x: 0, y: 0, w: 1, h: side }))
+    .toBe(opens('yaba'));
+  expect(await scan(cards.last(), { x: 0, y: side, w: 1, h: side })).toBe(
+    opens('yaba'),
+  );
+  await expectPrinted(page, [PAPER.A4, PAPER.A4]);
+  await expectAccessible(page);
+  await shot('fold');
+
+  await at.getByRole('radio', { name: /^Stickers/ }).check();
+  const sheets = at.getByRole('img', { name: /^Six stickers for / });
+  for (const x of [0, 0.5])
+    for (const y of [0, 1 / 3, 2 / 3])
+      await expect
+        .poll(() => scan(sheets.first(), { x, y, w: 0.5, h: 1 / 3 }))
+        .toBe(opens('ikeja'));
+  await expectPrinted(page, [PAPER.A4, PAPER.A4]);
+  expect(await sideGaps(sheets)).toEqual([
+    [0, 0],
+    [0, 0],
+  ]);
+  await shot('stick');
+
+  // No colour picked: TipMe's purple, and where to pick one.
+  extras.colour = null;
+  await page.goto(print);
+  await at.getByRole('button', { name: 'Yours' }).click();
+  await expect(at.getByText(/until an owner picks a colour/)).toBeVisible();
+  await expect(at.getByRole('button', { name: 'Print 2 pages' })).toBeEnabled();
+  await shot('sign-none');
+
+  // On Free they are an example, and the three shapes still print.
+  extras.pro = false;
+  await page.goto(print);
+  await at.getByRole('radio', { name: /^Folding table card/ }).check();
+  await expect(at.getByText('This one comes with Business Pro.')).toBeVisible();
+  await expect(at.getByRole('button', { name: /^Print \d/ })).toHaveCount(0);
+  await expectAccessible(page);
+  await shot('free');
+  await at.getByRole('radio', { name: /^Wall sign/ }).check();
+  await expect(at.getByRole('button', { name: 'Print 2 pages' })).toBeEnabled();
+  await at.getByRole('button', { name: 'Yours' }).click();
+  await expect(at.getByRole('button', { name: /^Print \d/ })).toHaveCount(0);
+  await at.getByRole('link', { name: 'See Business Pro' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/business\?business=.*#plan$/);
 });
 
 test('nothing to print yet: waiting for TipMe, nobody joined, and codes that didn’t load @mobile', async ({

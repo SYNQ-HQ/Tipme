@@ -1,16 +1,24 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import Link from 'next/link';
-import type {
-  PublicBusiness,
-  PublicLocation,
-  PublicStaffTipPage,
+import {
+  businessColourHex,
+  openLine,
+  type PublicBusiness,
+  type PublicLocation,
+  type PublicLook,
+  type PublicStaffTipPage,
 } from '@tipme/contracts';
 import { Wordmark } from '@/components/brand';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
 import { HeartButton } from '@/components/dashboard-redesign/heart-button';
-import { API_ORIGIN, businessLogoSource } from '@/lib/avatar-source';
+import {
+  API_ORIGIN,
+  businessLogoSource,
+  businessPictureSource,
+} from '@/lib/avatar-source';
 import { BusinessLogoTile } from '../business-logo-tile';
 import { PlaceManagerNote } from './manager-note';
+import { PlaceBand } from './place-band';
 import { PlaceStyles } from './place-styles';
 import { WhoServedYou } from './who-served-you';
 
@@ -39,17 +47,38 @@ function Frame({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** Its own colour, where a page draws initials. */
+const own = (look: PublicLook | undefined) =>
+  look && ({ '--plc-own': businessColourHex(look.colour) } as CSSProperties);
+
 function Top({
   business,
   ask,
   where,
+  look,
+  picture,
+  open,
+  welcome,
 }: {
   business: PublicLocation['business'];
   ask: string;
   where: string;
+  /** Business Pro's own look (ADR-0029): without one or a picture there is no band. */
+  look?: PublicLook | undefined;
+  picture?: string | undefined;
+  /** "Open until 22:00". */
+  open?: string | null;
+  welcome?: string | undefined;
 }) {
   return (
     <header className="plc-top" data-testid="business-header">
+      {(look || picture) && (
+        <PlaceBand
+          first
+          colour={look?.colour ?? 'purple'}
+          src={businessPictureSource(picture, API_ORIGIN)}
+        />
+      )}
       <BusinessLogoTile
         name={business.name}
         src={businessLogoSource(business.logoPath, API_ORIGIN)}
@@ -66,6 +95,8 @@ function Top({
           joined.
         </span>
       </p>
+      {open && <p className="plc-open">{open}</p>}
+      {welcome && <p className="plc-welcome">{welcome}</p>}
     </header>
   );
 }
@@ -77,12 +108,19 @@ export function WhereAreYou({
   page: PublicBusiness;
   qr: string;
 }) {
-  const { business, locations } = page;
+  const { business, locations, look } = page;
+  const pictured = look ?? locations.find((place) => place.photoPath);
   return (
     <Frame label="places">
       <div className="plc-in">
         <PlaceManagerNote business={business.slug} shown="places" />
-        <Top business={business} ask="Where are you?" where={business.name} />
+        <Top
+          business={business}
+          ask="Where are you?"
+          where={business.name}
+          look={look}
+          picture={look?.coverPath}
+        />
         <nav aria-label="Places" className="plc-list">
           <ul>
             {locations.map((place) => (
@@ -91,6 +129,16 @@ export function WhereAreYou({
                   className="plc-row"
                   href={`/b/${business.slug}/${place.slug}${qr}`}
                 >
+                  {pictured && (
+                    <PlaceBand
+                      colour={look?.colour ?? 'purple'}
+                      src={businessPictureSource(
+                        place.photoPath ?? look?.coverPath,
+                        API_ORIGIN,
+                        true,
+                      )}
+                    />
+                  )}
                   <span>
                     <b>{place.name}</b>
                     <small>{place.address}</small>
@@ -117,14 +165,18 @@ export function PlacePage({
   /** The business has more than this one open place. */
   otherPlaces: boolean;
 }) {
-  const { business, location, people } = page;
+  const { business, location, people, look } = page;
   return (
     <Frame label="location">
-      <div className="plc-in">
+      <div className="plc-in" style={own(look)}>
         <Top
           business={business}
           ask="Who served you?"
           where={`${business.name}, ${location.name}`}
+          look={look}
+          picture={location.photoPath ?? look?.coverPath}
+          open={openLine(location.hours ?? null, new Date())}
+          welcome={look?.welcome}
         />
         <WhoServedYou
           business={business.slug}

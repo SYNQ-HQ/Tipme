@@ -170,6 +170,7 @@ import {
   latestRun,
   type PeriodJob,
 } from './catch-up.js';
+import { handleBusinessReports } from './handlers/business-reports.js';
 import { handleGivingWeekly } from './handlers/giving-weekly.js';
 import { handleReferralNotices } from './handlers/referral-notices.js';
 import { handleGivingRetention } from './handlers/giving-retention.js';
@@ -1403,6 +1404,16 @@ export async function startJobWorker(
               logger.info({
                 event: 'recaps.monthly.completed',
                 created: recaps.created,
+              });
+              // And the businesses' reports for the same month.
+              await handleBusinessReports({
+                db: database.db,
+                sealing,
+                month: previousMonth(now),
+                now,
+                on: (key) => featureOn(database.db, key),
+                log: (entry) => logger.info({ ...entry, ...fields }),
+                onFailure: skipPage,
               });
             });
             if (!result.ran) {

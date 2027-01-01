@@ -1,4 +1,5 @@
 import {
+  BUSINESS_COLOUR_IDS,
   BUSINESS_NOTE_TAGS,
   GIVING_AUDIT_ACTIONS,
   GIVING_NOTIFICATION_KINDS,
@@ -45,6 +46,7 @@ import type {
   TrialEase,
   TrialEasier,
   TrialHard,
+  WeekHours,
 } from '@tipme/contracts';
 import { sql } from 'drizzle-orm';
 import {
@@ -238,7 +240,7 @@ export const emailCodes = pgTable(
   (table) => [
     check(
       'email_codes_purpose',
-      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite', 'browser_unlock')`,
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite', 'browser_unlock', 'business_accountant')`,
     ),
     index('email_codes_email_created').on(table.email, table.createdAt),
     index('email_codes_inbox_created').on(table.inbox, table.createdAt),
@@ -274,7 +276,7 @@ export const emailCodeLockouts = pgTable(
     primaryKey({ columns: [table.email, table.purpose] }),
     check(
       'email_code_purpose_lockouts_purpose',
-      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite', 'browser_unlock')`,
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite', 'browser_unlock', 'business_accountant')`,
     ),
   ],
 );
@@ -555,6 +557,8 @@ export const mailPreferences = pgTable('mail_preferences', {
   referralSummary: boolean('referral_summary').notNull().default(true),
   // Greetings, tips and updates from TipMe (owner, 25 Dec 2026): everyone, until they turn it off.
   updates: boolean('updates').notNull().default(true),
+  // "Your report is ready", to a business's owners on the 1st (owner, 1 Jan 2027; ADR-0027).
+  businessReports: boolean('business_reports').notNull().default(true),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -3628,6 +3632,90 @@ export const businessLocations = pgTable(
   ],
 );
 
+/**
+ * How a business's public pages look (Business Pro, ADR-0029): kept when Business Pro ends, shown only
+ * while it runs. `cover_version` only goes up, so a new cover is a new address.
+ */
+export const businessLooks = pgTable(
+  'business_looks',
+  {
+    businessId: uuid('business_id')
+      .primaryKey()
+      .references(() => businesses.id),
+    colour: text('colour'),
+    welcome: text('welcome'),
+    coverVersion: integer('cover_version').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  () => [
+    check(
+      'business_looks_colour',
+      sql.raw(
+        `colour IN (${BUSINESS_COLOUR_IDS.map((id) => `'${id}'`).join(', ')})`,
+      ),
+    ),
+    check(
+      'business_looks_welcome',
+      sql`char_length(welcome) BETWEEN 1 AND 120`,
+    ),
+  ],
+);
+
+/** A place's own opening hours (seven days, Monday first, null for closed) and photo counter. */
+export const businessPlaceLooks = pgTable('business_place_looks', {
+  locationId: uuid('location_id')
+    .primaryKey()
+    .references(() => businessLocations.id),
+  hours: jsonb('hours').$type<WeekHours>(),
+  photoVersion: integer('photo_version').notNull().default(0),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+// Their pictures, re-encoded on the server and kept like `business_logos`. `small` is the copy for the
+// list of places: a few kilobytes, always here.
+export const businessCovers = pgTable(
+  'business_covers',
+  {
+    businessId: uuid('business_id')
+      .primaryKey()
+      .references(() => businesses.id),
+    version: integer('version').notNull(),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    small: bytea('small').notNull(),
+    createdAt: createdAt(),
+  },
+  () => [
+    check(
+      'business_covers_one_place',
+      sql`(bytes IS NULL) <> (object_key IS NULL)`,
+    ),
+  ],
+);
+export const businessPlacePhotos = pgTable(
+  'business_place_photos',
+  {
+    locationId: uuid('location_id')
+      .primaryKey()
+      .references(() => businessLocations.id),
+    version: integer('version').notNull(),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    small: bytea('small').notNull(),
+    createdAt: createdAt(),
+  },
+  () => [
+    check(
+      'business_place_photos_one_place',
+      sql`(bytes IS NULL) <> (object_key IS NULL)`,
+    ),
+  ],
+);
+
 /** Owners manage every location; a location manager one. Removal keeps the row. */
 export const businessManagers = pgTable(
   'business_managers',
@@ -3667,6 +3755,38 @@ export const businessManagers = pgTable(
       .on(table.userId)
       .where(sql`removed_at IS NULL`),
   ],
+);
+
+/**
+ * Who does a business's books (ADR-0028): one email, which opens its reports and nothing else. `link_id`
+ * is what the address in their email carries: random, and new whenever the email changes, so an old link
+ * stops at once. `stopped_at`: they turned the monthly email off; only they can have done that.
+ */
+export const businessAccountants = pgTable('business_accountants', {
+  businessId: uuid('business_id')
+    .primaryKey()
+    .references(() => businesses.id),
+  linkId: uuid('link_id').notNull().unique(),
+  email: text('email').notNull(),
+  addedBy: uuid('added_by')
+    .notNull()
+    .references(() => users.id),
+  createdAt: createdAt(),
+  stoppedAt: timestamp('stopped_at', { withTimezone: true }),
+});
+
+/**
+ * A browser whose holder proved an accountant's email with a code, for 12 hours. Only a hash of what the
+ * browser keeps. It opens nothing by itself: a link's email must still be this one each time.
+ */
+export const businessAccountantVisits = pgTable(
+  'business_accountant_visits',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    email: text('email').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [index('business_accountant_visits_expires').on(table.expiresAt)],
 );
 
 /** A staff member: one TipMe page at one location. A new row each time someone rejoins. */

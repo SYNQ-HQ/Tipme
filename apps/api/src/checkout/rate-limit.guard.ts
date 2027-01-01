@@ -52,6 +52,9 @@ type RateLimitedRoute =
   | 'giving_document_read'
   | 'giving_reports'
   | 'business_report'
+  | 'business_report_files'
+  | 'report_links'
+  | 'report_link_files'
   | 'photo_png'
   | 'changelog_ingest'
   | 'username_claims'
@@ -117,6 +120,12 @@ const GIVING_DOCUMENT_READS_PER_USER_PER_HOUR = 120;
 // Giving reports and the gifts file (audit fix, 28 Dec 2026), per signed-in person: each is read and
 // drawn on demand. Every kind for several branches in one sitting fits; a script stops here.
 const GIVING_REPORTS_PER_USER_PER_HOUR = 60;
+// Business Pro's reports as files, per signed-in person, for the same reason.
+const BUSINESS_REPORT_FILES_PER_USER_PER_HOUR = 60;
+// An accountant's link (ADR-0028), per address, as they have no account: reading it, and its files,
+// which are drawn on demand. An office doing the books of many businesses shares one address.
+const REPORT_LINKS_PER_MIN = 120;
+const REPORT_LINK_FILES_PER_HOUR = 120;
 // Reporting a business you work at, per signed-in person: each one opens an issue for TipMe staff.
 const BUSINESS_REPORTS_PER_USER_PER_HOUR = 10;
 // A page photo redrawn as PNG for share cards, per address per minute. The website asks for them all
@@ -411,6 +420,15 @@ export class RateLimitGuard implements CanActivate {
         limit: BUSINESS_REPORTS_PER_USER_PER_HOUR,
         windowMs: 3_600_000,
       },
+      business_report_files: {
+        limit: BUSINESS_REPORT_FILES_PER_USER_PER_HOUR,
+        windowMs: 3_600_000,
+      },
+      report_links: { limit: REPORT_LINKS_PER_MIN, windowMs: 60_000 },
+      report_link_files: {
+        limit: REPORT_LINK_FILES_PER_HOUR,
+        windowMs: 3_600_000,
+      },
       // Counted before the signature check, so a flood of unsigned calls stops here too.
       changelog_ingest: {
         limit: CHANGELOG_INGEST_PER_MIN,
@@ -493,7 +511,7 @@ export class RateLimitGuard implements CanActivate {
       },
     }[route];
     // Counted per signed-in person: see ops_code, ops_request, ops_read, qr_thumb,
-    // giving_document_read, giving_reports, business_report, referral_me and the developer routes.
+    // giving_document_read, giving_reports, business_report(_files), referral_me and the developer routes.
     const subject =
       (route === 'ops_code' ||
         route === 'ops_request' ||
@@ -502,6 +520,7 @@ export class RateLimitGuard implements CanActivate {
         route === 'giving_document_read' ||
         route === 'giving_reports' ||
         route === 'business_report' ||
+        route === 'business_report_files' ||
         route === 'referral_me' ||
         route === 'developer_keys' ||
         route === 'developer_test_events' ||

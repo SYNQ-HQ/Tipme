@@ -130,16 +130,13 @@ test('earnings: totals, average, best day, change and notes from known tips', as
     ),
   );
   assert.deepEqual(october.byWeekday, [1, 1, 1, 1, 1, 6, 1]);
-  assert.deepEqual(october.bestDay, { weekday: 5, tips: 6 });
+  // Half of them, but 12 tips are too few to call it a best day.
+  assert.equal(october.bestDay, null);
   // Chidi tipped twice and opted in; Ngozi tipped twice without opting in.
   assert.equal(october.repeatSupporters, 1);
-  assert.equal(
-    october.notes[0],
-    'Most of your tips came on Saturdays: 6 of 12.',
-  );
-  assert.equal(october.notes[1], '1 person tipped you more than once.');
+  assert.equal(october.notes[0], '1 person tipped you more than once.');
   assert.match(
-    october.notes[2],
+    october.notes[1],
     /^Your average tip went from ₦[\d,.]+ in September to ₦[\d,.]+\.$/,
   );
 
@@ -158,7 +155,7 @@ test('earnings: totals, average, best day, change and notes from known tips', as
     { netMinor: thisMonth.previous.netMinor, tips: thisMonth.previous.tips },
     await sumBetween('2026-10-01', '2026-10-08'),
   );
-  // Under 10 tips: no notes, and no best day under 5.
+  // Under 10 tips: no notes, and no best day either.
   assert.deepEqual(thisMonth.notes, []);
   assert.equal(thisMonth.bestDay, null);
 

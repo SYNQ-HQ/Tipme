@@ -65,7 +65,8 @@ export type EmailCodePurpose =
   | 'developer_live_key'
   | 'withdrawal_pin'
   | 'business_owner_invite'
-  | 'browser_unlock';
+  | 'browser_unlock'
+  | 'business_accountant';
 
 /** `approves`: the one thing a code is for, when its purpose alone doesn't say; it matches no other. */
 const hmacOf = (

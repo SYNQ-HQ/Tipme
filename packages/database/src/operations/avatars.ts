@@ -4,7 +4,9 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import type { PhotoStore } from '../photo-store.js';
 import {
+  businessCovers,
   businessLogos,
+  businessPlacePhotos,
   profileAvatars,
   profileCovers,
   profiles,
@@ -145,8 +147,8 @@ export function avatarFor(
 }
 
 /**
- * Moves page photos, covers and business logos still kept in Postgres to the object store (once, when R2 is
- * switched on). Returns how many moved.
+ * Moves page photos, covers and businesses' pictures still kept in Postgres to the object store (once,
+ * when R2 is switched on). Returns how many moved.
  */
 export function movePhotosToStore(
   db: Database,
@@ -158,7 +160,9 @@ export function movePhotosToStore(
       (await moveRowsToStore(db, store, profileCovers, 'covers')) +
       // After the covers: each rendition goes beside its cover's new key.
       (await moveRenditionsToStore(db, store)) +
-      (await moveRowsToStore(db, store, businessLogos, 'logos')),
+      (await moveRowsToStore(db, store, businessLogos, 'logos')) +
+      (await moveRowsToStore(db, store, businessCovers, 'business-covers')) +
+      (await moveRowsToStore(db, store, businessPlacePhotos, 'place-photos')),
   );
 }
 
