@@ -35,7 +35,7 @@ const RECAP = {
   averageMinor: '821900',
   previousNetMinor: '23537100',
   bestWeek: { from: '2026-11-16', to: '2026-11-22', tips: 9 },
-  bestDay: { weekday: 4, tips: 8 },
+  bestDay: { weekday: 4, tips: 12 },
   notes: 21,
 };
 
