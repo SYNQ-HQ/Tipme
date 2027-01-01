@@ -6,6 +6,7 @@ import { InMemorySpanExporter } from '../../packages/observability/dist/testing.
 import { openTestDatabase } from '../../packages/database/dist/test-support.js';
 import {
   DEMO_PROFILES,
+  lastFinishedMonth,
   seedDemoProfiles,
 } from '../../packages/database/dist/index.js';
 import {
@@ -67,14 +68,12 @@ before(async () => {
     profileId: TOBI.id,
   });
   for (let i = 0; i < 3; i += 1) await pay(memberId);
-  // Into the middle of last month, which is over.
+  // Into the middle of the last finished month.
   const [row] = await q(
-    `UPDATE tips SET completed_at =
-       (date_trunc('month', now() AT TIME ZONE 'Africa/Lagos' - interval '4 hours') - interval '15 days')
-         AT TIME ZONE 'Africa/Lagos'
+    `UPDATE tips SET completed_at = ($2 || '-15 12:00')::timestamp AT TIME ZONE 'Africa/Lagos'
       WHERE business_member_id = $1
       RETURNING to_char(completed_at AT TIME ZONE 'Africa/Lagos', 'YYYY-MM') AS month`,
-    [memberId],
+    [memberId, lastFinishedMonth(new Date())],
   );
   month = row.month;
 });
