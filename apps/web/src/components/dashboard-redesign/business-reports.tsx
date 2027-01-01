@@ -109,7 +109,7 @@ export function BusinessReports({
         )
       )}
       {reports.emailMe !== null && (
-        <section className="dr-panel" aria-label="Every month">
+        <section className="dr-panel dr-setlist" aria-label="Every month">
           <h2>Every month</h2>
           <Switch
             title="Email me when it’s ready"
