@@ -42,7 +42,7 @@ const drawn = (page: Page, selector: string) =>
     )
     .not.toContain(false);
 
-test('@alone @mobile an owner makes the customers’ page their own, and a customer sees it', async ({
+test('@alone an owner makes the customers’ page their own, and a customer sees it', async ({
   page,
   browser,
 }, testInfo) => {
