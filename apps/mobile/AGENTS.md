@@ -36,6 +36,9 @@ supporters see stay on the web. Why it is built this way: `docs/adr/ADR-0018-pho
 - **Face ID** (`src/withdraw/face-pin.ts`, ADR-0022) stands in for typing the PIN, never for the PIN: the server
   still gets it every time. A simulator's keychain gives the PIN without asking, so the app asks first; keep it so.
   On Android the PIN is locked with a key only a strong finger or face opens; name only the one that phone accepts.
+- **Moving an older account to You collect** (`src/collecting`, behind `collect_moves`): adding the bank takes the offer
+  up, and it can't be undone, so the code's last digit sends nothing: they press. The bank's steps are
+  `withdraw/use-bank-steps.ts`'s, with a `move`.
 - **The app's lock** (`src/lock`, ADR-0025): `lock.ts` has every rule and no page; `gate.tsx` stands before the
   dashboard, `locked.tsx` over it. Not the withdrawal PIN: six digits, kept on the phone as a mark, unknown to the
   server. A try is counted before it is looked at. Anything kept for one person goes in `src/shell/forget.ts`.

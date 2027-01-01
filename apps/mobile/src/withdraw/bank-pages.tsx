@@ -318,7 +318,7 @@ export const BankHeld = ({ until }: { until: string }) => (
   />
 );
 
-const NUMBER = {
+export const NUMBER = {
   label: 'Account number',
   digits: true,
   keyboardType: 'number-pad',
@@ -480,9 +480,9 @@ function CollectNumber({
 }) {
   const { step, wrong, error } = given;
   const found =
-    step.kind === 'details' || step.kind === 'looking' || step.kind === 'adding'
-      ? null
-      : step.bankName;
+    step.kind === 'confirm' || step.kind === 'sending' || step.kind === 'code'
+      ? step.bankName
+      : null;
   const looking = step.kind === 'looking';
   const asking = step.kind === 'sending';
   const busy = looking || asking;

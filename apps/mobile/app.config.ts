@@ -26,6 +26,7 @@ const androidLinks = [
   { path: '/sign-up/claim' },
   ...[
     'campaigns',
+    'collecting',
     'developers',
     'earnings',
     'giving/',

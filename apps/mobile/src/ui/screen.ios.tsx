@@ -26,6 +26,7 @@ import { useOnline } from '@/components/use-online';
 import { useTwo } from '~/pad/beside';
 import { Keys, KeysContext, type KeyField } from '~/pad/keys';
 import { useColumns, usePad } from '~/pad/room';
+import { SheetFoot } from '~/pad/sheet-foot';
 import { MOST, useGutter, useNameOnPage, useQuestion } from '~/pad/width';
 import { Bar, InFlow, type BarAct, type SearchField } from './bar';
 import { useWhiteClock } from './clock';
@@ -137,6 +138,7 @@ export function Screen({
   const [under, setUnder] = useState(0);
   const pad = usePad();
   const draws = useContext(OnSheet) && pad;
+  const Foot = draws ? SheetFoot : KeyboardStickyView;
   const heading = step ? step.title : alone || named ? title : undefined;
   // The phone finds the scroll it shrinks the page's name by only a few views down: one box more around a page
   // with a bar, and its large name stays where it is while the page goes under it.
@@ -210,7 +212,7 @@ export function Screen({
       </KeyboardAwareScrollView>
       {(foot || keys) && (
         // It rides up with the keyboard, and stands 10 above either.
-        <KeyboardStickyView
+        <Foot
           testID="page-foot"
           onLayout={({ nativeEvent }) => setUnder(nativeEvent.layout.height)}
           offset={{ opened: insets.bottom }}
@@ -225,7 +227,7 @@ export function Screen({
         >
           {foot}
           {keys && <Keys field={keys} />}
-        </KeyboardStickyView>
+        </Foot>
       )}
       <Toasts />
     </Around>

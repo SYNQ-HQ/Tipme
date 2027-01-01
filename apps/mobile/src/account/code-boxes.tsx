@@ -1,4 +1,10 @@
-import { useRef, useState, type Ref, useImperativeHandle } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { useComeBack } from '~/ui/bar';
 import type { InputHandle } from '~/ui/field';
@@ -31,6 +37,12 @@ export function CodeBoxes({
   useComeBack(() => field.current?.focus());
   const [focused, setFocused] = useState(false);
   const old = useRef('');
+  const last = useRef(value);
+  useEffect(() => {
+    // Emptied by the page: the phone's field may still have those six in front of what is typed next.
+    if (!value && last.current.length === 6) old.current = last.current;
+    last.current = value;
+  }, [value]);
   const typed = (text: string) => {
     // Never switched off instead: that closes the number pad.
     if (busy) return;
@@ -59,6 +71,9 @@ export function CodeBoxes({
         accessibilityLabel={label}
         accessibilityState={{ busy }}
         autoFocus
+        // Android would underline the figures this field hides.
+        spellCheck={false}
+        autoCorrect={false}
         keyboardType="number-pad"
         textContentType="oneTimeCode"
         autoComplete="email-otp"
