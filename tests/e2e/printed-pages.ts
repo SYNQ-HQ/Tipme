@@ -35,6 +35,8 @@ export const PAPER = {
   A5: '420x595',
   /** 105 × 148 mm: a table tent (@page business-tent). */
   A6: '298x420',
+  /** 210 × 297 mm: a folding card, or six stickers (@page business-a4). */
+  A4: '595x842',
   /** 85 × 55 mm: a staff badge (@page business-badge). */
   badge: '241x156',
   /** 90 × 55 mm: My QR's Business card (@page business). */

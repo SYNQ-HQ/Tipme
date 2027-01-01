@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { opsReasonSchema } from './ops.js';
 import type { PublicProfile } from './profiles.js';
 import { cleanThanksLine, hasLink } from './thanks.js';
-import type { PublicLook, WeekHours } from './business-look.js';
+import type { BusinessColour, PublicLook, WeekHours } from './business-look.js';
 import { hasContactDetails } from './text-rules.js';
 
 /**
@@ -785,6 +785,11 @@ export interface OpsBusinessNote {
     reviewedAt?: string;
   };
 }
+/** Business Pro's prints (board batch 49). `colour` is null until an owner picks one. */
+export interface PrintExtras {
+  pro: boolean;
+  colour: BusinessColour | null;
+}
 /**
  * The codes a manager may print (PR B8), only once the business is verified (M12). Each `path`
  * already carries `?src=qr`; the web puts its own origin in front. The names are what the printed
@@ -795,7 +800,13 @@ export interface BusinessCodes {
    * `logoPath`: the uploaded logo (`/v1/business-logos/…`), drawn in the sign's tile; without one,
    * the tile shows the initial. Optional: older APIs send none.
    */
-  business: { name: string; slug: string; logoPath?: string };
+  business: {
+    name: string;
+    slug: string;
+    logoPath?: string;
+    /** Only with business_pro_extras on: whether the new shapes print, and the owner's colour. */
+    extras?: PrintExtras;
+  };
   /** Open locations in the manager's scope, by name. */
   location: { locationId: string; slug: string; name: string; path: string }[];
   /** Active members at those locations whose page is live, by location then shown name. */

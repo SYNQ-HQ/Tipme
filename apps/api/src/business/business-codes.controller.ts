@@ -7,7 +7,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { ApiDataResponse, BusinessCodes } from '@tipme/contracts';
-import { businessCodes } from '@tipme/database';
+import { businessCodes, featureOn } from '@tipme/database';
 import {
   CurrentUser,
   SessionGuard,
@@ -34,6 +34,10 @@ export class BusinessCodesController {
     @CurrentUser() auth: AuthContext,
     @Param('id') id: string,
   ): Promise<ApiDataResponse<BusinessCodes>> {
-    return { data: await businessCodes(this.database.db, auth.userId, id) };
+    const { db } = this.database;
+    const extrasOn =
+      (await featureOn(db, 'business_pro')) &&
+      (await featureOn(db, 'business_pro_extras'));
+    return { data: await businessCodes(db, auth.userId, id, extrasOn) };
   }
 }

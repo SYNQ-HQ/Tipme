@@ -457,6 +457,8 @@ asks for `business_pro`.
   is paused, or this switch is off: the owner adds them again, which makes a new link.
 - **The customers' page** (ADR-0029): an owner's cover, colour, welcome, place photos and hours. Customers see them only
   with `public_redesign` on too. When Business Pro ends they get the plain page; what the owner saved is kept.
+- **More to print**: a folding table card and a sheet of six stickers, and a third colour, the customers' page's. On Free
+  they show as an example that can't be printed. The codes are the same ones, so anything already printed keeps working.
 - **Turn it on** only after every API and worker copy runs a release with the reports, the accountant's access and the
   customers' page, and the Privacy page covers an accountant's email.
 - **Turning it on shows past months at once**, because a report is added up when it is opened. Nothing is stored.

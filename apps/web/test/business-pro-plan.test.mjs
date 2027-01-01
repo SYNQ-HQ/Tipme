@@ -104,6 +104,21 @@ const labels = (v) => v.acts.map((act) => act.label);
 const slips = (v) => v.slips.map((slip) => slip.title);
 const everyWord = (v) => JSON.stringify(v);
 
+test('with the extras on, the list says what each new thing is', () => {
+  const list = view(FREE, { extras: true }).stamps;
+  assert.deepEqual(
+    list.map(({ title, line }) => [title, line]),
+    [
+      ['25 staff', 'Free has 3'],
+      ['25 places', 'Free has 1'],
+      ['A report every month', 'And your accountant can get it'],
+      ['Your own look for customers', 'Cover, colour and welcome'],
+      ['More to print', 'Folding cards, stickers and your colour'],
+      ['More for developers', 'Higher limits for the TipMe API'],
+    ],
+  );
+});
+
 test('1 Free: the price the API gave, and only what Business Pro does today', () => {
   const v = view(FREE);
   assert.equal(v.state, 'free');

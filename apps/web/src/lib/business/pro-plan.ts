@@ -109,7 +109,17 @@ function oldPrice(price: NonNullable<BusinessPro['price']>): string | null {
     : null;
 }
 
-function stampsOf(on: boolean): NonNullable<PlanView['stamps']> {
+/** Each line went up only once its part was built (board batch 49). */
+const EXTRAS = [
+  { title: 'A report every month', line: 'And your accountant can get it' },
+  { title: 'Your own look for customers', line: 'Cover, colour and welcome' },
+  { title: 'More to print', line: 'Folding cards, stickers and your colour' },
+];
+
+function stampsOf(
+  on: boolean,
+  extras = false,
+): NonNullable<PlanView['stamps']> {
   const label = on ? 'Unlocked' : 'Unlocks';
   const free = businessLimits('free');
   const pro = businessLimits('pro');
@@ -118,8 +128,9 @@ function stampsOf(on: boolean): NonNullable<PlanView['stamps']> {
     {
       label,
       title: places(pro.locations),
-      line: `Free has ${free.locations}. Each has its own page and QR code`,
+      line: `Free has ${free.locations}${extras ? '' : '. Each has its own page and QR code'}`,
     },
+    ...(extras ? EXTRAS.map((extra) => ({ label, ...extra })) : []),
     {
       label,
       title: 'More for developers',
@@ -312,6 +323,7 @@ export function planView({
   online,
   resumeHref,
   free,
+  extras,
   now = Date.now(),
 }: {
   name: string;
@@ -324,6 +336,8 @@ export function planView({
   resumeHref: string | null;
   /** The business's Free limits, only while business_free_limits is on. */
   free?: BusinessFreeLimits;
+  /** business_pro_extras is on. */
+  extras?: boolean;
   now?: number;
 }): PlanView {
   const offline: PlanSlip[] = online
@@ -394,7 +408,10 @@ export function planView({
       acts: [],
     });
   const over = limited(free);
-  const common = { stamps: stampsOf(onPro), usage: usageOf(pro.usage, free) };
+  const common = {
+    stamps: stampsOf(onPro, extras),
+    usage: usageOf(pro.usage, free),
+  };
 
   if (onPro && !grace) {
     const paidUntil = pro.next?.endsAt ?? pro.current?.endsAt ?? null;

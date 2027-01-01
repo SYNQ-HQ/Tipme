@@ -1,4 +1,10 @@
-# Current handoff: a business's own look for customers (1 January 2027)
+# Current handoff: more for a business to print (1 January 2027)
+
+- `feat/business-prints`. The drawings are in `apps/web/src/lib/redesign-sign.ts`; `printShapes`, `printInks` and `proPrint` say what a business gets, from `business.extras` in the codes answer.
+- **Keep a code on whole dots.** Drawn across part of one it gets hairlines and won't scan, so a folding card's sides start on a rounded one. The browser test reads every code back.
+- The phone apps read the same answer and ignore `extras`; their own list of shapes is `SheetShape`.
+
+# Handoff: a business's own look for customers (1 January 2027)
 
 - `feat/business-look`. Start with ADR-0029, then `packages/contracts/src/business-look.ts` (the colours, the hours and their words) and `packages/database/src/operations/business-look.ts`.
 - **What is kept and what customers see are two reads.** `businessLook` is the owner's, on any plan. `publicLooks` gives nothing unless the business is on Business Pro, verified and not paused; the public routes also pass `extrasOn`.

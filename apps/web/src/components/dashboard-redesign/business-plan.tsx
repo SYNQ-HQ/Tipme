@@ -33,6 +33,7 @@ export function usePlan(business: BusinessDetail, refresh: () => void) {
         online,
         resumeHref,
         free: business.freeLimits,
+        extras: business.extras === true,
       })
     : null;
   const grace = view?.slips.some((slip) => slip.id === 'grace') ?? false;

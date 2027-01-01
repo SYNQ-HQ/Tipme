@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitSize, SIGN_INKS, wrapWords } from '../src/lib/redesign-sign.ts';
+import {
+  fitSize,
+  printShapes,
+  printInks,
+  proPrint,
+  SIGN_INKS,
+  wrapWords,
+} from '../src/lib/redesign-sign.ts';
+import { BUSINESS_COLOURS } from '@tipme/contracts';
 import { businessCodesQuery } from '../src/lib/redesign-business.ts';
 import { contrastRatio } from '../src/lib/qr-render.ts';
 
@@ -59,4 +67,49 @@ test('the print page keeps today’s addresses', () => {
   assert.equal(ask('business=b1&format=tent&location=l1').start, 'tent');
   assert.equal(ask('business=b1&location=l1').onlyPlace, 'l1');
   assert.equal(ask('').businessId, '');
+});
+
+const PRO = { pro: true, colour: 'leaf' };
+const FREE = { pro: false, colour: null };
+const ids = (list) => list.map(({ id }) => id);
+
+test('the folding card, the stickers and your colour come only with the extras', () => {
+  assert.deepEqual(ids(printShapes()), ['sign', 'tent', 'badge']);
+  assert.deepEqual(ids(printInks()), ['black', 'purple']);
+  for (const extras of [PRO, FREE]) {
+    assert.deepEqual(ids(printShapes(extras)), [
+      'sign',
+      'tent',
+      'badge',
+      'fold',
+      'stick',
+    ]);
+    assert.deepEqual(ids(printInks(extras)), ['black', 'purple', 'yours']);
+  }
+});
+
+test('your colour is the customers’ page’s, and its white words can be read', () => {
+  const yours = (extras) => printInks(extras).at(-1).paper;
+  assert.equal(yours(PRO), '#17603a');
+  // None picked: the page customers see is TipMe's purple. On Free it is only an example.
+  assert.equal(yours({ pro: true, colour: null }), '#7A32F9');
+  assert.equal(yours(FREE), '#17603a');
+  // What they had before Business Pro ended.
+  assert.equal(yours({ pro: false, colour: 'pepper' }), '#b3261e');
+  for (const { id } of BUSINESS_COLOURS) {
+    const { ink, paper } = printInks({ pro: true, colour: id }).at(-1);
+    assert.ok(contrastRatio(ink, paper) >= 4.5, id);
+  }
+});
+
+test('on Free the new ones are an example, and what was free still prints', () => {
+  for (const shape of ['sign', 'tent', 'badge'])
+    for (const ink of ['black', 'purple'])
+      for (const extras of [undefined, PRO, FREE])
+        assert.equal(proPrint(extras, shape, ink), false);
+  assert.equal(proPrint(FREE, 'fold', 'black'), true);
+  assert.equal(proPrint(FREE, 'stick', 'purple'), true);
+  assert.equal(proPrint(FREE, 'sign', 'yours'), true);
+  for (const shape of ['sign', 'fold', 'stick'])
+    assert.equal(proPrint(PRO, shape, 'yours'), false);
 });

@@ -138,6 +138,12 @@
 .dr .dr-codes__sheets [data-shape='badge'] canvas {
   aspect-ratio: 85 / 55;
 }
+.dr .dr-codes__sheets :is([data-shape='fold'], [data-shape='stick']) canvas {
+  aspect-ratio: 210 / 297;
+}
+.dr .dr-codes .dr-codes__pro {
+  margin: 20px 0 10px;
+}
 @media (max-width: 860px) {
   .dr .dr-codes {
     grid-template-columns: minmax(0, 1fr);
@@ -146,6 +152,12 @@
 
 /* ---------- on paper: each sheet alone on its page, edge to edge ---------- */
 @media print {
+  /* Business Pro's folding card and stickers. Kept here, not in globals.css: only this page prints them. */
+  @page business-a4 {
+    size: A4;
+    margin: 0;
+  }
+
   .dr:has(.dr-codes__sheets)
     :not(:has(.dr-codes__sheets), .dr-codes__sheets, .dr-codes__sheets *) {
     display: none !important;
@@ -175,6 +187,9 @@
   }
   .dr .dr-codes__sheets li[data-shape='badge'] {
     page: business-badge;
+  }
+  .dr .dr-codes__sheets li:is([data-shape='fold'], [data-shape='stick']) {
+    page: business-a4;
   }
   .dr .dr-codes__sheets li:last-child {
     break-after: auto;
