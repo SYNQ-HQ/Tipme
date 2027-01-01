@@ -23,7 +23,7 @@ import {
   type AppreciationFormOptions,
 } from './use-appreciation-form';
 import { Money } from '@/components/money';
-import './tip-abroad.css';
+import { TipAbroadStyles } from './tip-abroad-styles';
 
 export type { TipSkin } from './use-appreciation-form';
 
@@ -398,17 +398,20 @@ export function AppreciationForm({
           </p>
         )}
         {settings.dollars && (
-          <p className="tip-abroad">
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => chooseCurrency(abroad ? 'NGN' : 'USD')}
-            >
-              {abroad
-                ? 'Pay in naira instead'
-                : 'Card from another country? Pay in dollars'}
-            </button>
-          </p>
+          <>
+            <TipAbroadStyles />
+            <p className="tip-abroad">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => chooseCurrency(abroad ? 'NGN' : 'USD')}
+              >
+                {abroad
+                  ? 'Pay in naira instead'
+                  : 'Card from another country? Pay in dollars'}
+              </button>
+            </p>
+          </>
         )}
         {onProfile ? (
           <p className="tip-quote-live sr-only" aria-live="polite">

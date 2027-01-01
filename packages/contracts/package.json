@@ -29,6 +29,11 @@
       "import": "./dist/tip-link.js",
       "default": "./dist/tip-link.js"
     },
+    "./browser-lock-time": {
+      "types": "./dist/browser-lock-time.d.ts",
+      "import": "./dist/browser-lock-time.js",
+      "default": "./dist/browser-lock-time.js"
+    },
     "./tip-invite": {
       "types": "./dist/tip-invite.d.ts",
       "import": "./dist/tip-invite.js",
