@@ -42,7 +42,7 @@ import { enqueueOutbox } from './outbox.js';
 import { assertBusinessNotSuspended, managerOf } from './business-access.js';
 import { givingOwnerUserId } from './giving-access.js';
 import { holdsOf, withdrawalsFrozen } from './payouts.js';
-import type { MoneyOwner } from './owner.js';
+import { ownerId, type MoneyOwner, type PayoutOwner } from './owner.js';
 import type { MailSealing } from './mail-queue.js';
 import { alertAccountProblem } from './phone-alerts.js';
 import {
@@ -830,6 +830,26 @@ async function tellBankRejected(
       destinationId: input.destinationId,
     },
   });
+}
+
+/**
+ * A bank the provider holds in another currency and would not correct: nothing was saved, and the
+ * person was told. One issue per owner and day, however often they try, so a later spell is told
+ * again after staff close the first. Ids only: never the bank or its number.
+ */
+export async function reportBankNotInNaira(
+  db: Database,
+  owner: PayoutOwner,
+  now = new Date(),
+): Promise<void> {
+  await guarded(() =>
+    openIssue(db, {
+      dedupeKey: `bank_not_in_naira.${ownerId(owner)}.${now.toISOString().slice(0, 10)}`,
+      kind: 'bank_not_in_naira',
+      subject: { ...owner },
+      now,
+    }),
+  );
 }
 
 /** What setting up an account for payouts asks of the provider; structural, as in ADR-0004. */

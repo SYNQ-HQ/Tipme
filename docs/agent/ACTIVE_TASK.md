@@ -1,4 +1,11 @@
-# Current task: the money on an older account (1 January 2027)
+# Current task: every bank saved in naira (2 January 2027)
+
+- The owner asked for it. Branch `feat/bank-saved-in-naira` from `dev` (after #717). Not merged until the owner says so.
+- TipMe asks for naira and now reads what the partner saved. Another currency is corrected at once, as a bank is added and again just before a withdrawal.
+- One that can't be corrected isn't added: the person is told then, and staff get a `bank_not_in_naira` issue. A withdrawal to one fails with nothing sent, and the money goes back.
+- No switch and no new screen. One migration, 0208: a new kind of staff issue.
+
+# Earlier task: the money on an older account (1 January 2027)
 
 - The owner asked for the people who have had tips to move to You collect too, with their old balance. Branch `feat/collect-moves-old-money` from `dev` (after #714). Not merged until the owner says so.
 - The old balance goes to TipMe's account at the partner and then to the person's new one, by itself. ADR-0016's second amendment has the rules.

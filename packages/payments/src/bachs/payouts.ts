@@ -1,6 +1,7 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
+  BankCurrencyError,
   CollectTransferRefusedError,
   PayoutRejectedError,
   PlatformRefusalError,
@@ -132,12 +133,15 @@ const destinationSchema = z.object({
   id: identifierSchema,
   status: z.string().min(1),
   is_usable: z.boolean().optional(),
+  // "Payouts to this destination must use this currency."
+  currency: z.string().nullable().optional(),
+  bank_code: z.string().nullable().optional(),
+  account_number: z.string().nullable().optional(),
 });
 
 // The same read, with the name and number the bank holds (get-payout-destination.md).
 const destinationDetailsSchema = destinationSchema.extend({
   account_name: z.string().nullable().optional(),
-  account_number: z.string().nullable().optional(),
 });
 
 // https://docs.bachs.io/connect/capabilities.md (read from the account, as in provider.ts)
@@ -512,6 +516,14 @@ function destinationStatus(
   return status === 'rejected' ? 'rejected' : 'pending_review';
 }
 
+/** Saved in a currency other than naira. An answer that names none says nothing about it. */
+const notInNaira = (destination: z.infer<typeof destinationSchema>): boolean =>
+  Boolean(destination.currency) &&
+  destination.currency!.toUpperCase() !== 'NGN';
+
+/** TipMe's own word, not the partner's: the bank isn't held in naira and couldn't be corrected. */
+const BANK_NOT_IN_NAIRA = 'BANK_NOT_IN_NAIRA';
+
 /** A process warning by default: the observability setup records it. */
 function warnNote(message: string, fields: Record<string, string>): void {
   process.emitWarning(message, {
@@ -551,6 +563,86 @@ export function createBachsPayouts(
           'The payment provider returned an invalid balance',
         );
       throw error;
+    }
+  }
+
+  const destinationPath = (destinationRef: string) =>
+    `/v1/payouts/destinations/${encodeURIComponent(destinationRef)}`;
+
+  const readDestination = (accountRef: string, destinationRef: string) =>
+    client.request({
+      method: 'GET',
+      path: destinationPath(destinationRef),
+      accountReference: accountRef,
+      schema: destinationSchema,
+    });
+
+  /**
+   * TipMe always asks for naira, yet the partner can hold a Nigerian bank in another currency, and a
+   * naira withdrawal to it is refused. PATCH /v1/payouts/destinations/{id} restates it, and what is
+   * left out stays as stored: https://docs.bachs.io/api-reference/payouts/update-payout-destination.md
+   * Safe to repeat, so each try has its own key and never replays an old answer. Throws
+   * BankCurrencyError once it is sure the bank stays in the other currency; a try with no clear
+   * answer throws as any failed call does.
+   */
+  async function inNaira(
+    accountRef: string,
+    destination: z.infer<typeof destinationSchema>,
+    given?: { bankCode: string; accountNumber: string },
+  ): Promise<z.infer<typeof destinationSchema>> {
+    if (!notInNaira(destination)) return destination;
+    const bankCode = given?.bankCode ?? destination.bank_code;
+    const accountNumber = given?.accountNumber ?? destination.account_number;
+    let corrected: z.infer<typeof destinationSchema>;
+    try {
+      corrected = await client.request({
+        method: 'PATCH',
+        path: destinationPath(destination.id),
+        accountReference: accountRef,
+        idempotencyKey: `destination-naira.${randomUUID()}`,
+        operationReference: `destination.${accountRef}`,
+        body: {
+          type: 'bank_account',
+          currency: 'NGN',
+          ...(bankCode ? { bank_code: bankCode } : {}),
+          // A number shown in part is never sent back as if it were the whole one.
+          ...(accountNumber && /^\d{10}$/.test(accountNumber)
+            ? { account_number: accountNumber }
+            : {}),
+        },
+        schema: destinationSchema,
+      });
+    } catch (error) {
+      if (
+        error instanceof BachsApiError &&
+        [400, 404, 422].includes(error.statusCode)
+      )
+        throw new BankCurrencyError();
+      throw error;
+    }
+    if (notInNaira(corrected)) throw new BankCurrencyError();
+    return corrected;
+  }
+
+  /**
+   * Before a payout: banks saved before this check can still be in another currency. A bank that
+   * can't be read is left to the payout's own answer. One known to be in another currency is a
+   * definite refusal, with nothing sent, so the money goes straight back to their balance.
+   */
+  async function bankReadyForNaira(
+    accountRef: string,
+    destinationRef: string,
+  ): Promise<void> {
+    let destination: z.infer<typeof destinationSchema>;
+    try {
+      destination = await readDestination(accountRef, destinationRef);
+    } catch {
+      return;
+    }
+    try {
+      await inNaira(accountRef, destination);
+    } catch {
+      throw new PayoutRejectedError('destination', BANK_NOT_IN_NAIRA);
     }
   }
 
@@ -681,7 +773,9 @@ export function createBachsPayouts(
         },
         schema: destinationSchema,
       });
-      const status = destinationStatus(destination);
+      const status = destinationStatus(
+        await inNaira(accountRef, destination, { bankCode, accountNumber }),
+      );
       return {
         destinationRef: destination.id,
         usable: status === 'usable',
@@ -695,14 +789,14 @@ export function createBachsPayouts(
       checkedIdentifier(accountRef, 'account reference');
       checkedIdentifier(destinationRef, 'payout destination');
       // A 404 throws like any failed read: it can mean a lagging read, not a rejected account.
-      return destinationStatus(
-        await client.request({
-          method: 'GET',
-          path: `/v1/payouts/destinations/${encodeURIComponent(destinationRef)}`,
-          accountReference: accountRef,
-          schema: destinationSchema,
-        }),
-      );
+      const destination = await readDestination(accountRef, destinationRef);
+      try {
+        return destinationStatus(await inNaira(accountRef, destination));
+      } catch (error) {
+        // Nothing can be paid to it, so they are asked for another bank.
+        if (error instanceof BankCurrencyError) return 'rejected';
+        throw error;
+      }
     },
 
     // The number is for an in-memory check only: never stored, logged or returned to a browser.
@@ -1090,6 +1184,7 @@ export function createBachsPayouts(
       if (!/^[\w.-]{1,128}$/.test(input.payoutId))
         throw refused('Invalid payout id');
       const amount = checkedAmount(input.amountMinor, input.currency);
+      await bankReadyForNaira(account, destination);
       const payout = await moneyWrite(idempotencyKey, PAYOUT_REFUSALS, () =>
         client.request({
           method: 'POST',

@@ -46,6 +46,7 @@ import {
 import type { Logger } from '@tipme/observability';
 import {
   BachsApiError,
+  BankCurrencyError,
   bachsEnvironment,
   type PayoutPort,
 } from '@tipme/payments';
@@ -417,6 +418,8 @@ export class PayoutDestinationController {
       return await call();
     } catch (error) {
       this.logFailure(step, error);
+      if (error instanceof BankCurrencyError)
+        throw new CodedHttpException(422, 'PAYOUT_DESTINATION_REFUSED');
       // Our key, not their bank: they try again later and staff are told. No payout is involved.
       if (
         error instanceof BachsApiError &&

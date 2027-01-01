@@ -90,6 +90,8 @@ const madeAccount = (key) => {
  * payouts are still pending, while these are on.
  */
 const lagging = { destinations: false, accounts: false };
+/** The partner saves a bank in dollars: `fixes` says whether a correction to naira is taken. */
+const inDollars = { on: false, fixes: true };
 
 /** The partner's answers for what an organisation's bank asks of it: nothing else is served. */
 function partnerAnswer(input, init) {
@@ -117,7 +119,12 @@ function partnerAnswer(input, init) {
     responsibilities: { fees: { collector: 'platform' } },
     requirements: { currently_due: [] },
   });
-  const destination = (id) => ({ id, status: 'approved', is_usable: true });
+  const destination = (id, currency = inDollars.on ? 'USD' : 'NGN') => ({
+    id,
+    status: 'approved',
+    is_usable: true,
+    currency,
+  });
   const answer = (() => {
     if (method === 'GET' && call.path === '/v1/reference/banks?country=NG')
       return json({ banks: BANKS });
@@ -141,6 +148,13 @@ function partnerAnswer(input, init) {
         destination(`dest_${call.account}_${body.account_number.slice(-4)}`),
         201,
       );
+    if (
+      method === 'PATCH' &&
+      url.pathname.startsWith('/v1/payouts/destinations/')
+    ) {
+      if (inDollars.fixes) inDollars.on = false;
+      return json(destination(url.pathname.split('/').pop()));
+    }
     if (
       method === 'GET' &&
       url.pathname.startsWith('/v1/payouts/destinations/')
@@ -589,6 +603,37 @@ test('the first bank makes the receive-only account once, and the bank goes on e
     ]),
   );
   assert.deepEqual(unstubbed, []);
+});
+
+test('a bank the partner saves in dollars is put right as it is added', async () => {
+  const org = await organisation();
+  partner.length = 0;
+  Object.assign(inDollars, { on: true, fixes: true });
+  const put = await putBank(bachs, adaBachs, org, '0123456789');
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  const [fix] = partner.filter((c) => c.method === 'PATCH');
+  assert.equal(fix.body.currency, 'NGN');
+  assert.equal(fix.body.bank_code, '058');
+  assert.deepEqual(
+    (await destinations(org)).map((row) => row.account_last4),
+    ['6789'],
+  );
+  assert.deepEqual(unstubbed, []);
+});
+
+test('an organisation’s bank that stays in dollars is refused, and staff are told', async (t) => {
+  t.after(() => Object.assign(inDollars, { on: false, fixes: true }));
+  const org = await organisation();
+  Object.assign(inDollars, { on: true, fixes: false });
+  const put = await putBank(bachs, adaBachs, org, '0123456789');
+  assert.equal(put.status, 422, JSON.stringify(put.body));
+  assert.equal(put.body.error.code, 'PAYOUT_DESTINATION_REFUSED');
+  assert.deepEqual(await destinations(org), []);
+  const [issue] = await q(
+    `SELECT summary FROM issues WHERE kind = 'bank_not_in_naira' AND subject->>'organisationId' = $1`,
+    [org.organisationId],
+  );
+  assert.match(issue.summary, /an organisation/);
 });
 
 test('only accounts in this copy’s environment get the bank', async () => {

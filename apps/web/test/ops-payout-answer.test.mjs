@@ -13,6 +13,13 @@ test('staff read why a withdrawal was refused, with the code to quote', () => {
   );
 });
 
+test('TipMe’s own check says the bank isn’t in naira and that nothing was sent', () => {
+  assert.equal(
+    payoutAnswerWords('BANK_NOT_IN_NAIRA'),
+    'The provider holds this bank account in another currency and wouldn’t correct it, so nothing was sent (BANK_NOT_IN_NAIRA)',
+  );
+});
+
 test('a code without words of its own is still shown', () => {
   assert.equal(
     payoutAnswerWords('BANK_ROUTING_DETAILS_INVALID'),

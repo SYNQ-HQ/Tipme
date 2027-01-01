@@ -3,12 +3,14 @@ import { recordedProviderName } from '@tipme/contracts';
 import {
   getPayoutDestination,
   ownerProviderSet,
+  reportBankNotInNaira,
   safeError,
   type Database,
   type MoneyOwner,
   type PayoutDestinationStatus,
+  type PayoutOwner,
 } from '@tipme/database';
-import type { PayoutPort } from '@tipme/payments';
+import { BankCurrencyError, type PayoutPort } from '@tipme/payments';
 
 /** What registering a bank asks of a provider. */
 export type DestinationProvider = Pick<
@@ -31,6 +33,30 @@ export interface BankToRegister {
   bankName: string;
   /** You collect: the legal name's digest each provider checks the bank's name against. */
   nameDigest?: string;
+}
+
+/**
+ * Runs an add and tells staff when the provider holds the bank in another currency and won't correct
+ * it. The refusal still reaches the caller, and not being able to tell staff never hides it.
+ */
+export async function addInNaira<T>(
+  db: Database,
+  owner: PayoutOwner,
+  log: (entry: Record<string, unknown>) => void,
+  add: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await add();
+  } catch (error) {
+    if (error instanceof BankCurrencyError)
+      await reportBankNotInNaira(db, owner).catch((failure: unknown) =>
+        log({
+          event: 'withdrawal.bank_currency_not_reported',
+          ...safeError(failure),
+        }),
+      );
+    throw error;
+  }
 }
 
 /** Every configured provider, active first, then the withdraw-only ones in list order. */
@@ -135,12 +161,14 @@ export async function registerBankEverywhere<
     const { bank } = input;
     step.now = 'add';
     const add = () =>
-      provider.addPayoutDestination(reference, {
-        accountNumber: bank.accountNumber,
-        accountName: bank.accountName,
-        bankCode: bank.bankCode,
-        ...(bank.nameDigest ? { nameDigest: bank.nameDigest } : {}),
-      });
+      addInNaira(input.db, input.owner, input.log, () =>
+        provider.addPayoutDestination(reference, {
+          accountNumber: bank.accountNumber,
+          accountName: bank.accountName,
+          bankCode: bank.bankCode,
+          ...(bank.nameDigest ? { nameDigest: bank.nameDigest } : {}),
+        }),
+      );
     const added = isActive ? await input.callActive('add', add) : await add();
     // The add's key is fixed per account number, so its answer can be an old one replayed: the
     // read decides. Unread is the caller's fallback, and the next visit or sweep reads it again.

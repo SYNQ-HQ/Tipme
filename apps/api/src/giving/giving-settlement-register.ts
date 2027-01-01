@@ -1,10 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { recordedProviderName } from '@tipme/contracts';
-import { safeError, type PayoutDestinationStatus } from '@tipme/database';
-import type {
-  AddedDestination,
-  BankToRegister,
-  DestinationProvider,
+import {
+  safeError,
+  type Database,
+  type PayoutDestinationStatus,
+} from '@tipme/database';
+import {
+  addInNaira,
+  type AddedDestination,
+  type BankToRegister,
+  type DestinationProvider,
 } from '../profiles/register-bank-everywhere.js';
 
 /**
@@ -37,6 +42,8 @@ export interface OrganisationAccountTarget {
 export async function registerOrganisationBank<
   P extends DestinationProvider,
 >(input: {
+  db: Database;
+  organisationId: string;
   provider: P;
   /** Its accounts at that provider, the one withdrawals are paid from first. */
   accounts: readonly OrganisationAccountTarget[];
@@ -69,11 +76,17 @@ export async function registerOrganisationBank<
   ): Promise<void> => {
     step.now = 'add';
     const add = () =>
-      input.provider.addPayoutDestination(account.accountReference, {
-        accountNumber: bank.accountNumber,
-        accountName: bank.accountName,
-        bankCode: bank.bankCode,
-      });
+      addInNaira(
+        input.db,
+        { organisationId: input.organisationId },
+        input.log,
+        () =>
+          input.provider.addPayoutDestination(account.accountReference, {
+            accountNumber: bank.accountNumber,
+            accountName: bank.accountName,
+            bankCode: bank.bankCode,
+          }),
+      );
     const added = first ? await input.callActive('add', add) : await add();
     // The add's key is fixed per account number, so its answer can be an old one replayed: the
     // read decides. Unread is under review, and the next visit or sweep reads it again.

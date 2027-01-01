@@ -47,6 +47,12 @@
 
 Manual payouts could not be set on a recipient's payment account. Until they are, the recipient can't withdraw and an account still in setup gets no onboarding link. Accounts are retried on every account event, every setup visit and every 15-minute sweep; a sweep stops trying accounts after 5 manual-payouts failures in a row and logs `payout_setup.sweep_stopped`, which usually means the provider is down. It still reads banks under review. The issue closes itself once manual payouts are set. If it stays open, look for `payment_account.manual_payouts_failed` in the logs and check the account at the provider. There is one issue per account: closing it by hand while the failure continues won't raise another, so leave it open.
 
+## A bank couldn't be saved in naira (`bank_not_in_naira`)
+
+TipMe asks for every bank in naira. If the provider saves one in another currency, TipMe asks it to correct the bank at once. This issue opens when the correction is refused: the bank isn't added, and the person sees that it couldn't be accepted. Look at the account at the provider: its country, and the currency of the bank. There is one issue per person, business or organisation a day.
+
+The same check runs just before each withdrawal, for banks added earlier. A bank that can't be corrected fails the withdrawal with nothing sent, the money goes back to the balance, and the withdrawal's issue shows `BANK_NOT_IN_NAIRA`. Ask the person to add their bank again.
+
 ## Collect transfer stuck (You collect)
 
 Under You collect (ADR-0016, proposed) TipMe takes the tip on its own Bachs account and holds the recipient's share (`held_for_recipients`). One `collect_transfers` row per tip (`kind = 'share'`) moves it to the recipient's own Bachs account. The `collect.transfers` worker job runs every 2 minutes, with the switch on or off. Each share is sent with the idempotency key `tipme-collect-<tipId>`, and the transfer's `transfer_group` is the same value, so Bachs can always find it by group.

@@ -1457,6 +1457,13 @@
       "when": 1798828995618,
       "tag": "0207_old_account_money",
       "breakpoints": true
+    },
+    {
+      "idx": 208,
+      "version": "7",
+      "when": 1798847594008,
+      "tag": "0208_bank_not_in_naira",
+      "breakpoints": true
     }
   ]
 }

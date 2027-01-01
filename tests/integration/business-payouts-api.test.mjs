@@ -18,7 +18,10 @@ import {
   seedManager,
   seedMember,
 } from '../../packages/database/test/integration/business-fixtures.mjs';
-import { createMockProvider } from '../../packages/payments/dist/index.js';
+import {
+  BankCurrencyError,
+  createMockProvider,
+} from '../../packages/payments/dist/index.js';
 import { PAYOUT_PROVIDERS_TOKEN } from '../../apps/api/dist/checkout/payment-provider.provider.js';
 import {
   REDIS_URL,
@@ -753,6 +756,46 @@ test("a bank not clearly in the business's name can't be withdrawn to, whatever 
   });
   assert.equal(asked.status, 409);
   assert.equal(asked.body.error.code, 'PAYOUT_DESTINATION_NEEDED');
+});
+
+test('a business’s bank held in another currency is refused, the old one stays, and staff are told', async (t) => {
+  const provider = stack.app.get(PAYOUT_PROVIDERS_TOKEN).active;
+  const add = provider.addPayoutDestination;
+  t.after(() => {
+    provider.addPayoutDestination = add;
+  });
+  const current = () =>
+    q(
+      `SELECT id, status FROM payout_destinations
+        WHERE business_id = $1 AND replaced_at IS NULL ORDER BY id`,
+      [shared.businessId],
+    );
+  const before = await current();
+  await nameAtBank('0123456795', 'THE YELLOW CHILLI LTD');
+  const emailCode = await bankCode(base(), {
+    bankCode: '101',
+    accountNumber: '0123456795',
+  });
+  provider.addPayoutDestination = async () => {
+    throw new BankCurrencyError();
+  };
+  const put = await call('PUT', `${base()}/payout-destination`, {
+    cookie: ada.cookie,
+    body: {
+      bankCode: '101',
+      accountNumber: '0123456795',
+      accountName: 'THE YELLOW CHILLI LTD',
+      emailCode,
+    },
+  });
+  assert.equal(put.status, 422, JSON.stringify(put.body));
+  assert.equal(put.body.error.code, 'PAYOUT_DESTINATION_REFUSED');
+  assert.deepEqual(await current(), before);
+  const [issue] = await q(
+    `SELECT summary FROM issues WHERE kind = 'bank_not_in_naira' AND subject->>'businessId' = $1`,
+    [shared.businessId],
+  );
+  assert.match(issue.summary, /a business/);
 });
 
 test('an account the bank gives no name for is not saved', async () => {

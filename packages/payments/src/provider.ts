@@ -785,6 +785,17 @@ export class UnlistedNegativeBalanceError extends Error {
 }
 
 /**
+ * The provider holds this bank account in a currency other than naira and would not correct it, so
+ * nothing could be paid to it from a naira balance. Definite: it is never saved as usable.
+ */
+export class BankCurrencyError extends Error {
+  constructor() {
+    super('The payment provider holds this bank account in another currency');
+    this.name = 'BankCurrencyError';
+  }
+}
+
+/**
  * The provider definitely refused a checkout on TipMe's own account (e.g. the account isn't
  * activated for live payments): nothing was created, and nobody can pay this way right now.
  */
