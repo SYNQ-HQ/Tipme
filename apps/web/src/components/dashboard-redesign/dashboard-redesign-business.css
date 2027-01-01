@@ -593,14 +593,22 @@
   font-size: 14px;
 }
 @media (max-width: 359px) {
-  .dr .dr-report__grid thead th {
-    font-size: 12px;
+  /* No room to go past a column: each is as wide as its word. */
+  .dr .dr-report__grid {
+    table-layout: auto;
+  }
+  .dr .dr-report__grid thead span {
+    margin-inline: 0;
+  }
+  .dr .dr-report__grid :is(thead td, tbody th) {
+    width: 30px;
   }
   .dr .dr-report__staff :is(th, td) + :is(th, td) {
     width: 74px;
     padding-left: 6px;
   }
   .dr .dr-report__staff thead th {
+    font-weight: 600;
     font-size: 13px;
   }
 }
