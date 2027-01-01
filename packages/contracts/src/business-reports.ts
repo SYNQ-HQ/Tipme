@@ -178,6 +178,14 @@ const DAYS = [
 export const reportMonthName = (month: string): string =>
   MONTHS[Number(month.slice(5, 7)) - 1] ?? '';
 
+/** YYYY-MM, `by` months on. */
+export const monthAfter = (month: string, by: number): string =>
+  new Date(
+    Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + by, 1),
+  )
+    .toISOString()
+    .slice(0, 7);
+
 /** "November 2026", "September to November 2026", "November 2026 to January 2027", "2026 so far". */
 export function reportName(
   r: Pick<BusinessReport, 'period' | 'from' | 'to' | 'soFar'>,

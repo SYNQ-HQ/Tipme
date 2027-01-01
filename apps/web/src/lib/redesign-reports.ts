@@ -1,11 +1,14 @@
 import {
+  monthAfter,
   reportCount,
   reportMonthName,
+  type BusinessAccountant,
   type BusinessPlanName,
   type BusinessReportAnswer,
   type ReportPlace,
   type ShownOrHidden,
 } from '@tipme/contracts';
+import { codeRequestRefusal, type CodeRefusal } from './email-code-words.ts';
 
 // Words for Business Pro's reports on the screen (board batch 49, approved 1 Jan 2027). Pure, so unit
 // tested. What may be said at all is the API's to decide; what the files say too is in contracts.
@@ -37,6 +40,47 @@ export function reportHub({
   return answer.report
     ? `${reportMonthName(answer.report.to)} is ready`
     : `First one on ${monthDay(answer.first.on)}`;
+}
+
+/** When an accountant added now gets their first report. `newest` is the newest month's; null until read. */
+export const nextReportDay = (
+  newest:
+    { report: { to: string } } | { report: null; first: { on: string } } | null,
+): string =>
+  !newest
+    ? 'the 1st'
+    : monthDay(
+        newest.report
+          ? `${monthAfter(newest.report.to, 2)}-01`
+          : newest.first.on,
+      );
+
+/** The row that opens the accountant's sheet. */
+export const accountantRow = (
+  accountant: BusinessAccountant | null,
+): { title: string; now: string } =>
+  accountant
+    ? {
+        title: 'Your accountant',
+        now: `${accountant.email}${accountant.stopped ? '. They turned the emails off' : ''}`,
+      }
+    : {
+        title: 'Add your accountant',
+        now: 'They get each report, and nothing else',
+      };
+
+/** What an accountant reads when their code, or asking for one, didn't work. */
+export function accountantProblem(refusal: CodeRefusal): string {
+  switch (refusal.code) {
+    case 'CODE_INVALID':
+    case 'CODE_EXPIRED':
+      return 'That code isn’t right or has expired. Check it, or get a new one.';
+    case 'RATE_LIMITED':
+      return 'Too many tries from your network. Wait a few minutes, then try again.';
+  }
+  return (
+    codeRequestRefusal(refusal) ?? 'That didn’t go through. Please try again.'
+  );
 }
 
 /** How busy a part of the week was: the grid's five shades, in words. */

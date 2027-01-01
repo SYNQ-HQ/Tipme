@@ -1,4 +1,12 @@
-# Current handoff: Business Pro's monthly reports (1 January 2027)
+# Current handoff: an accountant for a business (1 January 2027)
+
+- `feat/business-accountant`. Start with ADR-0028, then `packages/database/src/operations/business-accountants.ts` and `apps/api/src/business/report-links.controller.ts`.
+- **Anyone can call `/v1/report-links/…`.** Every refusal about the link itself is the same 404; don't add one that says why. The code always goes to the saved email.
+- `accountant_report_ready` and `business_accountant_code` are emails to someone with no account. The "stop" token in the first holds the link's id, not a user's (`business-accountant-mail.ts`), and the sender asks again before it sends.
+- The page is `apps/web/src/components/pub/report-link.tsx`, at `/report/{link}`. It is not indexed.
+- **A new address the website calls must be listed in `app.factory.ts`**, or the browser can't read its answer. Only a test that uses the real API finds that.
+
+# Handoff: Business Pro's monthly reports (1 January 2027)
 
 - `feat/business-reports`. Start with ADR-0027, then `packages/database/src/operations/business-reports.ts`.
 - **Never add naira to a report from the tips themselves.** It may only add up amounts `BusinessWeek` already gives; `packages/database/test/business-report.test.mjs` looks for anything that could be worked out.

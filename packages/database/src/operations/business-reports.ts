@@ -1,4 +1,5 @@
 import {
+  monthAfter,
   BUSINESS_NOTE_TAGS,
   MIN_GROUP,
   busiestWords,
@@ -49,14 +50,6 @@ const SETTLE_MS = 3 * HOUR_MS;
 
 export const lastFinishedMonth = (now: Date): string =>
   previousLagosMonth(new Date(now.getTime() - SETTLE_MS));
-
-/** YYYY-MM, `by` months on. */
-export const monthAfter = (month: string, by: number): string =>
-  new Date(
-    Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + by, 1),
-  )
-    .toISOString()
-    .slice(0, 7);
 
 /** Midnight in Lagos on the 1st. */
 const startOf = (month: string): Date =>

@@ -64,6 +64,8 @@ const CREDENTIALED_PATHS = [
   '/v1/referrals/',
   // Invites to get a tip (28 Dec 2026): the session, or the secret a signed-out supporter's browser holds.
   '/v1/tip-invites',
+  // An accountant's link to a business's reports (ADR-0028): the cookie a right code gave their browser.
+  '/v1/report-links/',
   // Connect with TipMe's consent page (public API step 8): check reads the session, decide needs it.
   '/v1/oauth/authorize/',
 ];

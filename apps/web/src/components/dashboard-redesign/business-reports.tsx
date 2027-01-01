@@ -26,6 +26,7 @@ import {
   reportTips,
   staffHidden,
 } from '@/lib/redesign-reports';
+import { BusinessAccountantRow } from './business-accountant';
 import { Bone, Money, Sentence } from './parts';
 import { Switch } from './settings-parts';
 
@@ -119,6 +120,7 @@ export function BusinessReports({
               })
             }
           />
+          <BusinessAccountantRow reports={reports} say={say} />
         </section>
       )}
     </div>

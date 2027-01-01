@@ -112,6 +112,13 @@ const PUBLIC_REVIEWED = [
   'POST /v1/tip-invites/report',
   'POST /v1/tip-invites/{id}/cancel',
   'POST /v1/tip-invites/{id}/email',
+  // A business's accountant (1 Jan 2027, ADR-0028): no account, 404 while `business_pro_extras` is off,
+  // all rate-limited per address. The link's random id shows a name and a masked email; the months and
+  // files need the cookie a code sent to that email gave. The writes are CSRF-guarded.
+  'GET /v1/report-links/{link}',
+  'GET /v1/report-links/{link}/report.pdf',
+  'POST /v1/report-links/{link}/code',
+  'POST /v1/report-links/{link}/open',
   // Public API test mode (step 2): the pretend pay page for test checkouts. Test tables only, 404
   // while developer_test_mode is off, rate-limited per address; the 24-character id is the key.
   'GET /v1/test-checkouts/{id}',

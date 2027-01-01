@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { accountOf, seedBusiness } from './business-fixtures';
 import { expectAccessible, fitsViewport, signUpRecipient } from './helpers';
 import { redesignOn } from './redesign-preview';
+import { photo } from './report-photos';
 
 // Business Pro's reports on the screen (board batch 49, approved 1 Jan 2027). What a report may say and
 // who may open one is proved on the database and through the API; here the answers are made up.
@@ -111,37 +112,6 @@ async function running(
   return base;
 }
 const main = (page: Page) => page.locator('main.dr');
-/** For the photos beside the board: nothing is saved without the folder's name. */
-const photo = async (page: Page, name: string, project: string) => {
-  if (!process.env.REPORT_SHOTS) return;
-  const save = (as: string) =>
-    page.screenshot({
-      path: `${process.env.REPORT_SHOTS}/${name}-${as}.png`,
-      fullPage: true,
-    });
-  const size = page.viewportSize()!;
-  await save(project);
-  for (const width of [320, 390, 768, 1280]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(await fitsViewport(page)).toBe(true);
-    await save(String(width));
-  }
-  for (const look of ['light', 'dark', 'purple']) {
-    await page.evaluate((next) => {
-      localStorage.setItem('tm-dash-look', next);
-      window.dispatchEvent(
-        new StorageEvent('storage', { key: 'tm-dash-look' }),
-      );
-    }, look);
-    if (look === 'purple') break;
-    for (const width of [390, 1280]) {
-      await page.setViewportSize({ width, height: 844 });
-      await save(`${width}-${look}`);
-    }
-  }
-  await page.setViewportSize(size);
-};
-
 test('an owner reads a month, goes back, saves both files and turns the email off @mobile', async ({
   page,
 }, testInfo) => {
@@ -181,7 +151,9 @@ test('an owner reads a month, goes back, saves both files and turns the email of
               newer: '2026-11',
             }
           : NOVEMBER;
-    return route.fulfill({ json: { data: { emailMe: true, report } } });
+    return route.fulfill({
+      json: { data: { emailMe: true, accountant: null, report } },
+    });
   });
   await page.goto('/dashboard/business');
   const at = main(page);
@@ -299,6 +271,7 @@ test('before the first month is over the page says when the first report comes @
       json: {
         data: {
           emailMe: true,
+          accountant: null,
           report: null,
           first: { on: '2027-01-01', month: '2026-12' },
         },
@@ -335,4 +308,80 @@ test('on Free it says what reports are, with an example, and asks for nothing @m
     at.getByRole('link', { name: 'See Business Pro' }),
   ).toHaveAttribute('href', '#plan');
   expect(asked).toBe(0);
+});
+
+test('an owner adds their accountant, changes them and removes them @mobile', async ({
+  page,
+}, testInfo) => {
+  const base = await running(page, testInfo, 'pro');
+  await page.route(`${base}/report?*`, (route) =>
+    route.fulfill({
+      json: { data: { emailMe: true, accountant: null, report: NOVEMBER } },
+    }),
+  );
+  const sent: [string, unknown][] = [];
+  let failing = true;
+  await page.route(`${base}/report/accountant`, (route) => {
+    const request = route.request();
+    const body = request.postDataJSON() as { email: string } | null;
+    sent.push([request.method(), body]);
+    return failing
+      ? route.fulfill(REFUSED)
+      : route.fulfill({
+          json: { data: { accountant: body && { ...body, stopped: false } } },
+        });
+  });
+  await page.goto('/dashboard/business#reports');
+  const at = main(page);
+  const month = at.getByRole('region', { name: 'Every month' });
+  const add = month.getByRole('button', { name: /^Add your accountant/ });
+  await expect(add).toContainText('They get each report, and nothing else');
+  await photo(page, 'row', testInfo.project.name);
+  await add.click();
+  const sheet = page.getByRole('dialog', { name: 'Add your accountant' });
+  const email = sheet.getByLabel('Their email');
+  await expect(sheet).toContainText('They can’t see your dashboard.');
+
+  // Not an email: said at the field, and nothing is sent.
+  await email.fill('accounts@');
+  await sheet.getByRole('button', { name: 'Add them' }).click();
+  await expect(email).toHaveAttribute('aria-invalid', 'true');
+  await expect(sheet.getByRole('alert').first()).toHaveText(
+    'Enter an email, like name@example.com.',
+  );
+  expect(sent).toEqual([]);
+  await expectAccessible(page);
+  await photo(page, 'notemail', testInfo.project.name);
+
+  // A failure keeps what was typed.
+  await email.fill('Accounts@OkonBooks.example');
+  await sheet.getByRole('button', { name: 'Add them' }).click();
+  await expect(sheet).toContainText('That didn’t save. Please try again.');
+  await expect(email).toHaveValue('Accounts@OkonBooks.example');
+  failing = false;
+  await sheet.getByRole('button', { name: 'Add them' }).click();
+  await expect(
+    at.getByText('Added. They get the next report on 1 January'),
+  ).toBeVisible();
+  expect(sent.at(-1)).toEqual(['PUT', { email: 'accounts@okonbooks.example' }]);
+
+  const theirs = month.getByRole('button', { name: /^Your accountant/ });
+  await expect(theirs).toContainText('accounts@okonbooks.example');
+  await theirs.click();
+  const again = page.getByRole('dialog', { name: 'Your accountant' });
+  await expect(again.getByLabel('Their email')).toHaveValue(
+    'accounts@okonbooks.example',
+  );
+  await photo(page, 'added', testInfo.project.name);
+  // The same email again adds nobody.
+  await again.getByRole('button', { name: 'Save' }).click();
+  await expect(again).toBeHidden();
+  expect(sent.length).toBe(2);
+  await theirs.click();
+  await again.getByRole('button', { name: 'Remove them' }).click();
+  await expect(
+    at.getByText('Removed. Their links stopped working'),
+  ).toBeVisible();
+  expect(sent.at(-1)).toEqual(['DELETE', null]);
+  await expect(add).toBeVisible();
 });

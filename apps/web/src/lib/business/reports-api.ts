@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type {
+  BusinessAccountant,
   BusinessReportAnswer,
   BusinessReportQuery,
 } from '@tipme/contracts';
@@ -33,6 +34,7 @@ export function useReports(businessId: string, wanted: boolean) {
   } | null>(null);
   const [newest, setNewest] = useState<BusinessReportAnswer | null>(null);
   const [emailMe, setEmailMe] = useState<boolean | null>(null);
+  const [accountant, setAccountant] = useState<BusinessAccountant | null>(null);
   const need = wanted && loaded?.key !== key;
   useEffect(() => {
     if (!need) return;
@@ -43,6 +45,7 @@ export function useReports(businessId: string, wanted: boolean) {
         setLoaded({ key, answer: result.ok ? result.data : null });
         if (!result.ok) return;
         setEmailMe(result.data.emailMe);
+        setAccountant(result.data.accountant);
         if (query.period === 'month' && !result.data.report?.newer)
           setNewest(result.data);
       },
@@ -68,6 +71,18 @@ export function useReports(businessId: string, wanted: boolean) {
       });
       if (!result.ok) setEmailMe(!on);
       return result.ok;
+    },
+    accountant,
+    /** Adds them, or puts another in their place. Null removes them, and their link stops. */
+    async saveAccountant(email: string | null) {
+      const result = await apiFetch<{ accountant: BusinessAccountant | null }>(
+        path(businessId, '/accountant'),
+        email === null
+          ? { method: 'DELETE' }
+          : { method: 'PUT', body: { email } },
+      );
+      if (result.ok) setAccountant(result.data.accountant);
+      return result;
     },
   };
 }

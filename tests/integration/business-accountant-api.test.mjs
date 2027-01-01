@@ -315,6 +315,36 @@ test('a code is asked for and sent only from TipMe’s own page', async () => {
     );
 });
 
+test('TipMe’s own page may read every answer, a refusal too, and another site may not', async () => {
+  const allowed = async (origin, method = 'GET', path = NOBODY) => {
+    const { headers } = await fetch(`${stack.api}/v1/report-links/${path}`, {
+      method,
+      headers: {
+        origin,
+        ...(method === 'OPTIONS' && {
+          'access-control-request-method': 'POST',
+          'access-control-request-headers': 'content-type,x-tipme-csrf',
+        }),
+      },
+    });
+    return {
+      origin: headers.get('access-control-allow-origin'),
+      cookies: headers.get('access-control-allow-credentials'),
+      headers: headers.get('access-control-allow-headers') ?? '',
+    };
+  };
+  const read = await allowed(WEB);
+  assert.equal(read.origin, WEB);
+  assert.equal(read.cookies, 'true');
+  const asked = await allowed(WEB, 'OPTIONS', `${NOBODY}/open`);
+  assert.equal(asked.origin, WEB);
+  assert.match(asked.headers, /x-tipme-csrf/);
+  assert.notEqual(
+    (await allowed('https://other.example')).origin,
+    'https://other.example',
+  );
+});
+
 test('with any switch off every route is an unknown path', async () => {
   const link = await add();
   for (const key of SWITCHES) {
