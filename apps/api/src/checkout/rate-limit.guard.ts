@@ -53,6 +53,8 @@ type RateLimitedRoute =
   | 'giving_reports'
   | 'business_report'
   | 'business_report_files'
+  | 'report_links'
+  | 'report_link_files'
   | 'photo_png'
   | 'changelog_ingest'
   | 'username_claims'
@@ -120,6 +122,10 @@ const GIVING_DOCUMENT_READS_PER_USER_PER_HOUR = 120;
 const GIVING_REPORTS_PER_USER_PER_HOUR = 60;
 // Business Pro's reports as files, per signed-in person, for the same reason.
 const BUSINESS_REPORT_FILES_PER_USER_PER_HOUR = 60;
+// An accountant's link (ADR-0028), per address, as they have no account: reading it, and its files,
+// which are drawn on demand. An office doing the books of many businesses shares one address.
+const REPORT_LINKS_PER_MIN = 120;
+const REPORT_LINK_FILES_PER_HOUR = 120;
 // Reporting a business you work at, per signed-in person: each one opens an issue for TipMe staff.
 const BUSINESS_REPORTS_PER_USER_PER_HOUR = 10;
 // A page photo redrawn as PNG for share cards, per address per minute. The website asks for them all
@@ -416,6 +422,11 @@ export class RateLimitGuard implements CanActivate {
       },
       business_report_files: {
         limit: BUSINESS_REPORT_FILES_PER_USER_PER_HOUR,
+        windowMs: 3_600_000,
+      },
+      report_links: { limit: REPORT_LINKS_PER_MIN, windowMs: 60_000 },
+      report_link_files: {
+        limit: REPORT_LINK_FILES_PER_HOUR,
         windowMs: 3_600_000,
       },
       // Counted before the signature check, so a flood of unsigned calls stops here too.

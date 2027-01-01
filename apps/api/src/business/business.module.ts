@@ -28,6 +28,7 @@ import {
   BusinessProExtrasGuard,
 } from './business-pro-enabled.guard.js';
 import { BusinessReportsController } from './business-reports.controller.js';
+import { ReportLinksController } from './report-links.controller.js';
 import { BusinessPayoutsController } from './business-payouts.controller.js';
 import {
   SharesEnabledGuard,
@@ -62,6 +63,7 @@ import {
     BusinessPayoutsController,
     BusinessProController,
     BusinessReportsController,
+    ReportLinksController,
   ],
   providers: [
     BusinessEnabledGuard,

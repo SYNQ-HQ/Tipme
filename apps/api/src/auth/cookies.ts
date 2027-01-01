@@ -129,6 +129,24 @@ export function clearTipInviteJoinCookie(
   });
 }
 
+/** Opens a business's reports for its accountant (ADR-0028), who has no account; only its hash is kept. */
+export const REPORTS_COOKIE = 'tipme_reports';
+
+export function setReportsCookie(
+  response: Response,
+  config: ApiConfig,
+  token: string,
+  expiresAt: Date,
+): void {
+  response.cookie(REPORTS_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    secure: !isLocalHttp(config),
+    expires: expiresAt,
+  });
+}
+
 export function clearSessionCookie(
   response: Response,
   config: ApiConfig,
