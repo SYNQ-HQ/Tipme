@@ -719,6 +719,8 @@ export const SERIOUS_ACTIONS = [
   ...APP_FEE_SERIOUS_ACTIONS,
   // Tips from abroad (ADR-0018): the card cost, the smallest dollar tip and the cushion on the rate.
   'dollar_tips.change',
+  // Owner, 1 Jan 2027: offer someone on an older account a move to You collect.
+  'collect.move',
 ] as const;
 export type SeriousAction = (typeof SERIOUS_ACTIONS)[number];
 
@@ -778,6 +780,7 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   ...DEVELOPER_OPS_SERIOUS_ACTION_WORDS,
   ...APP_FEE_SERIOUS_ACTION_WORDS,
   'dollar_tips.change': 'Change the settings for tips in dollars',
+  'collect.move': 'Offer someone a move to You collect',
 };
 
 /** The permission each action needs, and so who can be the second person (spec 6.9). */
@@ -832,4 +835,5 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     ...DEVELOPER_OPS_SERIOUS_ACTION_PERMISSIONS,
     ...APP_FEE_SERIOUS_ACTION_PERMISSIONS,
     'dollar_tips.change': 'fees.manage',
+    'collect.move': 'collect.manage',
   };

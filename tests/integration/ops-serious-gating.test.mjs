@@ -1361,6 +1361,39 @@ const wired = {
           .name === 'Mama Put Kitchen',
     };
   },
+  'collect.move': async () => {
+    // A page of its own: a recovery or money left by another action would refuse it.
+    const [{ id: owner }] = await q(
+      `INSERT INTO users (id, email, email_verified_at)
+       VALUES (gen_random_uuid(), 'mover' || gen_random_uuid() || '@example.com', now()) RETURNING id`,
+    );
+    const handle = `mover${randomUUID().slice(0, 8)}`;
+    const [{ id: profileId }] = await q(
+      `INSERT INTO profiles (id, user_id, handle, handle_lower, display_name, page_state)
+       VALUES (gen_random_uuid(), $1, $2, $2, 'Mover', 'live') RETURNING id`,
+      [owner, handle],
+    );
+    for (const key of ['collect_moves', 'you_collect'])
+      await q(
+        `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
+         VALUES ($1, true, 'staff', now(), 'Set by a test') ON CONFLICT (key) DO UPDATE SET enabled = true`,
+        [key],
+      );
+    await q(
+      `INSERT INTO payment_accounts (id, profile_id, provider, environment, provider_account_reference, status, created_at, updated_at)
+       VALUES (gen_random_uuid(), $1, 'bachs', 'sandbox', $2, 'RESTRICTED', now(), now())`,
+      [profileId, `acct_${profileId}`],
+    );
+    return {
+      payload: { profileId, provider: 'bachs', environment: 'sandbox' },
+      happened: async () =>
+        (
+          await q(`SELECT status FROM collect_moves WHERE profile_id = $1`, [
+            profileId,
+          ])
+        )[0]?.status === 'offered',
+    };
+  },
   'business.owner_remove': async () => {
     const { businessId } = await seedBusiness(database);
     const second = await seedManager(database, {

@@ -32,6 +32,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'business_shares',
     'business_signup',
     'campaign_pages',
+    'collect_moves',
     'dashboard_poster',
     'dashboard_redesign',
     'delete_closed_notes',
@@ -77,7 +78,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     // nor business_pro_billing, own_checkout or sign_in_bot_check (owner, 22 Dec 2026), nor
     // dashboard_redesign and business_free_limits (owner, 24 Dec 2026), nor public_redesign (25 Dec), nor
     // ops_redesign (27 Dec), nor pro_store_sales and phone_alerts (28 Dec),
-    // nor pro_suggestions and browser_lock (31 Dec), nor business_pro_extras (1 Jan 2027).
+    // nor pro_suggestions and browser_lock (31 Dec), nor business_pro_extras and collect_moves (1 Jan 2027).
     if (
       key === 'sign_in_bot_check' ||
       key === 'business_pro_billing' ||
@@ -101,6 +102,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
       key === 'pro_suggestions' ||
       key === 'browser_lock' ||
       key === 'business_pro_extras' ||
+      key === 'collect_moves' ||
       key === 'withdrawal_pin' ||
       key === 'business_free_limits' ||
       key === 'developer_app_fees'
@@ -118,6 +120,8 @@ test('money switches are exactly the owner’s list (and team tips), and none de
     'business_free_limits',
     'business_pro_billing',
     'business_shares',
+    // Moving older accounts to You collect (1 Jan 2027).
+    'collect_moves',
     // Public API step 9: apps' own fee on tips.
     'developer_app_fees',
     // Tips from abroad (ADR-0018).
@@ -772,6 +776,7 @@ test('withdrawal_pin is a money switch, off by default, and needs the redesigned
     'browser_lock',
     'business_free_limits',
     'business_pro_extras',
+    'collect_moves',
     'pro_suggestions',
     'withdrawal_pin',
   ]);

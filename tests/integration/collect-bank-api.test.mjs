@@ -2573,3 +2573,87 @@ test('a You collect bank add slower than the window is refused once the confirm 
   // The name was never recorded against a bank that wasn't saved.
   assert.equal((await profileRow(TOBI)).collect_legal_name, null);
 });
+
+test('taking up a move: a new partner account, and a failure after it leaves them on You collect', async () => {
+  await setSwitch(database.pool, 'collect_moves', true);
+  await q(
+    `INSERT INTO payment_accounts (id, profile_id, provider, environment, provider_account_reference, status, charges_enabled, created_at, updated_at)
+     VALUES (gen_random_uuid(), $1, 'bachs', 'sandbox', 'acct_old', 'RESTRICTED', false, now(), now())`,
+    [TOBI.id],
+  );
+  const { moveId } = await database.db.transaction((tx) =>
+    ops.offerCollectMove(tx, {
+      profileId: TOBI.id,
+      provider: 'bachs',
+      environment: 'sandbox',
+      staffUserId: ADA.userId,
+      approverId: null,
+      requestId: null,
+      reason: 'His page stopped and he never finished his details.',
+      now: new Date(),
+      sealing,
+    }),
+  );
+  const { provider, state } = partner();
+  const said = { quotes: [], pages: [], live: [] };
+  const controller = new CollectBankController(
+    config,
+    { db: database.db },
+    provider,
+    { info() {}, warn() {}, error() {} },
+    sealing,
+    { invalidate: async (input) => said.quotes.push(input) },
+    undefined,
+    { revalidate: (handle) => said.pages.push(handle) },
+    async (signal) => said.live.push(signal.type),
+  );
+  const mode = () => ops.collectionModeOf(database.db, TOBI.id);
+
+  // A bank in another name is refused before anything moves.
+  assert.equal(
+    (
+      await refused(() =>
+        addBank(controller, TOBI, {
+          moveId,
+          legalName: { first: 'Somebody', last: 'Else' },
+        }),
+      )
+    ).code,
+    'NAME_MISMATCH',
+  );
+  assert.notEqual(await mode(), 'collect');
+  assert.deepEqual(said, { quotes: [], pages: [], live: [] });
+
+  // The partner gives no answer after the move was saved: the move stands, and the page is refreshed.
+  state.createFails = 'name';
+  const failed = await refused(() => addBank(controller, TOBI, { moveId }));
+  assert.equal(failed.status, 503);
+  assert.equal(await mode(), 'collect');
+  assert.deepEqual(said.quotes, [
+    { provider: 'bachs-sandbox', profileId: TOBI.id },
+  ]);
+  assert.deepEqual(said.pages, [TOBI.handle]);
+  assert.deepEqual(said.live, ['payments.changed', 'account.changed']);
+
+  // The usual form finishes it: the new account, never the retired one.
+  state.createFails = null;
+  const { data } = await addBank(controller, TOBI);
+  assert.equal(data.state, 'verified');
+  const [account, ...others] = await q(
+    `SELECT provider_account_reference AS ref FROM payment_accounts WHERE profile_id = $1`,
+    [TOBI.id],
+  );
+  assert.equal(account.ref, 'acct_person_1');
+  assert.deepEqual(others, []);
+  assert.deepEqual(
+    state.calls.filter(([, reference]) => reference === 'acct_old'),
+    [],
+  );
+  const mails = await queuedMail(database.db, sealing, { limit: 50 });
+  const about = mails
+    .filter(({ userId }) => userId === TOBI.userId)
+    .map(({ type }) => type);
+  assert.ok(about.includes('collect_move_done'));
+  assert.ok(!about.includes('collect_verified'));
+  await setSwitch(database.pool, 'collect_moves', false);
+});

@@ -41,6 +41,7 @@ import { OpsCollectSettingsController } from './collect-settings.controller.js';
 import { OpsCollectController } from './collect.controller.js';
 import { OpsSwitchesController } from './switches.controller.js';
 import { OpsSplitAccountsController } from './split-accounts.controller.js';
+import { OpsOlderAccountsController } from './older-accounts.controller.js';
 import { OpsBusinessProPriceController } from './business-pro-price.controller.js';
 import { OpsGivingProPriceController } from './giving-pro-price.controller.js';
 import { OpsGivingRouteController } from './giving-route.controller.js';
@@ -96,6 +97,7 @@ import { seriousServicesProvider } from './serious-services.js';
     OpsTipRefundsController,
     OpsSwitchesController,
     OpsSplitAccountsController,
+    OpsOlderAccountsController,
     // TipMe Giving (plan 2026-11-26, Task 5): behind the `giving` switch.
     OpsGivingController,
     // TipMe Giving (Task 13): the Giving Pro price, behind the `giving` switch.

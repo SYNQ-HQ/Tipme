@@ -56,6 +56,11 @@ import {
   removeBusinessOwner,
   verifyBusiness,
 } from './business-ops.js';
+import {
+  COLLECT_MOVE_ACTION,
+  collectMoveFacts,
+  offerCollectMove,
+} from './collect-moves.js';
 import { dollarsText } from './dollar-charge.js';
 import { startStaffRecovery } from './email-recovery.js';
 import {
@@ -1814,6 +1819,42 @@ const businessRename = acting<{ businessId: string; changeId: string }>({
 });
 
 /**
+ * Owner, 1 Jan 2027 (ADR-0016's amendment): offering someone on an older account a move to You collect.
+ * Approving it only makes the offer: they decide. Pinned on the mode, the account and the last offer.
+ */
+const collectMoveOffer = acting<{
+  profileId: string;
+  provider: string;
+  environment: 'sandbox' | 'live';
+}>({
+  name: COLLECT_MOVE_ACTION,
+  permission: 'collect.manage',
+  subjects: async ({ profileId }, db) => {
+    const [page] = await db
+      .select({ userId: profiles.userId })
+      .from(profiles)
+      .where(eq(profiles.id, profileId));
+    return page?.userId ? [page.userId] : [];
+  },
+  target: ({ profileId }) => profileId,
+  current: (tx, { profileId }) => collectMoveFacts(tx, { profileId }),
+  describe: async (tx, { profileId }) =>
+    `Offer @${await handleOf(tx, profileId)} a move to You collect. They decide, and nothing changes until they accept.`,
+  act: (tx, { profileId, provider, environment }, context) =>
+    offerCollectMove(tx, {
+      profileId,
+      provider,
+      environment,
+      staffUserId: context.actorId,
+      approverId: context.approverId ?? null,
+      requestId: context.requestId ?? null,
+      reason: context.reason,
+      now: context.now,
+      sealing: servicesOf(context).sealing,
+    }),
+});
+
+/**
  * Owner-change lock (owner, 14 Nov 2026): an owner never removes another owner; TipMe does, with
  * a written reason and a second person, until the removal procedure (plan #204, Phase E) ships.
  * Pinned on the seat, so an owner stepping down after asking makes it stale. Never the last owner.
@@ -2393,6 +2434,7 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(collectDisputeEvidence);
   registerSeriousAction(collectSameBankClear);
   registerSeriousAction(collectBankNameApprove);
+  registerSeriousAction(collectMoveOffer);
   registerSeriousAction(tipRefundRecordPaid);
   registerSeriousAction(givingVerify);
   registerSeriousAction(feeWaiverSet);

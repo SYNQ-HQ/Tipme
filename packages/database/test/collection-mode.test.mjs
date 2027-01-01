@@ -58,7 +58,7 @@ test('mayAssignCollect refuses a new collect assignment while sign-ups are pause
   );
 });
 
-test('both paths that assign collect, the sign-up and the first quote, ask mayAssignCollect', async () => {
+test('every path that assigns collect, the sign-up, the first quote and a move, asks mayAssignCollect', async () => {
   const mode = await readFile(
     new URL('operations/collection-mode.ts', src),
     'utf8',
@@ -69,6 +69,7 @@ test('both paths that assign collect, the sign-up and the first quote, ask mayAs
   assert.match(bodyOf(mode, 'previewCollectionMode'), /nextCollectionMode\(/);
   assert.match(bodyOf(mode, 'nextCollectionMode'), /mayAssignCollect\(/);
   assert.match(bodyOf(mode, 'signUpCollectionMode'), /mayAssignCollect\(/);
+  assert.match(bodyOf(mode, 'moveToCollect'), /mayAssignCollect\(/);
   const profiles = await readFile(
     new URL('operations/profiles.ts', src),
     'utf8',

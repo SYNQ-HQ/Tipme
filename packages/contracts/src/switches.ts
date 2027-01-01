@@ -112,6 +112,8 @@ export const FEATURE_SWITCHES = [
   'browser_lock',
   // What Business Pro adds besides room (ADR-0027; owner, 1 Jan 2027): the reports first. Off everywhere.
   'business_pro_extras',
+  // Moving older accounts to You collect (ADR-0016's amendment; owner, 1 Jan 2027). Off everywhere.
+  'collect_moves',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -605,6 +607,16 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     default: false,
     env: null,
     // Only the redesigned Business has it. The server asks for business_pro too.
+    needs: 'dashboard_redesign',
+  },
+  collect_moves: {
+    label: 'Moving older accounts to You collect',
+    description:
+      'Staff can offer someone on an older account a move to You collect, on the Older accounts page, with a second person. Nothing changes until that person adds their bank account. It can’t be undone for them. Only accounts that never took money can move. It also needs You collect on. Off, offers can’t be made or taken up, and everyone who has moved stays moved.',
+    money: true,
+    default: false,
+    env: null,
+    // The offer shows only on the redesigned screens.
     needs: 'dashboard_redesign',
   },
 };
