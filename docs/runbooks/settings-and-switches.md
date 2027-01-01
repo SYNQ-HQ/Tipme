@@ -451,9 +451,14 @@ asks for `business_pro`.
 - **On the 1st at 07:00 Lagos**, after the personal recaps, each owner with a confirmed email gets "Your November report
   is ready" for a business that was tipped that month. It has counts, never an amount. Each owner can turn it off in
   Reports or from the email. Once per owner, business and month: running the job again sends nothing twice.
-- **Turn it on** only after every API and worker copy runs a release with the reports.
+- **Their accountant** (ADR-0028): an owner can name one email in Reports. That person gets a link each month, after the
+  owners' emails, and opens the reports with a code sent to them; they have no TipMe account. Staff can't see or open the
+  link. If the accountant says it stopped working, the owner removed or replaced them, the business left Business Pro or
+  is paused, or this switch is off: the owner adds them again, which makes a new link.
+- **Turn it on** only after every API and worker copy runs a release with the reports and the accountant's access, and the
+  Privacy page covers an accountant's email.
 - **Turning it on shows past months at once**, because a report is added up when it is opened. Nothing is stored.
-- **Off again**, the reports and the email stop. Who turned the email off is kept.
+- **Off again**, the reports, the emails and accountants' links stop. Who turned the email off, and each accountant, are kept.
 
 #### Business Free's limits after Business Pro (24 Dec 2026)
 

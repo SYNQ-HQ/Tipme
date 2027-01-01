@@ -22,6 +22,7 @@ export * from './operations/business-public.js';
 export * from './operations/business-notes.js';
 export * from './operations/business-insights.js';
 export * from './operations/business-reports.js';
+export * from './operations/business-accountants.js';
 export * from './operations/business-pro.js';
 export * from './operations/business-pro-renew.js';
 export * from './operations/business-limits.js';

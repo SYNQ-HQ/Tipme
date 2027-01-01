@@ -37,6 +37,7 @@ test('once indexing is on, marketing pages are listed and private areas are alwa
     '/sign-in',
     '/sign-up',
     '/recover',
+    '/report/',
     '/verify-email',
   ])
     assert.ok(rule.disallow.includes(path), path);

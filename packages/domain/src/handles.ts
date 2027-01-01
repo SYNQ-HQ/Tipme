@@ -76,6 +76,8 @@ export const RESERVED_HANDLES = [
   'qr',
   'recover',
   'register',
+  // A business's monthly reports, for its accountant (/report/<link>; 1 Jan 2027).
+  'report',
   'robots',
   'root',
   'search',

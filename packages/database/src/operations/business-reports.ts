@@ -1,4 +1,5 @@
 import {
+  monthAfter,
   BUSINESS_NOTE_TAGS,
   MIN_GROUP,
   busiestWords,
@@ -16,8 +17,9 @@ import {
   type ShownOrHidden,
 } from '@tipme/contracts';
 import { sql } from 'drizzle-orm';
-import type { Database } from '../client.js';
+import type { Database, Tx } from '../client.js';
 import { managerOf } from './business-access.js';
+import { accountantOf } from './business-accountant-mail.js';
 import { OperationError, guarded } from './errors.js';
 import { lagosDateOf, lagosWeekOf, lagosWeekRange } from '@tipme/domain';
 import {
@@ -30,7 +32,7 @@ import {
 } from './business-insights.js';
 import { mailPreferences } from '../schema.js';
 import { mailOwner } from './account-mail.js';
-import type { MailSealing } from './mail-queue.js';
+import { enqueueMail, type MailSealing } from './mail-queue.js';
 import { pageByPage, type OnPageFailure } from './page-by-page.js';
 import { previousLagosMonth } from './recaps.js';
 
@@ -48,14 +50,6 @@ const SETTLE_MS = 3 * HOUR_MS;
 
 export const lastFinishedMonth = (now: Date): string =>
   previousLagosMonth(new Date(now.getTime() - SETTLE_MS));
-
-/** YYYY-MM, `by` months on. */
-export const monthAfter = (month: string, by: number): string =>
-  new Date(
-    Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + by, 1),
-  )
-    .toISOString()
-    .slice(0, 7);
 
 /** Midnight in Lagos on the 1st. */
 const startOf = (month: string): Date =>
@@ -480,6 +474,8 @@ export function businessReport(
       throw new OperationError('BUSINESS_PRO_REQUIRED');
     return {
       emailMe: manager.role === 'owner' ? (found.rows[0].wants ?? true) : null,
+      accountant:
+        manager.role === 'owner' ? await accountantOf(db, businessId) : null,
       ...(await reportFor(
         db,
         { businessId, locationId: manager.locationId },
@@ -598,6 +594,21 @@ export function sendBusinessReportEmails(
             now: input.now,
           });
           if (sent?.created) queued += 1;
+        }
+        // Their accountant, who has no account: the link in the email says whose it is (ADR-0028).
+        const books = await db.execute<{ link_id: string; email: string }>(sql`
+          SELECT link_id, email FROM business_accountants
+           WHERE business_id = ${id} AND stopped_at IS NULL`);
+        for (const { link_id: linkId, email } of books.rows) {
+          const sent = await enqueueMail(db as Tx, input.sealing, {
+            type: 'accountant_report_ready',
+            to: email,
+            userId: null,
+            data: { linkId, businessName: name, month: input.month },
+            dedupeKey: `accountant_report.${linkId}.${input.month}`,
+            now: input.now,
+          });
+          if (sent.created) queued += 1;
         }
       },
       input.onBusinessFailure,

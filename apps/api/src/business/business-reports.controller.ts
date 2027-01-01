@@ -1,27 +1,34 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   Inject,
   Param,
   Patch,
+  Put,
   Query,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import {
+  businessAccountantSchema,
   businessReportEmailSchema,
   businessReportQuerySchema,
   reportFileName,
   type ApiDataResponse,
+  type BusinessAccountant,
+  type BusinessAccountantInput,
   type BusinessReportAnswer,
   type BusinessReportEmail,
   type BusinessReportQuery,
 } from '@tipme/contracts';
 import {
   businessReport,
+  removeBusinessAccountant,
   reportExtras,
+  setBusinessAccountant,
   setBusinessReportEmail,
 } from '@tipme/database';
 import type { Response } from 'express';
@@ -38,6 +45,7 @@ import { ZodValidationPipe } from '../http/zod-validation.pipe.js';
 import { DatabaseProvider } from '../infra/database.js';
 import { BusinessProExtrasGuard } from './business-pro-enabled.guard.js';
 import { renderBusinessReportPdf } from './report/pdf.js';
+import { sendReportFile } from './report/send.js';
 import { reportSheets } from './report/words.js';
 
 const queryPipe = new ZodValidationPipe(businessReportQuerySchema);
@@ -80,7 +88,7 @@ export class BusinessReportsController {
     @Res() response: Response,
   ): Promise<void> {
     const { report, extras } = await this.forFile(auth, businessId, query);
-    send(
+    sendReportFile(
       response,
       'application/pdf',
       reportFileName(extras.businessName, report, 'pdf'),
@@ -97,7 +105,7 @@ export class BusinessReportsController {
     @Res() response: Response,
   ): Promise<void> {
     const { report, extras } = await this.forFile(auth, businessId, query);
-    send(
+    sendReportFile(
       response,
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       reportFileName(extras.businessName, report, 'xlsx'),
@@ -123,6 +131,44 @@ export class BusinessReportsController {
     return { data: { emailMe: body.on } };
   }
 
+  /** Who does the books (ADR-0028), an owner's to say. Another email takes the first one's place. */
+  @Put('report/accountant')
+  @UseGuards(CsrfGuard)
+  @RateLimit('auth_code')
+  @Header('Cache-Control', 'private, no-store')
+  async addAccountant(
+    @CurrentUser() auth: AuthContext,
+    @Param('id') businessId: string,
+    @Body(new ZodValidationPipe(businessAccountantSchema))
+    body: BusinessAccountantInput,
+  ): Promise<ApiDataResponse<{ accountant: BusinessAccountant }>> {
+    return {
+      data: {
+        accountant: await setBusinessAccountant(this.database.db, {
+          userId: auth.userId,
+          businessId,
+          email: body.email,
+          now: new Date(),
+        }),
+      },
+    };
+  }
+
+  /** Their link stops working at once. */
+  @Delete('report/accountant')
+  @UseGuards(CsrfGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async removeAccountant(
+    @CurrentUser() auth: AuthContext,
+    @Param('id') businessId: string,
+  ): Promise<ApiDataResponse<{ accountant: null }>> {
+    await removeBusinessAccountant(this.database.db, {
+      userId: auth.userId,
+      businessId,
+    });
+    return { data: { accountant: null } };
+  }
+
   private async forFile(
     auth: AuthContext,
     businessId: string,
@@ -141,18 +187,4 @@ export class BusinessReportsController {
       extras: await reportExtras(this.database.db, businessId, report),
     };
   }
-}
-
-function send(
-  response: Response,
-  type: string,
-  name: string,
-  bytes: Buffer,
-): void {
-  response
-    .status(200)
-    .setHeader('Content-Type', type)
-    .setHeader('Cache-Control', 'private, no-store')
-    .setHeader('Content-Disposition', `attachment; filename="${name}"`)
-    .end(bytes);
 }

@@ -1013,3 +1013,41 @@ html:has(
     animation: none !important;
   }
 }
+/* An accountant's list of monthly reports: the whole row opens it. */
+.pub-months {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pub-months button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 68px;
+  padding: 11px 0;
+  border: 0;
+  border-top: 1px solid var(--pub-line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.pub-months small {
+  display: block;
+  color: var(--pub-quiet);
+  font-weight: 600;
+  font-size: 14px;
+}
+.pub-months em {
+  flex: none;
+  padding: 0 16px;
+  border-radius: 99px;
+  background: var(--pub-soft);
+  font-style: normal;
+  font-size: 14.5px;
+  line-height: 44px;
+}

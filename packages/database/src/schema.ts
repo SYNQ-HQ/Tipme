@@ -238,7 +238,7 @@ export const emailCodes = pgTable(
   (table) => [
     check(
       'email_codes_purpose',
-      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite', 'browser_unlock')`,
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite', 'browser_unlock', 'business_accountant')`,
     ),
     index('email_codes_email_created').on(table.email, table.createdAt),
     index('email_codes_inbox_created').on(table.inbox, table.createdAt),
@@ -274,7 +274,7 @@ export const emailCodeLockouts = pgTable(
     primaryKey({ columns: [table.email, table.purpose] }),
     check(
       'email_code_purpose_lockouts_purpose',
-      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite', 'browser_unlock')`,
+      sql`purpose IN ('sign_in', 'email_change', 'recovery_email', 'recovery', 'recovery_new_email', 'payout_destination', 'giving_withdrawal', 'developer_live_key', 'withdrawal_pin', 'business_owner_invite', 'browser_unlock', 'business_accountant')`,
     ),
   ],
 );
@@ -3669,6 +3669,38 @@ export const businessManagers = pgTable(
       .on(table.userId)
       .where(sql`removed_at IS NULL`),
   ],
+);
+
+/**
+ * Who does a business's books (ADR-0028): one email, which opens its reports and nothing else. `link_id`
+ * is what the address in their email carries: random, and new whenever the email changes, so an old link
+ * stops at once. `stopped_at`: they turned the monthly email off; only they can have done that.
+ */
+export const businessAccountants = pgTable('business_accountants', {
+  businessId: uuid('business_id')
+    .primaryKey()
+    .references(() => businesses.id),
+  linkId: uuid('link_id').notNull().unique(),
+  email: text('email').notNull(),
+  addedBy: uuid('added_by')
+    .notNull()
+    .references(() => users.id),
+  createdAt: createdAt(),
+  stoppedAt: timestamp('stopped_at', { withTimezone: true }),
+});
+
+/**
+ * A browser whose holder proved an accountant's email with a code, for 12 hours. Only a hash of what the
+ * browser keeps. It opens nothing by itself: a link's email must still be this one each time.
+ */
+export const businessAccountantVisits = pgTable(
+  'business_accountant_visits',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    email: text('email').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [index('business_accountant_visits_expires').on(table.expiresAt)],
 );
 
 /** A staff member: one TipMe page at one location. A new row each time someone rejoins. */

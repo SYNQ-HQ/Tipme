@@ -35,4 +35,4 @@ A business must not learn what one person was tipped (owner, 14 November 2026), 
 - **Counts can be compared.** A month's count beside the weeks' can tell one tip from two at a place, where the week page says "fewer than 3". It is never naira and never a name. Accepted.
 - **A quiet place may show no naira for months.** That is the week page's rule too, and the report says why.
 - **A long-running business reads a year of tips each time it opens a year.** It is one indexed read per place. If it gets slow, finished months can be stored then.
-- An accountant's access, the customers' page, more prints and new names come later, each in its own pull request behind the same switch.
+- An accountant's access is ADR-0028. The customers' page, more prints and new names come later, each in its own pull request behind the same switch.

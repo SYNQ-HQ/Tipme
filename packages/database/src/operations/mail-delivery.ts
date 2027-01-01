@@ -30,6 +30,10 @@ import {
   type MailSealing,
 } from './mail-queue.js';
 import { featureOn } from './feature-switches.js';
+import {
+  ACCOUNTANT_MAIL,
+  accountantWantsEmail,
+} from './business-accountant-mail.js';
 import { writePretendMessage } from './pretend-outbox.js';
 import { openSecret, sealSecret } from './secret-box.js';
 import { canUnsubscribe, unsubscribeToken } from './mail-preferences.js';
@@ -150,6 +154,10 @@ const ownsClaim = (id: string, claimedAt: Date) =>
     eq(mailMessages.claimedAt, claimedAt),
   );
 
+/** An accountant's email is about their link: they have no account (ADR-0028). */
+const linkOf = (mail: ClaimedMail): string =>
+  (mail.data as { linkId?: string } | null)?.linkId ?? '';
+
 /** Checks made at send time, so a change after queueing still counts. */
 export async function mailGate(
   db: Database,
@@ -168,6 +176,10 @@ export async function mailGate(
     (mail.type !== 'provider_test' || suppressed.reason === 'hard_bounce')
   )
     return 'suppressed';
+  if (mail.type === ACCOUNTANT_MAIL)
+    return (await accountantWantsEmail(db, linkOf(mail)))
+      ? 'send'
+      : 'skipped_preference';
   if (!mail.userId) return 'send';
   // A deleted account gets security mail only: its goodbye is the last email it gets.
   if (mail.category !== 'security') {
@@ -665,9 +677,10 @@ export async function deliverDueMail(
       continue;
     }
     // Security, account and money mail always go, so they carry no way to turn them off.
+    const whose = mail.type === ACCOUNTANT_MAIL ? linkOf(mail) : mail.userId;
     const unsubscribeUrl =
-      mail.userId && canUnsubscribe(mail.type)
-        ? `${deps.apiOrigin}/v1/mail/unsubscribe?t=${unsubscribeToken(deps.sealing, { userId: mail.userId, type: mail.type })}`
+      whose && canUnsubscribe(mail.type)
+        ? `${deps.apiOrigin}/v1/mail/unsubscribe?t=${unsubscribeToken(deps.sealing, { userId: whose, type: mail.type })}`
         : null;
     let rendered: ReturnType<typeof renderMail>;
     try {

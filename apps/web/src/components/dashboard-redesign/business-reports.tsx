@@ -26,6 +26,7 @@ import {
   reportTips,
   staffHidden,
 } from '@/lib/redesign-reports';
+import { BusinessAccountantRow } from './business-accountant';
 import { Bone, Money, Sentence } from './parts';
 import { Switch } from './settings-parts';
 
@@ -108,7 +109,7 @@ export function BusinessReports({
         )
       )}
       {reports.emailMe !== null && (
-        <section className="dr-panel" aria-label="Every month">
+        <section className="dr-panel dr-setlist" aria-label="Every month">
           <h2>Every month</h2>
           <Switch
             title="Email me when it’s ready"
@@ -119,6 +120,7 @@ export function BusinessReports({
               })
             }
           />
+          <BusinessAccountantRow reports={reports} say={say} />
         </section>
       )}
     </div>

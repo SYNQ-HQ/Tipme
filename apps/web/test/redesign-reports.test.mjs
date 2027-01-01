@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  accountantProblem,
+  accountantRow,
+  nextReportDay,
   monthDay,
   reportHub,
   reportStaff,
@@ -93,4 +96,52 @@ test('a place whose people can’t be listed is said', () => {
     staffHidden(at('Ikeja')),
     'So few people were tipped that only the total shows, to keep their tips private.',
   );
+});
+
+// The business's accountant (ADR-0028).
+test('an accountant who was just added is told the day of the next report', () => {
+  assert.equal(nextReportDay({ report: { to: '2026-11' } }), '1 January');
+  assert.equal(nextReportDay({ report: { to: '2026-12' } }), '1 February');
+  assert.equal(
+    nextReportDay({
+      report: null,
+      first: { on: '2027-01-01', month: '2026-12' },
+    }),
+    '1 January',
+  );
+  // Not read yet.
+  assert.equal(nextReportDay(null), 'the 1st');
+});
+
+test('the accountant’s row says who it is, and when they stopped the emails', () => {
+  assert.deepEqual(accountantRow(null), {
+    title: 'Add your accountant',
+    now: 'They get each report, and nothing else',
+  });
+  const email = 'accounts@okonbooks.example';
+  assert.deepEqual(accountantRow({ email, stopped: false }), {
+    title: 'Your accountant',
+    now: email,
+  });
+  assert.equal(
+    accountantRow({ email, stopped: true }).now,
+    `${email}. They turned the emails off`,
+  );
+});
+
+test('what went wrong with an accountant’s code or file is said so they can act on it', () => {
+  const wrong =
+    'That code isn’t right or has expired. Check it, or get a new one.';
+  assert.equal(accountantProblem({ code: 'CODE_INVALID' }), wrong);
+  assert.equal(accountantProblem({ code: 'CODE_EXPIRED' }), wrong);
+  assert.match(
+    accountantProblem({ code: 'SIGN_IN_LOCKED', retryAfterSeconds: 600 }),
+    /^Too many wrong codes\. .*10 minutes\.$/,
+  );
+  assert.match(
+    accountantProblem({ code: 'TOO_MANY_CODES', retryAfterSeconds: 1200 }),
+    /Use the newest email, or try again in 20 minutes/,
+  );
+  assert.match(accountantProblem({ code: 'RATE_LIMITED' }), /a few minutes/);
+  assert.match(accountantProblem({ code: 'NETWORK' }), /try again/i);
 });
