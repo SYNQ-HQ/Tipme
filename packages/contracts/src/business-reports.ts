@@ -106,10 +106,43 @@ export interface BusinessReport {
   newer: string | null;
 }
 
+/** The one email outside the business that its reports open for (ADR-0028). */
+export interface BusinessAccountant {
+  email: string;
+  /** They turned the monthly email off. Their link still opens the reports. */
+  stopped: boolean;
+}
+
+export const businessAccountantSchema = z
+  .object({ email: z.string().trim().toLowerCase().max(254).pipe(z.email()) })
+  .strict();
+export type BusinessAccountantInput = z.infer<typeof businessAccountantSchema>;
+
+/** `GET /v1/report-links/:link`: what an accountant's link shows. */
+export interface AccountantView {
+  business: string;
+  /** Partly hidden: whoever holds the link isn't told whose it is. */
+  email: string;
+  /** Newest first. Null until this browser has proved the email with a code. */
+  months: { month: string; tips: Shown }[] | null;
+}
+
+export const accountantCodeSchema = z
+  .object({ code: z.string().regex(/^\d{6}$/) })
+  .strict();
+export type AccountantCode = z.infer<typeof accountantCodeSchema>;
+
+export const accountantFileQuerySchema = z
+  .object({ month: reportMonthSchema })
+  .strict();
+export type AccountantFileQuery = z.infer<typeof accountantFileQuerySchema>;
+
 /** `GET /v1/me/businesses/:id/report` */
 export type BusinessReportAnswer = {
   /** Whether this owner gets the email on the 1st; null for a manager of one place, who never does. */
   emailMe: boolean | null;
+  /** Who does this business's books; null for nobody, and for a manager of one place, who isn't told. */
+  accountant: BusinessAccountant | null;
 } & (
   | { report: BusinessReport }
   /** No month has finished yet: when the first comes, and the month it covers. */

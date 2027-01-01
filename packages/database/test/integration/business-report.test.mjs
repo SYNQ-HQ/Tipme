@@ -113,6 +113,7 @@ test('a business’s reports', async (t) => {
       const s = await setUp();
       assert.deepEqual(await ask(s), {
         emailMe: true,
+        accountant: null,
         report: null,
         first: { on: '2027-01-01', month: '2026-12' },
       });

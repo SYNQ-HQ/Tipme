@@ -1422,6 +1422,13 @@
       "when": 1798765203452,
       "tag": "0202_business_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 203,
+      "version": "7",
+      "when": 1798768267668,
+      "tag": "0203_business_accountants",
+      "breakpoints": true
     }
   ]
 }
