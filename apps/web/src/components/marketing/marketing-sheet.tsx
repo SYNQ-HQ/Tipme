@@ -12,6 +12,8 @@ const SHEETS = {
   home: dynamic(() => import('./sheets/home')),
   // Pro, For creators, For businesses, Careers, Privacy and Terms in Home's look (components/site).
   site: dynamic(() => import('./sheets/site')),
+  // Home's strip of real people, only while it shows (landing-page.tsx).
+  people: dynamic(() => import('./sheets/people')),
 };
 
 export type MarketingSheetName = keyof typeof SHEETS;

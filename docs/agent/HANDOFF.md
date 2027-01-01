@@ -1,4 +1,11 @@
-# Current handoff: moving older accounts to You collect (1 January 2027)
+# Current handoff: the phone apps are coming, on the website (1 January 2027)
+
+- `feat/apps-coming-soon`. The card is `apps/web/src/components/landing/apps-soon.tsx`; the line is in `landing/footer.tsx`, which the website pages share.
+- **When an app is in a store:** the card gets its link, and both "Coming soon" tags go. `landing-sections.test.mjs` refuses a store's name or a button until then.
+- **Home's stylesheets are 49.8 KB of their 50 KB.** The hidden strip of real people has its own sheet (`styles/people.css`) to make room. When the strip comes back, something else must be trimmed by about 1 KB.
+- New pictures must be 600 by 952 and under 60 KB. The card cuts them off at the bottom, and its height follows the screen's width so they never run out.
+
+# Handoff: moving older accounts to You collect (1 January 2027)
 
 - `feat/collect-moves`. Start with ADR-0016's amendment, then `packages/database/src/operations/collect-moves.ts`.
 - **Only `moveToCollect` changes a decided recipient's mode**, and only to `collect`. `collection-mode.test.mjs` refuses a write anywhere else.

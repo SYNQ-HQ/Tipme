@@ -23,6 +23,7 @@ import {
   Pricing,
   Faq,
   Footer,
+  AppsSoon,
   Wordmark,
   Nav,
   HowItWorks,
@@ -172,6 +173,52 @@ test('footer: the three relative links and no absolute site link', () => {
   assert.doesNotMatch(html, /https?:\/\//);
 });
 
+test('footer: names the company, this year, and the apps that are coming', () => {
+  const words = text(render(Footer));
+  assert.match(words, /© 2027 TipMe, run by SYNQ REPUBLIC LIMITED/);
+  assert.match(words, /TipMe for iPhone and Android/);
+  assert.match(words, /Coming soon/);
+  // The shared footer, on the pages without this one, carries the same year.
+  assert.match(read('../src/components/footer.tsx'), /© 2027 TipMe\./);
+});
+
+test('apps card: coming soon, no date, no store and nothing to press until there is an app', () => {
+  const html = render(AppsSoon);
+  const words = text(html);
+  assert.match(words, /Coming soon/);
+  assert.match(words, /Your tips, in your pocket\./);
+  // The hero promises tipping needs no app, so the card says it is still so.
+  assert.match(words, /Your supporters still need no app\./);
+  assert.match(words, /Example screens/);
+  assert.doesNotMatch(words, /App Store|Google Play|20\d\d|!/);
+  assert.doesNotMatch(html, /<a |<button/);
+  assert.match(html, /data-scene="base"/);
+  assert.match(html, /<section[^>]*aria-labelledby="appsH"/);
+});
+
+test('apps card: its pictures load late, keep their space and exist', () => {
+  const imgs = render(AppsSoon).match(/<img [^>]*>/g) ?? [];
+  assert.equal(imgs.length, 2);
+  for (const img of imgs) {
+    assert.match(img, /loading="lazy"/);
+    assert.match(img, /alt="[^"]{20,}"/);
+    const [, src] = img.match(/src="([^"]+)"/);
+    const file = readFileSync(new URL(`../public${src}`, import.meta.url));
+    // A lossy webp carries its size at 26 and 28: the same shape as the space kept for it.
+    assert.equal(file.toString('latin1', 8, 15), 'WEBPVP8');
+    const [w, h] = [26, 28].map((at) => file.readUInt16LE(at) & 0x3fff);
+    assert.equal(Number(img.match(/width="(\d+)"/)[1]), w);
+    assert.equal(Number(img.match(/height="(\d+)"/)[1]), h);
+    assert.ok(file.length < 60_000, `${src}: ${file.length} bytes`);
+  }
+});
+
+test('the home page shows the apps card between the FAQ and the closing block', () => {
+  const page = read('../src/components/landing/landing-page.tsx');
+  assert.ok(page.indexOf('<Faq') < page.indexOf('<AppsSoon />'));
+  assert.ok(page.indexOf('<AppsSoon />') < page.indexOf('<FinalCta />'));
+});
+
 test('money journey: the withdrawal line, labelled illustrations, decorative sticker', () => {
   const html = render(MoneyJourney);
   assert.ok(html.includes(WITHDRAWAL_LINE));
@@ -225,7 +272,12 @@ test('creator strip: off the home page until every card is a real person (owner,
   assert.equal(creatorsReady([real, real]), true);
   assert.match(
     read('../src/components/landing/landing-page.tsx'),
-    /\{creatorsReady\(CREATORS\) && <CreatorStrip \/>\}/,
+    /\{creatorsReady\(CREATORS\) && \(\s*<>\s*<MarketingSheet page="people" \/>\s*<CreatorStrip \/>\s*<\/>\s*\)\}/,
+  );
+  // Hidden, it costs Home nothing: its styles are in a sheet of their own, loaded with it.
+  assert.doesNotMatch(
+    read('../src/components/landing/styles/sections.css'),
+    /\.(person|people|peoplehead|peoplecap|belt)\b/,
   );
 });
 
