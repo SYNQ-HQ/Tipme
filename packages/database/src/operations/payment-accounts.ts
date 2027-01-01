@@ -6,6 +6,7 @@ import { mailOwner } from './account-mail.js';
 import type { MailSealing } from './mail-queue.js';
 import { newId } from './ids.js';
 import { recordAudit } from './audit.js';
+import { movedAccountOwner } from './old-account-money.js';
 import { OPAQUE_PROVIDER_ID } from './provider-ids.js';
 import { personOf } from './owner.js';
 import { isArchivedAccountReference } from './account-reset.js';
@@ -700,6 +701,8 @@ export function findPaymentAccountByReference(
     provider: string;
     environment: PaymentAccountEnvironment;
     providerAccountReference: string;
+    /** Also the account someone moved from with money on it: what is said of it is about them. */
+    moved?: boolean;
   },
 ): Promise<{
   profileId: string | null;
@@ -724,7 +727,18 @@ export function findPaymentAccountByReference(
           ),
         ),
       );
-    if (!row) return null;
+    if (!row) {
+      const profileId = input.moved
+        ? await movedAccountOwner(db, {
+            provider: input.provider,
+            environment: input.environment,
+            reference: input.providerAccountReference,
+          })
+        : null;
+      return profileId
+        ? { profileId, businessId: null, organisationId: null }
+        : null;
+    }
     // A business's account (option B) is ours too: its payouts are matched like a person's, and
     // its state is refreshed by its own path (the owner's Money section), never as a person's.
     if (row.businessId)
