@@ -7,6 +7,7 @@ import {
   type Dispatch,
 } from 'react';
 import {
+  COLLECT_MOVE_BLOCKS,
   collectLegalNameSchema,
   type CollectBankAddResponse,
   type CollectBankLookupResponse,
@@ -57,9 +58,12 @@ export type CollectStep =
   | { kind: 'details' }
   | { kind: 'looking' }
   | { kind: 'confirm'; bankName: string }
-  | { kind: 'sending'; bankName: string }
+  /** `again`: another one, from the code's own page. */
+  | { kind: 'sending'; bankName: string; again: boolean }
   | { kind: 'code'; bankName: string }
-  | { kind: 'adding' };
+  | { kind: 'adding'; bankName: string }
+  /** Moving from an older account: the bank's name for it is somebody else's. */
+  | { kind: 'another_name'; bankName: string };
 export type Wrong = {
   first?: string;
   last?: string;
@@ -74,6 +78,8 @@ const wordsFor = (result: { code: string; message?: string }) =>
     : SERVER_WORDS.has(result.code) && result.message
       ? result.message
       : bankFormMessage(result.code);
+const stopsMove = (code: string) =>
+  (COLLECT_MOVE_BLOCKS as readonly string[]).includes(code);
 const validPart = (value: string) =>
   collectLegalNameSchema.shape.first.safeParse(value).success;
 
@@ -87,6 +93,7 @@ export function useCollectBank({
   read,
   onAdded,
   onNewCode,
+  move,
 }: {
   bank: CollectBankView | null;
   /** The status read `bank` came from: a new object for each read, even when `bank` is unchanged. */
@@ -94,6 +101,11 @@ export function useCollectBank({
   onAdded: (state: CollectBankState | null) => void;
   /** Another code is on its way. */
   onNewCode: () => void;
+  /**
+   * Someone on an older account takes up the offer to move here by adding the bank. `onRefused` reads the
+   * offer again when something stops it.
+   */
+  move?: { id: string; onRefused: () => void };
 }) {
   const [step, setStep] = useState<CollectStep>({ kind: 'details' });
   const [first, setFirst] = useState('');
@@ -147,6 +159,7 @@ export function useCollectBank({
     }
   };
   const legalName = { first: first.trim(), last: last.trim() };
+  const taking = move ? { moveId: move.id } : {};
 
   const lookUp = () =>
     once(async () => {
@@ -162,7 +175,10 @@ export function useCollectBank({
       setStep({ kind: 'looking' });
       const result = await apiFetch<CollectBankLookupResponse>(
         '/v1/me/collect/bank/lookup',
-        { method: 'POST', body: { legalName, bankCode, accountNumber } },
+        {
+          method: 'POST',
+          body: { legalName, bankCode, accountNumber, ...taking },
+        },
       );
       if (result.ok)
         return setStep({ kind: 'confirm', bankName: result.data.bankName });
@@ -170,13 +186,16 @@ export function useCollectBank({
       if (result.code === 'BANK_NAME_UNKNOWN')
         refuse({ number: result.message ?? COLLECT_COPY.accountNotFound });
       else if (result.code === 'RATE_LIMITED') setError(CHECKS_USED);
-      else setError(wordsFor(result));
+      else {
+        setError(wordsFor(result));
+        if (stopsMove(result.code)) move?.onRefused();
+      }
     });
 
   const sendCode = (bankName: string) =>
     once(async () => {
       const again = step.kind === 'code';
-      setStep({ kind: 'sending', bankName });
+      setStep({ kind: 'sending', bankName, again });
       setError('');
       const result = await apiFetch('/v1/me/payout-destination/code', {
         method: 'POST',
@@ -198,7 +217,7 @@ export function useCollectBank({
       if (!/^\d{6}$/.test(typed)) return refuse({ code: CODE_SHORT });
       setWrong({});
       setError('');
-      setStep({ kind: 'adding' });
+      setStep({ kind: 'adding', bankName });
       const result = await apiFetch<CollectBankAddResponse>(
         '/v1/me/collect/bank',
         {
@@ -209,6 +228,7 @@ export function useCollectBank({
             accountNumber,
             confirmed: true,
             emailCode: typed,
+            ...taking,
           },
         },
       );
@@ -232,6 +252,10 @@ export function useCollectBank({
         return refuse({ code: bankFormMessage(result.code) });
       }
       setStep({ kind: 'details' });
+      if (result.code === 'NAME_MISMATCH' && move) {
+        setAccountNumber('');
+        return setStep({ kind: 'another_name', bankName });
+      }
       if (result.code === 'NAME_MISMATCH')
         return refuse({ number: COLLECT_COPY.nameMismatch });
       // No answer: whether it was added is unknown, so the page reads where it stands.
@@ -240,6 +264,7 @@ export function useCollectBank({
         onAdded(null);
       }
       setError(addFailureWords(result.code, wordsFor(result)));
+      if (stopsMove(result.code)) move?.onRefused();
     });
 
   const change =
@@ -268,6 +293,13 @@ export function useCollectBank({
       setWrong({});
     },
     toDetails,
+    /** From the code's page back to "Is this you?". */
+    toConfirm: () => {
+      if (step.kind !== 'code') return;
+      setStep({ kind: 'confirm', bankName: step.bankName });
+      setCode('');
+      setWrong({});
+    },
     lookUp,
     sendCode,
     add,
