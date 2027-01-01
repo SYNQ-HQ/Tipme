@@ -44,6 +44,11 @@ import {
   setBusinessDailyLimit,
 } from './business-daily-limit.js';
 import {
+  approveBusinessName,
+  BUSINESS_RENAME_ACTION,
+  businessNameFacts,
+} from './business-name.js';
+import {
   businessManagerUsers,
   businessOwnerSeatFacts,
   businessVerifyFacts,
@@ -1780,6 +1785,35 @@ const businessDailyLimit = acting<{
 });
 
 /**
+ * Owner, 1 Jan 2027 (ADR-0030): a verified business's new name. Its badge says TipMe checked it, so a
+ * second person decides, as for verifying it. Pinned on both names and where the change stands: one taken
+ * back, or another name since, makes it stale. The business's own managers can't ask for or decide it.
+ */
+const businessRename = acting<{ businessId: string; changeId: string }>({
+  name: BUSINESS_RENAME_ACTION,
+  permission: 'businesses.manage',
+  subjects: ({ businessId }, db) => businessManagerUsers(db, businessId),
+  target: ({ changeId }) => changeId,
+  current: (tx, payload) => businessNameFacts(tx, payload),
+  describe: async (tx, payload) => {
+    const facts = await businessNameFacts(tx, payload);
+    if (!facts) throw new OperationError('INVALID_INPUT');
+    return `Give ${facts.from} its new name, ${facts.to}. Customers see it straight away.`;
+  },
+  act: (tx, { businessId, changeId }, context) => {
+    if (!context.services) throw new OperationError('INVALID_INPUT');
+    return approveBusinessName(tx, {
+      businessId,
+      changeId,
+      staffUserId: context.actorId,
+      reason: context.reason,
+      now: context.now,
+      sealing: context.services.sealing,
+    }).then(({ slug }) => ({ revalidateBusiness: slug }));
+  },
+});
+
+/**
  * Owner-change lock (owner, 14 Nov 2026): an owner never removes another owner; TipMe does, with
  * a written reason and a second person, until the removal procedure (plan #204, Phase E) ships.
  * Pinned on the seat, so an owner stepping down after asking makes it stale. Never the last owner.
@@ -2335,6 +2369,7 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(businessBankNameApprove);
   registerSeriousAction(businessOwnerRemove);
   registerSeriousAction(businessDailyLimit);
+  registerSeriousAction(businessRename);
   registerSeriousAction(tipReverse);
   registerSeriousAction(changelogPublishAction);
   registerSeriousAction(proPriceChange);

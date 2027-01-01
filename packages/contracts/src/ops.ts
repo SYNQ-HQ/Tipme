@@ -264,6 +264,8 @@ export const ISSUE_KINDS = [
   'business_note_reported',
   // A business's bank account name didn't match the business's name (27 Dec 2026): staff decide.
   'business_bank_name',
+  // A verified business asked for a new name (1 Jan 2027): customers see the old one until staff decide.
+  'business_rename',
   // Business release 2 (R2-0): a staff member reported their business over a share (never shown
   // to the business), and a reversal left a person's or a business's balance below zero (Q8).
   'share_report',

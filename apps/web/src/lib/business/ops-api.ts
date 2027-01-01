@@ -1,5 +1,6 @@
 'use client';
 import type {
+  BusinessNameRefusal,
   BusinessStatus,
   OpsBusinessContact,
   OpsBusinessDetail,
@@ -71,6 +72,31 @@ export const removeBusinessOwner = (
   opsAct<OpsBusinessDetail>(
     path(businessId, `/owners/${encodeURIComponent(managerId)}/remove`),
     { method: 'POST', body: { reason } },
+  );
+
+/**
+ * The new name its owner asked for (ADR-0030). Approving waits for a second person when one
+ * qualifies; refusing, with one of our reasons for the owners, applies at once.
+ */
+export const decideBusinessName = (
+  businessId: string,
+  changeId: string,
+  decision:
+    { approve: true } | { approve: false; refusal: BusinessNameRefusal },
+  reason: string,
+) =>
+  opsAct<OpsBusinessDetail>(
+    path(
+      businessId,
+      `/name-changes/${encodeURIComponent(changeId)}/${decision.approve ? 'approve' : 'refuse'}`,
+    ),
+    {
+      method: 'POST',
+      body: {
+        reason,
+        ...(!decision.approve && { refusal: decision.refusal }),
+      },
+    },
   );
 
 /**

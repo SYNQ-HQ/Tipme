@@ -129,6 +129,7 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   business_waiting: 'info',
   business_note_reported: 'account',
   business_bank_name: 'account',
+  business_rename: 'info',
   share_report: 'account',
   balance_below_zero: 'money',
   pro_amount_mismatch: 'money',
@@ -285,6 +286,8 @@ function summaryOf(
       return 'A note a supporter wrote about someone at a business was reported. Read it only through Reveal.';
     case 'business_bank_name':
       return 'A business’s bank account name didn’t match the business’s name. Its withdrawals wait until staff approve or refuse it.';
+    case 'business_rename':
+      return 'A business asked for a new name. Customers see the old one until staff approve or refuse it on its page.';
     case 'share_report':
       return 'Someone who works at a business reported it over a share of their tips. The business is never told.';
     case 'balance_below_zero':
@@ -1429,6 +1432,10 @@ export function resolveIssue(
           current.kind === 'giving_bank_name')
       )
         throw new OperationError('INVALID_INPUT', 'use_bank_name_decide');
+      // A new name (ADR-0030) is approved or refused on the business's page. Closed here, it would wait
+      // with nothing in the inbox to say so, and its owners could send no other.
+      if (current.status === 'open' && current.kind === 'business_rename')
+        throw new OperationError('INVALID_INPUT', 'use_business_name_decide');
       // Releasing a freeze sends the next withdrawal to the current bank, which may be the thief's.
       const takeover = current.kind === 'account_takeover_reported';
       if (

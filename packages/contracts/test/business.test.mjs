@@ -280,6 +280,7 @@ test('the catalogue has businesses.manage, sensitive, in people', () => {
 test('ISSUE_KINDS has business_waiting and business_note_reported', () => {
   assert.ok(ISSUE_KINDS.includes('business_waiting'));
   assert.ok(ISSUE_KINDS.includes('business_note_reported'));
+  assert.ok(ISSUE_KINDS.includes('business_rename'));
 });
 
 test('the business notification kinds and error codes exist', () => {
@@ -295,6 +296,9 @@ test('the business notification kinds and error codes exist', () => {
       // The bank name check (owner, 27 Dec 2026).
       'business_bank_approved',
       'business_bank_refused',
+      // A new name (owner, 1 Jan 2027).
+      'business_name_approved',
+      'business_name_refused',
     ],
   );
   for (const code of [
@@ -337,7 +341,12 @@ test('a location can never be slugged "people": that path is the public search (
 });
 
 test('a verified business can not be renamed: BUSINESS_NAME_LOCKED is a code of its own', () => {
-  assert.ok(apiErrorCodes.includes('BUSINESS_NAME_LOCKED'));
+  for (const code of [
+    'BUSINESS_NAME_LOCKED',
+    'BUSINESS_NAME_WAITING',
+    'BUSINESS_NAME_LIMIT',
+  ])
+    assert.ok(apiErrorCodes.includes(code), code);
 });
 
 test('noteReviewSchema: restored or removed, with a written reason of 10 to 500 characters (PR B5)', () => {

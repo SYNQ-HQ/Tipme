@@ -361,7 +361,7 @@ function Open({
         />
       ),
     details: () => (
-      <BusinessDetails business={business} onChange={page.onChange} />
+      <BusinessDetails business={business} onChange={page.onChange} say={say} />
     ),
   };
   const title = (id: BusinessPart) =>

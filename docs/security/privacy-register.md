@@ -117,6 +117,17 @@ A business on Business Pro can name an accountant who may open its monthly repor
 - **Nothing says what they opened.** Opening the list or a file is not recorded against the accountant or shown to the owner.
 - **Not an approval.** D-07 stays open. The Privacy page must say all of this before the switch goes on.
 
+## A business's earlier names
+
+A business's new names (owner, 1 Jan 2027; ADR-0030): switch `business_pro_extras`, off by default. Provisional until D-07 and a legal check.
+
+| Data                                                                 | Why                                                                        | Where                   | Who sees it                                                                              | Kept                          |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------- | ----------------------------- |
+| The names asked for, which owner asked, when, and what staff decided | Counts the three a year, and shows who asked if a name is questioned later | `business_name_changes` | Owners see the one waiting or last refused. Staff with `search.view` see the one waiting | No end date yet: D-07 is open |
+
+- **A business can be one person's own name.** Treat these as personal data.
+- **Staff's reason and note** are in the audit log, and the owners read only the reason.
+
 ## New dashboard preview
 
 Preview emails for the new dashboard (owner, 13 Dec 2026): a few emails staff list on the `dashboard_poster` switch, so

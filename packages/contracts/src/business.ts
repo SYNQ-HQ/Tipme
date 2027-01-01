@@ -3,6 +3,10 @@ import { opsReasonSchema } from './ops.js';
 import type { PublicProfile } from './profiles.js';
 import { cleanThanksLine, hasLink } from './thanks.js';
 import type { BusinessColour, PublicLook, WeekHours } from './business-look.js';
+import type {
+  BusinessNameState,
+  OpsBusinessNameChange,
+} from './business-name.js';
 import { hasContactDetails } from './text-rules.js';
 
 /**
@@ -82,6 +86,9 @@ export const BUSINESS_NOTIFICATION_KINDS = [
   // The bank-name check (27 Dec 2026), to its owners: staff approved or refused the business's bank.
   'business_bank_approved',
   'business_bank_refused',
+  // A new name (1 Jan 2027), to its owners: staff approved or refused it.
+  'business_name_approved',
+  'business_name_refused',
 ] as const;
 
 /** What staff decided about a business's bank account, to each of its owners. */
@@ -555,6 +562,8 @@ export interface BusinessDetail {
   freeLimits?: BusinessFreeLimits;
   /** Business Pro's extras (reports and more) are there to see: only with business_pro_extras on. */
   extras?: true;
+  /** A new name: owners of a verified business only, with business_pro_extras on. */
+  nameChange?: BusinessNameState;
 }
 /** Business Free or Business Pro. */
 export type BusinessPlanName = 'free' | 'pro';
@@ -850,6 +859,8 @@ export interface OpsBusinessDetail extends OpsBusinessRow {
     mostMinor: string;
     own: boolean;
   };
+  /** A new name its owners asked for, waiting for staff. */
+  nameChange: OpsBusinessNameChange | null;
   /** Whether the owners uploaded a logo; staff read it through their own route, whatever the status. */
   hasLogo?: boolean;
 }

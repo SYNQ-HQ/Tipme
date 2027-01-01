@@ -32,6 +32,7 @@ import { refuseOwnRecord } from './own-record.js';
 import { resolveIssue } from './issues.js';
 import { businessDailyLimitOf } from './business-daily-limit.js';
 import { businessUsage } from './business-limits.js';
+import { opsBusinessNameChange } from './business-name.js';
 import { mailOwnerChange } from './business-owner-mail.js';
 import { cancelOwnerInvitationsBy } from './business-owner-seat.js';
 import type { MailSealing } from './mail-queue.js';
@@ -186,6 +187,7 @@ export function opsBusinessDetail(
         mostMinor: String(BUSINESS_DAILY_LIMIT_MAX_MINOR),
         own: limit.own,
       },
+      nameChange: await opsBusinessNameChange(db, id),
       hasLogo: Boolean(logo?.logoPath),
     };
   });

@@ -64,7 +64,7 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | `announcements.send` | GET `/v1/ops/announcements`<br>POST `/v1/ops/announcements`<br>GET `/v1/ops/announcements/{id}`<br>PUT `/v1/ops/announcements/{id}`<br>POST `/v1/ops/announcements/{id}/cancel`<br>POST `/v1/ops/announcements/{id}/send`<br>POST `/v1/ops/announcements/{id}/test`<br>POST `/v1/ops/announcements/preview` |
 | `audit.view` | GET `/v1/ops/audit`<br>GET `/v1/ops/staff-activity` |
 | `bank_names.review` | POST `/v1/ops/businesses/bank-name-reviews/{reviewId}/approve`<br>POST `/v1/ops/businesses/bank-name-reviews/{reviewId}/refuse`<br>GET `/v1/ops/collect/bank-names`<br>POST `/v1/ops/collect/bank-names/{reviewId}/approve`<br>POST `/v1/ops/collect/bank-names/{reviewId}/refuse`<br>POST `/v1/ops/giving/bank-name-reviews/{reviewId}/approve`<br>POST `/v1/ops/giving/bank-name-reviews/{reviewId}/refuse` |
-| `businesses.manage` | POST `/v1/ops/businesses/{id}/daily-limit`<br>POST `/v1/ops/businesses/{id}/owners/{managerId}/remove`<br>POST `/v1/ops/businesses/{id}/restore`<br>POST `/v1/ops/businesses/{id}/suspend`<br>POST `/v1/ops/businesses/{id}/verify` |
+| `businesses.manage` | POST `/v1/ops/businesses/{id}/daily-limit`<br>POST `/v1/ops/businesses/{id}/name-changes/{changeId}/approve`<br>POST `/v1/ops/businesses/{id}/name-changes/{changeId}/refuse`<br>POST `/v1/ops/businesses/{id}/owners/{managerId}/remove`<br>POST `/v1/ops/businesses/{id}/restore`<br>POST `/v1/ops/businesses/{id}/suspend`<br>POST `/v1/ops/businesses/{id}/verify` |
 | `changelog.edit` | GET `/v1/ops/changelog`<br>GET `/v1/ops/changelog/{number}`<br>PUT `/v1/ops/changelog/{number}`<br>POST `/v1/ops/changelog/{number}/ask`<br>POST `/v1/ops/changelog/{number}/withdraw` |
 | `changelog.publish` | GET `/v1/ops/changelog`<br>GET `/v1/ops/changelog/{number}`<br>PUT `/v1/ops/changelog/{number}`<br>POST `/v1/ops/changelog/{number}/approve`<br>POST `/v1/ops/changelog/{number}/withdraw` |
 | `collect.manage` | POST `/v1/ops/collect/disputes/{id}/evidence`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files`<br>POST `/v1/ops/collect/disputes/{id}/evidence/files/{index}/remove`<br>POST `/v1/ops/collect/disputes/{id}/release-hold`<br>POST `/v1/ops/collect/refunds/{tipId}/record-paid`<br>POST `/v1/ops/collect/same-bank/{profileId}/clear`<br>POST `/v1/ops/collect/transfers/{id}/record-paid`<br>POST `/v1/ops/collect/transfers/{id}/retry`<br>POST `/v1/ops/collect/transfers/{id}/review` |
@@ -304,6 +304,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/businesses/{id}/members/{memberId}/remove` | yes | – | – |
 | POST | `/v1/me/businesses/{id}/members/{memberId}/shift/end` | yes | – | – |
 | POST | `/v1/me/businesses/{id}/members/{memberId}/shift/start` | yes | – | – |
+| POST | `/v1/me/businesses/{id}/name-changes` | yes | `handles` | – |
+| POST | `/v1/me/businesses/{id}/name-changes/{changeId}/cancel` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/notes` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{id}/notes/{tipId}/report` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/pro` | n/a (read) | – | – |
@@ -576,6 +578,8 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | GET | `/v1/ops/businesses/{id}` | `search.view` | n/a (read) | – | – |
 | POST | `/v1/ops/businesses/{id}/daily-limit` | `businesses.manage` | yes | `ops_request` | – |
 | GET | `/v1/ops/businesses/{id}/logo` | `search.view` | n/a (read) | – | – |
+| POST | `/v1/ops/businesses/{id}/name-changes/{changeId}/approve` | `businesses.manage` | yes | `ops_request` | – |
+| POST | `/v1/ops/businesses/{id}/name-changes/{changeId}/refuse` | `businesses.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/businesses/{id}/owners/{managerId}/remove` | `businesses.manage` | yes | `ops_request` | – |
 | POST | `/v1/ops/businesses/{id}/restore` | `businesses.manage` | yes | – | – |
 | POST | `/v1/ops/businesses/{id}/reveal` | `private.view` | yes | – | – |

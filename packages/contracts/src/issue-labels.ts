@@ -64,6 +64,7 @@ export const ISSUE_KIND_LABELS: Record<string, string> = {
   sign_in_code_spike: 'Sign-in codes: a spike, or the bot check is down',
   collect_bank_name: 'Bank name needs a decision',
   business_bank_name: 'A business’s bank name needs a check',
+  business_rename: 'A business’s new name needs a check',
   partner_app_deauthorized: 'Partner app disconnected',
   developer_key_paused: 'Developer key paused for failed payments',
   developer_app_paused: 'Developer app paused for failed payments',

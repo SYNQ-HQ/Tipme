@@ -459,11 +459,14 @@ asks for `business_pro`.
   with `public_redesign` on too. When Business Pro ends they get the plain page; what the owner saved is kept.
 - **More to print**: a folding table card and a sheet of six stickers, and a third colour, the customers' page's. On Free
   they show as an example that can't be printed. The codes are the same ones, so anything already printed keeps working.
-- **Turn it on** only after every API and worker copy runs a release with the reports, the accountant's access and the
-  customers' page, and the Privacy page covers an accountant's email.
+- **A new name** (ADR-0030): an owner asks for one in Details, up to three approved in any 12 months, and staff decide it
+  on the business's page in Ops (`business.rename`, `admin-roles.md`). Customers see the old one until then.
+- **Turn it on** only after every API and worker copy runs a release with the reports, the accountant's access, the
+  customers' page and new names, and the Privacy page covers an accountant's email.
 - **Turning it on shows past months at once**, because a report is added up when it is opened. Nothing is stored.
 - **Off again**, the reports, the emails and accountants' links stop, and customers see the plain page within five minutes. Who turned the email off,
-  each accountant, and what each owner saved for the customers' page are kept.
+  each accountant, and what each owner saved for the customers' page are kept. A name already approved stays; one still
+  waiting can be decided by staff, but its owners can't see or cancel it.
 
 #### Business Free's limits after Business Pro (24 Dec 2026)
 

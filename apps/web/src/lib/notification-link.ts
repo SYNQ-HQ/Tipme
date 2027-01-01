@@ -54,6 +54,18 @@ export function notificationLink(
             label: 'See the bank account',
           }
         : null;
+    // Staff decided the business's new name (ADR-0030): its details, where the name is.
+    case 'business_name_approved':
+    case 'business_name_refused':
+      return businessId
+        ? {
+            href: `/dashboard/business?business=${encodeURIComponent(businessId)}#details`,
+            label:
+              kind === 'business_name_approved'
+                ? 'See your business'
+                : 'Try another name',
+          }
+        : null;
     // Bank-name check (spec 2026-12-09 BC-9): staff refused the bank, so they add one in their name.
     // A You collect recipient adds a bank on Withdraw, the one place (owner, 17 Dec 2026).
     case 'collect_bank_refused':

@@ -1,9 +1,15 @@
-# Current task: more for a business to print (1 January 2027)
+# Current task: a new name for a business (1 January 2027)
+
+- The last pull request of review board batch 49. Branch `feat/business-names`, on top of `feat/business-prints`; not merged until the owner says so.
+- **Change name**, in a verified business's Details, for owners on Business Pro. Staff approve it with a second person or refuse it with a reason, on the business's page in Ops (ADR-0030). Three a year.
+- Behind `business_pro_extras`, off. One migration, 0205, which adds a table and widens two lists of kinds.
+- The phone apps have none of batch 49's screens yet.
+
+# Earlier task: more for a business to print (1 January 2027)
 
 - The fourth pull request of review board batch 49. Branch `feat/business-prints`, on top of `feat/business-look`; not merged until the owner says so.
 - **Print your codes** gains a folding table card (A4), six stickers on A4, and the business's own colour. On Free they are an example. **The plan page** lists the extras that are built.
 - Behind `business_pro_extras`, off. No migration.
-- What is left: a new name, in its own pull request. The phone apps have none of it yet.
 
 # Earlier task: a business's own look for customers (1 January 2027)
 

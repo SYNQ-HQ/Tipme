@@ -165,9 +165,14 @@ export const SAME_BANK_CLEAR_POINTER =
 export const BANK_NAME_DECIDE_POINTER =
   'Approve or refuse this from You collect → Bank names. Approving needs a second person.';
 
+/** ADR-0030: a business's new name closes only by a decision on it. */
+export const BUSINESS_NAME_DECIDE_POINTER =
+  'Approve or refuse this on the business’s own page. Approving needs a second person.';
+
 const REFUSALS: Record<string, string> = {
   ISSUE_SAME_BANK_CLEAR: SAME_BANK_CLEAR_POINTER,
   ISSUE_BANK_NAME_DECIDE: BANK_NAME_DECIDE_POINTER,
+  ISSUE_BUSINESS_NAME_DECIDE: BUSINESS_NAME_DECIDE_POINTER,
   FRESH_CODE_REQUIRED:
     'This needs a fresh authenticator code. Nothing changed.',
   FORBIDDEN: 'Your role doesn’t allow this. Nothing changed.',
