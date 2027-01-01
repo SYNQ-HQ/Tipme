@@ -62,6 +62,7 @@ const PUBLIC_REVIEWED = [
   'GET /v1/b/{business}/people',
   'GET /v1/b/{business}/{location}',
   'GET /v1/b/{business}/{location}/{handle}',
+  'GET /v1/business-covers/{businessId}/{file}',
   'GET /v1/business-logos/{businessId}/{file}',
   'GET /v1/covers/{profileId}/{file}',
   // TipMe Giving: an organisation's current logo or cover, only while it is verified (Task 3).
@@ -88,6 +89,7 @@ const PUBLIC_REVIEWED = [
   // its own cookie (it can't read the API's session); answers one boolean, false for any bad ticket.
   'GET /v1/dashboard-preview',
   'GET /v1/dashboard-trial',
+  'GET /v1/place-photos/{locationId}/{file}',
   'GET /v1/profiles/{handle}',
   // Campaign pages (Pro): a campaign's headline, description and cover; read-only, no session.
   'GET /v1/profiles/{handle}/campaigns/{slug}',

@@ -1,4 +1,12 @@
-# Current handoff: an accountant for a business (1 January 2027)
+# Current handoff: a business's own look for customers (1 January 2027)
+
+- `feat/business-look`. Start with ADR-0029, then `packages/contracts/src/business-look.ts` (the colours, the hours and their words) and `packages/database/src/operations/business-look.ts`.
+- **What is kept and what customers see are two reads.** `businessLook` is the owner's, on any plan. `publicLooks` gives nothing unless the business is on Business Pro, verified and not paused; the public routes also pass `extrasOn`.
+- **A picture's small copy is always in Postgres**, even with R2 on. The full one moves as logos do (`docs/runbooks/photos.md`).
+- The owner's screen is `business-look.tsx`. Its picker is the shared one with `band`, which keeps 12:5. The public band is `place-band.tsx`.
+- The browser test turns the real switches on, so it runs with `E2E_ALONE=1`.
+
+# Handoff: an accountant for a business (1 January 2027)
 
 - `feat/business-accountant`. Start with ADR-0028, then `packages/database/src/operations/business-accountants.ts` and `apps/api/src/business/report-links.controller.ts`.
 - **Anyone can call `/v1/report-links/…`.** Every refusal about the link itself is the same 404; don't add one that says why. The code always goes to the saved email.
