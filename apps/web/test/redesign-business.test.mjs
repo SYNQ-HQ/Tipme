@@ -54,10 +54,14 @@ test('every link that led to a section of today’s page opens the part that has
   assert.equal(partOf('#constructor'), null);
 });
 
-test('money is for owners; the plan shows only where there are plans', () => {
-  const ids = (input) => partsFor(input).map((part) => part.id);
-  assert.deepEqual(ids({ owner: true, plans: true }), [
+test('money is for owners; the plan and reports show only where they are switched on', () => {
+  const ids = (input) =>
+    partsFor({ owner: true, plans: true, extras: true, ...input }).map(
+      (part) => part.id,
+    );
+  assert.deepEqual(ids({}), [
     'week',
+    'reports',
     'today',
     'team',
     'places',
@@ -66,8 +70,11 @@ test('money is for owners; the plan shows only where there are plans', () => {
     'plan',
     'details',
   ]);
-  assert.ok(!ids({ owner: false, plans: true }).includes('money'));
-  assert.ok(!ids({ owner: true, plans: false }).includes('plan'));
+  assert.ok(!ids({ owner: false }).includes('money'));
+  assert.ok(!ids({ plans: false }).includes('plan'));
+  assert.ok(!ids({ extras: false }).includes('reports'));
+  // The email's link.
+  assert.equal(partOf('#reports'), 'reports');
 });
 
 test('the notice while Free’s limits are on says who is affected, never that anyone left', () => {

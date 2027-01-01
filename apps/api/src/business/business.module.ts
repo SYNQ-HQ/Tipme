@@ -23,7 +23,11 @@ import { ShareAgreementsController } from './share-agreements.controller.js';
 import { TeamTipsController } from './team-tips.controller.js';
 import { TableCardsController } from './table-cards.controller.js';
 import { BusinessProController } from './business-pro.controller.js';
-import { BusinessProEnabledGuard } from './business-pro-enabled.guard.js';
+import {
+  BusinessProEnabledGuard,
+  BusinessProExtrasGuard,
+} from './business-pro-enabled.guard.js';
+import { BusinessReportsController } from './business-reports.controller.js';
 import { BusinessPayoutsController } from './business-payouts.controller.js';
 import {
   SharesEnabledGuard,
@@ -57,10 +61,12 @@ import {
     TableCardsController,
     BusinessPayoutsController,
     BusinessProController,
+    BusinessReportsController,
   ],
   providers: [
     BusinessEnabledGuard,
     BusinessProEnabledGuard,
+    BusinessProExtrasGuard,
     SharesEnabledGuard,
     TeamTipsEnabledGuard,
     SessionGuard,

@@ -88,6 +88,7 @@ const messages: Record<ApiErrorCode, string> = {
   EARNINGS_PRO_REQUIRED:
     'Past periods, your average tip, best day and notes are part of TipMe Pro.',
   RECAP_PRO_REQUIRED: 'The monthly recap is part of TipMe Pro.',
+  BUSINESS_PRO_REQUIRED: 'Reports come with Business Pro.',
   // Page Studio (plan 2026-11-12-page-studio).
   STUDIO_DRAFT_STALE:
     'Your page was changed somewhere else. Load the latest version, then save again.',
@@ -248,9 +249,9 @@ const messages: Record<ApiErrorCode, string> = {
   SWITCH_NOT_BUILT:
     'Nothing is built behind this switch yet, so it can’t be turned on.',
   SWITCH_NEEDS_ANOTHER_ON:
-    '“Withdrawal PIN”, “Business Free limits after Business Pro”, “Pro suggestions” and “Website lock” need the redesigned dashboard on for everyone. Turn that on first.',
+    '“Withdrawal PIN”, “Business Free limits after Business Pro”, “Pro suggestions”, “Website lock” and “Business Pro extras” need the redesigned dashboard on for everyone. Turn that on first.',
   SWITCH_NEEDED_BY_ANOTHER:
-    'Something that is on needs the redesigned dashboard. Turn off “Withdrawal PIN”, “Business Free limits after Business Pro”, “Pro suggestions” and “Website lock” first.',
+    'Something that is on needs the redesigned dashboard. Turn off “Withdrawal PIN”, “Business Free limits after Business Pro”, “Pro suggestions”, “Website lock” and “Business Pro extras” first.',
   TIP_REFUNDS_OFF: 'Tip refunds aren’t switched on.',
   PRO_AUTO_RENEW_OFF: 'Auto-renew isn’t available.',
   PRO_AUTO_RENEW_NEEDS_EMAIL:
@@ -902,6 +903,7 @@ const operationErrors: Partial<
   OWNER_REMOVAL_NEEDS_TIPME: { status: 403, code: 'OWNER_REMOVAL_NEEDS_TIPME' },
   // Business Pro (plan Task A4): a state to change (a plan, a seat), not bad input.
   BUSINESS_STAFF_LIMIT: { status: 409, code: 'BUSINESS_STAFF_LIMIT' },
+  BUSINESS_PRO_REQUIRED: { status: 403, code: 'BUSINESS_PRO_REQUIRED' },
   BUSINESS_LOCATION_LIMIT: { status: 409, code: 'BUSINESS_LOCATION_LIMIT' },
   TIPS_PAUSED_HERE: { status: 409, code: 'TIPS_PAUSED_HERE' },
   FREE_CHOICE_INVALID: { status: 400, code: 'FREE_CHOICE_INVALID' },

@@ -441,3 +441,180 @@
     background: Highlight;
   }
 }
+
+/* ---------- Business Pro's reports (batch 49) ---------- */
+.dr .dr-report__how {
+  margin: 0 0 20px;
+}
+.dr .dr-report__big {
+  margin-bottom: 4px;
+}
+/* Fainter than a real one; its words stay as easy to read. */
+.dr .dr-report__example {
+  background: color-mix(in srgb, var(--dr-card) 62%, var(--dr-ground));
+}
+/* Both buttons on one line on a 360-wide phone. */
+@media (max-width: 389px) {
+  .dr .dr-report__files .dr-btn {
+    padding-inline: 11px;
+    font-size: 14px;
+  }
+}
+.dr .dr-report__places {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dr .dr-report__places li {
+  padding: 12px 0;
+  border-top: 1px solid var(--dr-card-line);
+}
+.dr .dr-report__places li:first-child {
+  border-top: 0;
+}
+.dr .dr-report__places p {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.dr .dr-report__places :is(b, span) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dr .dr-report__places .dr-quiet {
+  font-size: 14.5px;
+}
+.dr .dr-report__places i {
+  display: block;
+  height: 10px;
+  border-radius: 9px;
+}
+.dr .dr-report__places li > i {
+  margin: 8px 0 6px;
+  overflow: hidden;
+  background: #ffffff24;
+}
+.dr .dr-report__places i i {
+  background: #b58cff;
+}
+.dr .dr-report__grid {
+  width: calc(100% + 10px);
+  margin: 12px -5px 0;
+  border-collapse: separate;
+  border-spacing: 5px;
+  table-layout: fixed;
+}
+.dr .dr-report__grid :is(th, td) {
+  padding: 0;
+}
+.dr .dr-report__grid th {
+  color: var(--dr-card-quiet);
+  font-weight: 600;
+  font-size: 13px;
+  text-align: center;
+}
+/* A word wider than its column goes past both sides of it, not into the next one. */
+.dr .dr-report__grid thead span {
+  display: inline-block;
+  margin-inline: -12px;
+}
+.dr .dr-report__grid tbody th {
+  text-align: left;
+}
+.dr .dr-report__grid :is(thead td, tbody th) {
+  width: 40px;
+}
+.dr .dr-report__grid i {
+  display: block;
+  height: 26px;
+  border-radius: 8px;
+  background: #ffffff14;
+}
+.dr .dr-report__grid [data-level='1'] {
+  background: #4a2c82;
+}
+.dr .dr-report__grid [data-level='2'] {
+  background: #6a3fc0;
+}
+.dr .dr-report__grid [data-level='3'] {
+  background: #9468ef;
+}
+.dr .dr-report__grid [data-level='4'] {
+  background: #e0ccff;
+}
+.dr .dr-report__said > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--dr-card-line);
+  font-weight: 700;
+}
+.dr .dr-report__said > div:first-child {
+  border-top: 0;
+}
+.dr .dr-report__said > div:last-child {
+  padding-bottom: 4px;
+}
+.dr .dr-report__staff {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+}
+.dr .dr-report__staff :is(th, td) {
+  padding: 10px 0;
+  border-top: 1px solid var(--dr-card-line);
+  font-weight: 700;
+  text-align: right;
+  vertical-align: top;
+}
+.dr .dr-report__staff :is(th, td) + :is(th, td) {
+  width: 92px;
+  padding-left: 10px;
+}
+.dr .dr-report__staff thead th {
+  color: var(--dr-card-quiet);
+  font-weight: 600;
+  font-size: 14px;
+}
+.dr .dr-report__staff :is(th, td):first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.dr .dr-report__staff td:nth-child(3) {
+  color: var(--dr-card-quiet);
+  font-weight: 500;
+}
+.dr .dr-report__staff small {
+  display: block;
+  color: var(--dr-card-quiet);
+  font-weight: 500;
+  font-size: 14px;
+}
+@media (max-width: 359px) {
+  /* No room to go past a column: each is as wide as its word. */
+  .dr .dr-report__grid {
+    table-layout: auto;
+  }
+  .dr .dr-report__grid thead span {
+    margin-inline: 0;
+  }
+  .dr .dr-report__grid :is(thead td, tbody th) {
+    width: 30px;
+  }
+  .dr .dr-report__staff :is(th, td) + :is(th, td) {
+    width: 74px;
+    padding-left: 6px;
+  }
+  .dr .dr-report__staff thead th {
+    font-weight: 600;
+    font-size: 13px;
+  }
+}
+@media (forced-colors: active) {
+  .dr .dr-report__places i i,
+  .dr .dr-report__grid [data-level='4'] {
+    background: Highlight;
+  }
+}

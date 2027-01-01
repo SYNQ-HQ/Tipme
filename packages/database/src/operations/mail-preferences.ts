@@ -64,12 +64,14 @@ export function applyUnsubscribe(
   return guarded(async () => {
     if (
       mail.preference === 'referral_summary' ||
-      mail.preference === 'updates'
+      mail.preference === 'updates' ||
+      mail.preference === 'business_reports'
     ) {
       // Their switches live with the guides and marketing ones, not on the profile.
       const off = {
         referral_summary: { referralSummary: false },
         updates: { updates: false },
+        business_reports: { businessReports: false },
       }[mail.preference];
       await db
         .insert(mailPreferences)

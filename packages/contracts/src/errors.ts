@@ -259,6 +259,8 @@ export const apiErrorCodes = [
   // Pro insights (earnings, Campaign Studio, recap, support).
   'EARNINGS_PRO_REQUIRED',
   'RECAP_PRO_REQUIRED',
+  // What Business Pro adds (ADR-0027).
+  'BUSINESS_PRO_REQUIRED',
   'CAMPAIGN_LIMIT',
   'CAMPAIGN_SLUG_TAKEN',
   'CAMPAIGN_SLUG_UNAVAILABLE',

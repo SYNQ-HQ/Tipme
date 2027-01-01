@@ -1,4 +1,13 @@
-# Current handoff: a lock for the website (31 December 2026)
+# Current handoff: Business Pro's monthly reports (1 January 2027)
+
+- `feat/business-reports`. Start with ADR-0027, then `packages/database/src/operations/business-reports.ts`.
+- **Never add naira to a report from the tips themselves.** It may only add up amounts `BusinessWeek` already gives; `packages/database/test/business-report.test.mjs` looks for anything that could be worked out.
+- `missing` says which tips an amount leaves out, and every screen, file and email must say so. `shared` means the amount is from before an agreed share: say "after TipMe's fee", never "your staff kept".
+- The words the screen and the files share are in `packages/contracts/src/business-reports.ts`. The files are in `apps/api/src/business/report/`.
+- `business_pro_extras` is asked through `BusinessProExtrasGuard` (404 when off) and `BusinessDetail.extras`. The parts that come next use the same two.
+- The email goes with the monthly job at 07:00 on the 1st, Lagos (`apps/worker/src/handlers/business-reports.ts`). Its switch is on the Reports part, not in Settings: it belongs to a business.
+
+# Handoff: a lock for the website (31 December 2026)
 
 - `feat/website-lock`. Start with ADR-0026, then `packages/database/src/operations/browser-lock.ts` and `apps/web/src/lib/browser-lock.ts`.
 - **A new signed-in route is locked by default** (`SessionGuard`, 423 `BROWSER_LOCKED`). `@AllowWhenLocked()` lets a locked browser use it: only the lock's own state, code and open routes, and signing out.

@@ -39,7 +39,9 @@ export type MailPreference =
   /** Kept in mail_preferences, not on the profile. */
   | 'referral_summary'
   /** Greetings, tips and updates (announcements for everyone); kept there too. */
-  | 'updates';
+  | 'updates'
+  /** A business's monthly report; kept there too. */
+  | 'business_reports';
 
 /**
  * Who an email comes from: a name on the mail domain (no inbox; replies go to support). New

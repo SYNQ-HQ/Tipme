@@ -169,6 +169,8 @@ describe('getting about', () => {
     ['plan', '/dashboard/business/details/plan'],
     ['business-bank', '/dashboard/business/details/bank'],
     ['week', '/dashboard/business/week'],
+    // Reports are not in the apps yet.
+    ['reports', '/dashboard/business'],
   ])('a link to its #%s opens that page', async (part, path) => {
     await open(
       ownTab(

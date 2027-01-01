@@ -122,6 +122,7 @@ import {
   referralSummary,
 } from './types/referrals.js';
 import { weeklyReport } from './types/weekly-report.js';
+import { businessReportReady } from './types/business-report.js';
 import { monthlyRecap } from './types/monthly-recap.js';
 import {
   announcement,
@@ -172,6 +173,7 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     businessTipsResumed,
     weeklyReport,
     monthlyRecap,
+    businessReportReady,
     emailVerificationLink,
     recoveryLink,
     staffInvitation,

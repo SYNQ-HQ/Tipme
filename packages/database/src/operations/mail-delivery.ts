@@ -180,7 +180,8 @@ export async function mailGate(
   const type = MAIL_TYPES[mail.type];
   if (
     type?.preference === 'referral_summary' ||
-    type?.preference === 'updates'
+    type?.preference === 'updates' ||
+    type?.preference === 'business_reports'
   ) {
     // Their switches are on mail_preferences, not the profile; no row means send.
     const [prefs] = await db
@@ -188,6 +189,7 @@ export async function mailGate(
         wants: {
           referral_summary: mailPreferences.referralSummary,
           updates: mailPreferences.updates,
+          business_reports: mailPreferences.businessReports,
         }[type.preference],
       })
       .from(mailPreferences)

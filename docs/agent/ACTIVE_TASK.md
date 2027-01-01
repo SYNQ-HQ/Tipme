@@ -1,9 +1,17 @@
-# Current task: a lock for the website (31 December 2026)
+# Current task: Business Pro's monthly reports (1 January 2027)
 
-- The owner approved the drawing (review board, batch 48) and asked for it to be built and left as a pull request. Branch `feat/website-lock` from `dev` (after #700). Not merged until the owner says so.
+- The owner approved review board batch 49 and asked for it to be built. Branch `feat/business-reports` from `dev` (after #702). This is the first of its pull requests; not merged until the owner says so.
+- **Reports** on a business's page: a month, three months or a year, each place, the busiest hours, what customers praised, and how many tips each person got. Saved as a PDF or a spreadsheet. An email on the 1st, which an owner can turn off.
+- Behind `business_pro_extras`, off. One migration, 0202, which only adds. The redesigned dashboard only.
+- Amounts come only from the week page's own (ADR-0027).
+- What is left, each in its own pull request: an accountant's access, the customers' page, more to print, a new name, and the plan's own lines. The phone apps have none of it yet.
+
+# Earlier task: a lock for the website (31 December 2026)
+
+- The owner approved the drawing (review board, batch 48) and asked for it to be built and left as a pull request. Branch `feat/website-lock` from `dev` (after #700). Merged into `dev` as #702; not released.
 - A browser can lock when it is left for 15 minutes; the withdrawal PIN or an emailed code opens it (ADR-0026). The server holds it. Behind `browser_lock`, off.
 - One migration, 0201, which only adds.
-- What is left: the owner's look, the merge, and turning the switch on.
+- What is left: a try on a real phone's browser, and turning the switch on.
 
 # Earlier task: tips from abroad (31 December 2026)
 

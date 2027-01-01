@@ -555,6 +555,8 @@ export const mailPreferences = pgTable('mail_preferences', {
   referralSummary: boolean('referral_summary').notNull().default(true),
   // Greetings, tips and updates from TipMe (owner, 25 Dec 2026): everyone, until they turn it off.
   updates: boolean('updates').notNull().default(true),
+  // "Your report is ready", to a business's owners on the 1st (owner, 1 Jan 2027; ADR-0027).
+  businessReports: boolean('business_reports').notNull().default(true),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()
     .defaultNow(),

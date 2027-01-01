@@ -295,6 +295,10 @@ Serious actions wait for a second qualified person, and run alone with an alert 
 | POST | `/v1/me/businesses/{id}/pro/auto-renew/off` | yes | – | – |
 | POST | `/v1/me/businesses/{id}/pro/purchases` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/pro/purchases/{purchaseId}` | n/a (read) | – | – |
+| GET | `/v1/me/businesses/{id}/report` | n/a (read) | – | – |
+| GET | `/v1/me/businesses/{id}/report.pdf` | n/a (read) | `business_report_files` | – |
+| GET | `/v1/me/businesses/{id}/report.xlsx` | n/a (read) | `business_report_files` | – |
+| PATCH | `/v1/me/businesses/{id}/report/email` | yes | – | – |
 | GET | `/v1/me/businesses/{id}/shares` | n/a (read) | – | – |
 | POST | `/v1/me/businesses/{id}/shares` | yes | – | – |
 | POST | `/v1/me/businesses/{id}/shares/{agreementId}/accept` | yes | – | – |
