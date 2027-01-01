@@ -1,4 +1,5 @@
 import {
+  BUSINESS_COLOUR_IDS,
   BUSINESS_NOTE_TAGS,
   GIVING_AUDIT_ACTIONS,
   GIVING_NOTIFICATION_KINDS,
@@ -45,6 +46,7 @@ import type {
   TrialEase,
   TrialEasier,
   TrialHard,
+  WeekHours,
 } from '@tipme/contracts';
 import { sql } from 'drizzle-orm';
 import {
@@ -3626,6 +3628,90 @@ export const businessLocations = pgTable(
     check(
       'business_locations_text',
       sql`char_length(name) BETWEEN 1 AND 60 AND char_length(address) BETWEEN 1 AND 200`,
+    ),
+  ],
+);
+
+/**
+ * How a business's public pages look (Business Pro, ADR-0029): kept when Business Pro ends, shown only
+ * while it runs. `cover_version` only goes up, so a new cover is a new address.
+ */
+export const businessLooks = pgTable(
+  'business_looks',
+  {
+    businessId: uuid('business_id')
+      .primaryKey()
+      .references(() => businesses.id),
+    colour: text('colour'),
+    welcome: text('welcome'),
+    coverVersion: integer('cover_version').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  () => [
+    check(
+      'business_looks_colour',
+      sql.raw(
+        `colour IN (${BUSINESS_COLOUR_IDS.map((id) => `'${id}'`).join(', ')})`,
+      ),
+    ),
+    check(
+      'business_looks_welcome',
+      sql`char_length(welcome) BETWEEN 1 AND 120`,
+    ),
+  ],
+);
+
+/** A place's own opening hours (seven days, Monday first, null for closed) and photo counter. */
+export const businessPlaceLooks = pgTable('business_place_looks', {
+  locationId: uuid('location_id')
+    .primaryKey()
+    .references(() => businessLocations.id),
+  hours: jsonb('hours').$type<WeekHours>(),
+  photoVersion: integer('photo_version').notNull().default(0),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+// Their pictures, re-encoded on the server and kept like `business_logos`. `small` is the copy for the
+// list of places: a few kilobytes, always here.
+export const businessCovers = pgTable(
+  'business_covers',
+  {
+    businessId: uuid('business_id')
+      .primaryKey()
+      .references(() => businesses.id),
+    version: integer('version').notNull(),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    small: bytea('small').notNull(),
+    createdAt: createdAt(),
+  },
+  () => [
+    check(
+      'business_covers_one_place',
+      sql`(bytes IS NULL) <> (object_key IS NULL)`,
+    ),
+  ],
+);
+export const businessPlacePhotos = pgTable(
+  'business_place_photos',
+  {
+    locationId: uuid('location_id')
+      .primaryKey()
+      .references(() => businessLocations.id),
+    version: integer('version').notNull(),
+    bytes: bytea('bytes'),
+    objectKey: text('object_key'),
+    small: bytea('small').notNull(),
+    createdAt: createdAt(),
+  },
+  () => [
+    check(
+      'business_place_photos_one_place',
+      sql`(bytes IS NULL) <> (object_key IS NULL)`,
     ),
   ],
 );

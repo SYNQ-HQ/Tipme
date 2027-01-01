@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { opsReasonSchema } from './ops.js';
 import type { PublicProfile } from './profiles.js';
 import { cleanThanksLine, hasLink } from './thanks.js';
+import type { PublicLook, WeekHours } from './business-look.js';
 import { hasContactDetails } from './text-rules.js';
 
 /**
@@ -396,7 +397,15 @@ export type NotTakingTips = 'paused_here';
 export interface PublicLocation {
   /** `logoPath`: the uploaded logo (`/v1/business-logos/…`); without one, the tile shows the initial. */
   business: { slug: string; name: string; verified: true; logoPath?: string };
-  location: { slug: string; name: string };
+  location: {
+    slug: string;
+    name: string;
+    /** Business Pro's own photo of the place, and its opening hours. */
+    photoPath?: string;
+    hours?: WeekHours;
+  };
+  /** Business Pro's cover, colour and welcome. */
+  look?: PublicLook;
   /** On shift first (by started_at), then everyone else (by shownName). */
   people: StaffCard[];
   /** Nobody can be tipped at this place right now: `people` is empty. */
@@ -408,7 +417,13 @@ export interface PublicLocation {
  */
 export interface PublicBusiness {
   business: PublicLocation['business'];
-  locations: { slug: string; name: string; address: string }[];
+  look?: PublicLook;
+  locations: {
+    slug: string;
+    name: string;
+    address: string;
+    photoPath?: string;
+  }[];
 }
 export interface PublicStaffTipPage {
   business: PublicLocation['business'];
