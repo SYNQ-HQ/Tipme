@@ -85,6 +85,9 @@ test('one quiet link changes the currency, and every word typed stays @mobile', 
   await page.getByLabel('From', { exact: true }).fill('Ngozi');
 
   await link(page, IN).focus();
+  // Its styles arrive on their own, only where the link shows (tip-abroad-styles.tsx).
+  await expect(link(page, IN)).toHaveCSS('min-height', '44px');
+  await expect(link(page, IN)).toHaveCSS('text-decoration-line', 'underline');
   await page.keyboard.press('Enter');
   await expect(link(page, OUT)).toBeFocused();
   await expect(send(page)).toHaveText('Tip $10');

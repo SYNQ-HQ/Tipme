@@ -7,8 +7,7 @@ import { withdrawalPinSchema } from './withdrawal-pin.js';
  * server holds it: until then every other signed-in route answers 423 BROWSER_LOCKED.
  */
 
-/** How long a browser with the lock on stays open after it was last used. */
-export const BROWSER_LOCK_AFTER_MS = 15 * 60_000;
+export { BROWSER_LOCK_AFTER_MS } from './browser-lock-time.js';
 
 /** `PUT /v1/me/browser-lock`: this browser only. */
 export const browserLockSetSchema = z.object({ on: z.boolean() }).strict();
