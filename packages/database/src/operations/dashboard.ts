@@ -48,6 +48,7 @@ export function dashboardSummary(
       payable: string;
       reserved: string;
       held: string;
+      moving: string;
       refund_held: string;
       dispute_review: string;
       dispute_held: string;
@@ -101,10 +102,11 @@ export function dashboardSummary(
       ),
       balance AS (${balanceQuery(profileId)})
       SELECT totals.today, totals.yesterday, totals.this_week, totals.last_week,
-             balance.payable, balance.reserved, balance.held, balance.refund_held, balance.dispute_review,
+             balance.payable, balance.reserved, balance.held, balance.moving, balance.refund_held, balance.dispute_review,
              balance.dispute_held, balance.refund_reserved,
              -- G1 item 1: when the arriving money will all have been sent on (verified only).
-             CASE WHEN balance.verified THEN ${arrivingReadyAtSql(profileId, now)} END
+             -- Nobody knows when what is still on an old account will be (a move to You collect).
+             CASE WHEN balance.verified AND balance.moving = 0 THEN ${arrivingReadyAtSql(profileId, now)} END
                AS arriving_ready_at,
              balance.verified,
              balance.confirming,
@@ -125,13 +127,17 @@ export function dashboardSummary(
       availableMinor: (
         BigInt(row?.payable ?? '0') -
         BigInt(row?.reserved ?? '0') -
-        BigInt(row?.held ?? '0')
+        BigInt(row?.held ?? '0') -
+        BigInt(row?.moving ?? '0')
       ).toString(),
       confirmingMinor: BigInt(row?.confirming ?? '0').toString(),
       // Kept for them until they are verified, then on its way (spec §10); held while a refund of
       // one of their tips is settled shown apart (RM7).
       keptMinor: parts.keptMinor.toString(),
-      onItsWayMinor: parts.onItsWayMinor.toString(),
+      // With what is still on the account they had before they moved to You collect.
+      onItsWayMinor: (
+        parts.onItsWayMinor + BigInt(row?.moving ?? '0')
+      ).toString(),
       refundHeldMinor: parts.refundHeldMinor.toString(),
       // Fix round 1 (I4): what a dispute holds, counted once (RI4), and dispute-review shares.
       disputeHeldMinor: (

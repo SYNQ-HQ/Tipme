@@ -116,6 +116,7 @@ export * from './operations/business-look.js';
 export * from './operations/business-name.js';
 export * from './operations/collect-moves.js';
 export * from './operations/old-account-money.js';
+export * from './operations/old-account-sweeps.js';
 export * from './operations/giving-access.js';
 export * from './operations/giving-audit.js';
 export * from './operations/giving-organisations.js';

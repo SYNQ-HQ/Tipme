@@ -415,7 +415,7 @@ async function holdForSharedBank(
     await tx.execute(sql`
       UPDATE collect_transfers
          SET status = 'review', review_reason = 'same_bank', updated_at = ${input.now.toISOString()}::timestamptz
-       WHERE profile_id = ${input.heldId} AND kind = 'share' AND sent_at IS NULL
+       WHERE profile_id = ${input.heldId} AND kind IN ('share', 'moved') AND sent_at IS NULL
          AND status IN ('waiting', 'ready')`);
     return;
   }

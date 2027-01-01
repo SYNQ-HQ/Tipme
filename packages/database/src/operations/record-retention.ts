@@ -128,7 +128,8 @@ export function deleteExpiredBankChecks(
          WHERE p.page_state = 'deleted' AND u.deleted_at <= ${cutoff}::timestamptz
            AND (EXISTS (SELECT 1 FROM payout_destinations x WHERE x.profile_id = p.id)
              OR EXISTS (SELECT 1 FROM payment_accounts x WHERE x.profile_id = p.id)
-             OR EXISTS (SELECT 1 FROM payment_account_archive x WHERE x.profile_id = p.id)
+             OR EXISTS (SELECT 1 FROM payment_account_archive x WHERE x.profile_id = p.id
+                         AND x.provider_account_reference NOT LIKE ${`${DELETED}%`})
              OR EXISTS (SELECT 1 FROM collect_bank_name_reviews x WHERE x.profile_id = p.id))
            AND NOT EXISTS (SELECT 1 FROM payouts x WHERE x.profile_id = p.id
                             AND x.status IN ('REQUESTED', 'PROCESSING'))
@@ -153,15 +154,25 @@ export function deleteExpiredBankChecks(
             sql`UPDATE provider_fee_credits SET account_reference = ${DELETED}
                  WHERE payout_id IN (SELECT id FROM payouts WHERE profile_id = ${id})`,
           );
+          // Money was moved out of this one (You collect): the transfers keep its row, without its number.
+          await tx.execute(
+            sql`UPDATE payment_account_archive a
+                   SET provider_account_reference = ${DELETED} || ':' || a.id, next_sweep_at = NULL
+                 WHERE a.profile_id = ${id}
+                   AND EXISTS (SELECT 1 FROM collect_transfers c WHERE c.moved_account_id = a.id)`,
+          );
           for (const table of [
             sql`payout_destinations`,
             sql`collect_bank_name_reviews`,
             sql`payment_accounts`,
-            sql`payment_account_archive`,
           ])
             await tx.execute(
               sql`DELETE FROM ${table} WHERE profile_id = ${id}`,
             );
+          await tx.execute(
+            sql`DELETE FROM payment_account_archive a WHERE a.profile_id = ${id}
+                   AND NOT EXISTS (SELECT 1 FROM collect_transfers c WHERE c.moved_account_id = a.id)`,
+          );
         });
       accounts += due.rows.length;
       if (due.rows.length < batchSize) return { accounts };

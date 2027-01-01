@@ -1,11 +1,13 @@
 import {
   buildOldBalancePosting,
+  buildOldBalanceSweptPosting,
   buildOldBalanceTakenBackPosting,
 } from '@tipme/domain';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { unionAll } from 'drizzle-orm/pg-core';
 import type { Database, Tx } from '../client.js';
 import {
+  collectTransfers,
   paymentAccountArchive,
   paymentAccounts,
   paymentIntents,
@@ -14,7 +16,7 @@ import {
   tips,
 } from '../schema.js';
 import { onOldAccountSql } from './balance.js';
-import { activeTraceId } from './ids.js';
+import { activeTraceId, newId } from './ids.js';
 import { postLedgerTransaction } from './ledger.js';
 
 /*
@@ -223,4 +225,70 @@ export async function askOldAccountNow(
     )
     .returning({ id: paymentAccountArchive.id });
   return asked.length > 0;
+}
+
+/** When an old account is next asked what it can send. */
+export async function askOldAccountAt(
+  tx: Database | Tx,
+  archiveId: string,
+  at: Date,
+): Promise<void> {
+  await tx
+    .update(paymentAccountArchive)
+    .set({ nextSweepAt: at })
+    .where(eq(paymentAccountArchive.id, archiveId));
+}
+
+/**
+ * The partner has moved it: on TipMe's account, held for them, with the one transfer on to their new account
+ * waiting. In the transaction that marks the sweep paid, under the page's lock, so once. When a refund
+ * was booked against the old account while this was on its way, the same money was counted out twice; what
+ * the account is then short of is owed by them, not missing from it.
+ */
+export async function finishOldSweep(
+  tx: Tx,
+  sweep: {
+    id: string;
+    profileId: string;
+    movedAccountId: string;
+    amountMinor: bigint;
+    provider: string;
+    environment: 'sandbox' | 'live';
+    now: Date;
+  },
+): Promise<void> {
+  const { profileId, now } = sweep;
+  await postLedgerTransaction(tx, {
+    operationType: 'collect_transfer',
+    operationKey: `collect_transfer.${sweep.id}`,
+    currency: 'NGN',
+    traceId: null,
+    lines: buildOldBalanceSweptPosting(sweep),
+  });
+  const left = await oldBalanceMinor(tx, profileId);
+  if (left < 0n)
+    await postLedgerTransaction(tx, {
+      operationType: 'collect_move',
+      operationKey: `collect_move_short.${sweep.id}`,
+      currency: 'NGN',
+      traceId: null,
+      lines: buildOldBalancePosting({ profileId, amountMinor: -left }),
+    });
+  await tx.insert(collectTransfers).values({
+    id: newId(),
+    kind: 'moved',
+    profileId,
+    movedAccountId: sweep.movedAccountId,
+    sweepId: sweep.id,
+    provider: sweep.provider,
+    environment: sweep.environment,
+    amountMinor: sweep.amountMinor,
+    currency: 'NGN',
+    status: 'waiting',
+    idempotencyKey: `tipme-collect-moved-${sweep.id}`,
+    // Theirs already, and waited out on the old account: no wait, and no allowance used.
+    nextTryAt: now,
+    createdAt: now,
+    updatedAt: now,
+  });
 }

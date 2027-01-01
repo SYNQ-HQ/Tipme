@@ -19,9 +19,9 @@ export const HELD_ACCOUNTS = sql.raw(
 
 /**
  * What is still on the account a person had before they moved to You collect (`on_old_account`). Only
- * its own sweep and a tip on it taken back lower it, so it is never below zero.
+ * its own sweep and a tip on it taken back lower it, never below zero (`finishOldSweep`).
  */
-export const onOldAccountSql = (profileId: string): SQL =>
+export const onOldAccountSql = (profileId: string | SQL): SQL =>
   sql`(SELECT COALESCE(SUM(CASE WHEN e.side = 'debit' THEN e.amount_minor ELSE -e.amount_minor END), 0)
          FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
         WHERE a.code = 'on_old_account' AND a.profile_id = ${profileId})`;

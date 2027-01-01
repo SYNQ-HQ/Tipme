@@ -15,6 +15,8 @@ export const TRANSFER_KIND_WORDS: Record<string, string> = {
   share: 'To recipient',
   back: 'Back to TipMe',
   return: 'Returned to recipient',
+  sweep: 'From their old account',
+  moved: 'Old balance to recipient',
 };
 
 /** Why a transfer is in review (P13). */

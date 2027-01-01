@@ -328,7 +328,8 @@ export interface ApiBalance {
 
 /**
  * The account's page's balance, read as the dashboard reads it (`balanceIn`, unchanged): `waiting` is
- * what the payment partner is still confirming plus You collect money on its way; `held` is You
+ * what the payment partner is still confirming plus You collect money on its way (with what is still on
+ * an old account they moved from); `held` is You
  * collect money kept until bank details are added plus everything the dashboard shows under On
  * hold: what a refund holds (taken back, or reserved before its transfer back is paid) and what a
  * dispute holds (G1 items 2 and 3, 18 Dec 2026), each the balance's own part, so counted once.
@@ -346,7 +347,8 @@ export async function apiBalanceOf(
   const balance = await balanceIn(db, page.id);
   return {
     availableMinor: balance.availableMinor,
-    waitingMinor: balance.confirmingMinor + balance.onItsWayMinor,
+    waitingMinor:
+      balance.confirmingMinor + balance.onItsWayMinor + balance.movingMinor,
     heldMinor:
       balance.keptMinor +
       balance.refundHeldMinor +
