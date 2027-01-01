@@ -145,6 +145,18 @@ test('an owner’s cover, colour, welcome and hours reach the page customers ope
   assert.equal(gone.coverPath, null);
 });
 
+test('the codes say the plan and the colour to print in, only with both switches on', async () => {
+  const codes = async () =>
+    (await data(await ask(base.replace(/look$/, 'codes')))).business.extras;
+  await data(await put(base, { colour: 'ocean', welcome: '' }));
+  assert.deepEqual(await codes(), { pro: true, colour: 'ocean' });
+  for (const off of ['business_pro', 'business_pro_extras']) {
+    await setSwitch(database.pool, off, false);
+    assert.equal(await codes(), undefined);
+    await setSwitch(database.pool, off, true);
+  }
+});
+
 test('words, hours and pictures that can’t be used are refused', async () => {
   const [yaba] = business.locations;
   const hours = `${base}/places/${yaba.id}/hours`;

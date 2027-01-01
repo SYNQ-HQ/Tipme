@@ -1,9 +1,15 @@
-# Current task: a business's own look for customers (1 January 2027)
+# Current task: more for a business to print (1 January 2027)
+
+- The fourth pull request of review board batch 49. Branch `feat/business-prints`, on top of `feat/business-look`; not merged until the owner says so.
+- **Print your codes** gains a folding table card (A4), six stickers on A4, and the business's own colour. On Free they are an example. **The plan page** lists the extras that are built.
+- Behind `business_pro_extras`, off. No migration.
+- What is left: a new name, in its own pull request. The phone apps have none of it yet.
+
+# Earlier task: a business's own look for customers (1 January 2027)
 
 - The third pull request of review board batch 49. Branch `feat/business-look`, on top of `feat/business-accountant`; not merged until the owner says so.
 - **Customers' page** on a business's page, for owners: a cover, one of six colours, a welcome, and each place's photo and hours. Customers see them at `/b/<business>` and `/b/<business>/<place>` (ADR-0029).
 - Behind `business_pro_extras`, off. One migration, 0204, which only adds tables.
-- What is left, each in its own pull request: more to print, a new name, and the plan's own lines. The phone apps have none of it yet.
 
 # Earlier task: an accountant for a business (1 January 2027)
 

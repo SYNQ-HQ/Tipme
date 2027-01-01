@@ -1,4 +1,4 @@
-import type { BusinessCodes } from '@tipme/contracts';
+import type { BusinessCodes, BusinessColour } from '@tipme/contracts';
 import { sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import { managerOf } from './business-access.js';
@@ -14,6 +14,8 @@ export async function businessCodes(
   db: Database,
   userId: string,
   businessId: string,
+  /** The business_pro_extras switch. */
+  extrasOn = false,
 ): Promise<BusinessCodes> {
   const manager = await managerOf(db, userId, businessId);
   const business = await db.execute<{
@@ -21,8 +23,12 @@ export async function businessCodes(
     slug: string;
     status: string;
     logo_path: string | null;
+    plan: string;
+    colour: BusinessColour | null;
   }>(
-    sql`SELECT name, slug, status, logo_path FROM businesses WHERE id = ${businessId}`,
+    sql`SELECT b.name, b.slug, b.status, b.logo_path, b.plan, k.colour
+          FROM businesses b LEFT JOIN business_looks k ON k.business_id = b.id
+         WHERE b.id = ${businessId}`,
   );
   const row = business.rows[0];
   if (!row) throw new OperationError('NOT_A_MANAGER');
@@ -64,6 +70,9 @@ export async function businessCodes(
       name: row.name,
       slug: row.slug,
       ...(row.logo_path ? { logoPath: row.logo_path } : {}),
+      ...(extrasOn && {
+        extras: { pro: row.plan === 'pro', colour: row.colour },
+      }),
     },
     location: locations.rows.map((location) => ({
       locationId: location.id,

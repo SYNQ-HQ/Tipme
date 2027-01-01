@@ -1,3 +1,4 @@
+import { businessColourHex, type PrintExtras } from '@tipme/contracts';
 import type { SignLogo } from './business-sign';
 import { qrMatrix } from './qr-render.ts';
 
@@ -10,7 +11,54 @@ export const SIGN_INKS = [
   { id: 'black', name: 'Black', paper: '#ffffff', ink: '#0b0b0b' },
   { id: 'purple', name: 'Purple', paper: '#7a32f9', ink: '#ffffff' },
 ] as const;
-export type SignInk = (typeof SIGN_INKS)[number];
+export interface SignInk {
+  id: string;
+  name: string;
+  paper: string;
+  ink: string;
+}
+
+const SHAPES = [
+  { id: 'sign', name: 'Wall sign', size: 'A5' },
+  { id: 'tent', name: 'Table card', size: 'A6' },
+  { id: 'badge', name: 'Staff badge', size: '85 × 55 mm' },
+] as const;
+/** Business Pro's (board batch 49, approved 1 Jan 2027). */
+const PRO_SHAPES = [
+  { id: 'fold', name: 'Folding table card', size: 'A4, folded in 3' },
+  { id: 'stick', name: 'Stickers', size: '6 on an A4 sheet' },
+] as const;
+type Shape = (typeof SHAPES)[number] | (typeof PRO_SHAPES)[number];
+export type PrintShape = Shape['id'];
+
+/** What a business can print. Without the extras it is what it always was. */
+export const printShapes = (extras?: PrintExtras): readonly Shape[] =>
+  extras ? [...SHAPES, ...PRO_SHAPES] : SHAPES;
+
+/** With none picked, Business Pro prints in what its customers see; Free gets an example. */
+export const printInks = (extras?: PrintExtras): readonly SignInk[] =>
+  extras
+    ? [
+        ...SIGN_INKS,
+        {
+          id: 'yours',
+          name: 'Yours',
+          paper: businessColourHex(
+            extras.colour ?? (extras.pro ? 'purple' : 'leaf'),
+          ),
+          ink: '#ffffff',
+        },
+      ]
+    : SIGN_INKS;
+
+/** Shown as an example, never printed: it comes with Business Pro. */
+export const proPrint = (
+  extras: PrintExtras | undefined,
+  shape: PrintShape,
+  ink: string,
+): boolean =>
+  extras?.pro === false &&
+  (ink === 'yours' || PRO_SHAPES.some(({ id }) => id === shape));
 
 /** `text` on at most `lines` lines no wider than `width`; what doesn't fit ends in "…". */
 export function wrapWords(
@@ -359,4 +407,148 @@ export function drawBadge(
     weight: 700,
     up: true,
   });
+}
+
+const MM = 1 / 210;
+/** A4 across, in the width given; `mm` turns the paper's own sizes into it. */
+const a4 = (width: number) => ({
+  height: Math.round(width * 297 * MM),
+  mm: (n: number) => n * width * MM,
+});
+
+/** Each side of a folding card is this tall; what is left of the paper folds under. */
+const FACE = 125;
+
+/** A4 for a table: a side for each way it faces, the back one upside down, and a flap to stand on. */
+export function drawFoldingCard(
+  canvas: HTMLCanvasElement,
+  input: {
+    url: string;
+    place: string;
+    link: string;
+    ink: SignInk;
+    font: string;
+    width: number;
+  },
+): void {
+  const { width, font } = input;
+  const { height, mm } = a4(width);
+  const ctx = begin(canvas, width, height, input.ink);
+  if (!ctx) return;
+  // Whole dots: a code drawn across part of one gets hairlines and won't scan.
+  const face = Math.round(mm(FACE));
+  const middle = width / 2;
+  const line = { x: middle, width: mm(180), lines: 1, font };
+  ctx.textAlign = 'center';
+  const side = () => {
+    write(ctx, 'Tip your server', {
+      ...line,
+      y: mm(23),
+      size: mm(14),
+      weight: 800,
+    });
+    drawCode(ctx, input.url, middle - mm(35), mm(29), mm(70));
+    ctx.fillStyle = input.ink.ink;
+    write(ctx, input.place, {
+      ...line,
+      y: mm(109),
+      size: mm(8),
+      least: mm(5),
+      weight: 700,
+    });
+    write(ctx, input.link, {
+      ...line,
+      y: mm(117),
+      size: mm(5),
+      least: mm(3.4),
+      weight: 600,
+    });
+  };
+  ctx.save();
+  ctx.translate(width, face);
+  ctx.rotate(Math.PI);
+  side();
+  ctx.restore();
+  ctx.save();
+  ctx.translate(0, face);
+  side();
+  ctx.restore();
+  write(ctx, 'Fold under', {
+    ...line,
+    y: mm(FACE * 2 + 25),
+    size: mm(6),
+    weight: 600,
+  });
+  ctx.strokeStyle = input.ink.ink;
+  ctx.lineWidth = mm(0.4);
+  ctx.setLineDash([mm(3), mm(2)]);
+  for (const fold of [FACE, FACE * 2]) {
+    ctx.beginPath();
+    ctx.moveTo(0, mm(fold));
+    ctx.lineTo(width, mm(fold));
+    ctx.stroke();
+  }
+}
+
+/** Six of a place's code on A4, for the till, the bag and the door, to cut out. */
+export function drawStickers(
+  canvas: HTMLCanvasElement,
+  input: { url: string; ink: SignInk; font: string; width: number },
+): void {
+  const { width, font, ink } = input;
+  const { height, mm } = a4(width);
+  const ctx = begin(canvas, width, height, { ...ink, paper: '#ffffff' });
+  if (!ctx) return;
+  // On white a thin line shows where to cut; on a colour the colour does.
+  const plain = ink.paper === '#ffffff';
+  const [edge, gap] = [mm(10), mm(6)];
+  const wide = (width - edge * 2 - gap) / 2;
+  const tall = (height - edge * 2 - gap * 2) / 3;
+  ctx.textAlign = 'center';
+  for (let i = 0; i < 6; i += 1) {
+    const x = edge + (i % 2) * (wide + gap);
+    const y = edge + Math.floor(i / 2) * (tall + gap);
+    ctx.beginPath();
+    ctx.roundRect(x, y, wide, tall, mm(8));
+    ctx.fillStyle = ink.paper;
+    ctx.fill();
+    ctx.lineWidth = mm(0.4);
+    ctx.strokeStyle = ink.ink;
+    if (plain) ctx.stroke();
+    drawCode(ctx, input.url, x + wide / 2 - mm(31), y + mm(6), mm(62));
+    ctx.fillStyle = ink.ink;
+    write(ctx, 'Tip your server', {
+      x: x + wide / 2,
+      y: y + tall - mm(8),
+      width: wide - mm(10),
+      lines: 1,
+      font,
+      size: mm(9),
+      weight: 800,
+    });
+  }
+}
+
+/** Across a drawing that isn't theirs to print yet. */
+export function stampExample(canvas: HTMLCanvasElement, font: string): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const size = canvas.width * 0.085;
+  ctx.save();
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(-0.24);
+  ctx.font = `800 ${size}px ${font}`;
+  const wide = ctx.measureText('Example').width + size * 1.6;
+  ctx.beginPath();
+  ctx.roundRect(-wide / 2, -size * 0.9, wide, size * 1.8, size * 0.9);
+  ctx.fillStyle = '#0b0b0b';
+  ctx.fill();
+  ctx.lineWidth = size * 0.16;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Example', 0, size * 0.04);
+  ctx.restore();
 }
