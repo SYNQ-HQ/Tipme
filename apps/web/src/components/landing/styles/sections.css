@@ -871,12 +871,6 @@ html:not(.js) .lp .menu:target .menul li {
   line-height: 1.45;
   text-wrap: balance;
 }
-.lp .appsoon .eg {
-  margin-top: 22px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #4b3a6e;
-}
 .lp .appsoon .phones {
   align-self: end;
   display: flex;

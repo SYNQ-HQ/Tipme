@@ -1,5 +1,15 @@
 import type { CSSProperties } from 'react';
 import { WITHDRAWAL_LINE } from '@/lib/landing/copy';
+import {
+  BANKED,
+  COIN_STARTS,
+  COIN_TRIP,
+  keyed,
+  LEAVES,
+  LOOP,
+  timed,
+} from '@/lib/landing/journey';
+import { JourneyMascot } from './journey-mascot';
 import { Sticker } from './sticker';
 
 const CHECK = 'M5 12.5l4.5 4.5L19 7.5';
@@ -22,29 +32,51 @@ const MOB = [
   { label: 'Berlin', sym: '€', x: 252.5, purple: false },
   { label: 'Lagos', sym: '₦', x: 325, purple: true },
 ];
-// One coin every 0.64s, so the five share the 3.2s loop evenly. The later ones start part-way
-// through their loop (a negative begin) rather than waiting: a coin waiting to begin would sit at
-// the picture's top-left corner.
-const BEGINS = ['0s', '-2.56s', '-1.92s', '-1.28s', '-0.64s'];
 
-/** A coin that rides a source's dotted path into the heart (and waits there, hidden by it). */
+// Seen only while it travels: a coin that hasn't set off would sit on its label.
+const seen = (from: number, to: number) =>
+  keyed([
+    [0, 0],
+    ...(from > 0 ? [[from, 0] as const] : []),
+    [from + 0.15, 1],
+    [to, 1],
+    [to + 0.05, 0],
+    [LOOP, 0],
+  ]);
+// It waits, travels and waits. Never the same moment twice, so the times always climb.
+const trip = (from: number, to: number) => ({
+  ...timed(0, Math.max(from, 0.001), to, LOOP),
+  keyPoints: '0;0;1;1',
+});
+const pulse = (rest: number, full: number) =>
+  keyed([
+    [0, rest],
+    [BANKED, rest],
+    [BANKED + 0.18, full],
+    [BANKED + 0.5, rest],
+    [LOOP, rest],
+  ]);
+
+/** A coin that rides a source's dotted path into the mascot. */
 function Traveller({
   sym,
   purple,
   r,
   ty,
   path,
-  begin,
+  start,
 }: {
   sym: string;
   purple: boolean;
   r: number;
   ty: number;
   path: string;
-  begin: string | undefined;
+  start: number;
 }) {
+  const lands = start + COIN_TRIP;
   return (
-    <g>
+    <g opacity="0">
+      <animate attributeName="opacity" {...seen(start, lands)}></animate>
       <circle
         r={r}
         fill={purple ? PURPLE : '#ffffff'}
@@ -54,111 +86,12 @@ function Traveller({
         {sym}
       </text>
       <animateMotion
-        dur="3.2s"
-        repeatCount="indefinite"
-        begin={begin}
-        keyPoints="0;1;1"
-        keyTimes="0;.62;1"
-        calcMode="linear"
+        calcMode="spline"
+        keySplines="0 0 1 1;.35 0 .6 1;0 0 1 1"
+        {...trip(start, lands)}
       >
         <mpath href={path}></mpath>
       </animateMotion>
-    </g>
-  );
-}
-
-// The hero's 3D heart's outline (its THREE.Shape, y flipped), 3.1 wide and 2.8 tall, centred
-// 0.15 above the origin.
-const HEART =
-  'M0 1.25 C-0.5 0.8 -1.55 0.15 -1.55 -0.6 C-1.55 -1.2 -1.1 -1.55 -0.65 -1.55 C-0.3 -1.55 -0.08 -1.35 0 -1.1 C0.08 -1.35 0.3 -1.55 0.65 -1.55 C1.1 -1.55 1.55 -1.2 1.55 -0.6 C1.55 0.15 0.5 0.8 0 1.25 Z';
-
-/**
- * The hub: the hero's glassy purple heart, flat. Lilac glass lit from the top left, a pink and
- * blue rim light like the 3D heart's iridescence, a soft glow inside its point and a white shine
- * on each lobe, over a purple halo. `id` keeps each picture's gradients its own (the hidden
- * picture's defs would not paint the shown one).
- */
-function JourneyHeart({
-  id,
-  x,
-  y,
-  scale,
-}: {
-  id: string;
-  x: number;
-  y: number;
-  scale: number;
-}) {
-  const u = (n: string) => `url(#${id}-${n})`;
-  return (
-    <g className="jheart" aria-label="TipMe">
-      <title>TipMe</title>
-      <defs>
-        <radialGradient id={`${id}-halo`}>
-          <stop offset="0" stopColor="#9a63ff" stopOpacity=".55"></stop>
-          <stop offset="1" stopColor="#7A32F9" stopOpacity="0"></stop>
-        </radialGradient>
-        <radialGradient
-          id={`${id}-glass`}
-          cx=".36"
-          cy=".3"
-          r=".85"
-          fx=".3"
-          fy=".22"
-        >
-          <stop offset="0" stopColor="#efe4ff"></stop>
-          <stop offset=".28" stopColor="#c7a6ff"></stop>
-          <stop offset=".62" stopColor="#9358fb"></stop>
-          <stop offset="1" stopColor="#5a22cc"></stop>
-        </radialGradient>
-        <radialGradient id={`${id}-core`} cx=".5" cy=".78" r=".5">
-          <stop offset="0" stopColor="#ffd9f4" stopOpacity=".55"></stop>
-          <stop offset="1" stopColor="#ffd9f4" stopOpacity="0"></stop>
-        </radialGradient>
-        <linearGradient id={`${id}-rim`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#9fe3ff"></stop>
-          <stop offset=".45" stopColor="#ffffff" stopOpacity=".5"></stop>
-          <stop offset="1" stopColor="#ff7fdc"></stop>
-        </linearGradient>
-        <linearGradient id={`${id}-shine`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ffffff" stopOpacity=".95"></stop>
-          <stop offset="1" stopColor="#ffffff" stopOpacity="0"></stop>
-        </linearGradient>
-      </defs>
-      <ellipse
-        cx={x}
-        cy={y + 4}
-        rx={scale * 2.3}
-        ry={scale * 2.1}
-        fill={u('halo')}
-      ></ellipse>
-      <g transform={`translate(${x} ${y + scale * 0.15}) scale(${scale})`}>
-        <path d={HEART} fill={u('glass')}></path>
-        <path d={HEART} fill={u('core')}></path>
-        <path
-          d={HEART}
-          fill="none"
-          stroke={u('rim')}
-          strokeWidth=".09"
-          strokeLinejoin="round"
-        ></path>
-        <path
-          d="M-1.22 -0.62 C-1.24 -1.05 -0.95 -1.3 -0.62 -1.3"
-          fill="none"
-          stroke={u('shine')}
-          strokeWidth=".16"
-          strokeLinecap="round"
-        ></path>
-        <ellipse
-          cx=".72"
-          cy="-1.12"
-          rx=".2"
-          ry=".09"
-          transform="rotate(-18 .72 -1.12)"
-          fill="#ffffff"
-          fillOpacity=".8"
-        ></ellipse>
-      </g>
     </g>
   );
 }
@@ -247,10 +180,14 @@ export function MoneyJourney() {
                 r={19}
                 ty={6}
                 path={`#p${i}`}
-                begin={BEGINS[i]}
+                start={COIN_STARTS[i] ?? 0}
               />
             ))}
-            <g>
+            <g opacity="0">
+              <animate
+                attributeName="opacity"
+                {...seen(LEAVES, BANKED)}
+              ></animate>
               <circle
                 r="15"
                 fill={PURPLE}
@@ -265,14 +202,18 @@ export function MoneyJourney() {
                 strokeLinecap="round"
                 strokeLinejoin="round"
               ></path>
-              <animateMotion dur="1.6s" repeatCount="indefinite" begin="0s">
+              <animateMotion calcMode="linear" {...trip(LEAVES, BANKED)}>
                 <mpath href="#p5"></mpath>
               </animateMotion>
             </g>
           </g>
-          <g id="hub">
-            <JourneyHeart id="jhd" x={600} y={200} scale={42} />
-          </g>
+          <JourneyMascot
+            id="jhd"
+            x={600}
+            y={200}
+            size={172}
+            sees={{ coins: '-13 1', bank: '14 0' }}
+          />
           <g id="bank">
             <rect
               x="790"
@@ -302,12 +243,7 @@ export function MoneyJourney() {
               fill="#E8E5DF"
             ></rect>
             <circle cx="948" cy="168" r="10" fill={PURPLE}>
-              <animate
-                attributeName="r"
-                values="10;14;10"
-                dur="3.2s"
-                repeatCount="indefinite"
-              ></animate>
+              <animate attributeName="r" {...pulse(10, 15)}></animate>
             </circle>
           </g>
         </svg>
@@ -369,10 +305,14 @@ export function MoneyJourney() {
                 r={15}
                 ty={5}
                 path={`#m${i}`}
-                begin={BEGINS[i]}
+                start={COIN_STARTS[i] ?? 0}
               />
             ))}
-            <g>
+            <g opacity="0">
+              <animate
+                attributeName="opacity"
+                {...seen(LEAVES, BANKED)}
+              ></animate>
               <circle
                 r="13"
                 fill={PURPLE}
@@ -387,12 +327,18 @@ export function MoneyJourney() {
                 strokeLinecap="round"
                 strokeLinejoin="round"
               ></path>
-              <animateMotion dur="1.6s" repeatCount="indefinite">
+              <animateMotion calcMode="linear" {...trip(LEAVES, BANKED)}>
                 <mpath href="#m5"></mpath>
               </animateMotion>
             </g>
           </g>
-          <JourneyHeart id="jhm" x={180} y={300} scale={34} />
+          <JourneyMascot
+            id="jhm"
+            x={180}
+            y={292}
+            size={146}
+            sees={{ coins: '0 -12', bank: '0 12' }}
+          />
           <rect
             x="85"
             y="440"
@@ -421,12 +367,7 @@ export function MoneyJourney() {
             fill="#E8E5DF"
           ></rect>
           <circle cx="252" cy="469" r="9" fill={PURPLE}>
-            <animate
-              attributeName="r"
-              values="9;13;9"
-              dur="3.2s"
-              repeatCount="indefinite"
-            ></animate>
+            <animate attributeName="r" {...pulse(9, 14)}></animate>
           </circle>
         </svg>
         <ul className="proof" aria-label="Money you can count on">

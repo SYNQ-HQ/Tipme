@@ -62,6 +62,7 @@ const FILES = [
   'hero-poster',
   'hero',
   'statement',
+  'journey-mascot',
   'money-journey',
   'creator-strip',
   'business-band',

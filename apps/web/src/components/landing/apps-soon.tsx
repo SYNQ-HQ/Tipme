@@ -31,7 +31,6 @@ export function AppsSoon() {
           <p>
             TipMe for iPhone and Android. Your supporters still need no app.
           </p>
-          <p className="eg">Example screens</p>
         </div>
         <div className="phones">
           {SCREENS.map((s) => (
