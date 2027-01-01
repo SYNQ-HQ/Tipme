@@ -52,7 +52,7 @@ test('the recap card takes its fields one by one: no total unless asked, nothing
   assert.equal(plain.monthName, 'October 2026');
   assert.equal(plain.tipCount, 41);
   assert.equal(plain.bestWeek, '12–18 Oct · 13 tips');
-  assert.equal(plain.bestDay, 'Saturdays');
+  assert.equal(plain.bestDay, 'Saturday');
   const withTotal = recapShareable(hostile, owner, { showTotal: true });
   assert.equal(withTotal.total, '₦186,300');
 });

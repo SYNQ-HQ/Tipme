@@ -152,7 +152,7 @@ const october = {
 
 test('notes: Saturday 13 of 41, repeat supporters and the average', () => {
   assert.deepEqual(earningsNotes(october), [
-    'Most of your tips came on Saturdays: 13 of 41.',
+    'Your best day was Saturday: 13 of 41 tips.',
     '9 people tipped you more than once.',
     'Your average tip went from ₦4,111 in September to ₦4,543.90.',
   ]);

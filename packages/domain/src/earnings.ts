@@ -174,7 +174,7 @@ export function earningsNotes(input: EarningsNotesInput): string[] {
   const notes: string[] = [];
   if (input.best)
     notes.push(
-      `Most of your tips came on ${WEEKDAY_NAMES[input.best.weekday]}s: ${input.best.tips} of ${input.tips}.`,
+      `Your best day was ${WEEKDAY_NAMES[input.best.weekday]}: ${input.best.tips} of ${input.tips} tips.`,
     );
   if (input.repeatSupporters > 0)
     notes.push(

@@ -415,7 +415,7 @@ test.describe('with the switch on', () => {
     await expect(stamps).toContainText('16–22 Nov');
     await expect(stamps).toContainText('21');
     await expect(root.getByTestId('report-facts')).toContainText(
-      'Most of your tips came on Fridays',
+      'Your best day was Friday',
     );
     // The purple stamps' small text is full white on #7a32f9 (about 5.7:1).
     const first = stamps.locator('.dp-stamp').first();

@@ -20,13 +20,13 @@ const MONTHS = [
 ];
 const SHORT = MONTHS.map((month) => month.slice(0, 3));
 const DAYS = [
-  'Mondays',
-  'Tuesdays',
-  'Wednesdays',
-  'Thursdays',
-  'Fridays',
-  'Saturdays',
-  'Sundays',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
 ];
 
 export interface ShareableMonth {

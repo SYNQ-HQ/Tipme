@@ -188,7 +188,7 @@ test('a period on screen is always the one asked for', () => {
 });
 
 test('facts leave out the best day, which has its own row, and ask for more tips only under 10', () => {
-  const day = 'Most of your tips came on Saturdays: 6 of 12.';
+  const day = 'Your best day was Saturday: 13 of 41 tips.';
   const rep = '2 people tipped you more than once.';
   assert.deepEqual(periodFacts(view({ notes: [day, rep] })), {
     facts: [rep],

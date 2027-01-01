@@ -385,8 +385,8 @@ function Preview() {
         <h2>See how your appreciation grows</h2>
         <p>
           With TipMe Pro: 12 weeks or 12 months at a glance, your average tip,
-          your best day, the change on last month, and plain notes like “Most of
-          your tips came on Saturdays.”
+          your best day, the change on last month, and plain notes like “Your
+          best day was Saturday.”
         </p>
         <Link className="tm-button tm-button--continue" href="/pro">
           See TipMe Pro

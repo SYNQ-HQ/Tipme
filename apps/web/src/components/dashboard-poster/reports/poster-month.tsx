@@ -236,7 +236,7 @@ function MonthPoster({ month }: { month: string }) {
             ? [
                 {
                   key: 'best-day',
-                  text: `Most of your tips came on ${facts.bestDay}`,
+                  text: `Your best day was ${facts.bestDay}`,
                 },
               ]
             : []
