@@ -534,6 +534,8 @@ export interface OpsIssueEvidence {
     startStep: 'fee' | 'payout' | null;
     startAttemptedAt: string | null;
     inProviderReview: boolean;
+    /** The provider's code when it refused the payout as it was sent. Never its words. */
+    refusedCode: string | null;
     history: {
       fromStatus: string | null;
       toStatus: string;

@@ -1,5 +1,5 @@
 import type { OpsIssueEvidence } from '@tipme/contracts';
-import { and, asc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { Database } from '../client.js';
 import {
   issueNotes,
@@ -20,6 +20,7 @@ import { reportedTipInvite, tipInviteNames } from './tip-invites.js';
 import { supportRequestBody } from './support.js';
 import { guarded } from './errors.js';
 import { issueById, relatedOpenIssues, withdrawalHoldPins } from './issues.js';
+import { isRefusedCode, startRefusedEventId } from './payout-refusal.js';
 import { phoneHint } from './phone.js';
 import { tipProof } from './proof.js';
 
@@ -112,6 +113,17 @@ export function issueEvidence(
             ),
           )
           .orderBy(asc(statusTransitions.createdAt));
+        const [refused] = await db
+          .select({
+            code: sql<unknown>`${providerEvents.payload} -> 'refusedCode'`,
+          })
+          .from(providerEvents)
+          .where(
+            and(
+              eq(providerEvents.payoutId, row.id),
+              eq(providerEvents.providerEventId, startRefusedEventId(row.id)),
+            ),
+          );
         payout = {
           id: row.id,
           status: row.status,
@@ -123,6 +135,7 @@ export function issueEvidence(
           startStep: row.startStep as 'fee' | 'payout' | null,
           startAttemptedAt: iso(row.startUncertainAt),
           inProviderReview: row.providerReviewAt !== null,
+          refusedCode: isRefusedCode(refused?.code) ? refused.code : null,
           history: history.map((h) => ({
             fromStatus: h.fromStatus,
             toStatus: h.toStatus,

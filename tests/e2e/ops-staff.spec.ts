@@ -697,6 +697,66 @@ async function stuckWithdrawalScreen(
   );
 }
 
+test('a refused withdrawal says why, and one that wasn’t refused has no such line', async ({
+  page,
+  browser,
+  request,
+}, testInfo) => {
+  const { handle } = await signUpRecipient(
+    await (await browser.newContext()).newPage(),
+    testInfo,
+  );
+  await enrolOwner(page, testInfo);
+  const issueId = await mismatchedTip(request, handle);
+  let refusedCode: string | null = 'DESTINATION_REJECTED';
+  await page.route(`**/v1/ops/issues/${issueId}`, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const payoutId = randomUUID();
+    const at = new Date().toISOString();
+    body.data.issue.kind = 'payout_failed';
+    body.data.issue.summary =
+      'A withdrawal for this page failed. The money is back in their balance.';
+    body.data.issue.subject = { payoutId };
+    body.data.tipProof = null;
+    body.data.attempts = [];
+    body.data.providerEvents = [];
+    body.data.payout = {
+      id: payoutId,
+      status: 'FAILED',
+      amountMinor: '200000',
+      currency: 'NGN',
+      referenceTail: null,
+      createdAt: at,
+      paidAt: null,
+      startStep: 'payout',
+      startAttemptedAt: null,
+      inProviderReview: false,
+      refusedCode,
+      history: [],
+    };
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(`/ops/issues/${issueId}`);
+  await expect(
+    page.getByText(
+      'The bank account was turned down for good; a new one is needed (DESTINATION_REJECTED)',
+    ),
+  ).toBeVisible();
+  if (process.env.SHOT_DIR)
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.screenshot({
+        path: `${process.env.SHOT_DIR}/why-${width}.png`,
+        fullPage: true,
+      });
+    }
+  refusedCode = null;
+  await page.reload();
+  await expect(page.getByText('Last step tried')).toBeVisible();
+  await expect(page.getByText('Why it was refused')).toHaveCount(0);
+});
+
 test('payout-apply and mark-failed: a 202 reads as waiting beside the button, and the form closes', async ({
   page,
   browser,

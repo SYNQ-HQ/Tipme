@@ -425,8 +425,8 @@ test('the withdrawal PIN', async (t) => {
       await q('ALTER TABLE feature_switches RENAME TO feature_switches_away');
       try {
         for (const attempt of [
-          withdraw(PIN),
-          withdraw(undefined, { bare: true }),
+          () => withdraw(PIN),
+          () => withdraw(undefined, { bare: true }),
         ])
           await assert.rejects(attempt, { name: 'PersistenceError' });
         await assert.rejects(state(), { name: 'PersistenceError' });
