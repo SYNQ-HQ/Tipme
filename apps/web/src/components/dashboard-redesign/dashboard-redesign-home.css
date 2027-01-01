@@ -123,7 +123,8 @@
   align-items: stretch;
 }
 .dr .dr-grid + .dr-grid,
-.dr .dr-setup + .dr-grid {
+.dr .dr-setup + .dr-grid,
+.dr .dr-sug ~ .dr-grid {
   margin-top: 10px;
 }
 .dr .dr-col {
