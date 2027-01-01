@@ -88,6 +88,7 @@ const messages: Record<ApiErrorCode, string> = {
   EARNINGS_PRO_REQUIRED:
     'Past periods, your average tip, best day and notes are part of TipMe Pro.',
   RECAP_PRO_REQUIRED: 'The monthly recap is part of TipMe Pro.',
+  BUSINESS_PRO_REQUIRED: 'Reports come with Business Pro.',
   // Page Studio (plan 2026-11-12-page-studio).
   STUDIO_DRAFT_STALE:
     'Your page was changed somewhere else. Load the latest version, then save again.',
@@ -902,6 +903,7 @@ const operationErrors: Partial<
   OWNER_REMOVAL_NEEDS_TIPME: { status: 403, code: 'OWNER_REMOVAL_NEEDS_TIPME' },
   // Business Pro (plan Task A4): a state to change (a plan, a seat), not bad input.
   BUSINESS_STAFF_LIMIT: { status: 409, code: 'BUSINESS_STAFF_LIMIT' },
+  BUSINESS_PRO_REQUIRED: { status: 403, code: 'BUSINESS_PRO_REQUIRED' },
   BUSINESS_LOCATION_LIMIT: { status: 409, code: 'BUSINESS_LOCATION_LIMIT' },
   TIPS_PAUSED_HERE: { status: 409, code: 'TIPS_PAUSED_HERE' },
   FREE_CHOICE_INVALID: { status: 400, code: 'FREE_CHOICE_INVALID' },

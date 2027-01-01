@@ -28,6 +28,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     'business_owners',
     'business_pro',
     'business_pro_billing',
+    'business_pro_extras',
     'business_shares',
     'business_signup',
     'campaign_pages',
@@ -76,7 +77,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
     // nor business_pro_billing, own_checkout or sign_in_bot_check (owner, 22 Dec 2026), nor
     // dashboard_redesign and business_free_limits (owner, 24 Dec 2026), nor public_redesign (25 Dec), nor
     // ops_redesign (27 Dec), nor pro_store_sales and phone_alerts (28 Dec),
-    // nor pro_suggestions and browser_lock (31 Dec).
+    // nor pro_suggestions and browser_lock (31 Dec), nor business_pro_extras (1 Jan 2027).
     if (
       key === 'sign_in_bot_check' ||
       key === 'business_pro_billing' ||
@@ -99,6 +100,7 @@ test('the registered switches, page_studio and refund_fee_return included for th
       key === 'dollar_tips' ||
       key === 'pro_suggestions' ||
       key === 'browser_lock' ||
+      key === 'business_pro_extras' ||
       key === 'withdrawal_pin' ||
       key === 'business_free_limits' ||
       key === 'developer_app_fees'
@@ -769,6 +771,7 @@ test('withdrawal_pin is a money switch, off by default, and needs the redesigned
   assert.deepEqual(featureSwitchNeededBy('dashboard_redesign').sort(), [
     'browser_lock',
     'business_free_limits',
+    'business_pro_extras',
     'pro_suggestions',
     'withdrawal_pin',
   ]);

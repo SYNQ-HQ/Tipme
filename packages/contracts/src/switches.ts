@@ -110,6 +110,8 @@ export const FEATURE_SWITCHES = [
   'dollar_tips',
   // A browser that locks when it is left (ADR-0026; owner, 31 Dec 2026). Off everywhere.
   'browser_lock',
+  // What Business Pro adds besides room (ADR-0027; owner, 1 Jan 2027): the reports first. Off everywhere.
+  'business_pro_extras',
 ] as const;
 export type FeatureSwitch = (typeof FEATURE_SWITCHES)[number];
 
@@ -593,6 +595,16 @@ export const FEATURE_SWITCH_CATALOGUE: Record<
     default: false,
     env: null,
     // Its setting is only on the redesigned screens.
+    needs: 'dashboard_redesign',
+  },
+  business_pro_extras: {
+    label: 'Business Pro extras',
+    description:
+      'Businesses on Business Pro get a report each month, three months and year, to read, download or open as a spreadsheet, and their owners an email on the 1st. It also needs Business Pro on. Off, none of it shows and no email goes out.',
+    money: false,
+    default: false,
+    env: null,
+    // Only the redesigned Business has it. The server asks for business_pro too.
     needs: 'dashboard_redesign',
   },
 };

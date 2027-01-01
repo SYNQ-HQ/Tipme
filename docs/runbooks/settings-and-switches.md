@@ -278,7 +278,7 @@ takes one. The website reads it from `/health/release` (`publicRedesign`) and ke
   release that splits them, public pages go back to today's look until `public_redesign` is turned on.
 
 The two switches don't need each other and can go on or off in any order. `withdrawal_pin`, `business_free_limits`,
-`pro_suggestions` and `browser_lock` need `dashboard_redesign`.
+`pro_suggestions`, `browser_lock` and `business_pro_extras` need `dashboard_redesign`.
 
 The rebuilt screens are listed in `apps/web/src/lib/dashboard-redesign.ts` (`REBUILT`). A screen joins the list in the
 pull request that builds it, once the owner has approved it on the review board. **Keep it off in production until every
@@ -441,6 +441,19 @@ withdrawal PIN or a code sent to the account's email. The server refuses everyth
 - **Wrong PINs count with a withdrawal's**: five in a row lock withdrawals too, until a new PIN is set.
 - **Someone locked out** presses "Email me a code", or signs out and signs in again. Staff can't open a browser for them.
 - **Off again**, every browser opens at once. Those that had the lock have it again if the switch goes back on.
+
+#### Business Pro extras (1 Jan 2027)
+
+`business_pro_extras` (not money, off by default, no variable, needs `dashboard_redesign`) gives businesses on Business
+Pro their reports: a month, three months or a year, on screen, as a PDF and as a spreadsheet (ADR-0027). The server also
+asks for `business_pro`.
+
+- **On the 1st at 07:00 Lagos**, after the personal recaps, each owner with a confirmed email gets "Your November report
+  is ready" for a business that was tipped that month. It has counts, never an amount. Each owner can turn it off in
+  Reports or from the email. Once per owner, business and month: running the job again sends nothing twice.
+- **Turn it on** only after every API and worker copy runs a release with the reports.
+- **Turning it on shows past months at once**, because a report is added up when it is opened. Nothing is stored.
+- **Off again**, the reports and the email stop. Who turned the email off is kept.
 
 #### Business Free's limits after Business Pro (24 Dec 2026)
 

@@ -223,7 +223,7 @@ export function weekCuts(range: { from: Date; to: Date }, now: Date): Date[] {
   return cuts;
 }
 
-type PlaceMoney = { totalMinor: string } | { hidden: true };
+export type PlaceMoney = { totalMinor: string } | { hidden: true };
 
 type PlaceSums = Group & {
   id: string;
@@ -277,6 +277,92 @@ export function placeAmounts(
   return amounts;
 }
 
+/** A week's naira as it stands at `now`: what may be said of it, and what it is made of. */
+export interface WeekFigure {
+  total: TotalShown;
+  /** The midnight it is added up to; null while nothing is. */
+  countedTo: Date | null;
+  days: BusinessDay[];
+  /** The same days as instants, [from, to). */
+  steps: { from: Date; to: Date }[];
+  amounts: Map<string, PlaceMoney>;
+}
+
+/**
+ * The week's naira over some places, and nothing else of them: the one place these rules are worked
+ * out, for the week page and for Business Pro's reports (`buildBusinessReport`).
+ */
+export function weekFigure(
+  reads: { id: string; rows: PaidRow[] }[],
+  range: { from: Date; to: Date },
+  now: Date,
+): WeekFigure {
+  const at = (rows: PaidRow[], from: Date, to: Date) =>
+    rows.filter((row) => row.at >= from && row.at < to);
+  /** Every place as it stood at `cut`, and what it has gained since `from`. */
+  const standing = (from: Date, cut: Date) =>
+    reads.map(({ id, rows }) => {
+      const before = at(rows, range.from, cut);
+      const { unshown } = placeWeek({ locationId: id, week: '' }, before);
+      const group = (some: PaidRow[]): Group & { net: bigint } => ({
+        tips: some.length,
+        net: some.reduce((sum, row) => sum + BigInt(row.net), 0n),
+        unshown: new Set(
+          some
+            .map((row) => row.profile_id)
+            .filter((profileId) => unshown.has(profileId)),
+        ),
+        private: new Set(
+          some.filter((row) => !row.share_amounts).map((row) => row.profile_id),
+        ),
+      });
+      return { id, all: group(before), added: group(at(rows, from, cut)) };
+    });
+  let countedTo: Date | null = null;
+  let sums: PlaceSums[] = [];
+  const days: BusinessDay[] = [];
+  const steps: WeekFigure['steps'] = [];
+  for (const cut of weekCuts(range, now)) {
+    const next = standing(countedTo ?? range.from, cut);
+    // The week's last day can add nothing and still say the week is all counted.
+    const added = next.map((place) => place.added);
+    const quiet = added.every((step) => step.tips === 0);
+    if (countedTo === null ? !passes(added) : !quiet && !passes(added))
+      continue;
+    const total = weekTotal(totalOf(next.map((place) => place.all)));
+    if (!('totalMinor' in total)) continue;
+    const earlier = sums;
+    steps.push({ from: countedTo ?? range.from, to: cut });
+    days.push({
+      from: lagosDateOf(countedTo ?? range.from),
+      // The day that ended at this midnight.
+      date: lagosDateOf(new Date(cut.getTime() - 1)),
+      totalMinor: added.reduce((sum, step) => sum + step.net, 0n).toString(),
+    });
+    sums = next.map((place, index) => ({
+      ...place.all,
+      id: place.id,
+      steps: [...(earlier[index]?.steps ?? []), place.added],
+    }));
+    countedTo = cut;
+  }
+
+  const live = reads.reduce((sum, { rows }) => sum + rows.length, 0);
+  const total: TotalShown =
+    countedTo !== null
+      ? weekTotal(totalOf(sums))
+      : live < MIN_GROUP
+        ? { fewerThan: 3 }
+        : { hidden: true };
+  return {
+    total,
+    countedTo,
+    days,
+    steps,
+    amounts: placeAmounts('totalMinor' in total, sums),
+  };
+}
+
 /**
  * The business's week in naira, over the places the manager sees (an owner: every place; a
  * location manager: their own). Someone who doesn't manage the business: NOT_A_MANAGER (404).
@@ -311,64 +397,7 @@ export async function businessWeek(
     for (const id of places)
       reads.push({ id, rows: await weekRows(db, id, range) });
 
-    const at = (rows: PaidRow[], from: Date, to: Date) =>
-      rows.filter((row) => row.at >= from && row.at < to);
-    /** Every place as it stood at `cut`, and what it has gained since `from`. */
-    const standing = (from: Date, cut: Date) =>
-      reads.map(({ id, rows }) => {
-        const before = at(rows, range.from, cut);
-        const { unshown } = placeWeek({ locationId: id, week: q.week }, before);
-        const group = (some: PaidRow[]): Group & { net: bigint } => ({
-          tips: some.length,
-          net: some.reduce((sum, row) => sum + BigInt(row.net), 0n),
-          unshown: new Set(
-            some
-              .map((row) => row.profile_id)
-              .filter((profileId) => unshown.has(profileId)),
-          ),
-          private: new Set(
-            some
-              .filter((row) => !row.share_amounts)
-              .map((row) => row.profile_id),
-          ),
-        });
-        return { id, all: group(before), added: group(at(rows, from, cut)) };
-      });
-    let countedTo: Date | null = null;
-    let sums: PlaceSums[] = [];
-    const days: BusinessDay[] = [];
-    for (const cut of weekCuts(range, now)) {
-      const next = standing(countedTo ?? range.from, cut);
-      // The week's last day can add nothing and still say the week is all counted.
-      const added = next.map((place) => place.added);
-      const quiet = added.every((step) => step.tips === 0);
-      if (countedTo === null ? !passes(added) : !quiet && !passes(added))
-        continue;
-      const total = weekTotal(totalOf(next.map((place) => place.all)));
-      if (!('totalMinor' in total)) continue;
-      const earlier = sums;
-      days.push({
-        from: lagosDateOf(countedTo ?? range.from),
-        // The day that ended at this midnight.
-        date: lagosDateOf(new Date(cut.getTime() - 1)),
-        totalMinor: added.reduce((sum, step) => sum + step.net, 0n).toString(),
-      });
-      sums = next.map((place, index) => ({
-        ...place.all,
-        id: place.id,
-        steps: [...(earlier[index]?.steps ?? []), place.added],
-      }));
-      countedTo = cut;
-    }
-
-    const live = reads.reduce((sum, { rows }) => sum + rows.length, 0);
-    const total: TotalShown =
-      countedTo !== null
-        ? weekTotal(totalOf(sums))
-        : live < MIN_GROUP
-          ? { fewerThan: 3 }
-          : { hidden: true };
-    const amounts = placeAmounts('totalMinor' in total, sums);
+    const { total, countedTo, days, amounts } = weekFigure(reads, range, now);
     return {
       week: q.week,
       total,
@@ -397,7 +426,7 @@ function totalOf(places: (Group & { net: bigint })[]): {
 }
 
 /** One paid tip at a location, as the week's figures need it. */
-type PaidRow = {
+export type PaidRow = {
   member_id: string;
   profile_id: string;
   active: boolean;
@@ -411,7 +440,8 @@ type PaidRow = {
   tags: string[] | null;
 };
 
-async function weekRows(
+/** The paid tips at a place between two moments. */
+export async function weekRows(
   db: Database,
   locationId: string,
   range: { from: Date; to: Date },
@@ -622,6 +652,41 @@ export async function businessNotes(
     );
   });
 }
+
+/**
+ * The notes a place's report may quote: as `businessNotes` shows them, short enough to print, one
+ * for each person before a second for anyone, newest date first.
+ */
+export async function notesToQuote(
+  db: Database,
+  locationId: string,
+  range: { from: Date; to: Date },
+  limit = 3,
+): Promise<{ shownName: string; date: string; body: string }[]> {
+  const rows = await db.execute<{
+    shown_name: string;
+    date: string;
+    body: string;
+  }>(sql`
+    SELECT shown_name, to_char(day, 'YYYY-MM-DD') AS date, body FROM (
+      SELECT m.id, m.shown_name, n.body, n.tip_id,
+             (t.completed_at AT TIME ZONE ${LAGOS_TIME_ZONE})::date AS day,
+             row_number() OVER (PARTITION BY m.id ORDER BY
+               (t.completed_at AT TIME ZONE ${LAGOS_TIME_ZONE})::date DESC, md5(n.tip_id::text)) AS turn
+      ${paidAt(locationId, range)}
+        AND m.left_at IS NULL AND ${visibleNote}
+        AND char_length(btrim(n.body)) BETWEEN 8 AND ${QUOTE_LIMIT}
+    ) noted
+    ORDER BY turn, day DESC, md5(tip_id::text)
+    LIMIT ${limit}`);
+  return rows.rows.map((row) => ({
+    shownName: row.shown_name,
+    date: row.date,
+    body: row.body.trim(),
+  }));
+}
+/** What fits beside two others on a printed page. */
+const QUOTE_LIMIT = 160;
 
 /** The person chooses whether the business sees their weekly total (off by default). */
 export async function setShareAmounts(

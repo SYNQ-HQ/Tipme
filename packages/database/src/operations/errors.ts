@@ -267,6 +267,8 @@ export type OperationErrorCode =
   | 'BUSINESS_SUSPENDED'
   // Business Pro (plan Task A4).
   | 'BUSINESS_STAFF_LIMIT'
+  // What Business Pro adds (ADR-0027).
+  | 'BUSINESS_PRO_REQUIRED'
   | 'BUSINESS_LOCATION_LIMIT'
   // Business Free's limits after Business Pro: tips or a shift where they are paused; a choice of
   // who takes tips that can't be saved, too soon (`detail`: when), or for a business without one.
