@@ -6,6 +6,7 @@ import {
   autoResolveIssues,
   balanceOf,
   holdWithdrawals,
+  issueEvidence,
   markPayoutFailedAbsent,
   openIssue,
   createPaymentIntent,
@@ -412,6 +413,33 @@ test('a first refusal is definite: it releases at once and the payout is failed'
       (e) => e.dedupe_key === `payout.failed.${payoutId}`,
     ),
   );
+});
+
+test('a refused start keeps the provider’s code for staff, and never its words', async (t) => {
+  const { db, withdraw } = await fixture(t);
+  const refusedWith = async (code) => {
+    const payoutId = await withdraw();
+    const provider = scripted({
+      async initiatePayout() {
+        throw new PayoutRejectedError('other', code);
+      },
+    });
+    assert.equal(await startPayout(db, { payoutId, provider }), 'failed');
+    const issue = await openIssue(db, {
+      dedupeKey: `payout.failed.${payoutId}`,
+      kind: 'payout_failed',
+      subject: { payoutId, profileId: TOBI },
+      now: new Date(),
+    });
+    return (await issueEvidence(db, issue.id)).payout.refusedCode;
+  };
+  assert.equal(
+    await refusedWith('PAYOUT_RECIPIENT_INCOMPLETE'),
+    'PAYOUT_RECIPIENT_INCOMPLETE',
+  );
+  // Anything that isn't a plain code could repeat a name or an account number.
+  assert.equal(await refusedWith('Account 0123456789 is closed'), null);
+  assert.equal(await refusedWith(undefined), null);
 });
 
 test('a refusal of the fee transfer moved nothing: the payout fails without being sent', async (t) => {
