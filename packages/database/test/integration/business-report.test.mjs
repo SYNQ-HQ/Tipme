@@ -205,7 +205,7 @@ test('a business’s reports', async (t) => {
       assert.doesNotMatch(JSON.stringify(report), /Victoria|Ada/);
       await assert.rejects(
         setBusinessReportEmail(db, TOBI.userId, s.id, false),
-        code('NOT_A_MANAGER'),
+        code('OWNER_REQUIRED'),
       );
     },
   );
@@ -229,7 +229,9 @@ test('a business’s reports', async (t) => {
       });
       await q(
         `INSERT INTO tip_business_shares (tip_id, agreement_id, business_id, business_bps, share_minor)
-         SELECT id, $1, $2, 1000, 100 FROM tips LIMIT 1`,
+         SELECT t.id, $1, $2, 1000, q.recipient_net_minor / 10
+           FROM tips t JOIN payment_intents i ON i.id = t.intent_id
+           JOIN tip_quotes q ON q.id = i.quote_id LIMIT 1`,
         [agreementId, s.id],
       );
       assert.equal((await ask(s)).report.shared, true);

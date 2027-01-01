@@ -538,6 +538,8 @@ export interface BusinessDetail {
    * Business Pro.
    */
   freeLimits?: BusinessFreeLimits;
+  /** Business Pro's extras (reports and more) are there to see: only with business_pro_extras on. */
+  extras?: true;
 }
 /** Business Free or Business Pro. */
 export type BusinessPlanName = 'free' | 'pro';
