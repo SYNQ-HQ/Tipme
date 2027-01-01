@@ -272,7 +272,12 @@ test('creator strip: off the home page until every card is a real person (owner,
   assert.equal(creatorsReady([real, real]), true);
   assert.match(
     read('../src/components/landing/landing-page.tsx'),
-    /\{creatorsReady\(CREATORS\) && <CreatorStrip \/>\}/,
+    /\{creatorsReady\(CREATORS\) && \(\s*<>\s*<MarketingSheet page="people" \/>\s*<CreatorStrip \/>\s*<\/>\s*\)\}/,
+  );
+  // Hidden, it costs Home nothing: its styles are in a sheet of their own, loaded with it.
+  assert.doesNotMatch(
+    read('../src/components/landing/styles/sections.css'),
+    /\.(person|people|peoplehead|peoplecap|belt)\b/,
   );
 });
 
