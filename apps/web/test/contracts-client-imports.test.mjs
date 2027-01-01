@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import * as barrel from '@tipme/contracts';
+import * as lockTime from '@tipme/contracts/browser-lock-time';
 import * as copy from '@tipme/contracts/copy';
 import * as tc from '@tipme/contracts/template-copy';
 import * as tp from '@tipme/contracts/tip-pill';
@@ -43,6 +44,81 @@ test('the public tip form imports no values from the contracts barrel', () => {
     const source = readFileSync(join(webRoot, file), 'utf8');
     assert.deepEqual(barrelValues(source), [], file);
   }
+});
+
+/** The file a specifier names inside the web app, or null for a package. */
+function webFile(from, specifier) {
+  const base = specifier.startsWith('@/')
+    ? join(webRoot, 'src', specifier.slice(2))
+    : specifier.startsWith('.')
+      ? join(dirname(from), specifier)
+      : null;
+  if (!base) return null;
+  return (
+    ['', '.ts', '.tsx', '/index.ts', '/index.tsx']
+      .map((end) => base + end)
+      .find((path) => existsSync(path) && statSync(path).isFile()) ?? null
+  );
+}
+
+/** Every file these load with themselves: value imports followed, `import()` and types not. */
+function loadedWith(files) {
+  const seen = new Set();
+  const queue = files.map((file) => join(webRoot, file));
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    if (!/\.tsx?$/.test(file)) continue;
+    const source = readFileSync(file, 'utf8');
+    const statement =
+      /(?:^|\n)\s*(?:import|export)\s+(type\s+)?(?:([^;'"]*?)\s+from\s+)?'([^']+)'/g;
+    for (const [, typeOnly, names, specifier] of source.matchAll(statement)) {
+      if (typeOnly) continue;
+      const list = (names ?? '').replace(/[{}]/g, '').split(',');
+      const kept = list.map((name) => name.trim()).filter(Boolean);
+      if (kept.length > 0 && kept.every((name) => name.startsWith('type ')))
+        continue;
+      const next = webFile(file, specifier);
+      if (next) queue.push(next);
+    }
+  }
+  return [...seen];
+}
+
+// 1 Jan 2027: one number imported from the barrel three files below the form (session-client's lock)
+// put 90 kB on every tip page, and only the release's own checks saw it.
+test('nothing the public tip form loads with it imports values from the contracts barrel', () => {
+  const files = loadedWith(PUBLIC_TIP_FORM);
+  const names = files.map((file) => relative(webRoot, file));
+  assert.ok(names.includes('src/lib/session-client.ts'), 'follows the chain');
+  const offenders = files
+    .filter((file) => /\.tsx?$/.test(file))
+    .filter((file) => barrelValues(readFileSync(file, 'utf8')).length > 0);
+  assert.deepEqual(
+    offenders.map((file) => relative(webRoot, file)),
+    [],
+  );
+});
+
+// Next.js preloads a route's own stylesheets on every page with a visible link to it. A sheet only some
+// tip pages use is loaded where it is drawn (tip-abroad-styles.tsx).
+test('the public tip form loads no stylesheet with it', () => {
+  assert.deepEqual(
+    loadedWith(PUBLIC_TIP_FORM)
+      .filter((file) => file.endsWith('.css'))
+      .map((file) => relative(webRoot, file)),
+    [],
+  );
+});
+
+test('@tipme/contracts/browser-lock-time imports nothing, and the barrel re-exports it', () => {
+  const built = readFileSync(
+    join(repoRoot, 'packages/contracts/dist/browser-lock-time.js'),
+    'utf8',
+  );
+  assert.doesNotMatch(built, /^\s*(import|export\s.*\sfrom)\s/m);
+  assert.equal(barrel.BROWSER_LOCK_AFTER_MS, lockTime.BROWSER_LOCK_AFTER_MS);
 });
 
 /** The contracts subpaths a file imports values from (type-only imports skip). */

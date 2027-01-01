@@ -1,4 +1,6 @@
-import { BROWSER_LOCK_AFTER_MS, type BrowserLockOn } from '@tipme/contracts';
+// Every page loads this file: never the contracts barrel (contracts-client-imports.test.mjs).
+import type { BrowserLockOn } from '@tipme/contracts';
+import { BROWSER_LOCK_AFTER_MS } from '@tipme/contracts/browser-lock-time';
 
 /**
  * The website's lock in this browser (ADR-0026). The server holds the lock and answers a locked
