@@ -6,6 +6,7 @@ import { LoadFailed } from '@/components/dashboard/load-failed';
 import { BarChart, type Bar } from '@/components/dashboard/bar-chart';
 import { CollectHeldNotes } from '@/components/dashboard/collect-status';
 import { naira } from '@/lib/money';
+import { bestDayWords } from '@/lib/poster-earnings';
 import { dayRange, monthNameOf } from '@/lib/month-share';
 import { Money } from '@/components/money';
 import {
@@ -309,11 +310,7 @@ function Period() {
             </div>
             <div>
               <dt>Best day of the week</dt>
-              <dd>
-                {view.bestDay
-                  ? DAY_NAMES[view.bestDay.weekday]
-                  : 'Not enough tips yet'}
-              </dd>
+              <dd>{bestDayWords(view)}</dd>
               {view.bestDay && (
                 <dd className="tm-hint">
                   {view.bestDay.tips} of {view.tips} tips

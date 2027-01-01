@@ -109,23 +109,31 @@ export function averageTipMinor(netMinor: bigint, tips: number): bigint | null {
 
 /** A note shows only with at least this many tips in the period. */
 export const EARNINGS_NOTE_MIN_TIPS = 10;
-/** The best day needs at least this many tips, and at least a quarter of the period's. */
-export const BEST_DAY_MIN_TIPS = 5;
+/** A best day is named only in a period with at least this many tips. */
+export const BEST_DAY_MIN_TIPS = 30;
 
 /**
- * The weekday (0 = Monday … 6 = Sunday) with the most tips, only when it has at least 5 and at
- * least a quarter of them; otherwise null (left out, not softened). Ties go to the earlier day.
+ * Whether a weekday's tips stand out from the rest of the week, or could be luck (owner, 1 Jan 2027).
+ * It takes 30 tips, a quarter of them on that day, and more than chance puts there: about one time in
+ * twenty, tips spread evenly over the week would pass. So 10 of 30, 13 of 40, 17 of 60, 25 of 100.
  */
+export function dayStandsOut(tips: number, total: number): boolean {
+  if (total < BEST_DAY_MIN_TIPS || tips * 4 < total) return false;
+  // Spread evenly, a day gets a seventh, give or take this; 2.9 of them allows for seven days to pick from.
+  const spread = Math.sqrt((total * 6) / 49);
+  return tips >= total / 7 + 2.9 * spread;
+}
+
+/** The weekday (0 = Monday … 6 = Sunday) with the most tips when it stands out; otherwise null. */
 export function bestWeekday(
   byWeekday: readonly number[],
   total: number,
 ): { weekday: number; tips: number } | null {
-  let best = -1;
-  for (let day = 0; day < 7; day++)
-    if (best < 0 || (byWeekday[day] ?? 0) > (byWeekday[best] ?? 0)) best = day;
+  let best = 0;
+  for (let day = 1; day < 7; day++)
+    if ((byWeekday[day] ?? 0) > (byWeekday[best] ?? 0)) best = day;
   const tips = byWeekday[best] ?? 0;
-  if (tips < BEST_DAY_MIN_TIPS || tips * 4 < total) return null;
-  return { weekday: best, tips };
+  return dayStandsOut(tips, total) ? { weekday: best, tips } : null;
 }
 
 export const WEEKDAY_NAMES = [

@@ -74,7 +74,14 @@ test('the average tip is exact to the kobo, rounded half up', () => {
   assert.equal(averageTipMinor(0n, 0), null);
 });
 
-const days = (sat) => [4, 5, 3, 6, 6, sat, 41 - 24 - sat];
+const spread = (sat, total) => {
+  const rest = total - sat;
+  return [0, 1, 2, 3, 4, 5, 6].map((day) =>
+    day === 5
+      ? sat
+      : Math.floor(rest / 6) + ((day < 5 ? day : 5) < rest % 6 ? 1 : 0),
+  );
+};
 
 test('best day: Saturday 13 of 41 is shown', () => {
   assert.deepEqual(bestWeekday([4, 5, 3, 6, 6, 13, 4], 41), {
@@ -83,10 +90,56 @@ test('best day: Saturday 13 of 41 is shown', () => {
   });
 });
 
-test('best day: 4 of 41 is not enough (needs 5 and a quarter)', () => {
-  assert.equal(bestWeekday([4, 4, 4, 4, 4, 4, 4], 28), null);
-  // 9 of 41 is at least 5 but under a quarter.
-  assert.equal(bestWeekday(days(9), 41), null);
+test('best day: none under 30 tips, whatever the day', () => {
+  assert.equal(bestWeekday(spread(20, 29), 29), null);
+  assert.deepEqual(bestWeekday(spread(10, 30), 30), { weekday: 5, tips: 10 });
+  assert.equal(bestWeekday(spread(9, 30), 30), null);
+});
+
+test('best day: the more tips, the more it takes, and always a quarter of them', () => {
+  // 10 of 40 is a quarter, and evenly spread tips do that one time in three.
+  assert.equal(bestWeekday(spread(10, 40), 40), null);
+  assert.equal(bestWeekday(spread(12, 40), 40), null);
+  assert.deepEqual(bestWeekday(spread(13, 40), 40), { weekday: 5, tips: 13 });
+  assert.equal(bestWeekday(spread(90, 400), 400), null);
+  assert.deepEqual(bestWeekday(spread(100, 400), 400), {
+    weekday: 5,
+    tips: 100,
+  });
+});
+
+/** How likely tips spread evenly over the week are to put `least` or more on one day. */
+function luck(total, least) {
+  // Ways to share the tips over the days with every day under `least`, as a chance: one day at a time.
+  let chance = new Array(total + 1).fill(0);
+  chance[0] = 1;
+  for (let left = 7; left >= 1; left--) {
+    const next = new Array(total + 1).fill(0);
+    for (let used = 0; used <= total; used++) {
+      if (!chance[used]) continue;
+      const n = total - used;
+      const p = 1 / left;
+      let one = Math.pow(1 - p, n);
+      for (let k = 0; k <= n && k < least; k++) {
+        if (left === 1) one = k === n ? 1 : 0;
+        next[used + k] += chance[used] * one;
+        one = (one * (n - k) * p) / ((k + 1) * (1 - p));
+      }
+    }
+    chance = next;
+  }
+  return 1 - chance[total];
+}
+
+test('best day: luck alone names one at most about one time in twenty', () => {
+  for (let total = 30; total <= 150; total++) {
+    let least = 1;
+    while (!bestWeekday(spread(least, total), total)) least++;
+    assert.ok(
+      luck(total, least) < 0.06,
+      `${least} of ${total}: ${luck(total, least)}`,
+    );
+  }
 });
 
 const october = {

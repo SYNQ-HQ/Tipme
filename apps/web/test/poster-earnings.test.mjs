@@ -96,6 +96,7 @@ import {
   periodTitle,
   previousWords,
   tipsWord,
+  bestDayWords,
   weekdayBars,
 } from '../src/lib/poster-earnings.ts';
 
@@ -136,6 +137,18 @@ test('previousWords: what the change is against, as today’s page says it', () 
     '2025',
   );
   assert.equal(previousWords(view({ period: 'week' })), 'the week before');
+});
+
+test('bestDayWords: the day, too few tips to say, or plenty and no day stands out', () => {
+  assert.equal(
+    bestDayWords({ tips: 41, bestDay: { weekday: 5, tips: 13 } }),
+    'Saturday',
+  );
+  assert.equal(
+    bestDayWords({ tips: 29, bestDay: null }),
+    'Not enough tips yet',
+  );
+  assert.equal(bestDayWords({ tips: 30, bestDay: null }), 'No day stands out');
 });
 
 test('weekdayBars: seven bars Monday first, counts as the text, the best day marked', () => {
