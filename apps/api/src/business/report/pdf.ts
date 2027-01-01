@@ -1,10 +1,16 @@
 import {
   BUSINESS_NOTE_TAGS,
+  amountChange,
+  amountLabel,
   busiestWords,
   countChange,
+  missingWords,
   reportBeforeName,
+  reportCount,
   reportMonthName,
+  reportNaira as naira,
   reportName,
+  thanBefore,
   type BusinessReport,
   type ReportPlace,
   type ShownOrHidden,
@@ -14,16 +20,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import {
-  amountChange,
-  amountLabel,
   countWords,
   lookAt,
-  missingWords,
-  naira,
   placeTitle,
   reportSpanName,
   reportTitle,
-  thanBefore,
 } from './words.js';
 
 // A business's report as a PDF (Business Pro, board batch 49): the totals on the first page, then a page
@@ -458,7 +459,7 @@ export async function drawBusinessReportPdf(
         h,
         n !== null && n >= top && n > 0 ? PURPLE : PALE,
       );
-      put(n === null ? 'Under 3' : String(n), x - k(6), base - h - k(20), {
+      put(n === null ? 'Under 3' : reportCount(n), x - k(6), base - h - k(20), {
         size: n === null ? 10 : 13.5,
         ...(n === null ? {} : { face: 'strong' as const }),
         w: each + k(12),
@@ -477,7 +478,7 @@ export async function drawBusinessReportPdf(
     const x = SIDE + w + k(40);
     section('What customers praised', x, w);
     for (const { tag, n } of praised)
-      y += row(TAG.get(tag) ?? tag, String(n), x, w, y);
+      y += row(TAG.get(tag) ?? tag, reportCount(n), x, w, y);
     say(
       praised.length > 0
         ? 'Customers can pick a word when they tip.'

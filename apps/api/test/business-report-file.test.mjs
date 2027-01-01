@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { drawBusinessReportPdf } from '../dist/business/report/pdf.js';
+import { amountLabel, missingWords } from '@tipme/contracts';
 import {
-  amountLabel,
   lookAt,
-  missingWords,
   reportSheets,
   reportTitle,
 } from '../dist/business/report/words.js';

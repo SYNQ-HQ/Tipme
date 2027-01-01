@@ -172,6 +172,10 @@ export const reportBeforeName = (before: {
 export const busiestWords = (b: ReportBusiest): string =>
   `${DAYS[b.day]}, ${String(b.fromHour).padStart(2, '0')}:00 to ${String(b.toHour % 24).padStart(2, '0')}:00`;
 
+/** "1,163": every count a report writes as words. */
+export const reportCount = (n: number | bigint): string =>
+  String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
 /** "17 more", "7 fewer", "The same"; null when either isn't a number anyone may see. */
 export function countChange(
   now: ShownOrHidden,
@@ -179,5 +183,69 @@ export function countChange(
 ): string | null {
   if (!before || !('n' in now) || !('n' in before)) return null;
   const by = now.n - before.n;
-  return by === 0 ? 'The same' : `${Math.abs(by)} ${by > 0 ? 'more' : 'fewer'}`;
+  return by === 0
+    ? 'The same'
+    : `${reportCount(Math.abs(by))} ${by > 0 ? 'more' : 'fewer'}`;
+}
+
+/** Under an agreement some of it went to the business, so nobody may say staff kept it. */
+export const amountLabel = (report: Pick<BusinessReport, 'shared'>): string =>
+  report.shared ? 'After TipMe’s fee' : 'Kept by your staff';
+
+/** Why there is no amount, or what it leaves out; null when every tip is in it. */
+export function missingWords(amount: ReportAmount): string | null {
+  if ('hidden' in amount)
+    return 'Amounts show once at least 3 of your staff are tipped. That keeps each person’s tips private.';
+  if (amount.missing === null) return null;
+  if (amount.missing === 'few')
+    return 'A few tips from quiet days aren’t in it. That keeps each person’s tips private.';
+  return `From ${reportCount(amount.missing.counted)} of ${reportCount(amount.missing.all)} tips. The rest came on quiet days, and leaving them out keeps each person’s tips private.`;
+}
+
+/** Whole naira as the screen shows it: no kobo when there is none. */
+export function reportNaira(minor: string): string {
+  const kobo = BigInt(minor);
+  const whole = reportCount(kobo / BigInt(100));
+  const rest = kobo % BigInt(100);
+  return `₦${whole}${Number(rest) ? `.${String(rest).padStart(2, '0')}` : ''}`;
+}
+
+/** "₦28,150 more", "The same"; null when there is nothing fair to compare. */
+export function amountChange(
+  now: ReportAmount,
+  before: string | null,
+): string | null {
+  if (before === null || !('totalMinor' in now) || now.missing !== null)
+    return null;
+  const by = BigInt(now.totalMinor) - BigInt(before);
+  if (by === BigInt(0)) return 'The same';
+  return by > BigInt(0)
+    ? `${reportNaira(String(by))} more`
+    : `${reportNaira(String(-by))} less`;
+}
+
+/** "10 more than October", "The same as October". */
+export const thanBefore = (
+  change: string | null,
+  report: Pick<BusinessReport, 'before'>,
+): string | null =>
+  change && report.before
+    ? `${change} ${change === 'The same' ? 'as' : 'than'} ${reportBeforeName(report.before)}`
+    : null;
+
+/** "tipme-mama-put-2026-11.pdf", "tipme-mama-put-2026-09-to-2026-11.xlsx" */
+export function reportFileName(
+  business: string,
+  { from, to }: Pick<BusinessReport, 'from' | 'to'>,
+  kind: 'pdf' | 'xlsx',
+): string {
+  const name =
+    business
+      .normalize('NFD')
+      .toLowerCase()
+      .replace(/\p{M}/gu, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .slice(0, 40)
+      .replace(/^-|-$/g, '') || 'business';
+  return `tipme-${name}-${from === to ? to : `${from}-to-${to}`}.${kind}`;
 }

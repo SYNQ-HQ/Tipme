@@ -15,6 +15,12 @@ test('the month, how many tips, when it was busiest and the word picked most; no
   const out = renderMail('business_report_ready', sample, ctx);
   assert.equal(out.subject, 'Your November report is ready');
   assert.match(out.text, /Tips: 182/);
+  const many = renderMail(
+    'business_report_ready',
+    { ...sample, tips: 1163 },
+    ctx,
+  );
+  assert.match(many.text, /Tips: 1,163/);
   assert.match(out.text, /Busiest: Friday, 19:00 to 22:00/);
   assert.match(out.text, /Most praised for: Friendly/);
   assert.doesNotMatch(`${out.subject} ${out.text}`, /₦|NGN/);

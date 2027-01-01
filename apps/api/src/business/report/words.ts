@@ -1,7 +1,9 @@
 import {
   MIN_GROUP,
-  countChange,
+  amountLabel,
+  missingWords,
   reportBeforeName,
+  reportCount,
   reportMonthName,
   reportName,
   type BusinessReport,
@@ -36,26 +38,12 @@ export const placeTitle = (
     ? `${place.name}, ${reportSpanName(report)}`
     : `${place.name} in ${reportSpanName(report)}`;
 
-/** Under an agreement some of it went to the business, so nobody may say staff kept it. */
-export const amountLabel = (report: Pick<BusinessReport, 'shared'>): string =>
-  report.shared ? 'After TipMe’s fee' : 'Kept by your staff';
-
 export const countWords = (shown: ShownOrHidden): string =>
   'n' in shown
-    ? String(shown.n)
+    ? reportCount(shown.n)
     : 'fewerThan' in shown
       ? 'Fewer than 3'
       : 'Not shown';
-
-/** Why there is no amount, or what it leaves out; null when every tip is in it. */
-export function missingWords(amount: ReportAmount): string | null {
-  if ('hidden' in amount)
-    return 'Amounts show once at least 3 of your staff are tipped. That keeps each person’s tips private.';
-  if (amount.missing === null) return null;
-  if (amount.missing === 'few')
-    return 'A few tips from quiet days aren’t in it. That keeps each person’s tips private.';
-  return `From ${amount.missing.counted} of ${amount.missing.all} tips. The rest came on quiet days, and leaving them out keeps each person’s tips private.`;
-}
 
 const DAYS = [
   'Monday',
@@ -100,7 +88,7 @@ export function lookAt(
     if (grew)
       found.push({
         title: `${grew.place.name} grew`,
-        text: `${grew.by} more tips than ${than}.`,
+        text: `${reportCount(grew.by)} more tips than ${than}.`,
       });
     if (fell) {
       const only =
@@ -108,7 +96,7 @@ export function lookAt(
         known.filter(({ by }) => by < 0).length === 1;
       found.push({
         title: `${fell.place.name} slipped`,
-        text: `${-fell.by} fewer tips than ${than}.${only ? ' It’s the only place that fell.' : ''}`,
+        text: `${reportCount(-fell.by)} fewer tips than ${than}.${only ? ' It’s the only place that fell.' : ''}`,
       });
     }
   }
@@ -127,42 +115,12 @@ export function lookAt(
       const [a, b] = [DAYS[best.day]!, DAYS[best.day + 1]!];
       found.push({
         title: `${best.day >= 4 ? 'Weekends' : `${a}s and ${b}s`} in ${most.name}`,
-        text: `${a} and ${b} brought ${best.tips} of its ${all} tips.`,
+        text: `${a} and ${b} brought ${reportCount(best.tips)} of its ${reportCount(all)} tips.`,
       });
     }
   }
   return found;
 }
-
-/** Whole naira as the screen shows it: no kobo when there is none. */
-export function naira(minor: string): string {
-  const kobo = BigInt(minor);
-  const whole = String(kobo / 100n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const rest = kobo % 100n;
-  return `₦${whole}${rest ? `.${String(rest).padStart(2, '0')}` : ''}`;
-}
-
-/** "₦28,150 more", "The same"; null when there is nothing fair to compare. */
-export function amountChange(
-  now: ReportAmount,
-  before: string | null,
-): string | null {
-  if (before === null || !('totalMinor' in now) || now.missing !== null)
-    return null;
-  const by = BigInt(now.totalMinor) - BigInt(before);
-  if (by === 0n) return 'The same';
-  return by > 0n ? `${naira(String(by))} more` : `${naira(String(-by))} less`;
-}
-
-/** "10 more than October", "The same as October". */
-export const thanBefore = (
-  change: string | null,
-  report: BusinessReport,
-): string | null =>
-  change && report.before
-    ? `${change} ${change === 'The same' ? 'as' : 'than'} ${reportBeforeName(report.before)}`
-    : null;
-export { countChange };
 
 /** A count as a number where there is one, for a cell. */
 const cell = (shown: ShownOrHidden): string | number =>

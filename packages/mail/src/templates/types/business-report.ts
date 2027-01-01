@@ -49,7 +49,10 @@ export const businessReportReady = defineMailType({
             rows: [
               {
                 label: 'Tips',
-                value: data.tips === null ? 'Fewer than 3' : String(data.tips),
+                value:
+                  data.tips === null
+                    ? 'Fewer than 3'
+                    : data.tips.toLocaleString('en-NG'),
               },
               ...(data.busiest
                 ? [{ label: 'Busiest', value: data.busiest }]

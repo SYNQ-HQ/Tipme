@@ -13,8 +13,8 @@ import {
 import {
   businessReportEmailSchema,
   businessReportQuerySchema,
+  reportFileName,
   type ApiDataResponse,
-  type BusinessReport,
   type BusinessReportAnswer,
   type BusinessReportEmail,
   type BusinessReportQuery,
@@ -83,7 +83,7 @@ export class BusinessReportsController {
     send(
       response,
       'application/pdf',
-      fileName(extras.businessName, report, 'pdf'),
+      reportFileName(extras.businessName, report, 'pdf'),
       await renderBusinessReportPdf(report, extras, new Date()),
     );
   }
@@ -100,7 +100,7 @@ export class BusinessReportsController {
     send(
       response,
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      fileName(extras.businessName, report, 'xlsx'),
+      reportFileName(extras.businessName, report, 'xlsx'),
       writeXlsx(reportSheets(report, extras.businessName)),
     );
   }
@@ -141,23 +141,6 @@ export class BusinessReportsController {
       extras: await reportExtras(this.database.db, businessId, report),
     };
   }
-}
-
-/** "tipme-mama-put-2026-11.pdf", "tipme-mama-put-2026-09-to-2026-11.xlsx" */
-function fileName(
-  business: string,
-  { from, to }: BusinessReport,
-  kind: 'pdf' | 'xlsx',
-): string {
-  const name =
-    business
-      .normalize('NFD')
-      .toLowerCase()
-      .replace(/\p{M}/gu, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .slice(0, 40)
-      .replace(/^-|-$/g, '') || 'business';
-  return `tipme-${name}-${from === to ? to : `${from}-to-${to}`}.${kind}`;
 }
 
 function send(
