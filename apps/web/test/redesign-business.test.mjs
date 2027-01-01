@@ -54,7 +54,7 @@ test('every link that led to a section of today’s page opens the part that has
   assert.equal(partOf('#constructor'), null);
 });
 
-test('money is for owners; the plan and reports show only where they are switched on', () => {
+test('money and the customers’ page are for owners; what Business Pro adds shows only where it is on', () => {
   const ids = (input) =>
     partsFor({ owner: true, plans: true, extras: true, ...input }).map(
       (part) => part.id,
@@ -65,14 +65,17 @@ test('money is for owners; the plan and reports show only where they are switche
     'today',
     'team',
     'places',
+    'look',
     'share',
     'money',
     'plan',
     'details',
   ]);
   assert.ok(!ids({ owner: false }).includes('money'));
+  assert.ok(!ids({ owner: false }).includes('look'));
   assert.ok(!ids({ plans: false }).includes('plan'));
   assert.ok(!ids({ extras: false }).includes('reports'));
+  assert.ok(!ids({ extras: false }).includes('look'));
   // The email's link.
   assert.equal(partOf('#reports'), 'reports');
 });

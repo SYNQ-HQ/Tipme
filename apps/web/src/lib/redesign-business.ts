@@ -17,6 +17,7 @@ export const BUSINESS_PARTS = [
   { id: 'today', title: 'On today' },
   { id: 'team', title: 'Team' },
   { id: 'places', title: 'Places and codes' },
+  { id: 'look', title: 'Customers’ page' },
   { id: 'share', title: 'Share of tips' },
   { id: 'money', title: 'Money' },
   { id: 'plan', title: 'Plan' },
@@ -47,7 +48,7 @@ export function partOf(hash: string): BusinessPart | null {
   );
 }
 
-/** Money is the owners'; the plan and reports show only where Business Pro and its extras are on. */
+/** Money and the customers' page are the owners'; the plan and the extras show only where they are on. */
 export const partsFor = ({
   owner,
   plans,
@@ -60,6 +61,7 @@ export const partsFor = ({
   BUSINESS_PARTS.filter(
     ({ id }) =>
       (id !== 'money' || owner) &&
+      (id !== 'look' || (owner && extras)) &&
       (id !== 'plan' || plans) &&
       (id !== 'reports' || extras),
   );
@@ -224,7 +226,7 @@ export function hubLines({
   /** Whoever suggested a split first; null for nobody. */
   suggested: string | null;
   plan: BusinessPlanName | undefined;
-}): Record<Exclude<BusinessPart, 'reports'>, string> {
+}): Record<Exclude<BusinessPart, 'reports' | 'look'>, string> {
   const open = status === 'verified';
   const on = (members ?? []).filter((person) => person.onShift).length;
   const team = !members
