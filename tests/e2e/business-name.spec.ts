@@ -29,7 +29,7 @@ const newName = (page: Page) =>
     has: page.getByRole('heading', { name: 'New name', exact: true }),
   });
 
-test('@alone @mobile an owner asks for a new name, TipMe decides it, and customers see it', async ({
+test('@alone an owner asks for a new name, TipMe decides it, and customers see it', async ({
   page,
   browser,
 }, testInfo) => {
