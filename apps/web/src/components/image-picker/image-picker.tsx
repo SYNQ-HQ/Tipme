@@ -13,7 +13,7 @@ import {
   type RefObject,
   type DragEvent,
 } from 'react';
-import type { CoverFrames } from '@tipme/contracts';
+import { BUSINESS_COVER, type CoverFrames } from '@tipme/contracts';
 import { Button, Lamp } from '@tipme/ui';
 import {
   MAX_ZOOM,
@@ -112,6 +112,9 @@ const ASPECT: Record<PickerKind, number> = {
   logo: 1,
   cover: 2240 / 600,
 };
+/** A business's cover and a place's photo (ADR-0029): the shape they are kept and shown in. */
+const BAND_ASPECT = BUSINESS_COVER.width / BUSINESS_COVER.height;
+const BAND_MAX = 1920;
 /** The longest side sent: more than the server keeps, so its re-encode stays sharp. */
 const OUTPUT_MAX: Record<PickerKind, number> = {
   photo: 1024,
@@ -155,13 +158,14 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 /** The chosen part of the picture at the size sent. The browser has already turned it upright. */
 async function renderCrop(
   img: HTMLImageElement,
-  kind: PickerKind,
+  aspect: number,
+  max: number,
   view: CropView,
   keepsAlpha: boolean,
 ): Promise<Blob | null> {
   const size = { width: img.naturalWidth, height: img.naturalHeight };
-  const rect = cropRect(size, ASPECT[kind], view);
-  const out = outputSize(rect, OUTPUT_MAX[kind]);
+  const rect = cropRect(size, aspect, view);
+  const out = outputSize(rect, max);
   const canvas = document.createElement('canvas');
   canvas.width = out.width;
   canvas.height = out.height;
@@ -220,6 +224,7 @@ export function ImagePicker({
   keepAlpha = false,
   frame: framed = true,
   phoneFrame = false,
+  band = false,
   chooseLabel,
   buttonRef,
   handleRef,
@@ -256,6 +261,8 @@ export function ImagePicker({
    * picture, with its own position and zoom. It follows the wide frame until it is moved.
    */
   phoneFrame?: boolean;
+  /** A cover or photo in a business's 12:5 shape, drawn as a cover is. */
+  band?: boolean;
   /** The button's words while there is no picture, where "Choose …" isn't what is meant. */
   chooseLabel?: string;
   buttonRef?: RefObject<HTMLButtonElement | null>;
@@ -279,13 +286,16 @@ export function ImagePicker({
   const [shape, setShape] = useState<CoverShape>('wide');
   /** The frame the next chosen picture opens on (`choose('phone')`); the wide one otherwise. */
   const startShape = useRef<CoverShape>('wide');
+  /** What it is drawn as: the words stay its kind's. */
+  const drawn = band ? 'cover' : kind;
+  const wideAspect = band ? BAND_ASPECT : ASPECT[kind];
   const twoFrames = kind === 'cover' && phoneFrame;
   const onPhone = twoFrames && shape === 'phone';
   const shownPhone = editing
     ? (phoneView ?? followView(wideView, editing.size))
     : wideView;
   const view = onPhone ? shownPhone : wideView;
-  const aspect = onPhone ? PHONE_ASPECT : ASPECT[kind];
+  const aspect = onPhone ? PHONE_ASPECT : wideAspect;
   const setView = (next: (v: CropView) => CropView) =>
     onPhone
       ? setPhoneView((v) =>
@@ -425,7 +435,8 @@ export function ImagePicker({
     if (!editing || !img) return;
     const blob = await renderCrop(
       img,
-      kind,
+      wideAspect,
+      band ? BAND_MAX : OUTPUT_MAX[kind],
       wideView,
       keepAlpha && editing.type !== 'image/jpeg',
     );
@@ -612,12 +623,15 @@ export function ImagePicker({
     return (
       <>
         <div
-          className={`image-picker-crop image-picker-crop--${kind}`}
+          className={`image-picker-crop image-picker-crop--${drawn}`}
           role="group"
           aria-labelledby={`${id}-crop-title`}
           data-frames={twoFrames ? shape : undefined}
           onKeyDown={(event) => {
-            if (event.key === 'Escape') cancel();
+            if (event.key !== 'Escape') return;
+            // In a sheet, this step closes and the sheet stays.
+            event.preventDefault();
+            cancel();
           }}
         >
           <div className="image-picker-crop__head">
@@ -765,7 +779,7 @@ export function ImagePicker({
               </figure>
             </div>
           )}
-          {kind !== 'cover' && (
+          {drawn !== 'cover' && (
             <div className="image-picker-crop__looks" aria-hidden="true">
               {kind === 'photo' && (
                 <figure>
@@ -803,14 +817,14 @@ export function ImagePicker({
   return (
     <div className="image-picker-wrap">
       <div
-        className={`image-picker image-picker--${kind}`}
+        className={`image-picker image-picker--${drawn}`}
         data-testid="image-picker"
         data-fine={fine ? 'true' : undefined}
         data-dropping={dropping ? 'true' : undefined}
         {...dropProps}
       >
         <div
-          className={`image-picker__tile image-picker__tile--${kind}`}
+          className={`image-picker__tile image-picker__tile--${drawn}`}
           aria-busy={saving || undefined}
         >
           {tile}

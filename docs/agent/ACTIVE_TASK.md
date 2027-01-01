@@ -1,4 +1,11 @@
-# Current task: an accountant for a business (1 January 2027)
+# Current task: a business's own look for customers (1 January 2027)
+
+- The third pull request of review board batch 49. Branch `feat/business-look`, on top of `feat/business-accountant`; not merged until the owner says so.
+- **Customers' page** on a business's page, for owners: a cover, one of six colours, a welcome, and each place's photo and hours. Customers see them at `/b/<business>` and `/b/<business>/<place>` (ADR-0029).
+- Behind `business_pro_extras`, off. One migration, 0204, which only adds tables.
+- What is left, each in its own pull request: more to print, a new name, and the plan's own lines. The phone apps have none of it yet.
+
+# Earlier task: an accountant for a business (1 January 2027)
 
 - The second pull request of review board batch 49. Branch `feat/business-accountant`, on top of `feat/business-reports`; not merged until the owner says so.
 - **Your accountant**, in Reports: an owner names one email. That person gets a link each month and opens the reports with a code sent to them. They have no TipMe account and see nothing else (ADR-0028).
@@ -11,7 +18,6 @@
 - **Reports** on a business's page: a month, three months or a year, each place, the busiest hours, what customers praised, and how many tips each person got. Saved as a PDF or a spreadsheet. An email on the 1st, which an owner can turn off.
 - Behind `business_pro_extras`, off. One migration, 0202, which only adds. The redesigned dashboard only.
 - Amounts come only from the week page's own (ADR-0027).
-- What is left, each in its own pull request: the customers' page, more to print, a new name, and the plan's own lines. The phone apps have none of it yet.
 
 # Earlier task: a lock for the website (31 December 2026)
 

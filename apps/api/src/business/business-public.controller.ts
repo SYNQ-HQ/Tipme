@@ -60,12 +60,22 @@ export class BusinessPublicController {
     // Behind BusinessEnabledGuard: that one is on.
     const sharesOn = await featureOn(this.database.db, 'business_shares');
     const freeLimitsOn = await businessFreeLimitsOn(this.database.db);
+    const extrasOn = await this.extrasOn();
     return {
       ...tipReadiness(this.database.db, this.config.PAYMENT_PROVIDER),
       refundFeeBps: (profileId) => this.checkout.refundFeeBps(profileId),
       ...(sharesOn ? { sharesOn } : {}),
       ...(freeLimitsOn ? { freeLimitsOn } : {}),
+      ...(extrasOn ? { extrasOn } : {}),
     };
+  }
+
+  /** As BusinessProExtrasGuard: Business Pro's own look needs both switches. */
+  private async extrasOn(): Promise<boolean> {
+    return (
+      (await featureOn(this.database.db, 'business_pro')) &&
+      (await featureOn(this.database.db, 'business_pro_extras'))
+    );
   }
 
   /** The business page: its open locations, no people. 404 unless verified with one open. */
@@ -76,6 +86,7 @@ export class BusinessPublicController {
   ): Promise<ApiDataResponse<PublicBusiness>> {
     const page = await publicBusiness(this.database.db, business, {
       freeLimitsOn: await businessFreeLimitsOn(this.database.db),
+      extrasOn: await this.extrasOn(),
     });
     if (!page) throw new NotFoundException();
     return { data: page };

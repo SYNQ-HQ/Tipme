@@ -37,3 +37,16 @@ export function businessLogoSource(
     ? `${apiOrigin}${path}`
     : null;
 }
+
+const BUSINESS_PICTURE =
+  /^\/v1\/(?:business-covers|place-photos)\/[0-9a-f-]+\/\d+\.webp$/;
+
+/** A business's cover or a place's photo (ADR-0029), or its small copy; anything else is ignored. */
+export const businessPictureSource = (
+  path: string | null | undefined,
+  apiOrigin: string,
+  small = false,
+): string | null =>
+  path && BUSINESS_PICTURE.test(path)
+    ? `${apiOrigin}${small ? path.replace(/\.webp$/, '-small.webp') : path}`
+    : null;

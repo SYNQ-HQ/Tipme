@@ -20,6 +20,7 @@ import {
 } from '../schema.js';
 import { freePauseBySlug, type FreePause } from './business-free-limits.js';
 import { shareInForce } from './share-at-tip.js';
+import { publicLooks } from './business-look.js';
 import { guarded } from './errors.js';
 import { readyForNewTips, type TipReadiness } from './payment-accounts.js';
 import { tipAmountsOf } from './profiles.js';
@@ -43,6 +44,8 @@ export interface PublicReadOptions extends TipReadiness {
    * lists, and their own code says only that they aren't taking tips here right now.
    */
   freeLimitsOn?: boolean;
+  /** The business_pro_extras switch: a business on Business Pro shows its own look and hours. */
+  extrasOn?: boolean;
 }
 
 /** At most this many people answer one search ("I don't see them"). */
@@ -135,6 +138,16 @@ const pauseAt = (
 ): Promise<FreePause | null> =>
   options.freeLimitsOn ? freePauseBySlug(db, slug, now) : Promise.resolve(null);
 
+const looksAt = (
+  db: Database,
+  businessId: string,
+  locationIds: string[],
+  options: PublicReadOptions,
+): ReturnType<typeof publicLooks> =>
+  options.extrasOn
+    ? publicLooks(db, businessId, locationIds)
+    : Promise.resolve({ look: null, places: new Map() });
+
 const card = (row: RosterRow, now: Date): StaffCard => ({
   memberId: row.memberId,
   handle: row.handle,
@@ -220,13 +233,16 @@ export function publicLocation(
         people: [],
         notTakingTips: 'paused_here',
       };
-    const rows = await tippable(
-      db,
-      (await roster(db, eq(businessLocations.id, place.location.id))).filter(
-        (row) => !pause?.pausedMemberIds.has(row.memberId),
+    const [{ look, places }, rows] = await Promise.all([
+      looksAt(db, place.businessId, [place.location.id], options),
+      roster(db, eq(businessLocations.id, place.location.id)).then((all) =>
+        tippable(
+          db,
+          all.filter((row) => !pause?.pausedMemberIds.has(row.memberId)),
+          options,
+        ),
       ),
-      options,
-    );
+    ]);
     const cards = rows.map((row) => ({ row, card: card(row, now) }));
     const on = cards
       .filter(({ card }) => card.onShift)
@@ -240,7 +256,12 @@ export function publicLocation(
       .sort((a, b) => byName(a.card, b.card));
     return {
       business: place.business,
-      location: { slug: place.location.slug, name: place.location.name },
+      location: {
+        slug: place.location.slug,
+        name: place.location.name,
+        ...places.get(place.location.id),
+      },
+      ...(look ? { look } : {}),
       people: [...on, ...off].map(({ card }) => card),
     };
   });
@@ -254,7 +275,7 @@ export function publicLocation(
 export function publicBusiness(
   db: Database,
   businessSlug: string,
-  options: Pick<PublicReadOptions, 'freeLimitsOn'> = {},
+  options: Pick<PublicReadOptions, 'freeLimitsOn' | 'extrasOn'> = {},
   now: Date = new Date(),
 ): Promise<PublicBusiness | null> {
   const business = slugOf(businessSlug, 40);
@@ -263,6 +284,7 @@ export function publicBusiness(
     const pause = await pauseAt(db, business, options, now);
     const open = await db
       .select({
+        businessId: businesses.id,
         businessSlug: businesses.slug,
         businessName: businesses.name,
         logoPath: businesses.logoPath,
@@ -284,6 +306,12 @@ export function publicBusiness(
     const rows = open.filter((row) => !pause?.pausedLocationIds.has(row.id));
     const [first] = rows;
     if (!first) return null;
+    const { look, places } = await looksAt(
+      db,
+      first.businessId,
+      rows.map(({ id }) => id),
+      options,
+    );
     return {
       business: {
         slug: first.businessSlug,
@@ -291,11 +319,11 @@ export function publicBusiness(
         verified: true,
         ...(first.logoPath ? { logoPath: first.logoPath } : {}),
       },
-      locations: rows.map(({ slug, name, address }) => ({
-        slug,
-        name,
-        address,
-      })),
+      ...(look ? { look } : {}),
+      locations: rows.map(({ id, slug, name, address }) => {
+        const photo = places.get(id)?.photoPath;
+        return { slug, name, address, ...(photo ? { photoPath: photo } : {}) };
+      }),
     };
   });
 }

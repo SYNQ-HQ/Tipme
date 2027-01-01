@@ -12,6 +12,7 @@ import { BusinessRolesController } from './business-roles.controller.js';
 import { BusinessManageController } from './business-manage.controller.js';
 import { BusinessFreeLimitsController } from './business-free-limits.controller.js';
 import { BusinessLogoController } from './business-logo.controller.js';
+import { BusinessLookController } from './business-look.controller.js';
 import { BusinessMembersController } from './business-members.controller.js';
 import { WorkController } from './work.controller.js';
 import { BusinessPublicController } from './business-public.controller.js';
@@ -63,6 +64,7 @@ import {
     BusinessPayoutsController,
     BusinessProController,
     BusinessReportsController,
+    BusinessLookController,
     ReportLinksController,
   ],
   providers: [

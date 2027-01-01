@@ -17,6 +17,7 @@ import {
   useWeekAcross,
 } from '@/components/dashboard-poster/business/use-business-poster';
 import { NavIcon } from '@/components/dashboard-poster/nav-icons';
+import { useLook } from '@/lib/business/look-api';
 import { useReports } from '@/lib/business/reports-api';
 import { isBusinessHomePath } from '@/lib/poster-business';
 import { tipCountWord } from '@/lib/poster-tips';
@@ -26,9 +27,11 @@ import {
   partsFor,
   type BusinessPart,
 } from '@/lib/redesign-business';
+import { lookHub } from '@/lib/redesign-look';
 import { reportHub } from '@/lib/redesign-reports';
 import { BusinessDetails } from './business-details';
 import { FreeChoiceSheet } from './business-free';
+import { BusinessLookPart } from './business-look';
 import { BusinessMoney } from './business-money';
 import { BusinessNotices, OwnPageOffer } from './business-notices';
 import { BusinessPlaces } from './business-places';
@@ -223,6 +226,7 @@ function Open({
       business.plan === 'pro' &&
       (part === 'reports' || part === null),
   );
+  const look = useLook(business.id, part === 'look');
 
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
@@ -252,6 +256,7 @@ function Open({
   );
   const lines: Record<BusinessPart, ReactNode> = {
     reports: reportHub({ plan: business.plan, answer: reports.newest }),
+    look: lookHub(business.plan),
     ...hubLines({
       status: business.status,
       free,
@@ -320,6 +325,29 @@ function Open({
       />
     ),
     places: () => <BusinessPlaces {...shared} onChange={page.onChange} />,
+    look: () => (
+      <BusinessLookPart
+        {...shared}
+        read={look}
+        logo={page.logo}
+        staff={(members ?? []).map((person) => person.shownName)}
+        renew={
+          plan?.canBuy ? (
+            <button
+              type="button"
+              className="dr-btn dr-btn--black dr-btn--small"
+              onClick={() => setSheet('buy')}
+            >
+              Renew Business Pro
+            </button>
+          ) : (
+            <a className="dr-btn dr-btn--black dr-btn--small" href="#plan">
+              See your plan
+            </a>
+          )
+        }
+      />
+    ),
     share: () => <BusinessShare {...shared} shares={staff.shares} />,
     money: () => <BusinessMoney business={business} />,
     plan: () =>

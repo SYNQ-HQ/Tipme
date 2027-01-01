@@ -45,6 +45,7 @@ const BUSINESS: Record<BusinessPart, string> = {
   week: '/week',
   // Not in the apps yet (behind `business_pro_extras`, off): the business itself.
   reports: '',
+  look: '',
   today: '/team',
   team: '/team',
   places: '/codes',
