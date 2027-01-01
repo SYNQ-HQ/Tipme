@@ -10,7 +10,6 @@ import {
   NEW,
   GROSS,
   NET,
-  WHERE,
   T0,
   q,
   code,

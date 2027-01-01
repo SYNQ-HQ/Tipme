@@ -272,7 +272,11 @@ export function pretendBank() {
     listAccountTransfers: async (ref) =>
       state.transfers
         .filter((t) => t.accounts.includes(ref))
-        .map(({ accounts: _, ...t }) => t),
+        .map((t) => {
+          const listed = { ...t };
+          delete listed.accounts;
+          return listed;
+        }),
   };
   return state;
 }

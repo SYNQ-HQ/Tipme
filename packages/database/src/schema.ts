@@ -6167,7 +6167,9 @@ export const collectTransfers = pgTable(
     movedAccountId: uuid('moved_account_id').references(
       () => paymentAccountArchive.id,
     ),
-    sweepId: uuid('sweep_id').references((): AnyPgColumn => collectTransfers.id),
+    sweepId: uuid('sweep_id').references(
+      (): AnyPgColumn => collectTransfers.id,
+    ),
     accountReference: text('account_reference'),
     provider: text('provider').notNull(),
     environment: providerEnvironment('environment').notNull(),

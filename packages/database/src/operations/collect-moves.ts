@@ -121,7 +121,7 @@ const onOlderAccount = async (
 async function accountWithMoney(
   tx: Database | Tx,
   input: Where & { profileId: string; used: Map<string, boolean> },
-): Promise<{ canSend: boolean } | null> {
+): Promise<{ canSend: boolean; reference: string } | null> {
   const ids = [...input.used].filter(([, used]) => used).map(([id]) => id);
   const [only, ...others] = ids;
   if (!only || others.length > 0) return null;
@@ -129,6 +129,7 @@ async function accountWithMoney(
     .select({
       status: paymentAccounts.status,
       manualPayoutsAt: paymentAccounts.manualPayoutsAt,
+      reference: paymentAccounts.providerAccountReference,
     })
     .from(paymentAccounts)
     .where(
@@ -144,8 +145,26 @@ async function accountWithMoney(
     ? {
         canSend:
           account.status === 'ACTIVE' && account.manualPayoutsAt !== null,
+        reference: account.reference!,
       }
     : null;
+}
+
+/**
+ * The partner's account whose money would follow them, for the caller to ask the partner whether it can send
+ * now: TipMe's own record of that can be days old. Null when nothing on it would move.
+ */
+export function oldAccountToEmpty(
+  db: Database,
+  input: Where & { profileId: string },
+): Promise<string | null> {
+  return guarded(async () => {
+    const used = await paymentSetupUsed(db, input.profileId);
+    const from = await accountWithMoney(db, { ...input, used });
+    if (!from) return null;
+    const { availableMinor } = await balanceIn(db, input.profileId);
+    return availableMinor > 0n ? from.reference : null;
+  });
 }
 
 /**

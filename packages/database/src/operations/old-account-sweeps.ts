@@ -5,6 +5,7 @@ import {
   collectTransfers,
   paymentAccountArchive,
   profiles,
+  tipQuotes,
   type IssueSubject,
 } from '../schema.js';
 import { onOldAccountSql } from './balance.js';
@@ -55,8 +56,8 @@ const mayBeTakenBack = (profileId: SQL): SQL => sql`(
   SELECT COALESCE(SUM(t.gross_minor), 0)
     FROM tips t
     JOIN payment_intents pi ON pi.id = t.intent_id
-    JOIN tip_quotes tq ON tq.id = pi.quote_id
-   WHERE t.profile_id = ${profileId} AND tq.collection_mode = 'direct'
+    JOIN ${tipQuotes} ON ${tipQuotes.id} = pi.quote_id
+   WHERE t.profile_id = ${profileId} AND ${tipQuotes.collectionMode} = 'direct'
      AND NOT EXISTS (SELECT 1 FROM ledger_transactions lt
                       WHERE lt.tip_id = t.id AND lt.operation_type = 'reversal')
      AND (EXISTS (SELECT 1 FROM tip_refunds r
