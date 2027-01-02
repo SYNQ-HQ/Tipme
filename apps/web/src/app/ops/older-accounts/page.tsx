@@ -255,7 +255,7 @@ function OlderRow({
   const line = olderAccountLine(row);
   const { offer } = row;
   const offerButton = {
-    'aria-label': `Offer @${row.handle} a move`,
+    'aria-label': `Offer a move: @${row.handle}`,
     onClick: onOffer,
   };
   return (
