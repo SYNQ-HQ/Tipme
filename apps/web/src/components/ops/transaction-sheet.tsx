@@ -8,7 +8,7 @@ import type {
   OpsTransactionParty,
 } from '@tipme/contracts';
 import { Money } from '@/components/money';
-import { nairaCode as naira } from '@/lib/money';
+import { naira } from '@/lib/money';
 import { refusalWords } from '@/lib/ops-answers';
 import { can, useOpsAccess } from '@/lib/ops-client';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
@@ -183,13 +183,13 @@ function Body({
             Open their money
           </Link>
         )}
+        {repair && detail.kind === 'tips' && detail.state === 'paid' && (
+          <TipRefund tipId={detail.id} />
+        )}
+        {repair && detail.kind === 'pro' && (
+          <ProRefund payment={detail} onAsked={() => void load()} />
+        )}
       </div>
-      {repair && detail.kind === 'tips' && detail.state === 'paid' && (
-        <TipRefund tipId={detail.id} />
-      )}
-      {repair && detail.kind === 'pro' && (
-        <ProRefund payment={detail} onAsked={() => void load()} />
-      )}
     </>
   );
 }

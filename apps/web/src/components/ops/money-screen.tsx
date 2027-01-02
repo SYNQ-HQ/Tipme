@@ -20,13 +20,14 @@ import {
   whatToDo,
   type CheckLine,
 } from '@/lib/ops-money-view';
-import { timeWords } from '@/lib/ops-transactions-view';
+import { rowWords, timeWords } from '@/lib/ops-transactions-view';
 import { opsFetch } from '@/lib/ops-staff-api';
 import { FreezeWithdrawals } from './freeze-withdrawals';
 import {
   LookBanner,
   LookCard,
   LookHead,
+  LookPage,
   LookRow,
   LookSheet,
   LookTable,
@@ -38,7 +39,6 @@ import {
   TransactionSheet,
   type OpenTransaction,
 } from './transaction-sheet';
-import { TransactionStatus } from './transaction-status';
 
 type Kind = 'person' | 'business';
 type Read = { money: OpsMoney; at: string } | 'failed' | 'missing' | null;
@@ -101,10 +101,10 @@ export function MoneyScreen({ kind, id }: { kind: Kind; id: string }) {
 
   const back = LIST[kind];
   const page = (children: ReactNode) => (
-    <div className="dp ops-now ops-tx ops-tx-money">
+    <LookPage money>
       <BackTo href={back.href} label={back.label} />
       {children}
-    </div>
+    </LookPage>
   );
   const unread = kind === 'person' ? 'Their money' : 'Its money';
   if (!allowed)
@@ -420,7 +420,7 @@ function Latest({
     return [
       what,
       <Money key="amount" minor={minor} />,
-      <TransactionStatus key="status" row={row} />,
+      <LookTag key="status" word={rowWords(row).status} />,
       timeWords(row.at, now),
     ];
   };

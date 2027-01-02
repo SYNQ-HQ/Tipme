@@ -6,6 +6,7 @@ import {
   LookBanner,
   LookCard,
   LookHead,
+  LookPage,
   LookTable,
 } from '@/components/ops/ops-look';
 import { OpsPager } from '@/components/ops/ops-pager';
@@ -92,7 +93,7 @@ export default function OpsTransactionsPage() {
 
   if (!allowed)
     return (
-      <div className="dp ops-now ops-tx">
+      <LookPage>
         <LookHead
           title="Transactions"
           hi="Every payment on TipMe"
@@ -102,14 +103,14 @@ export default function OpsTransactionsPage() {
         <LookBanner icon="lock" title="Not part of your role">
           Seeing transactions needs the “search.view” permission.
         </LookBanner>
-      </div>
+      </LookPage>
     );
   const words = headWords(kind, failed ? null : (shown?.head ?? null));
   const wait = loadingWords(kind);
   const none = emptyWords(kind, filtered);
   const showing = shown && showingWords(shown.page, shown.perPage, shown.total);
   return (
-    <div className="dp ops-now ops-tx">
+    <LookPage>
       <LookHead
         title="Transactions"
         hi={words.hi}
@@ -243,6 +244,6 @@ export default function OpsTransactionsPage() {
         onClose={() => setOpened(null)}
         onOpen={setOpened}
       />
-    </div>
+    </LookPage>
   );
 }

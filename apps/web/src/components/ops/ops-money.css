@@ -92,7 +92,7 @@
   align-items: center;
   gap: 12px;
 }
-.ops-tx:not(.dps *) .ops-pager :is(a, .dp-pill) {
+.ops-tx:not(.dps *) .ops-pager :is(a, .dp-pill, .ops-inp) {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -115,6 +115,14 @@
 }
 .ops-tx:not(.dps *) .ops-tag {
   font-weight: 700;
+}
+.ops-tx:not(.dps *) .ops-tx-tags {
+  gap: 6px 14px;
+  margin-bottom: 16px;
+}
+/* Where a phone draws a row as a small list, a reason sits under its state. */
+.ops-tx:not(.dps *) .ops-tx-why {
+  grid-column: 2;
 }
 
 /* ---------- Transactions ---------- */
@@ -211,8 +219,10 @@
 .ops-tx-acts:empty {
   display: none;
 }
-.ops-tx-acts + * {
-  margin-top: 12px;
+/* A refund's form, or what came of it, takes the line to itself. */
+.ops-tx-acts > :is(form, div) {
+  flex: 1 1 100%;
+  min-width: 0;
 }
 :is(.ops-tx, .ops-tx-acts) .ops-pill-sm {
   min-height: 44px;
@@ -233,7 +243,9 @@
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 10px;
   align-items: stretch;
-  margin-bottom: 10px;
+}
+.ops-tx:not(.dps *) .ops-tx-two {
+  margin-bottom: 16px;
 }
 .ops-tx-money .ops-tx-two > * {
   margin: 0;
@@ -332,6 +344,27 @@
   font-weight: 700;
 }
 
+/* ---------- the poster admin ---------- */
+.dps:not(.opr) .ops-tx .ops-rowbtn {
+  min-height: 44px;
+}
+.dps:not(.opr) .ops-tx-money > .ops-tx-two {
+  margin-block: 10px;
+}
+/* Its sheet is white over an ink page, so its tags need the light set. */
+.dps:not(.opr) .ops-tx-sheet {
+  --ok: #166534;
+  --okbg: #dcf5e5;
+  --warn: #92400e;
+  --warnbg: #fdf0dc;
+  --bad: #b3202a;
+  --badbg: #fbe3e4;
+}
+/* Its table slides, so a reason keeps a width it can be read at. */
+.dps:not(.opr) .ops-tx .ops-tx-why {
+  min-width: 220px;
+}
+
 /* ---------- the redesigned admin ---------- */
 .opr.dps .ops-tx-tags .ops-tag.ops-plain {
   min-height: 30px;
@@ -357,13 +390,21 @@
 }
 @media (max-width: 700px) {
   .ops-tx .ops-tx-tabs {
+    flex-wrap: wrap;
     width: 100%;
+    border-radius: 26px;
   }
   .ops-tx .ops-tx-tabs button {
     flex: 1 1 40%;
   }
   .ops-tx .ops-tx-fil form .ops-inp {
     flex: 1 1 100%;
+    width: 100%;
+  }
+  .ops-tx:not(.dps *) .ops-tx-fil form {
+    flex: 1 1 100%;
+  }
+  .ops-tx:not(.dps *) .ops-tx-fil form .tm-input {
     width: 100%;
   }
 }

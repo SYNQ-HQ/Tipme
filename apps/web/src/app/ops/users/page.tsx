@@ -73,7 +73,7 @@ function MoneyLink({ person }: { person: OpsPerson }) {
     <Link
       className="tm-button tm-button--quiet ops-people__reveal-button"
       href={`/ops/users/${person.id}/money`}
-      aria-label={`See ${nameOf(person)}’s money`}
+      aria-label={`See their money: ${nameOf(person)}`}
     >
       See their money
     </Link>

@@ -18,6 +18,23 @@ import {
 // A page drawn once for all of the admin's looks (board batch 54): in the redesigned and poster
 // frames these are their shared parts; in the plain one, its own headings, cards and tables.
 
+/** The page itself. The plain frame has its own ground, so the frames' `dp` stays off it. */
+export function LookPage({
+  money = false,
+  children,
+}: {
+  /** One person's or business's money, not the list. */
+  money?: boolean;
+  children: ReactNode;
+}) {
+  const own = `ops-tx${money ? ' ops-tx-money' : ''}`;
+  return (
+    <div className={useOpsPosterOn() ? `dp ops-now ${own}` : own}>
+      {children}
+    </div>
+  );
+}
+
 /** A money page's head: its name, what the amount is, the amount, and a sentence. */
 export function LookHead({
   title,
@@ -188,7 +205,7 @@ export function LookSheet({
   if (useOpsPosterOn())
     return (
       <PosterSheet open={open} onClose={onClose} title={title} testId={testId}>
-        <div className="ops-dps-page">{children}</div>
+        <div className="ops-dps-page ops-tx-sheet">{children}</div>
       </PosterSheet>
     );
   return (

@@ -1,4 +1,13 @@
-# Current task: every bank saved in naira (2 January 2027)
+# Current task: Transactions, and one person's money, in Ops (2 January 2027)
+
+- The owner approved review board batch 54. Branch `feat/ops-transactions`, on top of `feat/bank-saved-in-naira`; not merged until the owner says so.
+- **Ops → Transactions**: every tip, withdrawal, refund and Pro payment, newest first, with search and filters kept in the address. For `search.view`.
+- **Their money**, from People, a business or a transaction: whether they can withdraw and why, where it all went, and whether our payment partner shows the same amount. For `private.view`.
+- Reading only, and every read is in the audit log. The refund and freeze buttons are the ones that already existed.
+- No switch and no migration. It follows whichever look Ops is in.
+- Left out: Pro sold by a phone's store, and money over time (not approved yet).
+
+# Earlier task: every bank saved in naira (2 January 2027)
 
 - The owner asked for it. Branch `feat/bank-saved-in-naira` from `dev` (after #717). Not merged until the owner says so.
 - TipMe asks for naira and now reads what the partner saved. Another currency is corrected at once, as a bank is added and again just before a withdrawal.
