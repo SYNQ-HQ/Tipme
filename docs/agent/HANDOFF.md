@@ -1,4 +1,14 @@
-# Current handoff: every bank saved in naira (2 January 2027)
+# Current handoff: Transactions, and one person's money, in Ops (2 January 2027)
+
+- `feat/ops-transactions`. Start with `packages/contracts/src/ops-transactions.ts` (the shapes), then `operations/ops-transactions.ts` and `operations/ops-money.ts` (the reads).
+- **Nothing a supporter wrote is read**, not their name and not their note. A test searches the answers for both.
+- **The "can they withdraw" list is the withdrawal's own rules** (`ready-margin.ts` and the quote). A new rule there needs its line here; a test fails until it has one.
+- **The payment partner is asked separately** (`…/money/partner`), so TipMe's own figures never wait for it. It only reads: looking at someone's money never corrects their bank.
+- The screens are drawn once and dressed by `ops-look.tsx` for the three looks. `ops-money.css` is their one sheet.
+- A sent-back withdrawal says only that the bank sent it back: nothing in TipMe records what follows one.
+- The board's made-up people are in `tests/e2e/ops-money-samples.ts`. `GIVE_SCREENS=<folder>` takes the photos.
+
+# Handoff: every bank saved in naira (2 January 2027)
 
 - `feat/bank-saved-in-naira`. Start with `inNaira` in `packages/payments/src/bachs/payouts.ts`: everything that adds a bank, looks at one again or sends a withdrawal goes through it.
 - **Before a withdrawal, a bank that can't be read never stops it**, and one known to be in another currency is a definite refusal (`BANK_NOT_IN_NAIRA`) with nothing sent. Keep it that way: an unclear error there would leave the withdrawal stuck as unknown.
