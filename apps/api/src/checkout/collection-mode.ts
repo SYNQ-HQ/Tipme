@@ -27,7 +27,7 @@ export function quoteRouting(
 }
 
 /** The configured copy's routing, for a screen: as checkout's for the same PAYMENT_PROVIDER. */
-const configuredRouting = (paymentProvider: PaymentProviderName) =>
+export const configuredRouting = (paymentProvider: PaymentProviderName) =>
   quoteRouting(paymentProvider, bachsEnvironment(paymentProvider));
 
 /**

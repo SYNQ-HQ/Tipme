@@ -13,6 +13,7 @@ import { useShareLink } from '@/components/dashboard-poster/use-share-link';
 import { useWithdrawalInFlight } from '@/components/live/live-provider';
 import { usePaymentMode } from '@/components/payment-mode-context';
 import { useOnline } from '@/components/use-online';
+import { bankToSay, paymentToDo } from '@/lib/collect-move';
 import { formatNaira } from '@/lib/demo-amount';
 import { updatedLabel } from '@/lib/live-merge';
 import {
@@ -43,6 +44,7 @@ import { homeSetup } from '@/lib/reset-setup';
 import { useReadyByExpiry } from '@/lib/use-ready-by-expiry';
 import { withdrawableNow, withdrawState } from '@/lib/withdraw-state';
 import { useOffer } from '~/alerts/use-offer';
+import { justFinished } from '~/collecting/finished';
 import { useColumns, useRoom } from '~/pad/room';
 import { useArrived } from '~/shell/arrivals';
 import { Banners } from '~/shell/top';
@@ -63,6 +65,7 @@ import { CountingMoney } from './counting';
 import { said } from './home-words';
 import { GetReady } from './get-ready';
 import { Moment } from './moment';
+import { MoveCard, useCollectMove } from './move-card';
 import { NoteCard } from './note-card';
 import { activityWords, followPath, isMoving, NowCard } from './now-card';
 import { Suggestion, useSuggested } from './suggestion';
@@ -123,6 +126,7 @@ function Balances() {
   const suggested = useSuggested();
   const easy = useEasyToUse();
   const offer = useOffer();
+  const older = useCollectMove(collectKnown && !collect);
   const hidden = useAmountsHidden();
   const online = useOnline();
   const room = useRoom();
@@ -153,6 +157,7 @@ function Balances() {
     setOpenedAt(new Date());
     reads.forEach((read) => void read.reload());
     void suggested.read.reload();
+    void older.reload();
   });
   const go = (href: string) => router.push(href as never);
   const openTip = (tipId: string) => go(`/dashboard/tips/${tipId}`);
@@ -164,9 +169,24 @@ function Balances() {
     summary !== null &&
     posterCopyState({ summary, activityCount: recent.data?.length ?? null }) ===
       'new';
+  // Someone nobody can tip, with an offer to move: the offer is their payment step. Its card says it, and once
+  // put away the step leads there instead of to the older account.
+  const toDo =
+    attention?.flatMap((item) => {
+      if (!isPaymentAttention(item)) return [item];
+      if (older.offer && !older.offer.takingTips) return [];
+      return [paymentToDo(item, older.move)];
+    }) ?? null;
+  // They moved here within the hour: whether their bank is ready.
+  const moved =
+    collect && justFinished(openedAt)
+      ? collect.verified
+        ? 'ready'
+        : 'checking'
+      : null;
   const notices = homeNotices({
     withdrawals,
-    attention,
+    attention: toDo,
     first,
     now: openedAt,
     disputeHeldMinor: collect?.disputeHeldMinor ?? '0',
@@ -252,7 +272,7 @@ function Balances() {
           : 'checking'
       : !settled
         ? null
-        : directBank(withdraw.kind);
+        : bankToSay(directBank(withdraw.kind), older.move);
   const withdrawable =
     quoteNow !== null &&
     !blocked &&
@@ -335,7 +355,7 @@ function Balances() {
     </Pair>
   );
   const kind = homeSetup({ afterReset: profile.afterReset, firstDay: first });
-  const payment = attention?.find(isPaymentAttention);
+  const payment = toDo?.find(isPaymentAttention);
   const list =
     kind === 'none'
       ? []
@@ -358,6 +378,14 @@ function Balances() {
       rows={list}
     />
   );
+  const moveCard = older.offer &&
+    settled &&
+    !offer.show &&
+    !notices[0]?.urgent &&
+    !needsCheck &&
+    !profile.suspended && (
+      <MoveCard offer={older.offer} onNotNow={older.notNow} />
+    );
   // One question at a time: the phone's own about notifications comes first.
   const question = easy.ask && (
     <EasyToUse
@@ -366,6 +394,7 @@ function Balances() {
       putAway={easy.putAway}
       waits={
         offer.show ||
+        Boolean(moveCard) ||
         moving !== null ||
         trialCardWaits({
           attention,
@@ -419,14 +448,16 @@ function Balances() {
       >
         {last}
         {above}
-        {(notices.length > 0 || moving) && (
+        {(notices.length > 0 || moving || moved) && (
           <NowCard
             notices={notices}
             moving={moving}
+            moved={moved}
             offer={offer}
             now={openedAt}
           />
         )}
+        {moveCard}
         {setup}
         {question}
         {mode}
@@ -448,7 +479,7 @@ function Balances() {
     collectKnown &&
     moving === null &&
     suggestionMayShow({
-      notices: notices.length,
+      notices: notices.length + (moved ? 1 : 0),
       setup: list.length > 0,
       needsCheck,
       asked: offer.show || easy.ask,
@@ -503,10 +534,16 @@ function Balances() {
     >
       {last}
       {above}
-      <NowCard notices={notices} moving={moving} offer={offer} now={openedAt} />
+      <NowCard
+        notices={notices}
+        moving={moving}
+        moved={moved}
+        offer={offer}
+        now={openedAt}
+      />
       {setup}
       {/* Where nobody has to scroll to it (owner, 1 Jan 2027): it only shows with nothing else here. */}
-      {roomToSuggest && <Suggestion suggested={suggested} />}
+      {moveCard || (roomToSuggest && <Suggestion suggested={suggested} />)}
       {note && (
         <NoteCard
           tip={note}

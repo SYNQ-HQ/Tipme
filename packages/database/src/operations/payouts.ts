@@ -196,7 +196,7 @@ export async function ownerSuspended(
 }
 
 /** Rows of `table` that belong to the owner. */
-const ownedBy = (
+export const ownedBy = (
   table:
     | typeof payouts
     | typeof payoutDestinations
@@ -1205,6 +1205,17 @@ export interface PayoutReader {
     amountMinor: bigint,
     currency: 'NGN',
   ): Promise<{ feeMinor: bigint; exact: boolean }>;
+  /** Staff's look at one account (One person's money): reads only, and corrects nothing. */
+  readPayoutAccount?(
+    accountRef: string,
+    destinationRef: string | null,
+  ): Promise<{
+    country: string | null;
+    paysOut: boolean;
+    bank: { currency: string | null; status: string } | null;
+    availableMinor: bigint;
+    pendingMinor: bigint;
+  }>;
 }
 
 export type WithdrawalQuoteResult =
@@ -1334,7 +1345,7 @@ async function collectNameRecheckPending(
 }
 
 /** Where a withdrawal would go, from TipMe's own records; the provider is not asked here. */
-async function payoutRoute(
+export async function payoutRoute(
   db: Database,
   input: {
     owner: MoneyOwner;
@@ -1987,6 +1998,18 @@ export async function localWithdrawalQuote(
     new Date(),
   );
   return 'block' in gate ? gate.block : { state: 'unchecked' };
+}
+
+/**
+ * What stops this owner's withdrawals in TipMe's own records, by the very rules a withdrawal meets, or
+ * null when nothing does. For staff screens: the payment partner is never asked.
+ */
+export async function withdrawalBlockOf(
+  db: Database,
+  input: { owner: MoneyOwner; active: PayoutReader; now: Date },
+): Promise<WithdrawalQuoteBlock | null> {
+  const gate = await quoteGate(db, input.owner, input.active, input.now);
+  return 'block' in gate ? gate.block : null;
 }
 
 type QuoteInput = {

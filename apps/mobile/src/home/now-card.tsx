@@ -87,16 +87,19 @@ function Moving({ row }: { row: ActivityRow }) {
 export function NowCard({
   notices,
   moving,
+  moved = null,
   offer,
   now,
 }: {
   notices: readonly HomeNotice[];
   moving: ActivityRow | null;
+  /** They have just moved to You collect: whether their bank is ready (the board, batch 51). */
+  moved?: 'ready' | 'checking' | null;
   offer: ReturnType<typeof useOffer>;
   now: Date;
 }) {
   const t = useTheme();
-  if (notices.length > 0 || moving)
+  if (notices.length > 0 || moving || moved)
     return (
       <View style={styles.card} testID="home-now">
         <Group>
@@ -118,6 +121,28 @@ export function NowCard({
             );
           })}
           {moving && <Moving key="moving" row={moving} />}
+          {moved && (
+            <ListRow
+              key="moved"
+              before={
+                <Icon
+                  name={moved === 'ready' ? 'check' : 'clock'}
+                  color={moved === 'ready' ? t.good : t.cardQuiet}
+                  size={22}
+                />
+              }
+              title={
+                moved === 'ready'
+                  ? 'You’re all set'
+                  : 'We’re checking your details'
+              }
+              small={
+                moved === 'ready'
+                  ? 'New tips are collected by TipMe'
+                  : 'We’ll email you once your bank is ready'
+              }
+            />
+          )}
         </Group>
       </View>
     );

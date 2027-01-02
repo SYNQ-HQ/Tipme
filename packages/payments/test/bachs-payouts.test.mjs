@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { test } from 'node:test';
 import {
+  BankCurrencyError,
   PayoutRejectedError,
   PlatformRefusalError,
   UncertainProviderOutcomeError,
@@ -20,9 +21,13 @@ function jsonResponse(body, status = 200) {
   });
 }
 
-/** Records every request. Nothing here can reach a real origin: fetch is always this fake. */
+/**
+ * Records every request. Nothing here can reach a real origin: fetch is always this fake. The look at
+ * the bank before a payout is answered as one saved in naira and kept apart, in `bankReads`.
+ */
 function fake(answer) {
   const calls = [];
+  const bankReads = [];
   const provider = createBachsProvider({
     apiKey: 'sk_sandbox_test',
     environment: 'sandbox',
@@ -35,11 +40,20 @@ function fake(answer) {
         headers: init.headers,
         body: init.body === undefined ? undefined : JSON.parse(init.body),
       };
+      if (call.path === '/v1/payouts/destinations/pd_7Kq2') {
+        bankReads.push(call);
+        return jsonResponse({
+          id: 'pd_7Kq2',
+          status: 'approved',
+          is_usable: true,
+          currency: 'NGN',
+        });
+      }
       calls.push(call);
       return typeof answer === 'function' ? answer(call) : answer;
     },
   });
-  return { provider, calls };
+  return { provider, calls, bankReads };
 }
 
 const payoutBody = (overrides = {}) => ({
@@ -399,6 +413,69 @@ test('a currency absent from balances is zero, and a negative balance is nothing
     }),
   );
   await assert.rejects(invalid.provider.payoutBalance(ACCOUNT, 'NGN'));
+});
+
+test('staff’s look at an account only reads: country, bank currency, and both parts of the balance', async () => {
+  const bodies = {
+    [`/v1/accounts/${ACCOUNT}`]: {
+      id: ACCOUNT,
+      country: 'US',
+      capabilities: {
+        payouts: { status: 'active' },
+        transfers: { status: 'active' },
+      },
+    },
+    '/v1/payouts/destinations/pd_usd': {
+      id: 'pd_usd',
+      status: 'approved',
+      is_usable: true,
+      currency: 'USD',
+      bank_code: '305',
+      account_number: ACCOUNT_NUMBER,
+    },
+    '/v1/balances': {
+      balances: [
+        {
+          currency: 'NGN',
+          available_balance: '-20.00',
+          pending_balance: '150.50',
+        },
+      ],
+    },
+  };
+  const { provider, calls } = fake((call) => jsonResponse(bodies[call.path]));
+  assert.deepEqual(await provider.readPayoutAccount(ACCOUNT, 'pd_usd'), {
+    country: 'US',
+    paysOut: true,
+    bank: { currency: 'USD', status: 'usable' },
+    availableMinor: -2000n,
+    pendingMinor: 15050n,
+  });
+  assert.deepEqual(
+    calls.map((call) => call.method),
+    ['GET', 'GET', 'GET'],
+  );
+
+  const quiet = fake((call) =>
+    jsonResponse(
+      call.path === '/v1/balances'
+        ? { balances: [] }
+        : { id: ACCOUNT, capabilities: {} },
+    ),
+  );
+  assert.deepEqual(await quiet.provider.readPayoutAccount(ACCOUNT, null), {
+    country: null,
+    paysOut: false,
+    bank: null,
+    availableMinor: 0n,
+    pendingMinor: 0n,
+  });
+  const down = fake((call) =>
+    call.path === '/v1/balances'
+      ? jsonResponse({ error_code: 'X' }, 500)
+      : jsonResponse(bodies[call.path]),
+  );
+  await assert.rejects(down.provider.readPayoutAccount(ACCOUNT, null));
 });
 
 test('manual payouts post interval manual for the account', async () => {
@@ -1099,4 +1176,205 @@ test('a payout webhook without its payout or account is malformed', () => {
 test('other payout events stay ignored', () => {
   const result = verify(payoutEvent('payout.created'));
   assert.equal(result.event.kind, 'ignored');
+});
+
+// A bank must be held in naira: nothing else can be paid from a naira balance.
+
+const savedBank = (overrides = {}) => ({
+  id: 'pd_1',
+  status: 'approved',
+  is_usable: true,
+  currency: 'USD',
+  bank_code: '058',
+  account_number: ACCOUNT_NUMBER,
+  ...overrides,
+});
+const payFromPd1 = { ...payoutInput, destinationRef: 'pd_1' };
+/** Answers by method and path, so one test can say what each step hears. */
+const steps = (answers) =>
+  fake((call) => {
+    const answer = answers[`${call.method} ${call.path}`];
+    assert.ok(answer, `unexpected ${call.method} ${call.path}`);
+    return answer();
+  });
+const BANK = '/v1/payouts/destinations/pd_1';
+const made = (calls) => calls.map((call) => `${call.method} ${call.path}`);
+
+test('a bank saved in another currency is corrected to naira as it is added', async () => {
+  const { provider, calls } = steps({
+    'POST /v1/payouts/destinations': () => jsonResponse(savedBank(), 201),
+    [`PATCH ${BANK}`]: () => jsonResponse(savedBank({ currency: 'NGN' })),
+  });
+  assert.deepEqual(await provider.addPayoutDestination(ACCOUNT, bank), {
+    destinationRef: 'pd_1',
+    usable: true,
+    status: 'usable',
+  });
+  assert.equal(calls.length, 2);
+  const fix = calls[1];
+  assert.equal(fix.headers['X-Account-Id'], ACCOUNT);
+  assert.ok(fix.headers['Idempotency-Key']);
+  assert.deepEqual(fix.body, {
+    type: 'bank_account',
+    currency: 'NGN',
+    bank_code: '058',
+    account_number: ACCOUNT_NUMBER,
+  });
+});
+
+test('a correction asked for again is a fresh request, never an old answer replayed', async () => {
+  const { provider, calls } = steps({
+    'POST /v1/payouts/destinations': () => jsonResponse(savedBank(), 201),
+    [`PATCH ${BANK}`]: () => jsonResponse(savedBank({ currency: 'NGN' })),
+  });
+  await provider.addPayoutDestination(ACCOUNT, bank);
+  await provider.addPayoutDestination(ACCOUNT, bank);
+  const keys = calls
+    .filter((call) => call.method === 'PATCH')
+    .map((call) => call.headers['Idempotency-Key']);
+  assert.equal(keys.length, 2);
+  assert.notEqual(keys[0], keys[1]);
+  assert.ok(keys.every((key) => !key.includes(ACCOUNT_NUMBER)));
+});
+
+test('a corrected bank keeps the status its correction came back with', async () => {
+  const { provider } = steps({
+    'POST /v1/payouts/destinations': () => jsonResponse(savedBank(), 201),
+    [`PATCH ${BANK}`]: () =>
+      jsonResponse(
+        savedBank({
+          currency: 'NGN',
+          status: 'pending_review',
+          is_usable: false,
+        }),
+      ),
+  });
+  assert.equal(
+    (await provider.addPayoutDestination(ACCOUNT, bank)).status,
+    'pending_review',
+  );
+});
+
+test('a bank that stays in another currency is never saved as usable', async () => {
+  for (const answer of [
+    () => jsonResponse(savedBank()),
+    () => jsonResponse({ error_code: 'VALIDATION_ERROR' }, 400),
+  ]) {
+    const { provider } = steps({
+      'POST /v1/payouts/destinations': () => jsonResponse(savedBank(), 201),
+      [`PATCH ${BANK}`]: answer,
+      [`GET ${BANK}`]: () => jsonResponse(savedBank()),
+    });
+    await assert.rejects(
+      provider.addPayoutDestination(ACCOUNT, bank),
+      (error) => {
+        assert.ok(error instanceof BankCurrencyError);
+        assert.doesNotMatch(error.message, /bachs|0123456789/i);
+        return true;
+      },
+    );
+    // A bank still waiting when it is looked at again can't be paid to either.
+    assert.equal(
+      await provider.payoutDestinationStatus(ACCOUNT, 'pd_1'),
+      'rejected',
+    );
+  }
+});
+
+test('no answer to a correction is no verdict on the bank', async () => {
+  for (const status of [500, 429, 401]) {
+    const { provider } = steps({
+      'POST /v1/payouts/destinations': () => jsonResponse(savedBank(), 201),
+      [`PATCH ${BANK}`]: () => jsonResponse({}, status),
+      [`GET ${BANK}`]: () => jsonResponse(savedBank()),
+    });
+    for (const ask of [
+      () => provider.addPayoutDestination(ACCOUNT, bank),
+      () => provider.payoutDestinationStatus(ACCOUNT, 'pd_1'),
+    ])
+      await assert.rejects(
+        ask(),
+        (error) => !(error instanceof BankCurrencyError),
+      );
+  }
+});
+
+test('looking at a waiting bank corrects it too', async () => {
+  const { provider, calls } = steps({
+    [`GET ${BANK}`]: () => jsonResponse(savedBank()),
+    [`PATCH ${BANK}`]: () => jsonResponse(savedBank({ currency: 'NGN' })),
+  });
+  assert.equal(
+    await provider.payoutDestinationStatus(ACCOUNT, 'pd_1'),
+    'usable',
+  );
+  assert.deepEqual(made(calls), [`GET ${BANK}`, `PATCH ${BANK}`]);
+});
+
+test('a bank in naira is looked at once before a payout and left alone', async () => {
+  const { provider, calls, bankReads } = fake(jsonResponse(payoutBody()));
+  await provider.initiatePayout(payoutInput);
+  assert.equal(bankReads.length, 1);
+  assert.equal(bankReads[0].method, 'GET');
+  assert.equal(bankReads[0].headers['X-Account-Id'], ACCOUNT);
+  assert.deepEqual(made(calls), ['POST /v1/payouts']);
+});
+
+test('an older bank in another currency is corrected, then the payout is sent', async () => {
+  const { provider, calls } = steps({
+    // A number shown in part is left out: the partner keeps the one it holds.
+    [`GET ${BANK}`]: () =>
+      jsonResponse(savedBank({ account_number: '******6789' })),
+    [`PATCH ${BANK}`]: () => jsonResponse(savedBank({ currency: 'NGN' })),
+    'POST /v1/payouts': () => jsonResponse(payoutBody({ destination: 'pd_1' })),
+  });
+  assert.equal((await provider.initiatePayout(payFromPd1)).status, 'pending');
+  assert.deepEqual(made(calls), [
+    `GET ${BANK}`,
+    `PATCH ${BANK}`,
+    'POST /v1/payouts',
+  ]);
+  assert.deepEqual(calls[1].body, {
+    type: 'bank_account',
+    currency: 'NGN',
+    bank_code: '058',
+  });
+});
+
+test('a bank that can’t be corrected is a definite refusal, with nothing sent', async () => {
+  for (const answer of [
+    () => jsonResponse(savedBank()),
+    () => jsonResponse({ error_code: 'VALIDATION_ERROR' }, 400),
+    () => jsonResponse({}, 500),
+  ]) {
+    const { provider, calls } = steps({
+      [`GET ${BANK}`]: () => jsonResponse(savedBank()),
+      [`PATCH ${BANK}`]: answer,
+    });
+    await assert.rejects(
+      provider.initiatePayout(payFromPd1),
+      (error) =>
+        error instanceof PayoutRejectedError &&
+        error.failureReason === 'destination' &&
+        error.providerCode === 'BANK_NOT_IN_NAIRA',
+    );
+    assert.ok(!made(calls).includes('POST /v1/payouts'));
+  }
+});
+
+test('a bank that can’t be read first never stops a payout', async () => {
+  for (const unread of [
+    () => jsonResponse({}, 500),
+    () => jsonResponse({}, 404),
+    () => {
+      throw new DOMException('timed out', 'TimeoutError');
+    },
+  ]) {
+    const { provider } = steps({
+      [`GET ${BANK}`]: unread,
+      'POST /v1/payouts': () =>
+        jsonResponse(payoutBody({ destination: 'pd_1' })),
+    });
+    assert.equal((await provider.initiatePayout(payFromPd1)).status, 'pending');
+  }
 });

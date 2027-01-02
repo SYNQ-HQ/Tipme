@@ -153,6 +153,9 @@ export const operationType = pgEnum('operation_type', [
   'dollar_reversal',
   // A batch of dollar tips exchanged: one posting in USD, one in NGN. Names no tip.
   'currency_exchange',
+  // You collect (ADR-0016's amendment): what someone who moved had on their old account
+  // (`on_old_account`), a tip paid into it after, and what a refund or chargeback took from it.
+  'collect_move',
 ]);
 
 /** Auth subject and contact details arrive with ADR-0003. */
@@ -1236,7 +1239,7 @@ export const accountResets = pgTable(
 );
 
 /**
- * A never-used payment account a reset moved out of `payment_accounts` (spec §4.3), so the unique
+ * A never-used payment account a reset or a move moved out of `payment_accounts` (spec §4.3), so the unique
  * key frees up, the next setup gets fresh partner keys, and the old reference stays on record and
  * can't be bound to anyone again. `id` is the old `payment_accounts.id`; nothing references it.
  */
@@ -1257,9 +1260,12 @@ export const paymentAccountArchive = pgTable(
     // The account's own.
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
     archivedAt: timestamp('archived_at', { withTimezone: true }).notNull(),
-    resetId: uuid('reset_id')
-      .notNull()
-      .references(() => accountResets.id),
+    // What retired it: a reset, or a move to You collect.
+    resetId: uuid('reset_id').references(() => accountResets.id),
+    moveId: uuid('move_id').references(() => collectMoves.id),
+    // Only for an account that had taken money when its owner moved to You collect: when it is next
+    // asked what it holds, so the rest can follow them. Null when it never took any.
+    nextSweepAt: timestamp('next_sweep_at', { withTimezone: true }),
   },
   (table) => [
     unique('payment_account_archive_provider_environment_reference').on(
@@ -1267,6 +1273,61 @@ export const paymentAccountArchive = pgTable(
       table.environment,
       table.providerAccountReference,
     ),
+    check(
+      'payment_account_archive_by',
+      sql`num_nonnulls(${table.resetId}, ${table.moveId}) = 1`,
+    ),
+    check(
+      'payment_account_archive_sweep',
+      sql`${table.nextSweepAt} IS NULL OR (${table.moveId} IS NOT NULL AND ${table.providerAccountReference} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/**
+ * An offer to move someone from an older account to You collect (ADR-0016's amendment, owner 1 Jan 2027):
+ * staff make it, the person takes it up or lets it lapse. One past `expires_at` is over whatever its status
+ * says; the next offer marks it.
+ */
+export const collectMoves = pgTable(
+  'collect_moves',
+  {
+    id: uuid('id').primaryKey(),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => profiles.id),
+    status: text('status').notNull().default('offered'),
+    // Staff-only, never emailed.
+    reason: text('reason').notNull(),
+    offeredBy: uuid('offered_by')
+      .notNull()
+      .references(() => users.id),
+    // Null when one person held the permission alone.
+    approvedBy: uuid('approved_by').references(() => users.id),
+    approvalRequestId: uuid('approval_request_id').references(
+      () => approvalRequests.id,
+    ),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    // When they were emailed that it worked: once their bank is verified.
+    toldAt: timestamp('told_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('collect_moves_open')
+      .on(table.profileId)
+      .where(sql`status = 'offered'`),
+    index('collect_moves_profile').on(table.profileId, table.createdAt),
+    check(
+      'collect_moves_status',
+      sql`status IN ('offered', 'done', 'withdrawn', 'expired')`,
+    ),
+    check(
+      'collect_moves_ended',
+      sql`(status = 'offered') = (ended_at IS NULL)`,
+    ),
+    check('collect_moves_expiry', sql`expires_at > created_at`),
+    check('collect_moves_told', sql`told_at IS NULL OR status = 'done'`),
   ],
 );
 
@@ -2377,6 +2438,11 @@ export const ledgerAccounts = pgTable(
     check(
       'ledger_accounts_awaiting_exchange',
       sql`code <> 'awaiting_exchange' OR (profile_id IS NOT NULL AND currency = 'NGN')`,
+    ),
+    // Left on the account someone had before moving to You collect: always a person's, always naira.
+    check(
+      'ledger_accounts_on_old_account',
+      sql`code <> 'on_old_account' OR (profile_id IS NOT NULL AND currency = 'NGN')`,
     ),
   ],
 );
@@ -6049,7 +6115,13 @@ export const disputes = pgTable(
   ],
 );
 
-export const COLLECT_TRANSFER_KINDS = ['share', 'back', 'return'] as const;
+export const COLLECT_TRANSFER_KINDS = [
+  'share',
+  'back',
+  'return',
+  'sweep',
+  'moved',
+] as const;
 /** Why a collect transfer is in `review` (P13): a release or retry clears only its own reason. */
 export const COLLECT_REVIEW_REASONS = [
   'dispute',
@@ -6063,7 +6135,12 @@ export const COLLECT_REVIEW_REASONS = [
  * One money movement between TipMe's partner balance and a collect recipient's own account (spec §5).
  * `share`: a tip's held share on to the recipient (one per tip, key `tipme-collect-<tipId>`). `back`:
  * money taken back for a refund or a dispute (key `tipme-collect-back-<refundId|disputeId>`). `return`: money a failed refund took back, sent back to the recipient by staff (Task 10, key `tipme-collect-return-<refundId>`). The key
- * is also the transfer's `transfer_group`, so a lost answer is read back, never sent blindly. The
+ * is also the transfer's `transfer_group`, so a lost answer is read back, never sent blindly.
+ *
+ * Someone who moved to You collect with money on their old account (ADR-0016's amendment) has two
+ * more, about that account (`moved_account_id`) and no tip: `sweep`, what it held, to TipMe's balance
+ * (key `tipme-collect-sweep-<its id>`), then `moved`, the same money on to their new account (one per
+ * sweep, key `tipme-collect-moved-<sweep id>`). The
  * account is filled when the row moves to `ready` (P8), from the account verified then.
  */
 export const collectTransfers = pgTable(
@@ -6086,6 +6163,13 @@ export const collectTransfers = pgTable(
     // owner's receive-only account. It names its tip and app; the owner's profile is read when the
     // account is (so no page-scoped read of a person's transfers ever counts it).
     oauthAppId: uuid('oauth_app_id').references(() => oauthApps.id),
+    // The old account a `sweep` empties and a `moved` came from, and the sweep a `moved` passes on.
+    movedAccountId: uuid('moved_account_id').references(
+      () => paymentAccountArchive.id,
+    ),
+    sweepId: uuid('sweep_id').references(
+      (): AnyPgColumn => collectTransfers.id,
+    ),
     accountReference: text('account_reference'),
     provider: text('provider').notNull(),
     environment: providerEnvironment('environment').notNull(),
@@ -6128,7 +6212,7 @@ export const collectTransfers = pgTable(
     // A share answers no refund or dispute; a transfer back answers exactly one.
     check(
       'collect_transfers_back_source',
-      sql`(kind = 'share' AND refund_id IS NULL AND dispute_id IS NULL)
+      sql`(kind IN ('share', 'sweep', 'moved') AND refund_id IS NULL AND dispute_id IS NULL)
         OR (kind = 'back' AND (refund_id IS NULL) <> (dispute_id IS NULL))
         OR (kind = 'return' AND refund_id IS NOT NULL AND dispute_id IS NULL)`,
     ),
@@ -6140,15 +6224,18 @@ export const collectTransfers = pgTable(
         OR (kind = 'return' AND tip_id IS NOT NULL AND idempotency_key = 'tipme-collect-return-' || refund_id::text)
         OR (kind = 'share' AND gift_id IS NOT NULL AND idempotency_key = 'tipme-gift-transfer-' || gift_id::text)
         OR (kind = 'share' AND oauth_app_id IS NOT NULL AND idempotency_key = 'tipme-appfee-' || tip_id::text)
-        OR (kind = 'back' AND oauth_app_id IS NOT NULL AND dispute_id IS NOT NULL AND idempotency_key = 'tipme-appfee-back-' || dispute_id::text)`,
+        OR (kind = 'back' AND oauth_app_id IS NOT NULL AND dispute_id IS NOT NULL AND idempotency_key = 'tipme-appfee-back-' || dispute_id::text)
+        OR (kind = 'sweep' AND idempotency_key = 'tipme-collect-sweep-' || id::text)
+        OR (kind = 'moved' AND sweep_id IS NOT NULL AND idempotency_key = 'tipme-collect-moved-' || sweep_id::text)`,
     ),
-    // A tip's transfer, a gift share to its organisation, or an app's fee on a tip (a share, or a
-    // lost dispute's transfer back): never a mixture.
+    // A tip's transfer, a gift share to its organisation, an app's fee on a tip (a share, or a
+    // lost dispute's transfer back), or the money of an old account: never a mixture.
     check(
       'collect_transfers_owner',
-      sql`(tip_id IS NOT NULL AND profile_id IS NOT NULL AND gift_id IS NULL AND organisation_id IS NULL AND oauth_app_id IS NULL)
-        OR (kind = 'share' AND gift_id IS NOT NULL AND organisation_id IS NOT NULL AND tip_id IS NULL AND profile_id IS NULL AND business_id IS NULL AND oauth_app_id IS NULL)
-        OR (kind IN ('share', 'back') AND oauth_app_id IS NOT NULL AND tip_id IS NOT NULL AND profile_id IS NULL AND business_id IS NULL AND gift_id IS NULL AND organisation_id IS NULL AND refund_id IS NULL)`,
+      sql`(kind IN ('share', 'back', 'return') AND tip_id IS NOT NULL AND profile_id IS NOT NULL AND gift_id IS NULL AND organisation_id IS NULL AND oauth_app_id IS NULL AND moved_account_id IS NULL)
+        OR (kind = 'share' AND gift_id IS NOT NULL AND organisation_id IS NOT NULL AND tip_id IS NULL AND profile_id IS NULL AND business_id IS NULL AND oauth_app_id IS NULL AND moved_account_id IS NULL)
+        OR (kind IN ('share', 'back') AND oauth_app_id IS NOT NULL AND tip_id IS NOT NULL AND profile_id IS NULL AND business_id IS NULL AND gift_id IS NULL AND organisation_id IS NULL AND refund_id IS NULL AND moved_account_id IS NULL)
+        OR (kind IN ('sweep', 'moved') AND moved_account_id IS NOT NULL AND profile_id IS NOT NULL AND tip_id IS NULL AND business_id IS NULL AND gift_id IS NULL AND organisation_id IS NULL AND oauth_app_id IS NULL)`,
     ),
     // A row in review says why (P13).
     check(
@@ -6177,6 +6264,14 @@ export const collectTransfers = pgTable(
       'collect_transfers_refused',
       sql`refused_at IS NULL OR status IN ('review', 'cancelled')`,
     ),
+    check(
+      'collect_transfers_sweep',
+      sql`(kind = 'moved') = (sweep_id IS NOT NULL)`,
+    ),
+    // One at a time from an old account, and one on from TipMe for each (the key).
+    uniqueIndex('collect_transfers_one_open_sweep')
+      .on(table.movedAccountId)
+      .where(sql`kind = 'sweep' AND status NOT IN ('paid', 'cancelled')`),
     // One share per tip for its recipient, and one for the app whose fee it carried.
     uniqueIndex('collect_transfers_one_share')
       .on(table.tipId)

@@ -10,7 +10,6 @@ import {
   givingOrganisations,
   issues,
   oauthApps,
-  paymentAccounts,
   payoutDestinations,
   payouts,
   profiles,
@@ -20,7 +19,9 @@ import {
 import { markPayoutInitiated } from './attempts.js';
 import { guarded, safeError } from './errors.js';
 import { newId } from './ids.js';
+import { accountsEverTipped } from './old-account-money.js';
 import { enqueueOutbox } from './outbox.js';
+import { isRefusedCode, startRefusedEventId } from './payout-refusal.js';
 import { withdrawalsSwitchState } from './withdrawals-switch.js';
 import { RESERVE_REALERT_MS } from './payment-reserve.js';
 import {
@@ -210,13 +211,25 @@ export type PayoutStartOutcome =
 
 type Payout = typeof payouts.$inferSelect;
 
+/** Why a payout was refused, and the provider's own code for it when it gave one (staff only). */
+interface PayoutRefusal {
+  failureReason: PayoutFailure;
+  refusedCode?: string;
+}
+
 // PayoutRejectedError lives in the payments package, which this one does not depend on (ADR-0004).
-function refusal(error: unknown): { failureReason: PayoutFailure } | null {
-  return error instanceof Error &&
-    error.name === 'PayoutRejectedError' &&
-    'failureReason' in error
-    ? { failureReason: error.failureReason as PayoutFailure }
-    : null;
+function refusal(error: unknown): PayoutRefusal | null {
+  if (
+    !(error instanceof Error) ||
+    error.name !== 'PayoutRejectedError' ||
+    !('failureReason' in error)
+  )
+    return null;
+  const code = 'providerCode' in error ? error.providerCode : undefined;
+  return {
+    failureReason: error.failureReason as PayoutFailure,
+    ...(isRefusedCode(code) ? { refusedCode: code } : {}),
+  };
 }
 
 /**
@@ -711,18 +724,18 @@ function recordFeeTopUp(
 async function failStart(
   db: Database,
   payout: Payout,
-  failureReason: PayoutFailure,
+  { failureReason, refusedCode }: PayoutRefusal,
   now: Date,
 ): Promise<'failed'> {
   await recordPayoutOutcome(db, {
     payoutId: payout.id,
     provider: payout.provider ?? 'unknown',
-    providerEventId: `start-refused.${payout.id}`,
+    providerEventId: startRefusedEventId(payout.id),
     providerReference: null,
     outcome: 'failed',
     failureReason,
     signatureVerified: true,
-    payload: { source: 'start' },
+    payload: { source: 'start', ...(refusedCode ? { refusedCode } : {}) },
     now,
   });
   // A definite answer: the mark was only there in case none came.
@@ -764,7 +777,7 @@ export async function startPayout(
   );
   if (claim.kind === 'done') return claim.outcome;
   if (claim.kind === 'unroutable')
-    return failStart(db, claim.payout, 'other', now);
+    return failStart(db, claim.payout, { failureReason: 'other' }, now);
 
   const { payout, starter } = claim;
   if (claim.kind === 'read') {
@@ -792,8 +805,7 @@ export async function startPayout(
   if (answer.kind === 'uncertain') return 'uncertain';
   if (answer.kind === 'platform')
     return waitOnPlatform(db, payout, answer.refusal, now, answer.note);
-  if (answer.kind === 'refused')
-    return failStart(db, payout, answer.failureReason, now);
+  if (answer.kind === 'refused') return failStart(db, payout, answer, now);
 
   const started = {
     providerReference: answer.started.providerReference,
@@ -848,7 +860,7 @@ async function sendPayout(
       kind: 'sent';
       started: Awaited<ReturnType<PayoutStarter['initiatePayout']>>;
     }
-  | { kind: 'refused'; failureReason: PayoutFailure }
+  | ({ kind: 'refused' } & PayoutRefusal)
   | { kind: 'platform'; refusal: PlatformRefusal; note?: string }
   | { kind: 'uncertain' }
 > {
@@ -1092,16 +1104,14 @@ export function openUnexpectedPayout(
   );
   return guarded(() =>
     db.transaction(async (tx) => {
+      const accounts = accountsEverTipped(tx);
       const [account] = await tx
-        .select({ profileId: paymentAccounts.profileId })
-        .from(paymentAccounts)
+        .select({ profileId: accounts.profileId })
+        .from(accounts)
         .where(
           and(
-            eq(paymentAccounts.provider, recordedProviderName(input.provider)),
-            eq(
-              paymentAccounts.providerAccountReference,
-              input.accountReference,
-            ),
+            eq(accounts.provider, recordedProviderName(input.provider)),
+            eq(accounts.reference, input.accountReference),
           ),
         );
       if (!account) return;

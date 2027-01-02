@@ -1,4 +1,44 @@
-# Current task: a new name for a business (1 January 2027)
+# Current task: Transactions, and one person's money, in Ops (2 January 2027)
+
+- The owner approved review board batch 54. Branch `feat/ops-transactions`, on top of `feat/bank-saved-in-naira`; not merged until the owner says so.
+- **Ops → Transactions**: every tip, withdrawal, refund and Pro payment, newest first, with search and filters kept in the address. For `search.view`.
+- **Their money**, from People, a business or a transaction: whether they can withdraw and why, where it all went, and whether our payment partner shows the same amount. For `private.view`.
+- Reading only, and every read is in the audit log. The refund and freeze buttons are the ones that already existed.
+- No switch and no migration. It follows whichever look Ops is in.
+- Left out: Pro sold by a phone's store, and money over time (not approved yet).
+
+# Earlier task: every bank saved in naira (2 January 2027)
+
+- The owner asked for it. Branch `feat/bank-saved-in-naira` from `dev` (after #717). Not merged until the owner says so.
+- TipMe asks for naira and now reads what the partner saved. Another currency is corrected at once, as a bank is added and again just before a withdrawal.
+- One that can't be corrected isn't added: the person is told then, and staff get a `bank_not_in_naira` issue. A withdrawal to one fails with nothing sent, and the money goes back.
+- No switch and no new screen. One migration, 0208: a new kind of staff issue.
+
+# Earlier task: the money on an older account (1 January 2027)
+
+- The owner asked for the people who have had tips to move to You collect too, with their old balance. Branch `feat/collect-moves-old-money` from `dev` (after #714). Not merged until the owner says so.
+- The old balance goes to TipMe's account at the partner and then to the person's new one, by itself. ADR-0016's second amendment has the rules.
+- Behind `collect_move_balances`, off, which needs `collect_moves`. One migration, 0207.
+- No new screens or words, on the website or in the phone apps: the owner dropped review board batch 53, because "Arriving" and the offer's own page already say enough.
+- What is left: the owner's sandbox check (`docs/runbooks/old-money-sandbox-check.md`), before the switch goes on where payments are real.
+
+# Earlier task: the phone apps are coming, on the website (1 January 2027)
+
+- The owner approved option B of review board batch 52. Branch `feat/apps-coming-soon` from `dev` (after #713). Not merged until the owner says so.
+- A card on Home above "Get your link.", and a line in the footer of Home and the website pages. No date, store badge or button until there is an app to get.
+- The footer names SYNQ REPUBLIC LIMITED. Both footers say 2027.
+- The pictures are the real apps with made-up people. They live in `public/brand`, one of the folders the staging password page lets through.
+- No switch: it is words and two pictures. No server change.
+
+# Earlier task: moving older accounts to You collect (1 January 2027)
+
+- The owner approved review board batch 50. Branch `feat/collect-moves` from `dev` (after #709), server and website together. Not merged until the owner says so.
+- Two staff offer a move to someone whose own account never took a tip; the person accepts by adding a bank. ADR-0016's amendment has the rules.
+- Behind `collect_moves`, off. One migration, 0206, which adds a table and lets an archived account name a move.
+- The person sees a card on Home and the page `/dashboard/collecting`; staff see **Ops → Older accounts**. The redesigned dashboard only.
+- What is left: the phone apps, and people who have had tips.
+
+# Earlier task: a new name for a business (1 January 2027)
 
 - The last pull request of review board batch 49. Branch `feat/business-names`, on top of `feat/business-prints`; not merged until the owner says so.
 - **Change name**, in a verified business's Details, for owners on Business Pro. Staff approve it with a second person or refuse it with a reason, on the business's page in Ops (ADR-0030). Three a year.

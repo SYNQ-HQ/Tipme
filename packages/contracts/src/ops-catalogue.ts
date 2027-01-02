@@ -408,6 +408,31 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'Every account with masked emails; private.view adds tip totals only: amounts, no contact, card or bank details. The full email is a reveal that asks for a code.',
   },
+  // One person's or business's money (board batch 54): four reads, each audited.
+  'OpsUserMoneyController.read': {
+    verb: 'GET',
+    permission: 'private.view',
+    reason:
+      'One person’s amounts, what stops a withdrawal and their bank’s last four digits, for answering them; no email, phone, supporter or full account number; changes nothing.',
+  },
+  'OpsUserMoneyController.partner': {
+    verb: 'GET',
+    permission: 'private.view',
+    reason:
+      'The payment partner’s total for one person beside TipMe’s: amounts, a country and a currency; only reads there and changes nothing.',
+  },
+  'OpsBusinessMoneyController.read': {
+    verb: 'GET',
+    permission: 'private.view',
+    reason:
+      'One business’s amounts, what stops a withdrawal and its bank’s last four digits, for answering it; no contact, staff member or full account number; changes nothing.',
+  },
+  'OpsBusinessMoneyController.partner': {
+    verb: 'GET',
+    permission: 'private.view',
+    reason:
+      'The payment partner’s total for one business beside TipMe’s: amounts, a country and a currency; only reads there and changes nothing.',
+  },
   // Per-provider balances (spec §7): the Providers page's retire check, read on every visit.
   'OpsProvidersController.retire': {
     verb: 'GET',
@@ -719,6 +744,8 @@ export const SERIOUS_ACTIONS = [
   ...APP_FEE_SERIOUS_ACTIONS,
   // Tips from abroad (ADR-0018): the card cost, the smallest dollar tip and the cushion on the rate.
   'dollar_tips.change',
+  // Owner, 1 Jan 2027: offer someone on an older account a move to You collect.
+  'collect.move',
 ] as const;
 export type SeriousAction = (typeof SERIOUS_ACTIONS)[number];
 
@@ -778,6 +805,7 @@ export const SERIOUS_ACTION_WORDS: Record<SeriousAction, string> = {
   ...DEVELOPER_OPS_SERIOUS_ACTION_WORDS,
   ...APP_FEE_SERIOUS_ACTION_WORDS,
   'dollar_tips.change': 'Change the settings for tips in dollars',
+  'collect.move': 'Offer someone a move to You collect',
 };
 
 /** The permission each action needs, and so who can be the second person (spec 6.9). */
@@ -832,4 +860,5 @@ export const SERIOUS_ACTION_PERMISSIONS: Record<SeriousAction, OpsPermission> =
     ...DEVELOPER_OPS_SERIOUS_ACTION_PERMISSIONS,
     ...APP_FEE_SERIOUS_ACTION_PERMISSIONS,
     'dollar_tips.change': 'fees.manage',
+    'collect.move': 'collect.manage',
   };

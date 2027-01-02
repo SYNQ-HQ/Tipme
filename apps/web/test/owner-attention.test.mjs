@@ -247,6 +247,26 @@ test('the recovery reminder shows on Home and Settings only; the rest show every
   assert.equal(attentionHere(null, '/dashboard'), null);
 });
 
+// Batch 50 (1 Jan 2027): the page that replaces the older account never asks for its next step above it.
+test('the move to You collect isn’t headed by the older account’s own steps', () => {
+  for (const status of [null, 'CREATING', 'ONBOARDING', 'RESTRICTED']) {
+    const items = ownerAttention({
+      profile: ready,
+      payments: payments(status),
+    });
+    assert.ok(items.some(isPaymentAttention), String(status));
+    assert.equal(attentionHere(items, '/dashboard/tips').length, 1);
+    assert.deepEqual(attentionHere(items, '/dashboard/collecting'), []);
+  }
+  const email = ownerAttention({
+    profile: { ...ready, emailVerified: false },
+    payments: payments(null),
+  });
+  assert.deepEqual(ids(attentionHere(email, '/dashboard/collecting')), [
+    'verify_email',
+  ]);
+});
+
 test('while supporters can’t tip yet, the owner hears how often the page was opened today', () => {
   const [item] = ownerAttention({
     profile: ready,

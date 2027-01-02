@@ -132,10 +132,20 @@ export const BANK_CHANGE_WINDOW_MS = 30 * 60 * 1000;
  */
 export async function refuseWhileResetBlocked(
   tx: Tx,
-  input: { profileId: string; email: string; now: Date },
+  input: {
+    profileId: string;
+    email: string;
+    now: Date;
+    /** A move to You collect is itself a bank change, so the code just spent on it doesn't refuse it. */
+    allowBankChange?: boolean;
+    /** A move to You collect that takes their money with it (`refuseWhileMoneyIsTheirs`). */
+    moneyFollows?: boolean;
+  },
 ): Promise<void> {
   const { profileId, email, now } = input;
-  await refuseWhileMoneyIsTheirs(tx, profileId);
+  await refuseWhileMoneyIsTheirs(tx, profileId, {
+    moneyFollows: input.moneyFollows ?? false,
+  });
   const bankChangeSince = new Date(now.getTime() - BANK_CHANGE_WINDOW_MS);
   const result = await tx.execute<{ code: OperationErrorCode | null }>(sql`
     SELECT CASE
@@ -161,12 +171,13 @@ export async function refuseWhileResetBlocked(
         THEN 'BANK_CHANGE_IN_PROGRESS'
     END AS code`);
   const code = result.rows[0]?.code;
-  if (code) throw new OperationError(code);
+  if (code && !(input.allowBankChange && code === 'BANK_CHANGE_IN_PROGRESS'))
+    throw new OperationError(code);
 }
 
 /** The note on a closed setup issue (plan R9): no new outcome word, so no new check value. */
-const ARCHIVED_SETUP_NOTE =
-  'Account reset: this account was never used and is archived.';
+const archivedSetupNote = (by: string) =>
+  `${by}: this account was never used and is archived.`;
 
 /**
  * Spec §4.3 steps 1–3 for every account `used` marks false, in the caller's transaction (after the
@@ -176,22 +187,28 @@ const ARCHIVED_SETUP_NOTE =
  * digest), once no account at that provider remains, so a kept account's bank is never touched. The
  * account's open setup issue is closed by the system. Step 4 (the partner-quote cache) is the
  * caller's, after commit. Nothing references `payment_accounts.id`, and a used account is never
- * touched.
+ * touched, unless a move to You collect takes its money too (`sweepFrom`): then it is retired the same
+ * way, and asked what it holds from that time on (`next_sweep_at`).
  */
 export async function archiveUnusedPaymentSetup(
   tx: Tx,
   input: {
     profileId: string;
-    resetId: string;
     now: Date;
     used: Map<string, boolean>;
-  },
+    /** What retires it: the reset, or the move to You collect. */
+  } & ({ resetId: string } | { moveId: string; sweepFrom?: Date }),
 ): Promise<{ archivedAccountIds: string[]; replacedDestinationIds: string[] }> {
-  const { profileId, resetId, now } = input;
+  const { profileId, now } = input;
+  const reset = 'resetId' in input;
+  const sweepFrom = reset ? undefined : input.sweepFrom;
   const archivedAccountIds: string[] = [];
   const replacedDestinationIds: string[] = [];
   for (const [accountId, used] of input.used) {
-    if (used) continue;
+    if (used && !sweepFrom) continue;
+    const note = used
+      ? 'Moved to You collect: this account is retired, and what is on it goes to their new one.'
+      : archivedSetupNote(reset ? 'Account reset' : 'Moved to You collect');
     const [account] = await tx
       .select()
       .from(paymentAccounts)
@@ -214,7 +231,8 @@ export async function archiveUnusedPaymentSetup(
       manualPayoutsAt: account.manualPayoutsAt,
       createdAt: account.createdAt,
       archivedAt: now,
-      resetId,
+      ...(reset ? { resetId: input.resetId } : { moveId: input.moveId }),
+      ...(used && sweepFrom ? { nextSweepAt: sweepFrom } : {}),
     });
     await tx.delete(paymentAccounts).where(eq(paymentAccounts.id, account.id));
     archivedAccountIds.push(account.id);
@@ -247,7 +265,7 @@ export async function archiveUnusedPaymentSetup(
         profileId,
         now,
         replacedReferences: replaced.map((row) => row.reference),
-        reason: 'An account reset replaced the bank this review was about.',
+        reason: `${reset ? 'An account reset' : 'A move to You collect'} replaced the bank this review was about.`,
       });
 
     const [setupIssue] = await tx
@@ -265,7 +283,7 @@ export async function archiveUnusedPaymentSetup(
         issueId: setupIssue.id,
         resolvedBy: 'system',
         staffUserId: null,
-        reason: ARCHIVED_SETUP_NOTE,
+        reason: note,
         now,
       }))
     )
@@ -273,7 +291,7 @@ export async function archiveUnusedPaymentSetup(
         id: newId(),
         issueId: setupIssue.id,
         staffUserId: null,
-        text: ARCHIVED_SETUP_NOTE,
+        text: note,
         createdAt: now,
       });
   }
@@ -323,7 +341,7 @@ const openRecovery = (table: typeof emailRecoveries | typeof phoneRecoveries) =>
  * whose recoveries to lock, and again under the lock: a page that is gone or changed hands is
  * `PROFILE_NOT_FOUND`. No staff-admin lock: no staff row is touched.
  */
-async function lockResetSubject(
+export async function lockResetSubject(
   tx: Tx,
   profileId: string,
 ): Promise<{ userId: string }> {
@@ -358,12 +376,21 @@ async function lockResetSubject(
 
 /**
  * Whether the page may be reset now: §5.1 step 2 in order, then the guard (§5.3). Shared by the start
- * and the confirm, which call it holding the locks of `lockResetSubject`. Throws the first code that
- * applies; otherwise answers the normalised address a link goes to and the page's handle.
+ * and the confirm, which call it holding the locks of `lockResetSubject`, and by a move to You collect.
+ * Throws the first code that applies; otherwise answers the normalised address a link goes to and the
+ * page's handle.
  */
-async function refuseReset(
+export async function refuseReset(
   tx: Tx,
-  input: { profileId: string; userId: string; staffUserId: string; now: Date },
+  input: {
+    profileId: string;
+    userId: string;
+    /** Null for a move to You collect, where `collect.move` already refuses a person's own page. */
+    staffUserId: string | null;
+    now: Date;
+    allowBankChange?: boolean;
+    moneyFollows?: boolean;
+  },
 ): Promise<{ email: string; handle: string }> {
   const { profileId, userId } = input;
   const [page] = await tx
@@ -403,7 +430,13 @@ async function refuseReset(
     )
     .limit(1);
   if (phone || mailbox) throw new OperationError('RECOVERY_OPEN');
-  await refuseWhileResetBlocked(tx, { profileId, email, now: input.now });
+  await refuseWhileResetBlocked(tx, {
+    profileId,
+    email,
+    now: input.now,
+    allowBankChange: input.allowBankChange ?? false,
+    moneyFollows: input.moneyFollows ?? false,
+  });
   return { email, handle: page.handle };
 }
 

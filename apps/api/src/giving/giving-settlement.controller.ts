@@ -45,6 +45,7 @@ import { compareOrganisationBankName, nameWords } from '@tipme/domain';
 import type { Logger } from '@tipme/observability';
 import {
   BachsApiError,
+  BankCurrencyError,
   type BachsProvider,
   type PayoutPort,
 } from '@tipme/payments';
@@ -309,6 +310,8 @@ export class GivingSettlementController {
 
     const targets = await this.targets(organisationId, auth.userId);
     await registerOrganisationBank({
+      db,
+      organisationId,
       provider: this.provider,
       accounts: targets,
       bank: {
@@ -535,6 +538,8 @@ export class GivingSettlementController {
       return await call();
     } catch (error) {
       this.logFailure(step, error);
+      if (error instanceof BankCurrencyError)
+        throw new CodedHttpException(422, 'PAYOUT_DESTINATION_REFUSED');
       throw new CodedHttpException(503, 'PAYOUT_PROVIDER_UNAVAILABLE');
     }
   }

@@ -49,6 +49,7 @@ import {
 } from '@/lib/ops-answers';
 import { opsAct, opsFetch } from '@/lib/ops-staff-api';
 import { createCloseWatch } from '@/lib/ops-poster';
+import { payoutAnswerWords } from '@/lib/ops-payout-answer';
 import { Money } from '@/components/money';
 
 // Bachs IDs are opaque (no fixed prefix); whitespace, ':' and '/' are refused. The browser
@@ -493,6 +494,7 @@ export function IssueDetail({
       : evidence.attempts.at(-1)
         ? { attemptId: evidence.attempts.at(-1)!.id }
         : null;
+  const refusedWhy = payoutAnswerWords(payout?.refusedCode);
   const payoutUnfinished =
     issue.subject.payoutId !== undefined &&
     payout !== null &&
@@ -1144,6 +1146,9 @@ export function IssueDetail({
                 'Provider review',
                 payout.inProviderReview ? 'In review at the provider' : 'No',
               ],
+              ...(refusedWhy
+                ? [['Why it was refused', refusedWhy] as [string, string]]
+                : []),
             ]}
           />
         </Section>

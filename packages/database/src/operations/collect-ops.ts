@@ -188,8 +188,10 @@ export function collectTransfersForStaff(
       SELECT c.id, c.kind, c.status, c.review_reason, p.handle, o.name AS organisation_name,
              c.amount_minor::text AS amount_minor,
              c.currency, c.idempotency_key, c.attempts, c.refused_at, c.sent_at, c.created_at, c.updated_at,
+             -- Out of an old account, into TipMe's: no bank of theirs is part of it.
              (SELECT d.account_last4 FROM payout_destinations d
-               WHERE (d.profile_id = c.profile_id OR d.organisation_id = c.organisation_id)
+               WHERE c.kind <> 'sweep'
+                 AND (d.profile_id = c.profile_id OR d.organisation_id = c.organisation_id)
                  AND d.provider = c.provider AND d.replaced_at IS NULL
                LIMIT 1) AS last4
         FROM collect_transfers c

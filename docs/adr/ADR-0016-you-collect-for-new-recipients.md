@@ -74,6 +74,34 @@ The spec §9 settings (holding cap ₦50,000 for 30 days, reminders on days 7, 2
 - **Option 3** ("TipMe-controlled collection followed by onward settlement … not approved and must not be inferred from this sandbox ADR") becomes, once this ADR is accepted, the chosen funds flow **for `collect` recipients only**. Until then it remains not approved.
 - **Decision 8 (live gate)** gains, for `collect` tips: this ADR accepted by the owner; the partner's written answer to spec question P1 (that You collect, with TipMe as merchant of record holding recipients' shares before transfer, is covered by its licence for this use); automatic payouts confirmed off on TipMe's platform balance; and the owner turning `you_collect` on. The rest of decision 8 is unchanged, and D-04 and D-06 remain open whatever this ADR's status.
 
+### Amendment: moving an older account (owner, 1 Jan 2027)
+
+The title says new recipients, and until now nobody on `direct` could change. Saviour approved review board batch 50: TipMe offers the people still on an account of their own a move to You collect, and each of them decides.
+
+- **Only an account that never took money, for now.** The test is the account reset's (`paymentSetupUsed`), which reads a tip or even one event naming the account as use. Someone who has had tips keeps the account and the money in it; moving them is the next amendment.
+- **Two people offer, the person accepts.** `collect.move` is a serious action, pinned on the mode, the account and the last offer. Approving it sends an email and nothing else. An offer lasts 14 days, one at a time; staff can take it back alone.
+- **Accepting is adding a bank.** The usual You collect form, with the offer's id. Once the emailed code is right and the bank's name for the account isn't somebody else's, one transaction (`acceptCollectMove`) asks every check again under the page's lock, retires the unused account as a reset does (`payment_account_archive`, which now says whether a reset or a move put it there), sets the mode to `collect`, and ends the page's open quotes. The bank is added after it, as for anyone on You collect. If that part fails, they are on You collect without a bank yet, and add one from the usual screen.
+- **Refused while anything is unsettled:** the reset's own guard, except its bank-change check, since taking up the offer is one.
+- **One way.** `moveToCollect` is the only thing that changes a decided recipient's mode, and it only goes to `collect`. Once someone accepts there is no way back, and the screen says so beside the last button.
+- **Nothing else changes:** name, page, link, codes, plan and past receipts.
+
+Behind the switch `collect_moves`, off everywhere, which needs `dashboard_redesign`; offers and acceptances also need `you_collect` on and its sign-ups open. Turning `collect_moves` off hides open offers and stops new ones; people who moved stay moved. This is a product decision, not an approval of the funds flow: what "Not an approval" says above is unchanged, and D-04 and D-06 stay OPEN.
+
+### Amendment: the money on an older account (owner, 1 Jan 2027)
+
+The amendment above moved only accounts that never took money. Saviour has since asked for the rest to move too, with what is on the old account taken out of it, through TipMe's account at the partner, to the person's new one.
+
+- **Two legs, one machine.** `collect_transfers` gains two kinds: `sweep` (the old account to TipMe) and `moved` (TipMe to the new account). They are sent, repeated, found again after a lost answer, paused and shown to staff as every other collect transfer is.
+- **At the move, the balance is set apart.** `on_old_account` holds what is still on the old account. It is theirs and counts in what TipMe owes them, but it can't be withdrawn until it reaches the new account. They see it as money on its way, like a tip that is arriving.
+- **The old account is remembered, not closed.** It stays in `payment_account_archive` with the time to look at it again. A tip paid there after the move, or a refund of one, still finds its owner, and the money follows or is taken off.
+- **Only what is there, and only what is safe to take.** A sweep asks for the smaller of the partner's available balance and the books, less any old tip that a supporter's bank is asking about or that is being refunded. It looks each hour while anything is left.
+- **Nothing leaves before they can receive it.** The first sweep waits until their new bank account is checked.
+- **It sits on top of the limits.** Money that followed them was theirs to withdraw without You collect's first-withdrawal cap and daily limit, so both are raised by what arrived and hasn't been withdrawn.
+- **Refused before it starts** when the old account can't send money (TipMe's record, then the partner itself as the bank form is used), when the balance is below zero, or when money sits at two partners.
+- **After the move, a refund of an old tip** is still the old account's to pay. If that account is empty the partner refuses it, nothing is recorded as refunded, and staff see that it was refused.
+
+Behind `collect_move_balances`, a money switch, off everywhere, which needs `collect_moves`. Turning it off stops new moves; money already on its way still arrives. Staff's pause on collect transfers stops both legs. Before it is turned on where payments are real, the owner runs `docs/runbooks/old-money-sandbox-check.md`, and every API and worker copy must be on a release that knows the two kinds. Like the first amendment, this is a product decision and approves nothing else: D-04 and D-06 stay OPEN.
+
 ## Consequences
 
 - Sign-up becomes easy, and TipMe takes on every refund and lost dispute on a collect tip and holds other people's money in its own balance (spec §16). One negative balance (`ORGANIZATION_IN_DEBT`) would freeze every collect transfer, which is why the reserve, its alerts and the debt freeze exist.

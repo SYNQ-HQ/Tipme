@@ -278,7 +278,8 @@ takes one. The website reads it from `/health/release` (`publicRedesign`) and ke
   release that splits them, public pages go back to today's look until `public_redesign` is turned on.
 
 The two switches don't need each other and can go on or off in any order. `withdrawal_pin`, `business_free_limits`,
-`pro_suggestions`, `browser_lock` and `business_pro_extras` need `dashboard_redesign`.
+`pro_suggestions`, `browser_lock`, `business_pro_extras` and `collect_moves` need `dashboard_redesign`.
+`collect_move_balances` needs `collect_moves`; run [the sandbox check](old-money-sandbox-check.md) before it goes on where payments are real.
 
 The rebuilt screens are listed in `apps/web/src/lib/dashboard-redesign.ts` (`REBUILT`). A screen joins the list in the
 pull request that builds it, once the owner has approved it on the review board. **Keep it off in production until every
@@ -467,6 +468,21 @@ asks for `business_pro`.
 - **Off again**, the reports, the emails and accountants' links stop, and customers see the plain page within five minutes. Who turned the email off,
   each accountant, and what each owner saved for the customers' page are kept. A name already approved stays; one still
   waiting can be decided by staff, but its owners can't see or cancel it.
+
+#### Moving older accounts to You collect (1 Jan 2027)
+
+`collect_moves` (money, off by default, no variable) lets staff offer a move to You collect to the people whose tips still
+go to an account of their own, and lets those people accept it (ADR-0016's amendment). It needs `dashboard_redesign`, and
+offers work only while `you_collect` is on. Turning it on takes a second person.
+
+- **Before turning it on:** every API and worker copy runs the release that has it. An older copy doesn't know the offer,
+  and would refuse the bank form for someone taking it up.
+- **While it is on:** **Ops → Older accounts** lists everyone it is for and what stops each one. An offer needs a
+  second person (`collect.move`) and sends one email. It lasts 14 days, to the end of the last day in Lagos.
+- **Who can't be offered one:** anyone whose account ever had a tip, and anyone with something unsettled: a payment, a
+  withdrawal, a hold, a recovery, a suspended page, no confirmed email.
+- **Turning it off** hides open offers and refuses new ones at once. An offer still inside its 14 days works again if it is
+  turned back on. People who moved stay moved: nothing puts anyone back.
 
 #### Business Free's limits after Business Pro (24 Dec 2026)
 

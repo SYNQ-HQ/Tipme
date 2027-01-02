@@ -23,6 +23,7 @@ import {
   Pricing,
   Faq,
   Footer,
+  AppsSoon,
   Wordmark,
   Nav,
   HowItWorks,
@@ -172,6 +173,53 @@ test('footer: the three relative links and no absolute site link', () => {
   assert.doesNotMatch(html, /https?:\/\//);
 });
 
+test('footer: names the company, this year, and the apps that are coming', () => {
+  const words = text(render(Footer));
+  assert.match(words, /© 2027 TipMe, run by SYNQ REPUBLIC LIMITED/);
+  assert.match(words, /TipMe for iPhone and Android/);
+  assert.match(words, /Coming soon/);
+  // The shared footer, on the pages without this one, carries the same year.
+  assert.match(read('../src/components/footer.tsx'), /© 2027 TipMe\./);
+});
+
+test('apps card: coming soon, no date, no store and nothing to press until there is an app', () => {
+  const html = render(AppsSoon);
+  const words = text(html);
+  assert.match(words, /Coming soon/);
+  assert.match(words, /Your tips, in your pocket\./);
+  // The hero promises tipping needs no app, so the card says it is still so.
+  assert.match(words, /Your supporters still need no app\./);
+  assert.match(html, /alt="[^"]*example names and amounts/);
+  assert.doesNotMatch(words, /Example/);
+  assert.doesNotMatch(words, /App Store|Google Play|20\d\d|!/);
+  assert.doesNotMatch(html, /<a |<button/);
+  assert.match(html, /data-scene="base"/);
+  assert.match(html, /<section[^>]*aria-labelledby="appsH"/);
+});
+
+test('apps card: its pictures load late, keep their space and exist', () => {
+  const imgs = render(AppsSoon).match(/<img [^>]*>/g) ?? [];
+  assert.equal(imgs.length, 2);
+  for (const img of imgs) {
+    assert.match(img, /loading="lazy"/);
+    assert.match(img, /alt="[^"]{20,}"/);
+    const [, src] = img.match(/src="([^"]+)"/);
+    const file = readFileSync(new URL(`../public${src}`, import.meta.url));
+    // A lossy webp carries its size at 26 and 28: the same shape as the space kept for it.
+    assert.equal(file.toString('latin1', 8, 15), 'WEBPVP8');
+    const [w, h] = [26, 28].map((at) => file.readUInt16LE(at) & 0x3fff);
+    assert.equal(Number(img.match(/width="(\d+)"/)[1]), w);
+    assert.equal(Number(img.match(/height="(\d+)"/)[1]), h);
+    assert.ok(file.length < 60_000, `${src}: ${file.length} bytes`);
+  }
+});
+
+test('the home page shows the apps card between the FAQ and the closing block', () => {
+  const page = read('../src/components/landing/landing-page.tsx');
+  assert.ok(page.indexOf('<Faq') < page.indexOf('<AppsSoon />'));
+  assert.ok(page.indexOf('<AppsSoon />') < page.indexOf('<FinalCta />'));
+});
+
 test('money journey: the withdrawal line, labelled illustrations, decorative sticker', () => {
   const html = render(MoneyJourney);
   assert.ok(html.includes(WITHDRAWAL_LINE));
@@ -225,7 +273,12 @@ test('creator strip: off the home page until every card is a real person (owner,
   assert.equal(creatorsReady([real, real]), true);
   assert.match(
     read('../src/components/landing/landing-page.tsx'),
-    /\{creatorsReady\(CREATORS\) && <CreatorStrip \/>\}/,
+    /\{creatorsReady\(CREATORS\) && \(\s*<>\s*<MarketingSheet page="people" \/>\s*<CreatorStrip \/>\s*<\/>\s*\)\}/,
+  );
+  // Hidden, it costs Home nothing: its styles are in a sheet of their own, loaded with it.
+  assert.doesNotMatch(
+    read('../src/components/landing/styles/sections.css'),
+    /\.(person|people|peoplehead|peoplecap|belt)\b/,
   );
 });
 
@@ -551,30 +604,92 @@ test('money journey: the footnote is the reference div.small, not a p caught by 
   );
 });
 
-test('money journey: the hub is the glassy TipMe heart (no box), named TipMe, on both pictures', () => {
+const journeyPictures = () => {
   const html = render(MoneyJourney);
-  for (const id of ['jsvg', 'jsvgm']) {
-    const svg =
-      html.match(new RegExp(`<svg[^>]*id="${id}"[\\s\\S]*?</svg>`))?.[0] ?? '';
-    const hub = svg.match(/<g[^>]*class="jheart"[\s\S]*?<\/g><\/g>/)?.[0] ?? '';
-    assert.ok(hub, `${id} has the heart hub`);
-    assert.match(hub, /aria-label="TipMe"/);
-    assert.match(hub, /<title>TipMe<\/title>/);
-    // The heart is drawn as the 3D heart's outline, lit by gradients (glass, rim light, shine).
-    assert.match(hub, /<path[^>]*d="M0 1\.25 C/);
-    assert.ok(
-      (hub.match(/Gradient/g) ?? []).length >= 3,
-      `${id} glass gradients`,
+  return ['jsvg', 'jsvgm'].map(
+    (id) => html.match(new RegExp(`<svg[^>]*id="${id}"[\\s\\S]*?</svg>`))[0],
+  );
+};
+
+test('money journey: the mascot is the hub, named TipMe, on both pictures', () => {
+  for (const svg of journeyPictures()) {
+    assert.match(svg, /<g class="jmascot"[^>]*aria-label="TipMe"/);
+    assert.match(svg, /<title>TipMe<\/title>/);
+    const art = [...svg.matchAll(/<image[^>]*href="([^"]+)"/g)].map(
+      (m) => m[1],
     );
-    // Gradient ids are the picture's own: the hidden picture's defs never serve the shown one.
-    const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
-    assert.equal(new Set(ids).size, ids.length, `${id} ids are unique`);
-    // No purple rounded square and no "tipme" text box any more.
+    // Its face, two eyes, and the happy squeeze.
+    assert.equal(art.length, 4);
+    for (const src of new Set(art)) {
+      const file = readFileSync(new URL(`../public${src}`, import.meta.url));
+      assert.ok(file.length < 25_000, `${src}: ${file.length} bytes`);
+    }
     assert.doesNotMatch(svg, /rx="(30|26)"/);
     assert.doesNotMatch(svg, />tipme</);
   }
-  const all = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  const all = [...render(MoneyJourney).matchAll(/ id="([^"]+)"/g)].map(
+    (m) => m[1],
+  );
   assert.equal(new Set(all).size, all.length, 'ids are unique on the page');
+});
+
+test('money journey: every animation is one the browser will play, on the same loop', () => {
+  for (const svg of journeyPictures()) {
+    const tags = svg.match(/<animate[^>]*>/g);
+    assert.equal(tags.length, 19);
+    for (const tag of tags) {
+      const list = (name) =>
+        tag.match(new RegExp(` ${name}="([^"]+)"`))?.[1].split(';');
+      const times = list('keyTimes').map(Number);
+      // A browser drops an animation whose lists don't match, without a word.
+      assert.equal((list('values') ?? list('keyPoints')).length, times.length);
+      assert.equal(times[0], 0);
+      assert.equal(times.at(-1), 1);
+      assert.deepEqual(
+        times,
+        [...times].sort((a, b) => a - b),
+        tag,
+      );
+      assert.match(tag, / dur="6\.4s"/);
+      assert.match(tag, / begin="0s"/);
+    }
+  }
+});
+
+test('money journey: the mascot gulps as each coin lands, and squeezes before money leaves', () => {
+  for (const svg of journeyPictures()) {
+    const scale = svg.match(/<animateTransform[^>]*type="scale"[^>]*>/)[0];
+    const times = scale
+      .match(/keyTimes="([^"]+)"/)[1]
+      .split(';')
+      .map(Number);
+    const values = scale.match(/values="([^"]+)"/)[1].split(';');
+    const moves = svg.match(/<animateMotion[^>]*>/g).map((tag) =>
+      tag
+        .match(/keyTimes="([^"]+)"/)[1]
+        .split(';')
+        .map(Number),
+    );
+    assert.equal(moves.length, 6);
+    for (const [, , lands] of moves.slice(0, 5)) {
+      const next = times.findIndex((t) => t > lands);
+      assert.ok(times[next] - lands < 0.02, 'it reacts at once');
+      assert.notEqual(values[next], '1 1');
+    }
+    const squeezed = svg
+      .match(/<animate [^>]*values="0;1;0;0"[^>]*>/)[0]
+      .match(/keyTimes="([^"]+)"/)[1]
+      .split(';')
+      .map(Number);
+    const leaves = moves[5][1];
+    assert.ok(squeezed[1] < leaves && leaves < squeezed[2]);
+  }
+});
+
+test('money journey: with reduced motion the picture stays still, on screen too', () => {
+  const driver = read('../src/components/landing/landing-driver.tsx');
+  assert.match(driver, /if \(x\.isIntersecting && !reduced\)/);
+  assert.match(driver, /setCurrentTime\?\.\(JOURNEY_STILL\)/);
 });
 
 test('money journey: every dotted path ends at the heart’s centre, and the bank path leaves from it', () => {

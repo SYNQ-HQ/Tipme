@@ -672,6 +672,25 @@ const CASES = [
     { to: { note: 'All steps passed.' }, approvedBy: B },
     'App fees sandbox test recorded as passed (“All steps passed.”); approved by staff …00c3d4',
   ],
+  // Moving an older account to You collect (board batch 50, 1 Jan 2027): what it was, never a list of ids.
+  [
+    'collect_move.offered',
+    A,
+    { moveId: B, lastDay: '2027-01-15' },
+    'Offered a move to You collect, until 15 January 2027',
+  ],
+  [
+    'collect_move.withdrawn',
+    A,
+    { moveId: B },
+    'Took back the offer of a move to You collect',
+  ],
+  [
+    'collect_move.accepted',
+    A,
+    { moveId: B, archivedAccountIds: [A], replacedDestinationIds: [] },
+    'Moved to You collect by adding their bank',
+  ],
 ];
 
 const SUMMARY = 'Refund ₦5,000 on Pro payment …9f3e21';

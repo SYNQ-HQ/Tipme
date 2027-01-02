@@ -108,6 +108,8 @@ test('scenes follow the reference’s OSC map, pages under a route take its scen
   assert.equal(opsSceneFor('/ops/search'), 'purple');
   assert.equal(opsSceneFor('/ops/users'), 'ink');
   assert.equal(opsSceneFor('/ops/pro-price'), 'purple');
+  assert.equal(opsSceneFor('/ops/transactions'), 'ink');
+  assert.equal(opsSceneFor('/ops/users/abc/money'), 'ink');
   assert.equal(opsSceneFor('/ops/plan-fees'), 'ink');
   assert.equal(opsSceneFor('/ops/plan-fees/waivers'), 'lilac');
   assert.equal(opsSceneFor('/ops/switches'), 'lilac');
@@ -146,12 +148,14 @@ test('the All screens sheet groups today’s menu as SCREENS.md: Now, People, Mo
       [
         'Money',
         [
+          'Transactions',
           'Prices',
           'Giving Pro price',
           'Fees',
           'Fee waivers',
           'Dollar tips',
           'You collect',
+          'Older accounts',
           'Split accounts',
         ],
       ],
@@ -195,7 +199,7 @@ test('the top row is the reference’s seven, Money opening the first money page
       ['Approvals', '/ops/approvals'],
       ['Issues', '/ops/issues'],
       ['People', '/ops/users'],
-      ['Money', '/ops/pro-price'],
+      ['Money', '/ops/transactions'],
       ['Switches', '/ops/switches'],
       ['Audit log', '/ops/audit'],
     ],
@@ -231,12 +235,18 @@ test('only the Overview is redesigned in this PR', () => {
     assert.equal(opsPosterRedesigned(path), true, path);
   // A business's own page keeps today's content on the card.
   assert.equal(opsPosterRedesigned('/ops/businesses/b-1'), false);
+  // One person's or business's money (board batch 54), and only that under them.
+  assert.equal(opsPosterRedesigned('/ops/users/u-1/money'), true);
+  assert.equal(opsPosterRedesigned('/ops/businesses/b-1/money/'), true);
+  assert.equal(opsPosterRedesigned('/ops/users/u-1'), false);
   // The Money group (plan 2026-12-14-ops-poster-money).
   for (const path of [
+    '/ops/transactions',
     '/ops/pro-price',
     '/ops/plan-fees',
     '/ops/plan-fees/waivers',
     '/ops/collect',
+    '/ops/older-accounts',
     '/ops/split-accounts',
   ])
     assert.equal(opsPosterRedesigned(path), true, path);

@@ -26,6 +26,7 @@ import { guarded, OperationError } from './errors.js';
 import { recordTipEvent } from './api-events.js';
 import { activeTraceId, newId } from './ids.js';
 import { postLedgerTransaction } from './ledger.js';
+import { bookOldAccountTip } from './old-account-money.js';
 import { enqueueOutbox } from './outbox.js';
 import { bookDollarPayment } from './dollar-books.js';
 import { dollarsOf, type DollarChargeRow } from './dollar-charge.js';
@@ -533,6 +534,13 @@ async function apply(
       tipId: tip.id,
       traceId,
       lines: buildPaymentPosting(posting),
+    });
+    await bookOldAccountTip(tx, {
+      profileId: tip.profileId,
+      provider,
+      attemptId: attempt.id,
+      amountMinor: quote.recipientNetMinor - (share?.amountMinor ?? 0n),
+      now,
     });
     // Option B (owner, 11 Nov 2026): the share's money is on the staff member's own account. It is
     // moved to the business once it is available there, staff -> TipMe -> business (the worker).

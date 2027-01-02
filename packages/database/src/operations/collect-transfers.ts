@@ -46,6 +46,7 @@ import { guarded, OperationError } from './errors.js';
 import { newId } from './ids.js';
 import { markResolved, openIssue } from './issues.js';
 import { postLedgerTransaction } from './ledger.js';
+import { askOldAccountAt, finishOldSweep } from './old-account-money.js';
 import { enqueueOutbox } from './outbox.js';
 import { reportProviderKeyRefused } from './payout-start.js';
 
@@ -470,7 +471,14 @@ export interface CollectTransferProvider {
     amountMinor: bigint;
     currency: 'NGN';
     idempotencyKey: string;
+    /** What the partner's records say it is for. */
+    description?: string;
   }): Promise<{ transferRef: string; status: 'paid' | 'pending' }>;
+  /** What an account can send now. Without it, nobody's old account is asked for its money. */
+  payoutBalance?(
+    accountRef: string,
+    currency: 'NGN',
+  ): Promise<{ availableMinor: bigint }>;
 }
 
 export interface CollectTransferRun {
@@ -489,12 +497,13 @@ type StoredRow = typeof collectTransfers.$inferSelect;
 /** A tip's transfer: it names its tip and its recipient's profile (never a gift or an app). */
 type TipRow = Omit<
   StoredRow,
-  'tipId' | 'profileId' | 'giftId' | 'oauthAppId'
+  'tipId' | 'profileId' | 'giftId' | 'oauthAppId' | 'movedAccountId'
 > & {
   tipId: string;
   profileId: string;
   giftId: null;
   oauthAppId: null;
+  movedAccountId: null;
 };
 /** A You collect gift's transfer (Giving slice 3): it names its gift and organisation, never a tip. */
 type GiftRow = Omit<StoredRow, 'giftId' | 'organisationId' | 'oauthAppId'> & {
@@ -515,9 +524,23 @@ type AppRow = Omit<
   giftId: null;
   oauthAppId: string;
 };
-type Row = TipRow | GiftRow | AppRow;
 /**
- * The row as the machine reads it. `collect_transfers_owner` makes a row exactly one of the three,
+ * Money from the account someone had before they moved to You collect (ADR-0016's amendment): out of it to
+ * TipMe's (`sweep`), then on to their new one (`moved`). It names the person and that account, no tip.
+ */
+type MovedRow = Omit<
+  StoredRow,
+  'tipId' | 'profileId' | 'giftId' | 'oauthAppId' | 'movedAccountId'
+> & {
+  tipId: null;
+  profileId: string;
+  giftId: null;
+  oauthAppId: null;
+  movedAccountId: string;
+};
+type Row = TipRow | GiftRow | AppRow | MovedRow;
+/**
+ * The row as the machine reads it. `collect_transfers_owner` makes a row exactly one of the four,
  * so naming none would be corrupt data, never a state to handle.
  */
 function rowOf(row: StoredRow): Row {
@@ -536,6 +559,15 @@ function rowOf(row: StoredRow): Row {
       giftId: null,
       oauthAppId: row.oauthAppId,
     };
+  if (row.movedAccountId !== null && row.profileId !== null)
+    return {
+      ...row,
+      tipId: null,
+      profileId: row.profileId,
+      giftId: null,
+      oauthAppId: null,
+      movedAccountId: row.movedAccountId,
+    };
   return tipRowOf(row);
 }
 function tipRowOf(row: StoredRow): TipRow {
@@ -545,27 +577,34 @@ function tipRowOf(row: StoredRow): TipRow {
     row.giftId !== null ||
     row.oauthAppId !== null
   )
-    throw new Error('a collect transfer names a tip, a gift or an app');
+    throw new Error(
+      'a collect transfer names a tip, a gift, an app or an old account',
+    );
   return {
     ...row,
     tipId: row.tipId,
     profileId: row.profileId,
     giftId: null,
     oauthAppId: null,
+    movedAccountId: null,
   };
 }
+const isMoved = (row: Row): row is MovedRow =>
+  row.tipId === null && row.giftId === null;
 const isApp = (row: Row): row is AppRow => row.oauthAppId !== null;
 const isGift = (row: Row): row is GiftRow => row.giftId !== null;
 /**
- * What an issue about the row is about, by id: its tip and profile, its gift and organisation, or
- * its tip and app.
+ * What an issue about the row is about, by id: its tip and profile, its gift and organisation, its tip
+ * and app, or the person whose old account it is from.
  */
 function subjectOf(
   row: Row,
 ):
   | { tipId: string; profileId: string }
   | { giftId: string; organisationId: string }
-  | { tipId: string; oauthAppId: string } {
+  | { tipId: string; oauthAppId: string }
+  | { profileId: string } {
+  if (isMoved(row)) return { profileId: row.profileId };
   if (isApp(row)) return { tipId: row.tipId, oauthAppId: row.oauthAppId };
   return isGift(row)
     ? { giftId: row.giftId, organisationId: row.organisationId }
@@ -685,7 +724,7 @@ export function releaseWaitingTransfers(
         FROM (
           SELECT w.id, ${currentAccount('w')} AS reference
             FROM collect_transfers w
-           WHERE w.status = 'waiting' AND w.kind = 'share'
+           WHERE w.status = 'waiting' AND w.kind IN ('share', 'moved')
              AND (w.release_after IS NULL OR w.release_after <= ${now}::timestamptz
                   -- F1: an organisation that has switched to direct no longer waits (read now, no stamp).
                   OR (w.gift_id IS NOT NULL AND EXISTS (
@@ -755,7 +794,7 @@ export function arrivingReadyAtSql(profileId: string, now: Date): SQL {
            HAVING SUM(CASE e.side WHEN 'debit' THEN e.amount_minor ELSE -e.amount_minor END) > 0)
         THEN MAX(w.release_after) FILTER (WHERE w.status = 'waiting') END
       FROM collect_transfers w
-     WHERE w.profile_id = ${profileId} AND w.kind = 'share' AND w.gift_id IS NULL
+     WHERE w.profile_id = ${profileId} AND w.kind IN ('share', 'moved') AND w.gift_id IS NULL
        AND (w.status IN ('waiting', 'ready', 'sent', 'unknown')
             OR (w.status = 'review'
                 AND COALESCE(w.review_reason, '') NOT IN ('refund', 'dispute'))))`;
@@ -847,6 +886,16 @@ function giftCanReceive(alias: string): SQL {
 /** `profile` is the person whose account receives it: the tip's recipient, or an app's owner. */
 function tipCanReceive(alias: string, profile: SQL): SQL {
   const c = sql.raw(alias);
+  return sql`${personCanReceive(profile, sql`${c}.provider`)}
+    AND NOT EXISTS (
+      SELECT 1 FROM disputes x
+       WHERE x.tip_id = ${c}.tip_id
+         AND (x.status IN ('open', 'responded')
+              OR (x.status IN ('lost', 'closed') AND x.settled_at IS NULL)))`;
+}
+
+/** Checked, with a bank account at `provider` that works and that nobody else is using. */
+export function personCanReceive(profile: SQL, provider: SQL): SQL {
   // Task 15: a legal name support changed is checked by our payment partner again first.
   return sql`EXISTS (
       SELECT 1 FROM profiles p
@@ -854,7 +903,7 @@ function tipCanReceive(alias: string, profile: SQL): SQL {
          AND p.collect_name_recheck_at IS NULL)
     AND EXISTS (
       SELECT 1 FROM payout_destinations d
-       WHERE d.profile_id = ${profile} AND d.provider = ${c}.provider
+       WHERE d.profile_id = ${profile} AND d.provider = ${provider}
          AND d.replaced_at IS NULL AND d.status = 'usable')
     AND NOT EXISTS (
       SELECT 1 FROM collect_transfers r
@@ -863,12 +912,7 @@ function tipCanReceive(alias: string, profile: SQL): SQL {
     AND NOT EXISTS (
       SELECT 1 FROM issues s
        WHERE s.kind = 'collect_same_bank' AND s.status = 'open'
-         AND s.subject->>'profileId' = (${profile})::text)
-    AND NOT EXISTS (
-      SELECT 1 FROM disputes x
-       WHERE x.tip_id = ${c}.tip_id
-         AND (x.status IN ('open', 'responded')
-              OR (x.status IN ('lost', 'closed') AND x.settled_at IS NULL)))`;
+         AND s.subject->>'profileId' = (${profile})::text)`;
 }
 
 /**
@@ -911,6 +955,13 @@ async function openOnce(
   return spell;
 }
 
+/** One open `collect_transfer_stuck` per `prefix` at a time. */
+export const openStuckOnce = (
+  tx: Tx,
+  i: { prefix: string; subject: IssueSubject; note: string; now: Date },
+): Promise<string | null> =>
+  openOnce(tx, { ...i, kind: 'collect_transfer_stuck' });
+
 const DEBT_PREFIX = 'collect_in_debt.';
 /** One per owner of the money: a recipient's profile, or an organisation. */
 const capabilityPrefix = (ownerId: string) =>
@@ -936,9 +987,15 @@ async function lockTipOf(tx: Tx, tipId: string): Promise<void> {
     .for('update');
 }
 
-/** The row's own subject lock, before the transfer's: its tip, or for a gift the gift. */
+/** The row's own subject lock, before the transfer's: its tip, a gift's gift, an old account's owner. */
 async function lockSubjectOf(tx: Tx, row: Row): Promise<void> {
-  if (!isGift(row)) await lockTipOf(tx, row.tipId);
+  if (isMoved(row))
+    await tx
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(eq(profiles.id, row.profileId))
+      .for('update');
+  else if (!isGift(row)) await lockTipOf(tx, row.tipId);
   else
     await tx.execute(
       sql`SELECT 1 FROM giving_gifts WHERE id = ${row.giftId} FOR UPDATE`,
@@ -978,6 +1035,21 @@ async function bookPaid(
     paidAt: now,
   });
   if (!paid) return false;
+  if (isMoved(row)) {
+    if (row.kind === 'sweep') await finishOldSweep(tx, { ...row, now });
+    else
+      await postLedgerTransaction(tx, {
+        operationType: 'collect_transfer',
+        operationKey: `collect_transfer.${row.id}`,
+        currency: row.currency,
+        traceId: null,
+        lines: buildCollectTransferPosting({
+          amountMinor: row.amountMinor,
+          profileId: row.profileId,
+        }),
+      });
+    return true;
+  }
   if (isApp(row)) {
     // An app's fee (owner, 21 Dec 2026): a share moves its held money to the owner's account; a
     // lost dispute's transfer back brings it back to TipMe's. The app's `app_payable` is unchanged:
@@ -1172,13 +1244,17 @@ function keyTrusted(sentAt: Date | null, now: Date): boolean {
 const stillReceivable = sql`${collectTransfers.accountReference} = ${currentAccount('collect_transfers')}
   AND ${canReceive('collect_transfers')}`;
 
+/** Sent on to its recipient's account of now: a tip's share, or money from the account they had. */
+const toRecipient = (row: Pick<Row, 'kind'>) =>
+  row.kind === 'share' || row.kind === 'moved';
+
 /**
  * What a claim of this row must still hold. A share: its recipient can receive it on that account.
  * A transfer back (Task 9) comes from the account the share went to, where the money is, whatever
  * the recipient has done since: nothing about them gates it.
  */
 const claimWhere = (row: Row): SQL =>
-  row.kind === 'share'
+  toRecipient(row)
     ? stillReceivable
     : row.kind === 'return' && row.sentAt === null
       ? // Final review I1: a return never sent waits while a dispute on its tip is unsettled (the
@@ -1189,8 +1265,8 @@ const claimWhere = (row: Row): SQL =>
 /** Whether the row can be sent now (see claimWhere). */
 async function receivableNow(db: Database, row: Row): Promise<boolean> {
   // A transfer back, and a return of what one took (Task 10), go to the account the money came
-  // from: nothing about the recipient now gates them.
-  if (row.kind !== 'share') return true;
+  // from: nothing about the recipient now gates them. Nor does a sweep, already off an account.
+  if (!toRecipient(row)) return true;
   const [receivable] = await db
     .select({ id: collectTransfers.id })
     .from(collectTransfers)
@@ -1220,8 +1296,9 @@ async function send(
   totals: CollectTransferRun,
   readJustNow = false,
 ): Promise<Outcome> {
-  // A transfer back needs its own call; without it the row waits, unclaimed.
-  if (row.kind === 'back' && !provider.collectBack) return 'none';
+  // A transfer to TipMe needs its own call; without it the row waits, unclaimed.
+  const toTipMe = row.kind === 'back' || row.kind === 'sweep';
+  if (toTipMe && !provider.collectBack) return 'none';
   const accountRef = row.accountReference;
   if (!accountRef || row.currency !== 'NGN')
     return toReview(
@@ -1288,11 +1365,17 @@ async function send(
       currency: 'NGN' as const,
       idempotencyKey: claimed.idempotencyKey,
     };
-    answer =
-      claimed.kind === 'back'
-        ? await provider.collectBack!(input)
-        : await provider.sendCollectTransfer(input);
+    answer = toTipMe
+      ? await provider.collectBack!({
+          ...input,
+          ...(claimed.kind === 'sweep'
+            ? { description: 'TipMe account move' }
+            : {}),
+        })
+      : await provider.sendCollectTransfer(input);
   } catch (error) {
+    if (isMoved(claimed) && claimed.kind === 'sweep')
+      return refusedSweep(db, claimed, provider, now, error, freshWindow);
     return claimed.kind === 'back'
       ? refusedBack(db, claimed, now, error, freshWindow)
       : refused(db, claimed, provider, accountRef, now, error, freshWindow);
@@ -1457,7 +1540,7 @@ async function refused(
                 : eq(collectTransfers.profileId, row.profileId),
             eq(collectTransfers.provider, row.provider),
             eq(collectTransfers.environment, row.environment),
-            eq(collectTransfers.kind, 'share'),
+            inArray(collectTransfers.kind, ['share', 'moved']),
             eq(collectTransfers.status, 'ready'),
           ),
         );
@@ -1523,6 +1606,78 @@ async function refusedBack(
     nextTryAt: unknownWait(row.attempts, now),
   });
   return 'retried';
+}
+
+/**
+ * An old account that wouldn't send. Its refusals are its own, never TipMe's debt. When this send opened
+ * the key, nothing ever moved under it: the row is done with, the money is where it was, and the account is
+ * asked afresh later for what it has then. When an earlier send of the key had no answer, a refusal now
+ * proves nothing about that one: the same row waits, to be read back.
+ */
+async function refusedSweep(
+  db: Database,
+  row: MovedRow,
+  provider: CollectTransferProvider,
+  now: Date,
+  error: unknown,
+  freshWindow: boolean,
+): Promise<Outcome> {
+  const name = error instanceof Error ? error.name : null;
+  if (name !== 'PayoutRejectedError' && name !== 'PlatformRefusalError') {
+    await move(db, row, 'sent', 'unknown', now, {
+      nextTryAt: unknownWait(row.attempts, now),
+    });
+    return 'retried';
+  }
+  const fields = error as { failureReason?: unknown; refusal?: unknown };
+  let isStopped = false;
+  if (name === 'PlatformRefusalError' && fields.refusal === 'provider_key') {
+    // FORBIDDEN is TipMe's key, or the account itself: the account says which (as for a share).
+    const status = await provider
+      .payoutCapability(row.accountReference!)
+      .then((answer) => answer.status)
+      .catch(() => null);
+    if (status === null || status === 'active') {
+      await move(db, row, 'sent', 'ready', now, {
+        nextTryAt: backoff(row.attempts, now),
+      });
+      if (status === null) return 'retried';
+      await reportProviderKeyRefused(db, { now });
+      return { stop: 'platform' };
+    }
+    isStopped = true;
+  }
+  if (!freshWindow) {
+    await move(db, row, 'sent', 'ready', now, {
+      nextTryAt: backoff(row.attempts, now),
+    });
+    return 'retried';
+  }
+  return db.transaction(async (tx) => {
+    await lockSubjectOf(tx, row);
+    // Through review, where a definite refusal is recorded: only a row proven unmoved is cancelled.
+    const held = await move(tx, row, 'sent', 'review', now, {
+      reviewReason: 'provider',
+      refusedAt: now,
+    });
+    if (!held) return 'none';
+    await move(tx, held, 'review', 'cancelled', now);
+    const inDebt = fields.failureReason === 'in_debt';
+    const hours = isStopped || inDebt ? 6 : 1;
+    await askOldAccountAt(
+      tx,
+      row.movedAccountId,
+      new Date(now.getTime() + hours * 3_600_000),
+    );
+    if (inDebt)
+      await openStuckOnce(tx, {
+        prefix: `collect_transfer_stuck.old_account.${row.movedAccountId}.`,
+        subject: subjectOf(row),
+        note: 'They moved to You collect, and our payment partner says their old account is in debt, so what is on it can’t follow them yet. Nothing moved. Check the account at the partner.',
+        now,
+      });
+    return 'retried';
+  });
 }
 
 /**
@@ -1714,7 +1869,14 @@ export async function runCollectTransfers(
     eq(collectTransfers.environment, scope.environment),
     // Shares, and transfers back for lost disputes (Task 9): the same machine.
     // Task 10: and returns of what a failed refund took back.
-    inArray(collectTransfers.kind, ['share', 'back', 'return']),
+    // And the money of an account someone moved from.
+    inArray(collectTransfers.kind, [
+      'share',
+      'back',
+      'return',
+      'sweep',
+      'moved',
+    ]),
   );
   const inFlight = await guarded(() =>
     db
@@ -1741,16 +1903,16 @@ export async function runCollectTransfers(
   const ranked = await guarded(() =>
     db.execute<{ id: string }>(sql`
       SELECT id FROM (
-        -- A gift's transfer ranks by its gift, and its owner is the organisation.
-        SELECT c.id, coalesce(t.created_at, g.created_at) AS tip_at,
+        -- A gift's transfer ranks by its gift, and its owner is the organisation; an old account's by itself.
+        SELECT c.id, coalesce(t.created_at, g.created_at, c.created_at) AS tip_at,
                row_number() OVER (
                  PARTITION BY coalesce(c.profile_id, c.organisation_id, c.oauth_app_id)
-                 ORDER BY coalesce(t.created_at, g.created_at), c.id) AS n
+                 ORDER BY coalesce(t.created_at, g.created_at, c.created_at), c.id) AS n
           FROM collect_transfers c
           LEFT JOIN tips t ON t.id = c.tip_id
           LEFT JOIN giving_gifts g ON g.id = c.gift_id
          WHERE c.provider = ${scope.name} AND c.environment = ${scope.environment}
-           AND c.kind IN ('share', 'back', 'return') AND c.status = 'ready'
+           AND c.kind IN ('share', 'back', 'return', 'sweep', 'moved') AND c.status = 'ready'
            AND c.next_try_at <= ${now.toISOString()}::timestamptz
       ) r
        WHERE n <= ${perRecipient}
@@ -1876,7 +2038,7 @@ export function hasWaitingCollectTransfers(
       .where(
         and(
           eq(collectTransfers.profileId, profileId),
-          eq(collectTransfers.kind, 'share'),
+          inArray(collectTransfers.kind, ['share', 'moved']),
           eq(collectTransfers.status, 'waiting'),
         ),
       )

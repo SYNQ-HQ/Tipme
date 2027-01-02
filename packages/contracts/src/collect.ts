@@ -143,6 +143,8 @@ export const collectBankLookupSchema = z
     legalName: collectLegalNameSchema,
     bankCode: bankCodeSchema,
     accountNumber: accountNumberSchema,
+    /** The offer this takes up, for someone moving from an older account (`collect-move.ts`). */
+    moveId: z.uuid().optional(),
   })
   .strict();
 export type CollectBankLookupRequest = z.infer<typeof collectBankLookupSchema>;
@@ -291,7 +293,8 @@ export type OpsCollectTransferStatus =
 /** One collect transfer. Never the partner account, only the group staff look up at the partner. */
 export interface OpsCollectTransfer {
   id: string;
-  kind: 'share' | 'back' | 'return';
+  /** `sweep` and `moved`: an old account's money, to TipMe's balance and then to the account they have now. */
+  kind: 'share' | 'back' | 'return' | 'sweep' | 'moved';
   status: OpsCollectTransferStatus;
   reviewReason: string | null;
   handle: string | null;

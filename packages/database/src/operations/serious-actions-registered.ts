@@ -56,6 +56,11 @@ import {
   removeBusinessOwner,
   verifyBusiness,
 } from './business-ops.js';
+import {
+  COLLECT_MOVE_ACTION,
+  collectMoveFacts,
+  offerCollectMove,
+} from './collect-moves.js';
 import { dollarsText } from './dollar-charge.js';
 import { startStaffRecovery } from './email-recovery.js';
 import {
@@ -1451,6 +1456,14 @@ const organisationNameOf = async (
   return organisation?.name ?? 'an organisation';
 };
 
+const TRANSFER_WORDS: Record<string, string> = {
+  share: 'transfer to',
+  back: 'transfer back to',
+  return: 'return to',
+  sweep: 'transfer from the old account of',
+  moved: 'old balance sent on to',
+};
+
 const transferWords = async (db: Database | Tx, transferId: string) => {
   const row = await collectTransferForStaff(db, transferId);
   if (!row) return 'a transfer that no longer exists';
@@ -1460,7 +1473,7 @@ const transferWords = async (db: Database | Tx, transferId: string) => {
       : row.giftId === null
         ? `@${await handleOf(db, row.profileId)}`
         : await organisationNameOf(db, row.organisationId);
-  return `the ${naira(row.amountMinor)} ${row.kind === 'share' ? 'transfer' : row.kind === 'back' ? 'transfer back' : 'return'} to ${who} (group ${row.idempotencyKey})`;
+  return `the ${naira(row.amountMinor)} ${TRANSFER_WORDS[row.kind] ?? 'transfer to'} ${who} (group ${row.idempotencyKey})`;
 };
 
 const disputeOwner = async (db: Database | Tx, disputeId: string) => {
@@ -1811,6 +1824,42 @@ const businessRename = acting<{ businessId: string; changeId: string }>({
       sealing: context.services.sealing,
     }).then(({ slug }) => ({ revalidateBusiness: slug }));
   },
+});
+
+/**
+ * Owner, 1 Jan 2027 (ADR-0016's amendment): offering someone on an older account a move to You collect.
+ * Approving it only makes the offer: they decide. Pinned on the mode, the account and the last offer.
+ */
+const collectMoveOffer = acting<{
+  profileId: string;
+  provider: string;
+  environment: 'sandbox' | 'live';
+}>({
+  name: COLLECT_MOVE_ACTION,
+  permission: 'collect.manage',
+  subjects: async ({ profileId }, db) => {
+    const [page] = await db
+      .select({ userId: profiles.userId })
+      .from(profiles)
+      .where(eq(profiles.id, profileId));
+    return page?.userId ? [page.userId] : [];
+  },
+  target: ({ profileId }) => profileId,
+  current: (tx, { profileId }) => collectMoveFacts(tx, { profileId }),
+  describe: async (tx, { profileId }) =>
+    `Offer @${await handleOf(tx, profileId)} a move to You collect. They decide, and nothing changes until they accept.`,
+  act: (tx, { profileId, provider, environment }, context) =>
+    offerCollectMove(tx, {
+      profileId,
+      provider,
+      environment,
+      staffUserId: context.actorId,
+      approverId: context.approverId ?? null,
+      requestId: context.requestId ?? null,
+      reason: context.reason,
+      now: context.now,
+      sealing: servicesOf(context).sealing,
+    }),
 });
 
 /**
@@ -2393,6 +2442,7 @@ export function registerRealSeriousActions(): void {
   registerSeriousAction(collectDisputeEvidence);
   registerSeriousAction(collectSameBankClear);
   registerSeriousAction(collectBankNameApprove);
+  registerSeriousAction(collectMoveOffer);
   registerSeriousAction(tipRefundRecordPaid);
   registerSeriousAction(givingVerify);
   registerSeriousAction(feeWaiverSet);

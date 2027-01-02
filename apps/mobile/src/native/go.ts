@@ -16,10 +16,10 @@ const BACK_TO = { ...UNDER, __internal__popToNavigator: true } as How;
 
 /** What rises over the tabs, or stands beside them: every other page of the dashboard is in a tab. */
 const OVER =
-  /^\/dashboard\/(settings|help|referrals|whats-new|pro|work|welcome|more|withdraw|lock|report-note|studio|business|giving|dev)([/?#]|$)/;
+  /^\/dashboard\/(settings|help|referrals|whats-new|pro|work|welcome|more|withdraw|collecting|lock|report-note|studio|business|giving|dev)([/?#]|$)/;
 /** The sheets that are not the account's. */
 const SHEET =
-  /^\/dashboard\/(withdraw|studio|report-note|dev|business\/apply|giving\/register)([/?#]|$)/;
+  /^\/dashboard\/(withdraw|collecting|studio|report-note|dev|business\/apply|giving\/register)([/?#]|$)/;
 /** A business, or an organisation people give to: places of its own, over the tabs. */
 const PLACE = /^\/dashboard\/(business|giving)([/?#]|$)/;
 let onTabs = true;

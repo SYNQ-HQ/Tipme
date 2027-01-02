@@ -117,6 +117,13 @@ export const apiErrorCodes = [
   'COLLECT_ACTION_REFUSED',
   'COLLECT_EVIDENCE_LATE',
   'COLLECT_READ_BACK_UNCONFIRMED',
+  // Moving an older account to You collect (1 Jan 2027): it has taken money; moves are closed or this
+  // person isn't on an older account; an offer is already open; the offer has lapsed or was taken back.
+  'COLLECT_MOVE_HAS_TIPS',
+  'COLLECT_MOVE_CANNOT_SEND',
+  'COLLECT_MOVE_UNAVAILABLE',
+  'COLLECT_MOVE_OFFERED',
+  'COLLECT_MOVE_ENDED',
   'NO_CONFIRMED_TEST',
   'EMAIL_TAKEN',
   'EMAIL_INVALID',

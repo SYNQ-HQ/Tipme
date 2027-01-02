@@ -1443,6 +1443,27 @@
       "when": 1798780523551,
       "tag": "0205_business_names",
       "breakpoints": true
+    },
+    {
+      "idx": 206,
+      "version": "7",
+      "when": 1798796573389,
+      "tag": "0206_collect_moves",
+      "breakpoints": true
+    },
+    {
+      "idx": 207,
+      "version": "7",
+      "when": 1798828995618,
+      "tag": "0207_old_account_money",
+      "breakpoints": true
+    },
+    {
+      "idx": 208,
+      "version": "7",
+      "when": 1798847594008,
+      "tag": "0208_bank_not_in_naira",
+      "breakpoints": true
     }
   ]
 }

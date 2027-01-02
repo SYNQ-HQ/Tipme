@@ -3726,3 +3726,58 @@ a.ops-people__card:hover {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+
+/* ---------- Older accounts (board batch 50, approved 1 Jan 2027) ---------- */
+.ops-older {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ops-older > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) 170px;
+  gap: 6px 18px;
+  align-items: center;
+  padding: 14px 0;
+  border-top: 1px solid #8884;
+  overflow-wrap: anywhere;
+}
+.ops-older > li:first-child {
+  border-top: 0;
+}
+.ops-older b {
+  display: block;
+}
+.ops-older > li > :is(button, .tm-button) {
+  justify-self: end;
+}
+/* The reason takes the whole row. */
+.ops-older .ops-reason {
+  grid-column: 1 / -1;
+}
+.ops-older__offer {
+  margin: 14px 0;
+  padding: 16px;
+  border-radius: 18px;
+  background: #8882;
+}
+.ops-older__offer h3 {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+}
+.ops-older__offer ul {
+  margin: 8px 0 12px 18px;
+  padding: 0;
+  list-style: disc;
+  line-height: 1.6;
+}
+@media (max-width: 700px) {
+  .ops-older > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ops-older > li > :is(button, .tm-button) {
+    justify-self: start;
+  }
+}

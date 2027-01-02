@@ -22,6 +22,7 @@ import { mailOwner } from './account-mail.js';
 import { recordAudit } from './audit.js';
 import { payoutAccountNameOf } from './bank-account-names.js';
 import { idFromKey } from './collect-guards.js';
+import { tellCollectMoveDone } from './collect-moves.js';
 import { releaseWaitingTransfers } from './collect-transfers.js';
 import type { CollectionMode } from './collection-mode.js';
 import { guarded, OperationError } from './errors.js';
@@ -414,7 +415,7 @@ async function holdForSharedBank(
     await tx.execute(sql`
       UPDATE collect_transfers
          SET status = 'review', review_reason = 'same_bank', updated_at = ${input.now.toISOString()}::timestamptz
-       WHERE profile_id = ${input.heldId} AND kind = 'share' AND sent_at IS NULL
+       WHERE profile_id = ${input.heldId} AND kind IN ('share', 'moved') AND sent_at IS NULL
          AND status IN ('waiting', 'ready')`);
     return;
   }
@@ -706,7 +707,16 @@ export async function tellVerified(
       createdAt: input.now,
     })
     .onConflictDoNothing();
-  if (input.sealing)
+  if (
+    input.sealing &&
+    // Someone who moved from an older account is told that instead, whenever they were first verified.
+    !(await tellCollectMoveDone(tx, {
+      profileId: input.profileId,
+      userId: row.userId,
+      sealing: input.sealing,
+      now: input.now,
+    }))
+  )
     await mailOwner(tx, input.sealing, {
       profileId: input.profileId,
       type: 'collect_verified',

@@ -161,6 +161,8 @@ test('an unused account moves to the archive', async (t) => {
       created_at: '2026-11-20T07:00:00.000Z',
       archived_at: NOW.toISOString(),
       reset_id: resetId,
+      move_id: null,
+      next_sweep_at: null,
     },
   );
   assert.equal(

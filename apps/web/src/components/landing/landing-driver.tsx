@@ -1,4 +1,5 @@
 'use client';
+import { JOURNEY_STILL } from '@/lib/landing/journey';
 import { useEffect } from 'react';
 import { applyLandingRoot } from '@/lib/landing/root-state';
 import { pickScene, type Scene } from '@/lib/landing/scenes';
@@ -107,7 +108,7 @@ export function LandingDriver() {
             const el = x.target as HTMLElement;
             el.classList.toggle('zz', !x.isIntersecting);
             el.querySelectorAll('svg').forEach((g) => {
-              if (x.isIntersecting) g.unpauseAnimations?.();
+              if (x.isIntersecting && !reduced) g.unpauseAnimations?.();
               else g.pauseAnimations?.();
             });
           }),
@@ -122,9 +123,12 @@ export function LandingDriver() {
         });
       });
     }
-    // The reduced-motion promise for the Journey's SVG: pause its animations outright.
+    // The reduced-motion promise for the Journey's SVG: held still on one good moment.
     if (reduced)
-      all<SVGSVGElement>('#jsvg, #jsvgm').forEach((j) => j.pauseAnimations?.());
+      all<SVGSVGElement>('#jsvg, #jsvgm').forEach((j) => {
+        j.pauseAnimations?.();
+        j.setCurrentTime?.(JOURNEY_STILL);
+      });
 
     // Press ripple and pop (not with reduced motion).
     if (!reduced) {

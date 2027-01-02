@@ -3,6 +3,7 @@
 // money-words.ts's. Relative imports only: node --test reads this file.
 import type {
   ActivityRow,
+  CollectBankState,
   DashboardSummary,
   MyProfile,
   MyTipRow,
@@ -178,6 +179,8 @@ export function homeNotices(input: {
   disputeHeldMinor: string;
   /** When the page pauses new tips without a bank; null before a tip is held. */
   pauseOn: string | null;
+  /** They moved to You collect in this visit (batch 50): where their bank stands. */
+  moved?: CollectBankState | null;
 }): HomeNotice[] {
   const list: HomeNotice[] = [];
   const newest = input.withdrawals[0];
@@ -236,6 +239,20 @@ export function homeNotices(input: {
       body: '',
       minor: input.disputeHeldMinor,
     });
+  if (input.moved)
+    list.push(
+      input.moved === 'verified'
+        ? {
+            id: 'moved',
+            title: 'You’re all set',
+            body: 'New tips are collected by TipMe.',
+          }
+        : {
+            id: 'moved',
+            title: 'We’re checking your details',
+            body: 'New tips are collected by TipMe already.',
+          },
+    );
   return list;
 }
 

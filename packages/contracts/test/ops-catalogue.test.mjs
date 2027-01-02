@@ -148,6 +148,8 @@ test('the serious actions are the agreed forty-one', () => {
       // Tips from abroad (28 Dec 2026): dollar_tips.change.
       1 +
       // A new name for a business (1 Jan 2027): business.rename.
+      1 +
+      // Moving an older account to You collect (1 Jan 2027): collect.move.
       1,
   );
   // Fee waivers (spec 2026-11-23 §6) added `fee_waiver.set`; profit guards added `card_costs.change`.

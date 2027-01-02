@@ -37,6 +37,7 @@ import {
 } from './types/account-events.js';
 import { businessInvitation } from './types/business-invitation.js';
 import { businessNameDecided } from './types/business-name.js';
+import { collectMoveDone, collectMoveOffer } from './types/collect-move.js';
 import { businessOwnerChange } from './types/business-owner-change.js';
 import {
   giftReceipt,
@@ -232,6 +233,8 @@ export const MAIL_TYPES: Record<string, MailType<any>> = Object.fromEntries(
     businessInvitation,
     businessOwnerChange,
     businessNameDecided,
+    collectMoveOffer,
+    collectMoveDone,
     givingAdminInvitation,
     givingVerificationOutcome,
     giftReceipt,

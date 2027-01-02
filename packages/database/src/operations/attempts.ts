@@ -14,6 +14,7 @@ import {
 } from '../schema.js';
 import { guarded, OperationError } from './errors.js';
 import { activeTraceId } from './ids.js';
+import { accountsEverTipped } from './old-account-money.js';
 import { enqueueOutbox } from './outbox.js';
 import { recordTransition } from './transitions.js';
 import { recordAudit } from './audit.js';
@@ -495,6 +496,7 @@ export function findBachsAttemptByOperationReference(
   },
 ): Promise<string | null> {
   return guarded(async () => {
+    const account = accountsEverTipped(db);
     const [row] = await db
       .select({ id: paymentAttempts.id })
       .from(paymentAttempts)
@@ -503,15 +505,12 @@ export function findBachsAttemptByOperationReference(
         eq(paymentIntents.id, paymentAttempts.intentId),
       )
       .innerJoin(
-        paymentAccounts,
+        account,
         and(
-          eq(paymentAccounts.profileId, paymentIntents.profileId),
-          eq(paymentAccounts.provider, 'bachs'),
-          eq(
-            paymentAccounts.environment,
-            bachsAccountEnvironment(input.environment),
-          ),
-          eq(paymentAccounts.providerAccountReference, input.accountReference),
+          eq(account.profileId, paymentIntents.profileId),
+          eq(account.provider, 'bachs'),
+          eq(account.environment, bachsAccountEnvironment(input.environment)),
+          eq(account.reference, input.accountReference),
         ),
       )
       .where(
@@ -540,6 +539,7 @@ export function getUnknownBachsAttemptForOperations(
   expectation: { platformFeeMinor: bigint };
 } | null> {
   return guarded(async () => {
+    const account = accountsEverTipped(db);
     const [row] = await db
       .select({
         attemptId: paymentAttempts.id,
@@ -548,7 +548,7 @@ export function getUnknownBachsAttemptForOperations(
         currency: tipQuotes.currency,
         platformFeeMinor: tipQuotes.platformFeeMinor,
         providerFeeMinor: tipQuotes.providerFeeMinor,
-        accountReference: paymentAccounts.providerAccountReference,
+        accountReference: account.reference,
       })
       .from(paymentAttempts)
       .innerJoin(
@@ -557,13 +557,13 @@ export function getUnknownBachsAttemptForOperations(
       )
       .innerJoin(tipQuotes, eq(tipQuotes.id, paymentIntents.quoteId))
       .innerJoin(
-        paymentAccounts,
+        account,
         and(
-          eq(paymentAccounts.profileId, paymentIntents.profileId),
-          eq(paymentAccounts.provider, 'bachs'),
-          eq(paymentAccounts.environment, bachsAccountEnvironment(environment)),
-          eq(paymentAccounts.feeCollector, 'platform'),
-          isNotNull(paymentAccounts.providerAccountReference),
+          eq(account.profileId, paymentIntents.profileId),
+          eq(account.provider, 'bachs'),
+          eq(account.environment, bachsAccountEnvironment(environment)),
+          eq(account.feeCollector, 'platform'),
+          isNotNull(account.reference),
         ),
       )
       .where(
@@ -575,7 +575,12 @@ export function getUnknownBachsAttemptForOperations(
           // A tip from abroad was only ever opened on TipMe's own account, in dollars.
           sql`NOT EXISTS (SELECT 1 FROM tip_dollar_charges d WHERE d.quote_id = ${tipQuotes.id})`,
         ),
-      );
+      )
+      // Someone who moved has two: a tip meant for their own account was opened on the one they had.
+      .orderBy(
+        sql`(${account.old} = (${tipQuotes.collectionMode} = 'direct')) DESC`,
+      )
+      .limit(1);
     if (!row?.accountReference) return null;
     const { platformFeeMinor, providerFeeMinor, ...target } = row;
     return {
@@ -630,6 +635,7 @@ export function attachUnknownBachsCheckoutForOperations(
         .for('update');
       if (!issue) return false;
 
+      const account = accountsEverTipped(tx);
       const [row] = await tx
         .select({
           status: paymentAttempts.status,
@@ -637,7 +643,7 @@ export function attachUnknownBachsCheckoutForOperations(
           providerReference: paymentAttempts.providerReference,
           expectedAmount: tipQuotes.payerTotalMinor,
           currency: tipQuotes.currency,
-          accountReference: paymentAccounts.providerAccountReference,
+          accountReference: account.reference,
         })
         .from(paymentAttempts)
         .innerJoin(
@@ -646,19 +652,13 @@ export function attachUnknownBachsCheckoutForOperations(
         )
         .innerJoin(tipQuotes, eq(tipQuotes.id, paymentIntents.quoteId))
         .innerJoin(
-          paymentAccounts,
+          account,
           and(
-            eq(paymentAccounts.profileId, paymentIntents.profileId),
-            eq(paymentAccounts.provider, 'bachs'),
-            eq(
-              paymentAccounts.environment,
-              bachsAccountEnvironment(input.environment),
-            ),
-            eq(paymentAccounts.feeCollector, 'platform'),
-            eq(
-              paymentAccounts.providerAccountReference,
-              input.accountReference,
-            ),
+            eq(account.profileId, paymentIntents.profileId),
+            eq(account.provider, 'bachs'),
+            eq(account.environment, bachsAccountEnvironment(input.environment)),
+            eq(account.feeCollector, 'platform'),
+            eq(account.reference, input.accountReference),
           ),
         )
         .where(
@@ -667,7 +667,7 @@ export function attachUnknownBachsCheckoutForOperations(
             sql`NOT EXISTS (SELECT 1 FROM tip_dollar_charges d WHERE d.quote_id = ${tipQuotes.id})`,
           ),
         )
-        .for('update');
+        .for('update', { of: paymentAttempts });
       if (
         !row ||
         row.status !== 'UNKNOWN' ||
@@ -715,6 +715,7 @@ export function findBachsAttemptByReference(
   },
 ): Promise<string | null> {
   return guarded(async () => {
+    const account = accountsEverTipped(db);
     const [row] = await db
       .select({ id: paymentAttempts.id })
       .from(paymentAttempts)
@@ -723,15 +724,12 @@ export function findBachsAttemptByReference(
         eq(paymentIntents.id, paymentAttempts.intentId),
       )
       .innerJoin(
-        paymentAccounts,
+        account,
         and(
-          eq(paymentAccounts.profileId, paymentIntents.profileId),
-          eq(paymentAccounts.provider, 'bachs'),
-          eq(
-            paymentAccounts.environment,
-            bachsAccountEnvironment(input.environment),
-          ),
-          eq(paymentAccounts.providerAccountReference, input.accountReference),
+          eq(account.profileId, paymentIntents.profileId),
+          eq(account.provider, 'bachs'),
+          eq(account.environment, bachsAccountEnvironment(input.environment)),
+          eq(account.reference, input.accountReference),
         ),
       )
       .where(

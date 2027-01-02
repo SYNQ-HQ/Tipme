@@ -1,4 +1,48 @@
-# Current handoff: a new name for a business (1 January 2027)
+# Current handoff: Transactions, and one person's money, in Ops (2 January 2027)
+
+- `feat/ops-transactions`. Start with `packages/contracts/src/ops-transactions.ts` (the shapes), then `operations/ops-transactions.ts` and `operations/ops-money.ts` (the reads).
+- **Nothing a supporter wrote is read**, not their name and not their note. A test searches the answers for both.
+- **The "can they withdraw" list is the withdrawal's own rules** (`ready-margin.ts` and the quote). A new rule there needs its line here; a test fails until it has one.
+- **The payment partner is asked separately** (`…/money/partner`), so TipMe's own figures never wait for it. It only reads: looking at someone's money never corrects their bank.
+- The screens are drawn once and dressed by `ops-look.tsx` for the three looks. `ops-money.css` is their one sheet.
+- A sent-back withdrawal says only that the bank sent it back: nothing in TipMe records what follows one.
+- The board's made-up people are in `tests/e2e/ops-money-samples.ts`. `GIVE_SCREENS=<folder>` takes the photos.
+
+# Handoff: every bank saved in naira (2 January 2027)
+
+- `feat/bank-saved-in-naira`. Start with `inNaira` in `packages/payments/src/bachs/payouts.ts`: everything that adds a bank, looks at one again or sends a withdrawal goes through it.
+- **Before a withdrawal, a bank that can't be read never stops it**, and one known to be in another currency is a definite refusal (`BANK_NOT_IN_NAIRA`) with nothing sent. Keep it that way: an unclear error there would leave the withdrawal stuck as unknown.
+- `addInNaira` in `register-bank-everywhere.ts` tells staff. All four bank routes answer `PAYOUT_DESTINATION_REFUSED`.
+- Checked in the sandbox on 2 January: a bank held in dollars became naira, stayed usable and kept its number.
+
+# Handoff: the money on an older account (1 January 2027)
+
+- `feat/collect-moves-old-money`. Start with ADR-0016's second amendment of 1 January, then `packages/database/src/operations/old-account-money.ts` (the books) and `old-account-sweeps.ts` (what to ask for, and when).
+- **The transfer machine is the one that was there.** `collect-transfers.ts` sends `sweep` and `moved` as it sends a share; `finishOldSweep` writes the second leg in the transaction that books the first.
+- **`on_old_account` is never withdrawable.** Home, Withdraw and the phone apps read it inside "arriving", so copies of the apps already out need nothing new.
+- **Old code can't read the two new kinds.** Every API and worker copy must be on this release before the switch goes on, and the switch must stay on a release that has it.
+- A tip paid on the old account after the move is booked there and brings the next look forward (`askOldAccountAt`).
+- The pretend bank for the tests is `tests/integration/collect-move-bench.mjs`. Keep its one fixed `database` object: the tracing loader copies exports when a file loads.
+
+# Handoff: the phone apps are coming, on the website (1 January 2027)
+
+- `feat/apps-coming-soon`. The card is `apps/web/src/components/landing/apps-soon.tsx`; the line is in `landing/footer.tsx`, which the website pages share.
+- **When an app is in a store:** the card gets its link, and both "Coming soon" tags go. `landing-sections.test.mjs` refuses a store's name or a button until then.
+- **Home's stylesheets are 49.8 KB of their 50 KB.** The hidden strip of real people has its own sheet (`styles/people.css`) to make room. When the strip comes back, something else must be trimmed by about 1 KB.
+- New pictures must be 600 by 952 and under 60 KB. The card cuts them off at the bottom, and its height follows the screen's width so they never run out.
+
+# Handoff: moving older accounts to You collect (1 January 2027)
+
+- `feat/collect-moves`. Start with ADR-0016's amendment, then `packages/database/src/operations/collect-moves.ts`.
+- **Only `moveToCollect` changes a decided recipient's mode**, and only to `collect`. `collection-mode.test.mjs` refuses a write anywhere else.
+- **The offer and the acceptance ask the same checks** (`refuseMove`), the second time under the page's lock. They are the account reset's, without its bank-change check.
+- The bank form's two routes take `moveId`. Nothing is moved until the code is spent and the names agree; the bank is added after the move has been saved.
+- `tellVerified` sends `collect_move_done` in place of `collect_verified`, once.
+- The screens' words and choices are in `apps/web/src/lib/collect-move.ts`. The bank form is the one on Withdraw, with `move`.
+- **The move happens when the bank is added, before our payment partner has checked it.** So the waiting words say new tips are collected by TipMe already.
+- The browser test's last part turns the real switches on, so it runs with `E2E_ALONE=1`.
+
+# Handoff: a new name for a business (1 January 2027)
 
 - `feat/business-names`. Start with ADR-0030, then `packages/database/src/operations/business-name.ts`.
 - **Only `approveBusinessName` changes a verified business's name.** It runs inside `business.rename`, so never call it from a route.

@@ -25,6 +25,7 @@ test('Android: a tip, a withdrawal, a report and an invitation to work open the 
   for (const path of [
     '/dashboard',
     '/dashboard/withdraw',
+    '/dashboard/collecting',
     '/dashboard/tips/abc',
     '/dashboard/reports/2026-W52',
     '/dashboard/work',

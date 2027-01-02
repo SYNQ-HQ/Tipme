@@ -17,6 +17,7 @@ import type {
   CollectBankLookupResponse,
   CollectBankState,
   CollectLegalName,
+  CollectMoveView,
   CollectStatusView,
   PayoutBank,
 } from '@tipme/contracts';
@@ -26,6 +27,7 @@ import {
   recordedProviderName,
 } from '@tipme/contracts';
 import {
+  acceptCollectMove,
   bankAccountAt,
   bankAccountHash,
   bankCheckedForAnotherName,
@@ -36,12 +38,15 @@ import {
   collectBankNeedsReadding,
   collectBankView,
   collectDisputeHeldMinor,
+  collectMoveView,
   collectStatus,
   ensurePayoutSetup,
   getPaymentAccountRecipient,
   legalNameDigest,
   markPaymentAccountCreationFailed,
   markPaymentAccountCreationUnknown,
+  oldAccountToEmpty,
+  OperationError,
   payoutBankChangesFrom,
   recordCollectLegalName,
   recordPartnerName,
@@ -59,12 +64,14 @@ import { compareBankName, nameWords } from '@tipme/domain';
 import type { Logger } from '@tipme/observability';
 import {
   BachsApiError,
+  BankCurrencyError,
   bachsEnvironment,
   type BachsRecipientAccount,
   type PayoutPort,
 } from '@tipme/payments';
 import { CsrfGuard } from '../auth/csrf.guard.js';
 import {
+  configuredRouting,
   fixCollectionMode,
   ownCollectionMode,
 } from '../checkout/collection-mode.js';
@@ -86,6 +93,7 @@ import {
   PARTNER_QUOTE_CACHE,
   type RedisPartnerQuoteCache,
 } from '../infra/partner-quote-cache.js';
+import { LIVE_PUBLISHER, type PublishLive } from '../live/live-publisher.js';
 import { MAIL_SEALING } from '../mail/mail-providers.provider.js';
 import { LOGGER } from '../tokens.js';
 import {
@@ -93,6 +101,7 @@ import {
   registerBankEverywhere,
   type DestinationProvider,
 } from './register-bank-everywhere.js';
+import { ProfileRevalidator } from './revalidate.js';
 
 // As the payout-destination routes: banks rarely change, and each read is a partner call.
 const BANK_LIST_TTL_MS = 24 * 60 * 60 * 1000;
@@ -115,7 +124,12 @@ type CollectBankProvider = Pick<
   holdLocalCurrency?: (reference: string) => Promise<BachsRecipientAccount>;
 };
 
-type Collector = { profileId: string; verifiedEmail: string | null };
+type Collector = {
+  profileId: string;
+  verifiedEmail: string | null;
+  /** They are on an older account, and this is the offer they are taking up (`acceptCollectMove`). */
+  moving: string | null;
+};
 
 /**
  * You collect (plan Task 13; spec §2.1 steps 4–5, §8, §10): a recipient's legal name and a bank
@@ -145,6 +159,10 @@ export class CollectBankController {
       active: DestinationProvider;
       withdrawOnly: readonly DestinationProvider[];
     },
+    // A move changes how the public page is paid, so it is refreshed. Optional as above.
+    @Inject(ProfileRevalidator)
+    private readonly revalidator?: ProfileRevalidator,
+    @Inject(LIVE_PUBLISHER) private readonly publishLive?: PublishLive,
   ) {}
 
   /** Their You collect state (Task 12) and their bank; a check that has ended is finished here. */
@@ -204,6 +222,19 @@ export class CollectBankController {
     };
   }
 
+  /**
+   * The offer to move here from an older account, and where it stands (owner, 1 Jan 2027). Theirs
+   * whichever way they are tipped; `none` for anyone never offered one.
+   */
+  @Get('move')
+  @Header('Cache-Control', 'no-store')
+  @RateLimit('bank_read')
+  async move(
+    @CurrentUser() auth: AuthContext,
+  ): Promise<ApiDataResponse<CollectMoveView>> {
+    return { data: await this.moveOf(auth.userId) };
+  }
+
   /** "Is this you? {BANK NAME}": the bank's name for the account. Nothing is stored. */
   @Post('bank/lookup')
   @HttpCode(200)
@@ -214,7 +245,9 @@ export class CollectBankController {
     @Body(new ZodValidationPipe(collectBankLookupSchema))
     body: CollectBankLookupRequest,
   ): Promise<ApiDataResponse<CollectBankLookupResponse>> {
-    const collector = await this.collector(auth.userId);
+    const collector = await this.collector(auth.userId, {
+      moveId: body.moveId,
+    });
     if (!collector.verifiedEmail)
       throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
     const resolved = await this.calling('resolve', () =>
@@ -234,7 +267,8 @@ export class CollectBankController {
    * account is created (or reused, R7), named, made to hold naira (P12) and set to pay out by hand,
    * the bank is added and the partner compares names too. Usable is `verified` once the account can
    * receive (else `checking`), pending review is `manual_review`, and the partner's rejected is
-   * `422 NAME_MISMATCH` with nothing saved.
+   * `422 NAME_MISMATCH` with nothing saved. With `moveId`, someone on an older account takes up the
+   * move they were offered: once the names agree they are on You collect, and the rest is the same.
    */
   @Post('bank')
   @HttpCode(200)
@@ -246,7 +280,10 @@ export class CollectBankController {
     body: CollectBankAddRequest,
   ): Promise<ApiDataResponse<CollectBankAddResponse>> {
     const { db } = this.database;
-    const collector = await this.collector(auth.userId, { fix: true });
+    const collector = await this.collector(auth.userId, {
+      fix: true,
+      moveId: body.moveId,
+    });
     const { profileId } = collector;
     if (!collector.verifiedEmail)
       throw new CodedHttpException(409, 'EMAIL_VERIFICATION_REQUIRED');
@@ -294,6 +331,14 @@ export class CollectBankController {
     const now = new Date();
     const owner = { profileId };
     const providers = activeFirst(this.provider, this.providers);
+    if (collector.moving) {
+      const { handle } = await acceptCollectMove(db, {
+        userId: auth.userId,
+        moveId: collector.moving,
+        ...configuredRouting(this.config.PAYMENT_PROVIDER),
+      });
+      await this.moved(auth.userId, profileId, handle, providers);
+    }
     try {
       reference = await this.personAccount(collector, body.legalName, facts);
       const account = reference;
@@ -565,6 +610,33 @@ export class CollectBankController {
     }
   }
 
+  private moveOf(userId: string): Promise<CollectMoveView> {
+    return collectMoveView(this.database.db, {
+      userId,
+      ...configuredRouting(this.config.PAYMENT_PROVIDER),
+    });
+  }
+
+  /**
+   * After the move's commit, whatever becomes of the bank next: the retired account is never quoted
+   * again, the public page is drawn anew, and their other screens read again.
+   */
+  private async moved(
+    userId: string,
+    profileId: string,
+    handle: string,
+    providers: readonly { name: string }[],
+  ): Promise<void> {
+    await Promise.all(
+      providers.map((provider) =>
+        this.partnerCache.invalidate({ provider: provider.name, profileId }),
+      ),
+    );
+    this.revalidator?.revalidate(handle);
+    for (const type of ['payments.changed', 'account.changed'] as const)
+      void this.publishLive?.({ to: { user: userId }, type });
+  }
+
   private async spendCode(
     userId: string,
     body: { emailCode: string; bankCode: string; accountNumber: string },
@@ -607,11 +679,15 @@ export class CollectBankController {
    * undecided while their next quote would put them on it (re-review 2 R2-I1), or would but for the
    * sign-ups pause (owner, 18 Dec 2026: they start from You collect). `fix`: adding bank
    * details settles an undecided mode through the quote's own decision first, so the two can never
-   * disagree later; a read only previews it and writes nothing.
+   * disagree later; a read only previews it and writes nothing. `moveId`: someone on an older account
+   * with an open offer is let through to take it up; on You collect already, it says nothing.
    */
   private async collector(
     userId: string,
-    { fix = false }: { fix?: boolean } = {},
+    {
+      fix = false,
+      moveId,
+    }: { fix?: boolean; moveId?: string | undefined } = {},
   ): Promise<Collector> {
     const recipient = await getPaymentAccountRecipient(
       this.database.db,
@@ -631,10 +707,29 @@ export class CollectBankController {
             this.config.PAYMENT_PROVIDER,
           )
         ).mode;
-    if (mode !== 'collect') throw new CodedHttpException(404, 'NOT_FOUND');
+    if (mode !== 'collect') {
+      if (!moveId) throw new CodedHttpException(404, 'NOT_FOUND');
+      // Before the code is spent or the bank asked: `acceptCollectMove` asks it all again, under lock.
+      const offer = await this.moveOf(userId);
+      if (offer.state !== 'offered' || offer.id !== moveId)
+        throw new CodedHttpException(409, 'COLLECT_MOVE_ENDED');
+      if (offer.blocked) throw new OperationError(offer.blocked);
+      const old = await oldAccountToEmpty(this.database.db, {
+        profileId: recipient.profileId,
+        ...configuredRouting(this.config.PAYMENT_PROVIDER),
+      });
+      if (old) {
+        const { status } = await this.calling('old_account', () =>
+          this.provider.payoutCapability(old),
+        );
+        if (status !== 'active')
+          throw new OperationError('COLLECT_MOVE_CANNOT_SEND');
+      }
+    }
     return {
       profileId: recipient.profileId,
       verifiedEmail: recipient.verifiedEmail,
+      moving: mode === 'collect' ? null : (moveId ?? null),
     };
   }
 
@@ -655,6 +750,8 @@ export class CollectBankController {
       return await call();
     } catch (error) {
       this.logFailure(step, error);
+      if (error instanceof BankCurrencyError)
+        throw new CodedHttpException(422, 'PAYOUT_DESTINATION_REFUSED');
       if (
         error instanceof BachsApiError &&
         (error.statusCode === 401 || error.statusCode === 403)
