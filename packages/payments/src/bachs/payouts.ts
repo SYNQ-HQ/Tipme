@@ -146,6 +146,7 @@ const destinationDetailsSchema = destinationSchema.extend({
 
 // https://docs.bachs.io/connect/capabilities.md (read from the account, as in provider.ts)
 const accountCapabilitySchema = z.object({
+  country: z.string().nullable().optional(),
   capabilities: z.record(z.string(), z.unknown()).nullable().optional(),
   requirements: z
     .object({
@@ -516,6 +517,22 @@ function destinationStatus(
   return status === 'rejected' ? 'rejected' : 'pending_review';
 }
 
+/** Whether the account can pay out: every capability a payout needs, together. */
+function payoutStatusOf(
+  account: z.infer<typeof accountCapabilitySchema>,
+): 'active' | 'restricted' | 'missing' {
+  const statuses = PAYOUT_CAPABILITIES.map((names) =>
+    capabilityStatusOf(account.capabilities, names),
+  );
+  if (
+    statuses.some((status) => status === undefined || status === 'unrequested')
+  )
+    return 'missing';
+  return statuses.every((status) => status === 'active')
+    ? 'active'
+    : 'restricted';
+}
+
 /** Saved in a currency other than naira. An answer that names none says nothing about it. */
 const notInNaira = (destination: z.infer<typeof destinationSchema>): boolean =>
   Boolean(destination.currency) &&
@@ -662,17 +679,8 @@ export function createBachsPayouts(
           return { status: 'missing', requirementsDue: [] };
         throw error;
       }
-      const statuses = PAYOUT_CAPABILITIES.map((names) =>
-        capabilityStatusOf(account.capabilities, names),
-      );
       return {
-        status: statuses.some(
-          (status) => status === undefined || status === 'unrequested',
-        )
-          ? 'missing'
-          : statuses.every((status) => status === 'active')
-            ? 'active'
-            : 'restricted',
+        status: payoutStatusOf(account),
         requirementsDue: payoutRequirements(account.requirements),
       };
     },
@@ -825,6 +833,41 @@ export function createBachsPayouts(
 
     platformBalance(currency) {
       return readBalance(currency);
+    },
+
+    // Three GETs and nothing else: a bank saved in another currency is reported as it is, never put
+    // right here, so staff see what a withdrawal would meet.
+    async readPayoutAccount(accountRef, destinationRef) {
+      checkedIdentifier(accountRef, 'account reference');
+      if (destinationRef !== null)
+        checkedIdentifier(destinationRef, 'payout destination');
+      const [account, { balances }, destination] = await Promise.all([
+        client.request({
+          method: 'GET',
+          path: `/v1/accounts/${encodeURIComponent(accountRef)}`,
+          schema: accountCapabilitySchema,
+        }),
+        client.request({
+          method: 'GET',
+          path: '/v1/balances',
+          accountReference: accountRef,
+          schema: signedBalancesSchema,
+        }),
+        destinationRef === null
+          ? null
+          : readDestination(accountRef, destinationRef),
+      ]);
+      const naira = balances.find((balance) => balance.currency === 'NGN');
+      return {
+        country: account.country?.toUpperCase() ?? null,
+        paysOut: payoutStatusOf(account) === 'active',
+        bank: destination && {
+          currency: destination.currency?.toUpperCase() ?? null,
+          status: destinationStatus(destination),
+        },
+        availableMinor: signedMinor(naira?.available_balance ?? '0', 'NGN'),
+        pendingMinor: signedMinor(naira?.pending_balance ?? '0', 'NGN'),
+      };
     },
 
     async quotePayoutFee(_accountRef, _amountMinor, currency) {

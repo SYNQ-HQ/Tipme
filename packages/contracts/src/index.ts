@@ -19,6 +19,7 @@ export * from './profiles.js';
 export * from './social-links.js';
 export * from './dashboard.js';
 export * from './ops.js';
+export * from './ops-transactions.js';
 export * from './issue-labels.js';
 export * from './analytics.js';
 export * from './release.js';

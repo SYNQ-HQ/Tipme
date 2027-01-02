@@ -415,6 +415,69 @@ test('a currency absent from balances is zero, and a negative balance is nothing
   await assert.rejects(invalid.provider.payoutBalance(ACCOUNT, 'NGN'));
 });
 
+test('staff’s look at an account only reads: country, bank currency, and both parts of the balance', async () => {
+  const bodies = {
+    [`/v1/accounts/${ACCOUNT}`]: {
+      id: ACCOUNT,
+      country: 'US',
+      capabilities: {
+        payouts: { status: 'active' },
+        transfers: { status: 'active' },
+      },
+    },
+    '/v1/payouts/destinations/pd_usd': {
+      id: 'pd_usd',
+      status: 'approved',
+      is_usable: true,
+      currency: 'USD',
+      bank_code: '305',
+      account_number: ACCOUNT_NUMBER,
+    },
+    '/v1/balances': {
+      balances: [
+        {
+          currency: 'NGN',
+          available_balance: '-20.00',
+          pending_balance: '150.50',
+        },
+      ],
+    },
+  };
+  const { provider, calls } = fake((call) => jsonResponse(bodies[call.path]));
+  assert.deepEqual(await provider.readPayoutAccount(ACCOUNT, 'pd_usd'), {
+    country: 'US',
+    paysOut: true,
+    bank: { currency: 'USD', status: 'usable' },
+    availableMinor: -2000n,
+    pendingMinor: 15050n,
+  });
+  assert.deepEqual(
+    calls.map((call) => call.method),
+    ['GET', 'GET', 'GET'],
+  );
+
+  const quiet = fake((call) =>
+    jsonResponse(
+      call.path === '/v1/balances'
+        ? { balances: [] }
+        : { id: ACCOUNT, capabilities: {} },
+    ),
+  );
+  assert.deepEqual(await quiet.provider.readPayoutAccount(ACCOUNT, null), {
+    country: null,
+    paysOut: false,
+    bank: null,
+    availableMinor: 0n,
+    pendingMinor: 0n,
+  });
+  const down = fake((call) =>
+    call.path === '/v1/balances'
+      ? jsonResponse({ error_code: 'X' }, 500)
+      : jsonResponse(bodies[call.path]),
+  );
+  await assert.rejects(down.provider.readPayoutAccount(ACCOUNT, null));
+});
+
 test('manual payouts post interval manual for the account', async () => {
   const { provider, calls } = fake(
     jsonResponse({
