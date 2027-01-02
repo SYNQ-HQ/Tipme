@@ -182,7 +182,9 @@ test('filters, search and Clear filters, all kept in the address', async ({
   // A name finds its account; the row opens the page's details.
   await page.goto(`/ops/users?q=${encodeURIComponent(`Person ${token}02`)}`);
   await expect(rowFor(page, `${token}02`)).toBeVisible();
-  await rowFor(page, `${token}02`).getByRole('link').click();
+  await rowFor(page, `${token}02`)
+    .getByRole('link', { name: `Person ${token}02`, exact: true })
+    .click();
   await expect(page).toHaveURL(new RegExp(`/ops/pages\\?handle=${token}02$`));
 });
 
@@ -212,7 +214,10 @@ test('keyboard: the view switch, a row and the pager all work from the keys', as
   await expect(page).toHaveURL(/page=2/);
   await expect(rowFor(page, `${token}26`)).toBeVisible();
 
-  const link = rowFor(page, `${token}26`).getByRole('link');
+  const link = rowFor(page, `${token}26`).getByRole('link', {
+    name: `Person ${token}26`,
+    exact: true,
+  });
   await link.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/ops/pages\\?handle=${token}26$`));

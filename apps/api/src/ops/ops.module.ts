@@ -14,6 +14,12 @@ import { OpsPagesController } from './pages.controller.js';
 import { OpsDatabaseBudgetController } from './database-budget.controller.js';
 import { OpsWithdrawalsSwitchController } from './withdrawals-switch.controller.js';
 import { OpsPeopleController } from './people.controller.js';
+import { OpsTransactionsController } from './transactions.controller.js';
+import {
+  OpsBusinessMoneyController,
+  OpsMoneyReader,
+  OpsUserMoneyController,
+} from './money.controller.js';
 import { OpsSearchController } from './search.controller.js';
 import { OpsMarketController } from './market.controller.js';
 import { OpsAccountRecoveryController } from './account-recovery.controller.js';
@@ -73,6 +79,9 @@ import { seriousServicesProvider } from './serious-services.js';
     OpsDatabaseBudgetController,
     OpsSearchController,
     OpsPeopleController,
+    OpsTransactionsController,
+    OpsUserMoneyController,
+    OpsBusinessMoneyController,
     OpsProvidersController,
     OpsStaffController,
     OpsApprovalsController,
@@ -118,6 +127,7 @@ import { seriousServicesProvider } from './serious-services.js';
     OpsAppFeesController,
   ],
   providers: [
+    OpsMoneyReader,
     CsrfGuard,
     RateLimitGuard,
     StaffGuard,

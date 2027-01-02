@@ -29,6 +29,11 @@ const WORDS = new Map([
   ],
 ]);
 
+/** The same without the code, for a list: the words alone, or the code when it has none. */
+export const payoutAnswerReason = (
+  code: string | null | undefined,
+): string | null => (code ? (WORDS.get(code) ?? code) : null);
+
 /** Why the provider refused a withdrawal, in plain words with its code to quote. */
 export function payoutAnswerWords(
   code: string | null | undefined,

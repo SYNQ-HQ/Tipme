@@ -22,6 +22,7 @@ import {
   signInWithEmail,
   violationLines,
 } from './helpers';
+import { fits } from './ops-fits';
 import { enrolOwner, grantOwner, mismatchedTip, sql } from './ops-helpers';
 import { WEB_ORIGIN } from './stack';
 
@@ -53,84 +54,6 @@ async function photo(page: Page, name: string, full = true) {
 }
 
 const main = (page: Page) => page.locator('main.opr');
-
-/** Nothing scrolls sideways or is cut, and every control fits a finger. */
-async function fits(page: Page, name: string) {
-  for (const width of [320, 390, 768, 1280]) {
-    await page.setViewportSize({ width, height: 844 });
-    const found = await page.evaluate(() => {
-      const root = document.documentElement;
-      const slides = (one: Element) => {
-        for (let at = one.parentElement; at; at = at.parentElement)
-          if (/auto|scroll/.test(getComputedStyle(at).overflowX)) return true;
-        return false;
-      };
-      const shown = [...document.querySelectorAll('main.opr *')].filter(
-        (one) => one.checkVisibility() && !one.closest('.sr-only'),
-      );
-      const say = (one: Element) =>
-        `${one.tagName}.${one.className} "${(one.textContent ?? '').slice(0, 40)}"`;
-      return {
-        sideways: root.scrollWidth - root.clientWidth,
-        cut: shown
-          .filter((one) => {
-            const box = one.getBoundingClientRect();
-            return (
-              one.matches('h1, h2, h3, p, a, button, b, input, td') &&
-              box.width > 0 &&
-              box.right > root.clientWidth + 1 &&
-              !slides(one)
-            );
-          })
-          .map(say),
-        // A table wider than its card hides its last columns. Only the roles' grid slides on purpose.
-        hidden: shown
-          .filter(
-            (one) =>
-              one.matches('.ops-ot') &&
-              !one.querySelector('tbody th') &&
-              one.scrollWidth > one.clientWidth + 1,
-          )
-          .map(
-            (one) =>
-              `${one.querySelector('table')?.getAttribute('aria-label')} +${one.scrollWidth - one.clientWidth}`,
-          ),
-        small: shown
-          .filter((one) => {
-            if (!one.matches('button, select, summary, input, .dp-pill'))
-              return false;
-            // A tick box is pressed by its label's row.
-            const box = (
-              one.matches('[type=checkbox], [type=radio]')
-                ? (one.closest('label') ?? one)
-                : one
-            ).getBoundingClientRect();
-            return box.width > 1 && box.height > 1 && box.height < 43.5;
-          })
-          .map(say),
-        tiny: [
-          ...new Set(
-            shown
-              .filter(
-                (one) =>
-                  [...one.childNodes].some(
-                    (node) => node.nodeType === 3 && node.textContent?.trim(),
-                  ) && parseFloat(getComputedStyle(one).fontSize) < 13,
-              )
-              .map(say),
-          ),
-        ],
-      };
-    });
-    expect.soft(found, `${name} at ${width}`).toEqual({
-      sideways: 0,
-      cut: [],
-      hidden: [],
-      small: [],
-      tiny: [],
-    });
-  }
-}
 
 /** One page: opens in the new frame, one h1, no loading left, reads well and fits. */
 async function look(page: Page, path: string, name: string) {

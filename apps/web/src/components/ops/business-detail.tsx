@@ -327,6 +327,13 @@ export function BusinessDetail({
             ['Staff', String(business.members)],
           ]}
         />
+        {can(access, 'private.view') && (
+          <p>
+            <Link href={`/ops/businesses/${business.id}/money`}>
+              See its money
+            </Link>
+          </p>
+        )}
       </Section>
 
       <Section title="Contact">
@@ -677,6 +684,20 @@ function SheetView({
         <Row label="Pause reason">{business.suspendedReason}</Row>
       )}
       <Row label="Staff">{String(business.members)}</Row>
+      {mayReveal && (
+        <div className="ops-dps-row">
+          <div className="ops-dps-txt">
+            <b>Its money</b>
+            <small>Whether it can withdraw, and where it all went</small>
+          </div>
+          <Link
+            className="dp-pill ops-pill-chip ops-pill-sm"
+            href={`/ops/businesses/${business.id}/money`}
+          >
+            See its money
+          </Link>
+        </div>
+      )}
 
       {manage && asking === null && (
         <div className="ops-acts">

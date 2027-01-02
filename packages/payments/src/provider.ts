@@ -508,6 +508,22 @@ export interface PaymentProvider<
   ): WebhookVerification<TWebhookEvent>;
 }
 
+/** One account as the partner has it, for staff. */
+export interface PayoutAccountReading {
+  /** The two letters of its country; null when the partner doesn't say. */
+  country: string | null;
+  paysOut: boolean;
+  /** Null with no bank asked for. */
+  bank: {
+    /** Null when the partner doesn't say. */
+    currency: string | null;
+    status: 'usable' | 'pending_review' | 'rejected';
+  } | null;
+  availableMinor: bigint;
+  /** Settled money only becomes available later. */
+  pendingMinor: bigint;
+}
+
 /**
  * Paying a recipient out, for providers with `capabilities.payouts`. Money writes raise
  * UncertainProviderOutcomeError when the outcome is unknown and PayoutRejectedError when the
@@ -571,6 +587,15 @@ export interface PayoutPort {
     currency: 'NGN',
   ): Promise<{ availableMinor: bigint }>;
   platformBalance(currency: 'NGN'): Promise<{ availableMinor: bigint }>;
+  /**
+   * For staff: one account as the partner has it now. Only ever reads: unlike the reads a person's own
+   * screens make, it corrects nothing (a bank saved in another currency is reported, not restated).
+   * Amounts are naira and can be below zero. Any failed read throws.
+   */
+  readPayoutAccount(
+    accountRef: string,
+    destinationRef: string | null,
+  ): Promise<PayoutAccountReading>;
   quotePayoutFee(
     accountRef: string,
     amountMinor: bigint,

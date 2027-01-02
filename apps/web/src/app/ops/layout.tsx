@@ -21,6 +21,8 @@ import '@/components/dashboard-poster/dashboard-poster-hints.css';
 // The admin in the redesigned dashboard's look (owner, 27 Dec 2026), behind ops_redesign: every rule
 // sits under .opr, which only that frame draws. Last, so it wins over the poster's.
 import '@/components/ops/ops-redesign.css';
+// Transactions and one person's money (board batch 54): every look's, so after them all.
+import '@/components/ops/ops-money.css';
 
 export const metadata: Metadata = {
   title: { default: 'Admin', template: '%s · Admin | TipMe' },

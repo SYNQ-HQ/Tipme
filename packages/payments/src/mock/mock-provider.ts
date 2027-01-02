@@ -912,6 +912,25 @@ export function createMockProvider(options: {
       };
     },
 
+    async readPayoutAccount(accountRef, destinationRef) {
+      return {
+        country: 'NG',
+        paysOut: true,
+        bank:
+          destinationRef === null
+            ? null
+            : {
+                currency: 'NGN',
+                status: await this.payoutDestinationStatus(
+                  accountRef,
+                  destinationRef,
+                ),
+              },
+        ...(await this.payoutBalance(accountRef, 'NGN')),
+        pendingMinor: 0n,
+      };
+    },
+
     async markPayoutBalance(accountRef, availableMinor) {
       if (availableMinor === null) await redis.del(balanceKey(accountRef));
       else

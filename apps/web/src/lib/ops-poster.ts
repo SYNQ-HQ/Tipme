@@ -59,6 +59,7 @@ const SCENES: Record<string, OpsScene | null> = {
   '/ops/businesses': 'lilac',
   '/ops/pages': 'purple',
   '/ops/referrals': 'ink',
+  '/ops/transactions': 'ink',
   '/ops/pro-price': 'purple',
   '/ops/plan-fees': 'ink',
   '/ops/plan-fees/waivers': 'lilac',
@@ -140,6 +141,7 @@ const GROUP_OF: [string, OpsPosterGroupName][] = [
   ['/ops/pages', 'People'],
   ['/ops/usernames', 'People'],
   ['/ops/referrals', 'People'],
+  ['/ops/transactions', 'Money'],
   ['/ops/pro-price', 'Money'],
   ['/ops/giving/pro-price', 'Money'],
   ['/ops/plan-fees', 'Money'],
@@ -263,6 +265,7 @@ const REDESIGNED = new Set([
   '/ops/referrals',
   // The Money group (plan 2026-12-14-ops-poster-money). You collect's sub-pages aren't drawn in
   // the reference: they keep today's content on the card.
+  '/ops/transactions',
   '/ops/pro-price',
   '/ops/plan-fees',
   '/ops/plan-fees/waivers',
@@ -297,10 +300,16 @@ const REDESIGNED = new Set([
 
 /** One organisation's page: drawn as Businesses' sheet is, as a page. */
 const GIVING_ORGANISATION = /^\/ops\/giving\/organisations\/[^/]+$/;
+/** One person's or business's money (board batch 54). */
+const ONE_MONEY = /^\/ops\/(users|businesses)\/[^/]+\/money$/;
 
 export function opsPosterRedesigned(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, '') || '/';
-  return REDESIGNED.has(path) || GIVING_ORGANISATION.test(path);
+  return (
+    REDESIGNED.has(path) ||
+    GIVING_ORGANISATION.test(path) ||
+    ONE_MONEY.test(path)
+  );
 }
 
 export type WithdrawalsWord = 'on' | 'off' | 'unknown';

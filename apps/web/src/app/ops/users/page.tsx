@@ -67,6 +67,19 @@ function Portrait({ person, size }: { person: OpsPerson; size: number }) {
   );
 }
 
+/** Their money (board batch 54), for private.view, as the tips total beside it is. */
+function MoneyLink({ person }: { person: OpsPerson }) {
+  return (
+    <Link
+      className="tm-button tm-button--quiet ops-people__reveal-button"
+      href={`/ops/users/${person.id}/money`}
+      aria-label={`See their money: ${nameOf(person)}`}
+    >
+      See their money
+    </Link>
+  );
+}
+
 function PlanMark({ plan }: { plan: OpsPerson['plan'] }) {
   return plan === 'pro' ? <ProBadge /> : <Badge>Free</Badge>;
 }
@@ -300,6 +313,7 @@ function PersonRows({
                 {person.handle ? `@${person.handle}` : 'No page yet'}
               </small>
               <FreezeButton person={person} freeze={freeze} />
+              {money && <MoneyLink person={person} />}
             </span>
           </span>
         </td>
@@ -423,6 +437,7 @@ function PeopleStack({
               />
             )}
             <FreezeButton person={person} freeze={freeze} />
+            {money && <MoneyLink person={person} />}
             {freeze.opened === person.id && (
               <FreezeCard person={person} freeze={freeze} />
             )}

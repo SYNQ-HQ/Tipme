@@ -408,6 +408,31 @@ export const OPS_FRESH_CODE_EXEMPT: Record<
     reason:
       'Every account with masked emails; private.view adds tip totals only: amounts, no contact, card or bank details. The full email is a reveal that asks for a code.',
   },
+  // One person's or business's money (board batch 54): four reads, each audited.
+  'OpsUserMoneyController.read': {
+    verb: 'GET',
+    permission: 'private.view',
+    reason:
+      'One person’s amounts, what stops a withdrawal and their bank’s last four digits, for answering them; no email, phone, supporter or full account number; changes nothing.',
+  },
+  'OpsUserMoneyController.partner': {
+    verb: 'GET',
+    permission: 'private.view',
+    reason:
+      'The payment partner’s total for one person beside TipMe’s: amounts, a country and a currency; only reads there and changes nothing.',
+  },
+  'OpsBusinessMoneyController.read': {
+    verb: 'GET',
+    permission: 'private.view',
+    reason:
+      'One business’s amounts, what stops a withdrawal and its bank’s last four digits, for answering it; no contact, staff member or full account number; changes nothing.',
+  },
+  'OpsBusinessMoneyController.partner': {
+    verb: 'GET',
+    permission: 'private.view',
+    reason:
+      'The payment partner’s total for one business beside TipMe’s: amounts, a country and a currency; only reads there and changes nothing.',
+  },
   // Per-provider balances (spec §7): the Providers page's retire check, read on every visit.
   'OpsProvidersController.retire': {
     verb: 'GET',

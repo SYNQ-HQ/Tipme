@@ -31,6 +31,7 @@ test('a permission opens nothing else', () => {
     '/ops/approvals',
     '/ops/search',
     '/ops/users',
+    '/ops/transactions',
     '/ops/staff',
   ]);
   assert.ok(!hrefs(['issues.view']).includes('/ops/staff/people'));
@@ -110,7 +111,15 @@ test('the menu comes in the board’s groups, in order', () => {
     groups.map((group) => group.links.map((link) => link.label)),
     [
       ['Overview', 'Approvals'],
-      ['Issues', 'Search', 'People', 'Pages', 'Usernames', 'Split accounts'],
+      [
+        'Issues',
+        'Search',
+        'People',
+        'Pages',
+        'Usernames',
+        'Transactions',
+        'Split accounts',
+      ],
       ['Visibility', 'Market'],
       ['Providers', 'Email', 'Audit log'],
       ['Staff members', 'Roles', 'Your access'],
@@ -165,6 +174,7 @@ test('Businesses joins the Work group while the business feature is on', () => {
       'People',
       'Pages',
       'Usernames',
+      'Transactions',
       'Split accounts',
       'Businesses',
     ],
@@ -230,6 +240,7 @@ test('People sits in Work right after Search, for search.view only', () => {
   assert.deepEqual(work?.links, [
     { href: '/ops/search', label: 'Search' },
     { href: '/ops/users', label: 'People' },
+    { href: '/ops/transactions', label: 'Transactions' },
   ]);
 });
 // Staff announcements (14 Nov 2026): with the email records, only for announcements.send.
@@ -405,7 +416,7 @@ test('Referrals sits in Work right after People, only with referrals.view', () =
     opsMenuGroups(['search.view', 'referrals.view', 'pages.plan'])
       .find((group) => group.label === 'Work')
       ?.links.map((link) => link.label),
-    ['Search', 'People', 'Referrals', 'Pages'],
+    ['Search', 'People', 'Referrals', 'Pages', 'Transactions'],
   );
   assert.equal(
     opsMenuCurrent(opsMenu(['referrals.view']), '/ops/referrals')?.label,
