@@ -13,6 +13,11 @@ const WORDS = new Map([
     'BANK_NOT_IN_NAIRA',
     'The provider holds this bank account in another currency and wouldn’t correct it, so nothing was sent',
   ],
+  // The provider's pages we read don't explain this one (2 Jan 2027): the words go no further than its name.
+  [
+    'BANK_ROUTING_DETAILS_INVALID',
+    'Our payment partner didn’t accept this bank account’s details',
+  ],
   ['INSUFFICIENT_BALANCE', 'The balance doesn’t cover the amount and the fee'],
   ['VALIDATION_ERROR', 'Something in the request wasn’t accepted'],
   [

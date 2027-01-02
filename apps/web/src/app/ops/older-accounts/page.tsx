@@ -34,7 +34,8 @@ const MUTE = 'ops-mute tm-hint';
 /**
  * Older accounts (board batch 50, approved 1 Jan 2027): everyone whose tips still go to an account of their
  * own, and the offer to move them to You collect. One person offers, a second approves, and only the
- * person themselves can take it up. Nothing here moves money.
+ * person themselves can take it up. Nothing here moves money: what an account holds follows its owner
+ * later, by itself, and only with `collect_move_balances` on.
  */
 export default function OlderAccountsPage() {
   const poster = useOpsPosterOn();
@@ -254,7 +255,7 @@ function OlderRow({
   const line = olderAccountLine(row);
   const { offer } = row;
   const offerButton = {
-    'aria-label': `Offer @${row.handle} a move`,
+    'aria-label': `Offer a move: @${row.handle}`,
     onClick: onOffer,
   };
   return (
@@ -318,7 +319,7 @@ function Offer({
       <h3 id="ops-older-offer">Offer @{row.handle} a move to You collect?</h3>
       <ul>
         <li>They decide. Nothing changes until they add their bank account.</li>
-        <li>Nobody has tipped them on the older account, so no money moves.</li>
+        <li>Any money on the older account goes with them, by itself.</li>
         <li>It can’t be undone after they accept.</li>
       </ul>
       <p className="ops-hint">

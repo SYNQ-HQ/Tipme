@@ -268,15 +268,19 @@ test('staff see every older account, and what they can do about each', async ({
       'Not now: they have had tips on it',
     );
     await expect(
-      page.getByRole('button', { name: /^Offer @\w+ a move$/ }),
+      page.getByRole('button', { name: /^Offer a move: @\w+$/ }),
     ).toHaveCount(2);
     await expectAccessible(page);
     await shots(`ops-older-${look}`);
     await rows
       .nth(0)
-      .getByRole('button', { name: 'Offer @ada a move' })
+      .getByRole('button', { name: 'Offer a move: @ada' })
       .click();
     await expect(page.getByTestId('older-offer')).toContainText('They decide.');
+    // True of an account that has had tips as well (`collect_move_balances`).
+    await expect(page.getByTestId('older-offer')).toContainText(
+      'Any money on the older account goes with them, by itself.',
+    );
     await expectAccessible(page);
     await shots(`ops-older-offer-${look}`);
   }
@@ -358,7 +362,7 @@ test('@alone staff offer a move, and adding their own bank finishes it', async (
       .getByTestId('older-account')
       .filter({ hasText: `@${who.handle}` });
     await row
-      .getByRole('button', { name: `Offer @${who.handle} a move` })
+      .getByRole('button', { name: `Offer a move: @${who.handle}` })
       .click();
     const box = staff.getByTestId('older-offer');
     await box

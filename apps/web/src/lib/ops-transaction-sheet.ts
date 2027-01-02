@@ -77,6 +77,16 @@ const WHERE: Record<OpsWithdrawalState, string> = {
   returned: 'Sent back by their bank',
 };
 
+/** Still going, so the partner's reference may yet come. */
+const OPEN: ReadonlySet<OpsTransactionDetail['state']> = new Set([
+  'checking',
+  'unpaid',
+  'waiting',
+  'sending',
+  'asked',
+  'unsure',
+]);
+
 /** Why a withdrawal failed, for the list: words alone, or the code when nobody explained it. */
 export const failedWords = (row: OpsTransactionRow): string | null =>
   row.kind === 'withdrawals' && row.state === 'failed'
@@ -90,7 +100,10 @@ export function sheetRows(
   const status: SheetRow = { label: 'Status', tag: rowWords(detail).status };
   const reference: SheetRow = detail.referenceTail
     ? { label: 'Reference', code: `…${detail.referenceTail}` }
-    : { label: 'Reference', says: 'None yet' };
+    : {
+        label: 'Reference',
+        says: OPEN.has(detail.state) ? 'None yet' : 'None',
+      };
   const amount: SheetRow = { label: 'Amount', minor: detail.amountMinor };
   const party = partyWords(detail.party);
   switch (detail.kind) {
