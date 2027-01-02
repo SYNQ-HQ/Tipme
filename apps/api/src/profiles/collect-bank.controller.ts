@@ -64,6 +64,7 @@ import { compareBankName, nameWords } from '@tipme/domain';
 import type { Logger } from '@tipme/observability';
 import {
   BachsApiError,
+  BankCurrencyError,
   bachsEnvironment,
   type BachsRecipientAccount,
   type PayoutPort,
@@ -749,6 +750,8 @@ export class CollectBankController {
       return await call();
     } catch (error) {
       this.logFailure(step, error);
+      if (error instanceof BankCurrencyError)
+        throw new CodedHttpException(422, 'PAYOUT_DESTINATION_REFUSED');
       if (
         error instanceof BachsApiError &&
         (error.statusCode === 401 || error.statusCode === 403)

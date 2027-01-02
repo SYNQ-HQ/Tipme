@@ -30065,6 +30065,7 @@
                 "payout_fee_short",
                 "payout_fee_adjusted",
                 "payout_held",
+                "bank_not_in_naira",
                 "provider_in_debt",
                 "provider_event_conflict",
                 "stuck_tip",

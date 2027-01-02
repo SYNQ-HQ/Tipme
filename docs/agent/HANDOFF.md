@@ -1,4 +1,11 @@
-# Current handoff: the money on an older account (1 January 2027)
+# Current handoff: every bank saved in naira (2 January 2027)
+
+- `feat/bank-saved-in-naira`. Start with `inNaira` in `packages/payments/src/bachs/payouts.ts`: everything that adds a bank, looks at one again or sends a withdrawal goes through it.
+- **Before a withdrawal, a bank that can't be read never stops it**, and one known to be in another currency is a definite refusal (`BANK_NOT_IN_NAIRA`) with nothing sent. Keep it that way: an unclear error there would leave the withdrawal stuck as unknown.
+- `addInNaira` in `register-bank-everywhere.ts` tells staff. All four bank routes answer `PAYOUT_DESTINATION_REFUSED`.
+- Checked in the sandbox on 2 January: a bank held in dollars became naira, stayed usable and kept its number.
+
+# Handoff: the money on an older account (1 January 2027)
 
 - `feat/collect-moves-old-money`. Start with ADR-0016's second amendment of 1 January, then `packages/database/src/operations/old-account-money.ts` (the books) and `old-account-sweeps.ts` (what to ask for, and when).
 - **The transfer machine is the one that was there.** `collect-transfers.ts` sends `sweep` and `moved` as it sends a share; `finishOldSweep` writes the second leg in the transaction that books the first.

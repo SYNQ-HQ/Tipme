@@ -22,6 +22,7 @@ export const ISSUE_KIND_LABELS: Record<string, string> = {
   payout_fee_short: 'Payout fee above what was covered',
   payout_fee_adjusted: 'Payout fee differed; settled on the balance',
   payout_held: 'Withdrawal waiting on a hold',
+  bank_not_in_naira: 'A bank couldn’t be saved in naira',
   account_takeover_reported: 'Reported account takeover',
   staff_acted_alone: 'Serious action without a second person',
   staff_approval_pending: 'Serious action waiting for approval',

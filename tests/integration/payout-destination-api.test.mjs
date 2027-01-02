@@ -5,7 +5,10 @@ import { PaymentAccountsController } from '../../apps/api/dist/profiles/payment-
 import { PayoutDestinationController } from '../../apps/api/dist/profiles/payout-destination.controller.js';
 import { RateLimitGuard } from '../../apps/api/dist/checkout/rate-limit.guard.js';
 import { WebhookService } from '../../apps/api/dist/webhooks/webhook.service.js';
-import { BachsApiError } from '../../packages/payments/dist/index.js';
+import {
+  BachsApiError,
+  BankCurrencyError,
+} from '../../packages/payments/dist/index.js';
 import * as ops from '../../packages/database/dist/index.js';
 import {
   beginPaymentAccountCreation,
@@ -2251,4 +2254,37 @@ test('a 422 is still the provider refusing the bank account', async (t) => {
       JSON.stringify(error.getResponse?.() ?? error.code),
     ),
   );
+});
+
+test('a bank held in another currency is refused at once, nothing is saved, and staff are told once a day', async (t) => {
+  const database = await setUp(t);
+  const logs = [];
+  const controller = controllerFor(
+    database,
+    fakeBachs({
+      addPayoutDestination: async () => {
+        throw new BankCurrencyError();
+      },
+    }),
+    logs,
+  );
+  for (let tries = 0; tries < 2; tries += 1)
+    await assert.rejects(addBank(database, controller), (error) =>
+      /PAYOUT_DESTINATION_REFUSED/.test(
+        JSON.stringify(error.getResponse?.() ?? error.code),
+      ),
+    );
+  assert.deepEqual(
+    await database.rows(`SELECT id FROM payout_destinations`),
+    [],
+  );
+  const issues = await database.rows(
+    `SELECT severity, subject, summary FROM issues WHERE kind = 'bank_not_in_naira'`,
+  );
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].severity, 'money');
+  assert.equal(issues[0].subject.profileId, TOBI);
+  assert.match(issues[0].summary, /@tobi/);
+  // Neither staff nor the log are given the account.
+  assert.doesNotMatch(JSON.stringify([issues, logs]), new RegExp(NUMBER));
 });

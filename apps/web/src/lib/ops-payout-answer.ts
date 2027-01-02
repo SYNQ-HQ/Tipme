@@ -8,6 +8,11 @@ const WORDS = new Map([
     'DESTINATION_REJECTED',
     'The bank account was turned down for good; a new one is needed',
   ],
+  // TipMe's own check before it sends a withdrawal, not the provider's word.
+  [
+    'BANK_NOT_IN_NAIRA',
+    'The provider holds this bank account in another currency and wouldn’t correct it, so nothing was sent',
+  ],
   ['INSUFFICIENT_BALANCE', 'The balance doesn’t cover the amount and the fee'],
   ['VALIDATION_ERROR', 'Something in the request wasn’t accepted'],
   [

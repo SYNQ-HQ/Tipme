@@ -64,6 +64,7 @@ import type { Logger } from '@tipme/observability';
 import { nameWords, withdrawalMinimumMinor } from '@tipme/domain';
 import {
   BachsApiError,
+  BankCurrencyError,
   type BachsProvider,
   type PayoutPort,
 } from '@tipme/payments';
@@ -694,6 +695,8 @@ export class BusinessPayoutsController {
       return await call();
     } catch (error) {
       this.logFailure(step, error);
+      if (error instanceof BankCurrencyError)
+        throw new CodedHttpException(422, 'PAYOUT_DESTINATION_REFUSED');
       throw new CodedHttpException(503, 'PAYOUT_PROVIDER_UNAVAILABLE');
     }
   }

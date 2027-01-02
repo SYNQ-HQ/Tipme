@@ -15,6 +15,7 @@ import {
 import { newTotpSecret } from '../../packages/domain/dist/index.js';
 import {
   BachsApiError,
+  BankCurrencyError,
   UncertainProviderOutcomeError,
 } from '../../packages/payments/dist/index.js';
 import { OPS_TOTP_KEY, Redis, setSwitch } from './helpers.mjs';
@@ -764,6 +765,30 @@ test("the partner's refusal still refuses a matched name", async () => {
     { status: 422, code: 'NAME_MISMATCH' },
   );
   assert.deepEqual(await destinations(TOBI), []);
+});
+
+test('a bank held in another currency is refused as a bank, not as a name, and staff are told', async () => {
+  await collect(TOBI);
+  const { provider } = partner();
+  provider.addPayoutDestination = async () => {
+    throw new BankCurrencyError();
+  };
+  assert.deepEqual(
+    await refused(() =>
+      addBank(controllerFor(provider), TOBI, { accountNumber: OWN_NUMBER }),
+    ),
+    { status: 422, code: 'PAYOUT_DESTINATION_REFUSED' },
+  );
+  assert.deepEqual(await destinations(TOBI), []);
+  assert.equal(
+    (
+      await q(
+        `SELECT id FROM issues WHERE kind = 'bank_not_in_naira' AND subject->>'profileId' = $1`,
+        [TOBI.id],
+      )
+    ).length,
+    1,
+  );
 });
 
 test('a partner outage at resolve saves nothing and keeps the code', async () => {

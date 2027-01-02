@@ -110,6 +110,7 @@ const SEVERITY: Record<IssueKind, IssueSeverity> = {
   payout_fee_short: 'money',
   payout_fee_adjusted: 'info',
   payout_held: 'money',
+  bank_not_in_naira: 'money',
   account_takeover_reported: 'money',
   provider_in_debt: 'money',
   reserve_empty: 'money',
@@ -246,6 +247,14 @@ function summaryOf(
       return `The provider charged more for a withdrawal for ${page} than the fee TipMe charged them or covered, so their balance there is short by the difference. TipMe absorbs it: top it up.`;
     case 'payout_held':
       return `A withdrawal for ${page} was not started because their withdrawals went on hold first. Nothing was sent, and the money stays reserved.`;
+    case 'bank_not_in_naira': {
+      const whose = subject.organisationId
+        ? 'an organisation'
+        : subject.businessId
+          ? 'a business'
+          : page;
+      return `The provider saved a bank for ${whose} in a currency other than naira and wouldn’t correct it, so it wasn’t added in TipMe. They were told it couldn’t be accepted. Check the account’s country and the bank’s currency at the provider.`;
+    }
     case 'provider_in_debt':
       return `The provider reports ${page}’s account owes it money. Withdrawals for them are on hold until it is settled.`;
     case 'reserve_empty':

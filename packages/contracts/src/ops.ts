@@ -243,6 +243,8 @@ export const ISSUE_KINDS = [
   'payout_fee_short',
   'payout_fee_adjusted',
   'payout_held',
+  // The partner holds a bank in a currency other than naira and would not correct it (2 Jan 2027).
+  'bank_not_in_naira',
   'provider_in_debt',
   'provider_event_conflict',
   'stuck_tip',
