@@ -20,11 +20,15 @@ test('TipMe’s own check says the bank isn’t in naira and that nothing was se
   );
 });
 
-test('a code without words of its own is still shown', () => {
+test('a bank account the partner didn’t accept says only that, with the code', () => {
   assert.equal(
     payoutAnswerWords('BANK_ROUTING_DETAILS_INVALID'),
-    'BANK_ROUTING_DETAILS_INVALID',
+    'Our payment partner didn’t accept this bank account’s details (BANK_ROUTING_DETAILS_INVALID)',
   );
+});
+
+test('a code without words of its own is still shown', () => {
+  assert.equal(payoutAnswerWords('SOMETHING_NEW'), 'SOMETHING_NEW');
   // Not a key of the list, whatever the prototype holds.
   assert.equal(payoutAnswerWords('constructor'), 'constructor');
 });

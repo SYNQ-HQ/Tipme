@@ -189,6 +189,23 @@ test('a withdrawal: why it failed, and where the money is', () => {
   );
 });
 
+test('a reference still to come is “None yet”; one that never came is “None”', () => {
+  const says = (detail) =>
+    rows({ ...detail, referenceTail: null })['Reference'];
+  const not = (detail, states, words) => {
+    for (const state of states)
+      assert.deepEqual(says({ ...detail, state }), { says: words }, state);
+  };
+  not({ ...TIP, arriving: null }, ['checking', 'unpaid'], 'None yet');
+  not({ ...TIP, arriving: null }, ['paid', 'failed', 'cancelled'], 'None');
+  not(WITHDRAWAL, ['waiting', 'sending'], 'None yet');
+  not(WITHDRAWAL, ['paid', 'failed', 'returned'], 'None');
+  not(REFUND, ['asked', 'sending', 'unsure'], 'None yet');
+  not(REFUND, ['refunded', 'failed'], 'None');
+  not(PRO, ['checking', 'unpaid'], 'None yet');
+  not(PRO, ['paid', 'failed', 'expired'], 'None');
+});
+
 test('the list says why without the code', () => {
   assert.equal(
     failedWords(WITHDRAWAL),

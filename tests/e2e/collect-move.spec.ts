@@ -277,6 +277,10 @@ test('staff see every older account, and what they can do about each', async ({
       .getByRole('button', { name: 'Offer @ada a move' })
       .click();
     await expect(page.getByTestId('older-offer')).toContainText('They decide.');
+    // True of an account that has had tips as well (`collect_move_balances`).
+    await expect(page.getByTestId('older-offer')).toContainText(
+      'Any money on the older account goes with them, by itself.',
+    );
     await expectAccessible(page);
     await shots(`ops-older-offer-${look}`);
   }
