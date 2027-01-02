@@ -19,8 +19,10 @@ import { tipQuotes } from '../schema.js';
 import { arrivingReadyAtSql } from './collect-transfers.js';
 import { maskEmail } from './email-address.js';
 import { guarded } from './errors.js';
+import { featureOn } from './feature-switches.js';
 import type { MoneyOwner } from './owner.js';
 import { isRefusedCode, startRefusedEventId } from './payout-refusal.js';
+import { proRefundFacts } from './pro-refunds.js';
 import { readyWithMargin } from './ready-margin.js';
 
 // Transactions (board batch 54, approved 2 Jan 2027): every tip, withdrawal, refund and Pro payment a
@@ -619,6 +621,7 @@ const DETAILS: Record<OpsTransactionKind, Extra> = {
         ...(base as Extract<OpsTransactionRow, { kind: 'pro' }>),
         startsAt: isoOrNull(row['starts_at']),
         refund: refund[String(row['refund_status'])] ?? null,
+        refundable: row['refundable'] === true,
         referenceTail: tail(row['provider_reference']),
         steps: inOrder([
           step('started', row['at']),
@@ -660,6 +663,10 @@ export function readOpsTransaction(
       );
       row['all_ready_at'] = ready.rows[0]?.at ?? null;
     }
+    if (input.kind === 'pro' && row['state'] === 'paid')
+      row['refundable'] =
+        (await featureOn(db, 'pro_refunds')) &&
+        (await proRefundFacts(db, input.id, input.now)).refundable;
     return extra.detail(row, source.row(row));
   });
 }

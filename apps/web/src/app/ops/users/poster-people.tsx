@@ -13,6 +13,7 @@ import {
   PosterHead,
 } from '@/components/ops/ops-poster-parts';
 import { FreezeWithdrawals } from '@/components/ops/freeze-withdrawals';
+import { OpsPager } from '@/components/ops/ops-pager';
 import { PosterHidden } from '@/components/ops/poster-hidden';
 import { useLivePages } from '@/components/ops/use-live-pages';
 import {
@@ -35,7 +36,6 @@ import {
   type PeoplePayouts,
   type PeoplePlan,
   type PeopleSort,
-  type PerPage,
 } from '@/lib/ops-people-view';
 import { listCount, opsTagClass, peopleSay } from '@/lib/ops-poster';
 
@@ -372,7 +372,7 @@ export function PosterPeople() {
               ))}
           </div>
           {shown && shown.total > 0 && !failed && (
-            <Pager
+            <OpsPager
               page={shown.page}
               perPage={shown.perPage}
               total={shown.total}
@@ -496,15 +496,25 @@ function PersonSheet({
           </b>
         </div>
       )}
-      {person.handle && (
-        <p>
-          <Link
-            className="dp-pill ops-pill-chip ops-pill-sm"
-            href={pageHref(person.handle)}
-          >
-            Open their page
-          </Link>
-        </p>
+      {(money || person.handle) && (
+        <div className="ops-tx-acts">
+          {money && (
+            <Link
+              className="dp-pill dp-pill-purple ops-pill-sm"
+              href={`/ops/users/${person.id}/money`}
+            >
+              See their money
+            </Link>
+          )}
+          {person.handle && (
+            <Link
+              className="dp-pill ops-pill-chip ops-pill-sm"
+              href={pageHref(person.handle)}
+            >
+              Open their page
+            </Link>
+          )}
+        </div>
       )}
       {/* Someone with a page is frozen from it (Pages). */}
       {!person.handle && mayFreeze && (
@@ -515,58 +525,5 @@ function PersonSheet({
         />
       )}
     </div>
-  );
-}
-
-function Pager({
-  page,
-  perPage,
-  total,
-  hrefFor,
-  onPerPage,
-}: {
-  page: number;
-  perPage: PerPage;
-  total: number;
-  hrefFor: (page: number) => string;
-  onPerPage: (perPage: PerPage) => void;
-}) {
-  const last = Math.max(1, Math.ceil(total / perPage));
-  const step = (to: number, words: string, rel: 'prev' | 'next') =>
-    to < 1 || to > last ? (
-      <span className="dp-pill ops-pill-chip" aria-disabled="true">
-        {words}
-      </span>
-    ) : (
-      <Link
-        className="dp-pill ops-pill-chip"
-        href={hrefFor(to)}
-        rel={rel}
-        scroll={false}
-      >
-        {words}
-      </Link>
-    );
-  return (
-    <nav className="ops-pager" aria-label="Pages">
-      <p>{showingWords(page, perPage, total)}</p>
-      <select
-        className="ops-inp"
-        aria-label="Per page"
-        value={perPage}
-        onChange={(event) => onPerPage(Number(event.target.value) as PerPage)}
-      >
-        {[25, 50, 100].map((n) => (
-          <option key={n} value={n}>
-            {n} a page
-          </option>
-        ))}
-      </select>
-      {step(page - 1, '‹ Previous', 'prev')}
-      <span>
-        Page {formatCount(page)} of {formatCount(last)}
-      </span>
-      {step(page + 1, 'Next ›', 'next')}
-    </nav>
   );
 }

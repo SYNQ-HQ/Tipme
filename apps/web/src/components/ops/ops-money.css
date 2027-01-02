@@ -1,0 +1,380 @@
+/* Transactions and one person's money (board batch 54, approved 2 Jan 2027). Written once for all of
+   the admin's looks: the frames' own colours where there are some, and the plain page's otherwise. */
+
+/* ---------- the plain page only ---------- */
+.ops-tx-head h1 {
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+.ops-tx-head p {
+  margin: 0 0 var(--space-2);
+}
+.ops-tx-head strong {
+  font-size: 28px;
+}
+.ops-tx-cardhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.ops-tx-cardhead h2 {
+  margin: 0;
+}
+.ops-tx-open {
+  display: block;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ops-tx-dialog {
+  width: min(560px, 100vw - 32px);
+  max-height: 88vh;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+.ops-tx-dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+.ops-tx-dialogbody {
+  padding: 24px;
+}
+.ops-tx:not(.dps *) .ops-tx-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ops-tx:not(.dps *) .ops-tx-tabs button,
+.ops-tx:not(.dps *) .ops-tx-clear {
+  padding: 0 16px;
+  border: 1px solid var(--border-control);
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.ops-tx:not(.dps *) .ops-tx-tabs button[aria-pressed='true'] {
+  background: var(--text-primary);
+  color: var(--surface-raised);
+}
+.ops-tx:not(.dps *) .ops-tx-fil {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.ops-tx:not(.dps *) .ops-tx-fil .tm-input {
+  width: auto;
+}
+.ops-tx:not(.dps *) .dp-av {
+  display: none;
+}
+.ops-tx:not(.dps *) :is(.ops-seg, .ops-tx-card, .ops-pager) {
+  margin-block: 16px;
+}
+.ops-tx:not(.dps *) .ops-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.ops-tx:not(.dps *) .ops-pager :is(a, .dp-pill) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.ops-tx:not(.dps *) .ops-dps-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.ops-tx:not(.dps *) .ops-dps-txt {
+  flex: 1;
+  min-width: 0;
+}
+.ops-tx:not(.dps *) .ops-dps-txt small {
+  display: block;
+  color: var(--text-secondary);
+  font-weight: var(--weight-quiet);
+}
+.ops-tx:not(.dps *) .ops-tag {
+  font-weight: 700;
+}
+
+/* ---------- Transactions ---------- */
+.ops-tx-name {
+  display: grid;
+  gap: 1px;
+  overflow-wrap: anywhere;
+}
+.ops-tx-name small {
+  color: var(--mute, var(--text-secondary));
+  font-weight: 500;
+  font-size: 14px;
+}
+.ops-tx-why {
+  display: block;
+  max-width: 30ch;
+  margin-top: 6px;
+  color: var(--sub, var(--text-secondary));
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 1.35;
+  white-space: normal;
+}
+.ops-tx-tabs {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 10px;
+}
+.ops-tx-tabs button {
+  min-height: 44px;
+  padding-inline: 18px;
+}
+.ops-tx .ops-tag {
+  max-width: 100%;
+  white-space: normal;
+}
+.ops-tx .ops-tx-fil form .ops-inp {
+  width: 300px;
+}
+.ops-tx-clear {
+  min-height: 44px;
+}
+
+/* ---------- one transaction ---------- */
+.ops-tx-h3 {
+  margin: 20px 0 6px;
+  font-weight: 700;
+  font-size: 16px;
+}
+.ops-tx-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ops-tx-steps li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 0 8px 22px;
+  font-weight: 500;
+  font-size: 15px;
+}
+.ops-tx-steps li::before {
+  content: '';
+  position: absolute;
+  top: 15px;
+  left: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 9px;
+  background: #7a32f9;
+}
+.ops-tx-steps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 24px;
+  bottom: -15px;
+  left: 6px;
+  width: 1.5px;
+  background: var(--line, var(--border-subtle));
+}
+.ops-tx-steps small {
+  flex: none;
+  color: var(--mute, var(--text-secondary));
+  font-size: 14px;
+}
+.ops-tx-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px 0 0;
+}
+.ops-tx-acts:empty {
+  display: none;
+}
+.ops-tx-acts + * {
+  margin-top: 12px;
+}
+:is(.ops-tx, .ops-tx-acts) .ops-pill-sm {
+  min-height: 44px;
+}
+
+/* ---------- one person's money ---------- */
+.ops-tx-back {
+  margin: 0 0 12px;
+}
+.ops-tx-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.ops-tx-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+  margin-bottom: 10px;
+}
+.ops-tx-money .ops-tx-two > * {
+  margin: 0;
+}
+.ops-tx-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ops-tx-checks li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 11px 0;
+  border-top: 1px solid var(--line, var(--border-subtle));
+}
+.ops-tx-checks li:first-child {
+  border-top: 0;
+}
+.ops-tx-checks b {
+  display: block;
+  font-weight: 700;
+  font-size: 16px;
+}
+.ops-tx-checks small {
+  display: block;
+  color: var(--sub, var(--text-secondary));
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.ops-tx-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 30px;
+  background: var(--chip, var(--surface-recessed));
+  font-weight: 800;
+  font-size: 15px;
+}
+.ops-tx-checks [data-state='yes'] .ops-tx-mark {
+  background: var(--fg, var(--text-primary));
+  color: var(--card, var(--surface-raised));
+}
+.ops-tx-checks [data-state='no'] .ops-tx-mark {
+  background: #b3202a;
+  color: #ffffff;
+}
+.ops-tx-todo {
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: 18px;
+  background: #efe6ff;
+  color: #0b0b0b;
+}
+.ops-tx-todo b {
+  font-weight: 700;
+  font-size: 16px;
+}
+.ops-tx-todo p {
+  margin: 4px 0 0;
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.ops-tx-sums {
+  margin: 0;
+}
+.ops-tx-sums > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line, var(--border-subtle));
+  font-weight: 500;
+  font-size: 16px;
+}
+.ops-tx-sums > div:first-child {
+  border-top: 0;
+}
+.ops-tx-sums dd {
+  margin: 0;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ops-tx-sums > div[data-total] {
+  border-top: 2px solid var(--fg, var(--text-primary));
+  font-weight: 700;
+}
+.ops-tx-match {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  font-weight: 700;
+}
+
+/* ---------- the redesigned admin ---------- */
+.opr.dps .ops-tx-tags .ops-tag.ops-plain {
+  min-height: 30px;
+  padding-inline: 12px;
+  background: #ffffff;
+  color: #0b0b0b;
+}
+.opr.dps .ops-tx .ops-ot td .ops-tag {
+  white-space: normal;
+}
+.opr.dps .ops-tx .opr-h1 {
+  overflow-wrap: anywhere;
+}
+/* On the page's own ground a quiet button is a white one. */
+.opr.dps .ops-tx-back .dp-pill.ops-pill-chip {
+  background: #ffffff;
+}
+
+@media (max-width: 900px) {
+  .ops-tx-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .ops-tx .ops-tx-tabs {
+    width: 100%;
+  }
+  .ops-tx .ops-tx-tabs button {
+    flex: 1 1 40%;
+  }
+  .ops-tx .ops-tx-fil form .ops-inp {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}
+/* A phone draws each row as a small list: why it failed sits under its state. */
+@media (max-width: 640px) {
+  .opr.dps .ops-tx .ops-ot .ops-tx-why {
+    grid-column: 2;
+    max-width: none;
+    margin-top: 0;
+  }
+  .opr.dps .ops-tx .ops-rowbtn {
+    margin: 0 0 6px;
+  }
+}

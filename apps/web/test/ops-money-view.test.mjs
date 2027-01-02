@@ -3,9 +3,11 @@ import { test } from 'node:test';
 import {
   accountLines,
   canWithdraw,
+  canWords,
   checkLines,
   latestWords,
   matchWords,
+  mismatchWords,
   moneyHead,
   sumLines,
   whatToDo,
@@ -474,4 +476,53 @@ test('their latest, in and out', () => {
     row({ kind: 'pro', method: 'balance', party: { kind: 'business' } }),
     ['Business Pro, from the TipMe balance', '-500000'],
   );
+});
+
+test('the notice at the top, only when the amounts don’t match', () => {
+  const at = '2027-01-02T08:45:00Z';
+  const reading = (gapMinor, matches) => ({
+    checkedAt: at,
+    reading: { amountMinor: '1', gapMinor, matches },
+  });
+  assert.equal(
+    mismatchWords(reading('120000', false)),
+    'TipMe shows ₦1,200 more than our payment partner.',
+  );
+  assert.equal(
+    mismatchWords(reading('-50000', false)),
+    'Our payment partner has ₦500 more than TipMe shows.',
+  );
+  assert.equal(mismatchWords(reading('0', true)), null);
+  assert.equal(mismatchWords(reading(null, null)), null);
+  assert.equal(mismatchWords({ checkedAt: at, reading: null }), null);
+  assert.equal(mismatchWords(null), null);
+  assert.equal(mismatchWords(undefined), null);
+});
+
+test('the title and the time beside it say only what has been read', () => {
+  const at = '2027-01-02T08:45:00Z';
+  const reading = { paysOut: true, country: 'NG', bankCurrency: 'NGN' };
+  assert.deepEqual(canWords(money(), undefined, at), {
+    title: 'Can they withdraw?',
+    read: 'Checking…',
+  });
+  assert.deepEqual(canWords(money(), { checkedAt: at, reading }, at), {
+    title: 'Can they withdraw? Yes',
+    read: 'Checked now, 09:45',
+  });
+  assert.deepEqual(canWords(money(), { checkedAt: at, reading: null }, at), {
+    title: 'Can they withdraw? Probably',
+    read: 'Couldn’t check just now',
+  });
+  // With a "no" among TipMe's own records, the answer doesn't wait for the partner.
+  const none = money(
+    {},
+    { pin: { key: 'pin', ok: false, why: 'none', until: null } },
+  );
+  assert.deepEqual(canWords(none, undefined, at), {
+    title: 'Can they withdraw? No',
+    read: 'Checking…',
+  });
+  // No account there: nothing to ask the partner.
+  assert.equal(canWords(none, null, at).read, 'Checked now, 09:45');
 });

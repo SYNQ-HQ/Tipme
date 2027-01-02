@@ -252,6 +252,8 @@ export interface OpsRefundDetail extends OpsRefundRow, Detail {
 export interface OpsProDetail extends OpsProRow, Detail {
   startsAt: string | null;
   refund: OpsRefundState | null;
+  /** Whether "Refund…" would be taken now: the rules for a Pro month, and the switch for them. */
+  refundable: boolean;
 }
 
 export type OpsTransactionDetail =

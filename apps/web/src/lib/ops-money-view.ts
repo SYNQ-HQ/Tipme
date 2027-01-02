@@ -7,6 +7,7 @@ import type {
 import { formatNaira } from './demo-amount.ts';
 import {
   bankWords,
+  clockWords,
   dayWords,
   proPlanWords,
   timeWords,
@@ -57,6 +58,25 @@ export function canWithdraw(money: OpsMoney, partner: Partner): CanWithdraw {
   return lines.includes('unknown') || partner?.reading === null
     ? 'probably'
     : 'yes';
+}
+
+const ANSWERS = { yes: ' Yes', no: ' No', probably: ' Probably', checking: '' };
+
+/** The list's title, and when it was read: the partner's answer, or the records' with none to ask. */
+export function canWords(
+  money: OpsMoney,
+  partner: Partner,
+  readAt: string,
+): { title: string; read: string } {
+  return {
+    title: `Can they withdraw?${ANSWERS[canWithdraw(money, partner)]}`,
+    read:
+      partner === undefined
+        ? 'Checking…'
+        : partner && !partner.reading
+          ? 'Couldn’t check just now'
+          : `Checked now, ${clockWords(partner?.checkedAt ?? readAt)}`,
+  };
 }
 
 export interface CheckLine {
@@ -393,6 +413,16 @@ export function matchWords(
             : `The ${formatNaira(money.arrivingMinor)} arriving is still with TipMe`
           : 'The same amount TipMe shows',
   };
+}
+
+/** The notice over the page; null unless both figures were read and differ. */
+export function mismatchWords(partner: Partner): string | null {
+  const reading = partner?.reading;
+  if (!reading?.gapMinor || reading.matches !== false) return null;
+  const gap = abs(reading.gapMinor);
+  return reading.gapMinor.startsWith('-')
+    ? `Our payment partner has ${gap} more than TipMe shows.`
+    : `TipMe shows ${gap} more than our payment partner.`;
 }
 
 const COUNTRY = new Intl.DisplayNames(['en'], { type: 'region' });

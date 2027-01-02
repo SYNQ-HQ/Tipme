@@ -8,6 +8,7 @@ import {
   DEMO_PROFILES,
   listOpsTransactions,
   markAttemptInitiated,
+  invalidateFeatureSwitches,
   readOpsTransaction,
   recordPayoutOutcome,
   recordProviderEvent,
@@ -460,6 +461,38 @@ test('Pro payments: whose, which plan, and when the month ends', async (t) => {
   assert.equal(page.head.amountMinor, '1000000');
   assert.equal(page.head.count, 2);
   assert.equal(page.head.failed, 1);
+});
+
+test('a Pro payment says whether it can be refunded, as the refund itself would answer', async (t) => {
+  const s = await setup(t);
+  const { businessId } = await seedBusiness(s);
+  const now = new Date();
+  const refundable = async (id) =>
+    (await readOpsTransaction(s.db, { kind: 'pro', id, now })).refundable;
+  const switchTo = async (on) => {
+    await s.pool.query(
+      `INSERT INTO feature_switches (key, enabled, source, changed_at, reason)
+         VALUES ('pro_refunds', $1, 'default', now(), 'Test')
+         ON CONFLICT (key) DO UPDATE SET enabled = $1`,
+      [on],
+    );
+    invalidateFeatureSwitches();
+  };
+  const card = await pro(s, { profileId: ADA.id });
+  // Our payment partner's record of the charge: what a refund gives back.
+  await s.sql(
+    `UPDATE pro_purchases SET charge_reference = 'mock_charge' WHERE id = $1`,
+    [card],
+  );
+  const transfer = await pro(s, { businessId, method: 'bank_transfer' });
+  const failed = await pro(s, { profileId: TOBI.id, status: 'FAILED' });
+  await switchTo(true);
+  assert.equal(await refundable(card), true);
+  assert.equal(await refundable(transfer), false);
+  assert.equal(await refundable(failed), false);
+  // Switched off, nothing can be, so nothing is offered.
+  await switchTo(false);
+  assert.equal(await refundable(card), false);
 });
 
 test('one tip in full: TipMe’s fee, what they get, the end of its reference and what happened', async (t) => {

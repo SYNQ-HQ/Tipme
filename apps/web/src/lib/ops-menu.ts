@@ -69,6 +69,13 @@ const LINKS: {
     needs: ['usernames.manage'],
   },
   {
+    // Every tip, withdrawal, refund and Pro payment (board batch 54, 2 Jan 2027).
+    href: '/ops/transactions',
+    label: 'Transactions',
+    group: 'Work',
+    needs: ['search.view'],
+  },
+  {
     // Paid Pro (ADR-0015): the monthly prices, personal and (with the business_pro switch) Business
     // Pro, for new months only.
     href: '/ops/pro-price',
